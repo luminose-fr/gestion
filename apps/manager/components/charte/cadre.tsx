@@ -439,8 +439,9 @@ export function ListeSecondNiveau<T extends string>({ entrees, actif, onChoisir,
       {entrees.map((e, i) => {
         const choisi = e.id === actif;
         // Un titre de groupe quand le groupe change — sur le Mac seulement : la rangée de l'iPhone reste une rangée.
+        // Entre deux groupes, un trait, comme dans la barre de navigation principale.
         const titreGroupe = e.groupe && e.groupe !== entrees[i - 1]?.groupe
-          ? <Etiquette key={`g-${e.groupe}`} as="h3" className={cx('hidden whitespace-nowrap px-3 pb-1 md:flex', i > 0 && 'mt-3')}>
+          ? <Etiquette key={`g-${e.groupe}`} as="h3" className={cx('hidden whitespace-nowrap px-3 pb-1 md:flex', i > 0 && 'mt-3.5 border-t border-bord pt-3')}>
               <span className="flex-1">{e.groupe}</span>{e.compteGroupe !== undefined && <span>{e.compteGroupe}</span>}
             </Etiquette>
           : null;
