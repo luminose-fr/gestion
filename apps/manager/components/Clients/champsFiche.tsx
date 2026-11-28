@@ -173,7 +173,11 @@ export type Choisi = { id: string; libelle: string } | null;
 export const accord = (civilite: string | null | undefined, feminin: string, masculin: string, neutre: string) =>
   civilite === 'Mme' ? feminin : civilite === 'M.' ? masculin : neutre;
 
-const estGoogleAds = (origine: string) => sansAccents(origine).replace(/\s+/g, ' ') === 'google ads';
+/** L'origine Google Ads, sous ses deux écritures : « Google Ads », et « Publicité - Google » des fiches reprises. */
+const estGoogleAds = (origine: string) => {
+  const o = sansAccents(origine).replace(/[\s-]+/g, ' ');
+  return o === 'google ads' || o === 'publicite google';
+};
 
 /**
  * Origine (un tag, une seule valeur, choisie parmi celles déjà utilisées ou

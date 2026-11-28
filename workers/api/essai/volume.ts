@@ -132,6 +132,7 @@ export const jeuDeVolume = (dateReference: string): JeuDEssai => {
       via_client_id: null, couple_client_id: null, stancer_customer_id: null, qonto_client_id: null,
       brevo_ajoute_le: null, compta_wlu_ajoute_le: null, ...t,
     });
+    const fiche = clients[clients.length - 1];
 
     // Une à huit séances. Un parcours : il commence quelque part dans les
     // quatre ans, et s'étale sur des semaines ; 12 % des personnes ont encore
@@ -178,6 +179,9 @@ export const jeuDeVolume = (dateReference: string): JeuDEssai => {
       if (statut === 'realisee' && (debut < jour - 15 * JOUR ? pc(95) : pc(60))) {
         notes.push({ id: `${sid}-notes`, seance_id: sid, seance: '## Séance\n\nNotes d’essai — texte fictif.', ...t });
       }
+      // La fiche naît quelques jours avant le premier rendez-vous (lot 06) : sans
+      // cela, toutes les fiches auraient la même date, et « Nouvelles personnes » les montrerait toutes.
+      if (k === 1) fiche.created_at = Math.min(Number(fiche.created_at), debut - entre(1, 21) * JOUR);
     }
   }
 
