@@ -33,7 +33,8 @@ export const listeProfessionnels = async (db: D1Database): Promise<Brut[]> => {
   const { results } = await db.prepare(`
     SELECT p.id, p.nom, p.categories, p.specialisation, p.adresse, p.code_postal, p.ville, p.telephone, p.email,
       p.site_web, p.note, p.connu, p.courriers, p.created_at, p.updated_at,
-      (SELECT COUNT(*) FROM clients c WHERE c.via_professionnel_id = p.id) AS personnes_recues
+      (SELECT COUNT(*) FROM clients c WHERE c.via_professionnel_id = p.id) AS personnes_recues,
+      (SELECT MAX(c.created_at) FROM clients c WHERE c.via_professionnel_id = p.id) AS derniere_adressee
     FROM professionnels p WHERE p.deleted_at IS NULL ORDER BY p.nom COLLATE NOCASE, p.id`).all();
   return results as Brut[];
 };

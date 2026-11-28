@@ -1,41 +1,68 @@
 @title Professionnels
-@size 1440 900
+@size 1440 1000
 @body
 @@MAC@@
 @@NAV professionnels@@
 @@MAIN@@
-@@TOP@@<h1>Professionnels</h1><span style="flex: 1"></span><button type="button" class="b">Nouveau professionnel</button>@@/TOP@@
-<div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 16px">
-<div style="display: flex; flex-direction: column; gap: 4px; max-width: 360px"><label for="filtre" class="s">Nom, catégorie ou ville</label><input id="filtre" class="f" type="search" placeholder="Filtrer"></div>
+@@TOP@@<h1>Professionnels</h1><span class="s" style="font-size: 15px">214</span><span style="flex: 1"></span><a href="Professionnel.dc.html" class="b">Nouveau professionnel</a>@@/TOP@@
+<div style="max-width: 1240px; width: 100%; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+<label for="filtrep" style="position: absolute; left: -9999px">Filtrer les professionnels</label>
+<input id="filtrep" class="f" type="search" placeholder="Nom, ville, téléphone" style="width: 200px">
+<button type="button" class="b o" aria-pressed="true" aria-haspopup="menu">Catégorie : Ostéopathe, Médecin <span aria-hidden="true">×</span></button>
+<button type="button" class="b o" aria-haspopup="menu">Ville ▾</button>
+<button type="button" class="b o" aria-haspopup="menu">Relation ▾</button>
+<button type="button" class="b o" aria-haspopup="menu">Courriers ▾</button>
+<button type="button" class="b o" aria-pressed="true">A adressé quelqu’un</button>
+<button type="button" class="b d p">Tout effacer</button>
+<span style="flex: 1"></span>
+<span class="s"><span style="font-weight: 600; color: var(--texte)">37</span> sur 214</span>
+</div>
 <div class="c" style="overflow-x: auto">
-<table style="width: 100%; min-width: 820px; border-collapse: collapse; text-align: left">
-<thead><tr class="e"><th scope="col" style="padding: 10px 16px; font: inherit">Nom</th><th scope="col" style="padding: 10px 16px; font: inherit">Catégories</th><th scope="col" style="padding: 10px 16px; font: inherit">Ville</th><th scope="col" style="padding: 10px 16px; font: inherit">Téléphone</th><th scope="col" style="padding: 10px 16px; font: inherit">Relation</th><th scope="col" style="padding: 10px 16px; font: inherit; text-align: right">Personnes adressées</th></tr></thead>
+<table style="width: 100%; min-width: 1060px; border-collapse: collapse; text-align: left; white-space: nowrap">
+<thead><tr class="e">
+<sc-for list="{{colonnes}}" as="c" hint-placeholder-count="7"><th scope="col" aria-sort="{{c.tri}}" style="padding: 0; font: inherit; text-align: {{c.align}}"><button type="button" style="width: 100%; height: 40px; padding: 0 14px; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: {{c.coul}}; text-align: {{c.align}}; cursor: pointer">{{c.nom}} <span aria-hidden="true">{{c.fleche}}</span></button></th></sc-for>
+</tr></thead>
 <tbody>
-<sc-for list="{{pros}}" as="p" hint-placeholder-count="6">
+<sc-for list="{{pros}}" as="p" hint-placeholder-count="12">
 <tr class="l">
-<td style="padding: 0"><a href="Professionnel.dc.html" style="display: block; padding: 12px 16px; font-weight: 600">{{p.nom}}</a></td>
-<td style="padding: 12px 16px">{{p.cat}}</td><td style="padding: 12px 16px">{{p.ville}}</td>
-<td style="padding: 12px 16px"><a href="tel:0500000000" >{{p.tel}}</a></td>
-<td style="padding: 10px 16px"><span class="{{p.cls}}">{{p.rel}}</span></td>
-<td style="padding: 12px 16px; text-align: right">{{p.n}}</td>
+<td style="padding: 0"><a href="Professionnel.dc.html" class="nom" style="display: block; padding: 10px 14px; font-weight: 600">{{p.nom}}</a></td>
+<td style="padding: 8px 14px"><span style="display: flex; gap: 4px"><sc-for list="{{p.cats}}" as="t" hint-placeholder-count="1"><span class="tag">{{t}}</span></sc-for></span></td>
+<td style="padding: 10px 14px">{{p.ville}}</td>
+<td style="padding: 10px 14px"><span class="{{p.relCls}}">{{p.rel}}</span></td>
+<td style="padding: 10px 14px; text-align: right; font-weight: 600">{{p.n}}</td>
+<td style="padding: 8px 14px"><span style="display: flex; gap: 4px"><sc-for list="{{p.courriers}}" as="t" hint-placeholder-count="2"><span class="tag">{{t}}</span></sc-for></span></td>
+<td style="padding: 10px 14px" class="s">{{p.contact}}</td>
 </tr>
 </sc-for>
 </tbody>
 </table>
+<div class="l" style="padding: 10px 14px; display: flex; align-items: center; gap: 12px"><span class="s" style="flex: 1">1 – 12 sur 37</span><button type="button" class="b o p">Afficher les 25 suivants</button></div>
 </div>
-<p class="s">Une ligne ouvre la fenêtre du professionnel : coordonnées, catégories et courriers de prospection.</p>
+<p class="s">Un clic sur un en-tête trie la colonne, un second l’inverse. Filtres et tri restent tels que vous les avez laissés.</p>
 </div>
 </main>
 </div>
 @logic
 vals() {
-const P = (nom, cat, ville, tel, connu, n) => ({ nom: nom, cat: cat, ville: ville, tel: tel, rel: connu ? '✓ Connu' : 'À rencontrer', cls: connu ? 'p ok' : 'p', n: n });
-return { pros: [
-P('Claire Dumas', 'Ostéopathe', 'Villefranche-de-Lauragais', '05 00 00 00 11', true, 4),
-P('Antoine Vidal', 'Médecin généraliste', 'Castelnaudary', '05 00 00 00 12', true, 2),
-P('Maison de santé du Lauragais', 'Pluridisciplinaire', 'Villefranche-de-Lauragais', '05 00 00 00 13', false, 0),
-P('Lucie Arnaud', 'Sage-femme', 'Toulouse', '05 00 00 00 14', true, 1),
-P('Paul Séguier', 'Kinésithérapeute', 'Castelnaudary', '05 00 00 00 15', false, 0),
-P('Inès Morel', 'Psychologue', 'Toulouse', '05 00 00 00 16', true, 3)
-] };
+const C = (nom, tri, align) => ({ nom: nom, tri: tri || 'none', align: align || 'left', fleche: tri === 'descending' ? '↓' : tri === 'ascending' ? '↑' : '', coul: tri ? 'var(--texte)' : 'var(--second)' });
+const cut = (a) => a.length > 2 ? a.slice(0, 2).concat(['+' + (a.length - 2)]) : a;
+const P = (nom, cats, ville, connu, n, courriers, contact) => ({ nom: nom, cats: cats, ville: ville, rel: connu ? '✓ Connu' : 'À rencontrer', relCls: connu ? 'p ok' : 'p', n: n, courriers: cut(courriers), contact: contact });
+return {
+colonnes: [C('Nom'), C('Catégories'), C('Ville'), C('Relation'), C('Adressés', 'descending', 'right'), C('Courriers'), C('Contact')],
+pros: [
+P('Claire Dumas', ['Ostéopathe'], 'Villefranche-de-L.', true, 6, ['Présentation 2025', 'Stage de mars', 'Vœux 2026'], 'nov. 2026'),
+P('Antoine Vidal', ['Médecin généraliste'], 'Castelnaudary', true, 4, ['Présentation 2025', 'Stage de mars'], 'oct. 2026'),
+P('Sabine Roques', ['Ostéopathe', 'Étiopathe'], 'Revel', true, 3, ['Présentation 2025'], 'sept. 2026'),
+P('Julien Marty', ['Médecin généraliste'], 'Baziège', true, 3, ['Présentation 2025', 'Vœux 2026'], 'janv. 2026'),
+P('Hélène Fourcade', ['Ostéopathe'], 'Toulouse', true, 2, ['Stage de mars'], 'oct. 2026'),
+P('Pierre Azéma', ['Médecin généraliste'], 'Villefranche-de-L.', false, 2, ['Présentation 2025', 'Stage de mars', 'Vœux 2026', 'Relance juin'], 'juin 2026'),
+P('Nathalie Bories', ['Ostéopathe'], 'Castanet-Tolosan', true, 2, ['Présentation 2025'], 'mai 2026'),
+P('MSP du Lauragais', ['Médecin généraliste', 'Kiné'], 'Villefranche-de-L.', false, 1, ['Présentation 2025', 'Relance juin'], 'juin 2026'),
+P('Laurent Cazeneuve', ['Médecin généraliste'], 'Montgiscard', true, 1, ['Vœux 2026'], 'janv. 2026'),
+P('Marion Delpech', ['Ostéopathe'], 'Avignonet', false, 1, ['Présentation 2025'], 'mars 2026'),
+P('Olivier Rességuier', ['Médecin généraliste'], 'Toulouse', true, 1, ['Stage de mars'], 'oct. 2026'),
+P('Agnès Pujol', ['Ostéopathe', 'Naturopathe'], 'Revel', false, 1, ['Présentation 2025'], 'févr. 2026')
+]
+};
 }

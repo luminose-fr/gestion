@@ -77,6 +77,22 @@ body{margin:0}
 .app .grp{display:flex;padding:3px;gap:2px;border-radius:10px;background:var(--bas)}
 .app .grp button{height:34px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--second);font-weight:500;cursor:pointer;white-space:nowrap}
 .app .grp button[aria-checked="true"]{background:var(--surface);color:var(--texte);font-weight:600;box-shadow:var(--ombre),0 0 0 1px var(--bord)}
+.app .tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:5px;background:var(--doux);color:var(--texte);font-size:12px;font-weight:500;line-height:22px;white-space:nowrap}
+.app .tag button{border:0;background:none;padding:0 0 0 2px;color:var(--second);font-size:14px;line-height:1;cursor:pointer}
+.app .tag button:hover{color:var(--texte)}
+.app .multi{min-height:40px;padding:5px 8px;border-radius:8px;border:1px solid var(--champb);background:var(--champf);box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:4px;cursor:text}
+.app .multi:hover{border-color:var(--champ)}
+.app .multi.ouv{border-color:var(--marque);background:var(--surface);outline:2px solid var(--marque);outline-offset:-1px}
+.app .multi input{flex:1 0 80px;min-width:80px;height:28px;border:0;background:none;font:inherit;color:var(--texte);padding:0 4px;outline:0}
+.app .multi input::placeholder{color:var(--second)}
+.app .cb{position:relative}
+.app .menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;background:var(--surface);border:1px solid var(--bord);border-radius:10px;box-shadow:0 8px 28px rgba(35,26,46,.16);padding:6px;display:flex;flex-direction:column;gap:1px;max-height:330px;overflow:auto}
+.sombre .menu{box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.app .menu .t{padding:6px 10px 4px;font-size:12px;color:var(--second);font-weight:500}
+.app .menu .o{display:flex;align-items:center;gap:10px;min-height:34px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.app .menu .o:hover,.app .menu .o[aria-selected="true"]{background:var(--survol)}
+.app .menu .o .s{margin-left:auto;font-variant-numeric:tabular-nums}
+.app .menu .cr{color:var(--marque);font-weight:600}
 @media (prefers-reduced-motion:reduce){.app *{transition:none!important}}
 .app :focus-visible{outline:2px solid var(--marque);outline-offset:2px}
 .tel .f{height:44px;font-size:16px}.tel .b{height:44px}
@@ -88,7 +104,7 @@ body{margin:0}
 <header class="top"><a href="Clients.dc.html" class="fil">Clients ›</a><h1>Camille Martin</h1><span style="flex: 1"></span><a href="RendezVous.dc.html" class="b">Poser un rendez-vous</a></header>
 <div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 20px">
 <div style="display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: center">
-<span>34 ans</span>
+<span style="font-weight: 600">34 ans</span>
 <a href="tel:0600000001" class="lien">06 00 00 00 01</a>
 <a href="mailto:camille.martin@exemple.fr" class="lien">camille.martin@exemple.fr</a>
 <span class="s">Venue par Google Ads · mot-clé : accompagnement Toulouse</span>
@@ -145,8 +161,8 @@ const P = (t, cls) => ({ t: t, cls: cls });
 const S = (quand, quoi, montant, p) => ({ quand: quand, quoi: quoi, montant: montant, pastilles: p });
 return {
 cartes: [
-{ titre: 'Identité et coordonnées', lignes: L([['Civilité', 'Mme'], ['Adresse', 'Villefranche-de-Lauragais']]), vide: 'Compléter : naissance, profession' },
-{ titre: 'Provenance et liens', lignes: L([['Origine', 'Google Ads · accompagnement Toulouse'], ['A recommandé', 'Léo Martin']]), vide: '' },
+{ titre: 'Identité et coordonnées', lignes: L([['Âge', '34 ans · née le 14 mars 1992'], ['Civilité', 'Mme'], ['Adresse', 'Villefranche-de-Lauragais']]), vide: 'Compléter : profession' },
+{ titre: 'Provenance et liens', lignes: L([['Origine', 'Google Ads · accompagnement Toulouse'], ['Recommandée par', 'Léo Martin']]), vide: '' },
 { titre: 'Personne de confiance', lignes: L([['Nom', 'Hélène Martin, sa sœur'], ['Téléphone', '06 00 00 00 09']]), vide: '' },
 { titre: 'Notes de la fiche', lignes: L([['', 'Préfère les séances du matin. Ne pas appeler avant 9 h.']]), vide: '' }
 ],

@@ -1,0 +1,65 @@
+@title Clients, toutes les fiches
+@size 1440 1060
+@body
+@@MAC@@
+@@NAV clients@@
+@@MAIN@@
+@@TOP@@<h1>Clients</h1><nav class="ong" role="tablist" aria-label="Vues"><a role="tab" aria-selected="false" href="Clients.dc.html">Récents</a><a role="tab" aria-selected="true" href="ClientsToutes.dc.html">Toutes les fiches <span class="n">512</span></a></nav><span style="flex: 1"></span><a href="NouvelleFiche.dc.html" class="b">Nouvelle fiche</a>@@/TOP@@
+<div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+<label for="filtrec" style="position: absolute; left: -9999px">Filtrer les fiches</label>
+<input id="filtrec" class="f" type="search" placeholder="Nom, e-mail, téléphone" style="width: 260px">
+<button type="button" class="b o" aria-pressed="true" aria-haspopup="menu">Statut : en cours <span aria-hidden="true">×</span></button>
+<button type="button" class="b o" aria-haspopup="menu">Ville ▾</button>
+<button type="button" class="b o" aria-pressed="true" aria-haspopup="menu">Provenance : Google Ads <span aria-hidden="true">×</span></button>
+<button type="button" class="b o" aria-haspopup="menu">Fiche créée ▾</button>
+<button type="button" class="b d p">Tout effacer</button>
+<span style="flex: 1"></span>
+<span class="s"><span style="font-weight: 600; color: var(--texte)">48</span> fiches sur 512</span>
+</div>
+<div class="c" style="overflow-x: auto">
+<table style="width: 100%; min-width: 900px; border-collapse: collapse; text-align: left; white-space: nowrap">
+<thead><tr class="e">
+<sc-for list="{{colonnes}}" as="c" hint-placeholder-count="6"><th scope="col" aria-sort="{{c.tri}}" style="padding: 0; font: inherit; text-align: {{c.align}}"><button type="button" style="width: 100%; height: 40px; padding: 0 16px; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: {{c.coul}}; text-align: {{c.align}}; cursor: pointer">{{c.nom}} <span aria-hidden="true">{{c.fleche}}</span></button></th></sc-for>
+</tr></thead>
+<tbody>
+<sc-for list="{{fiches}}" as="f" hint-placeholder-count="12">
+<tr class="l">
+<td style="padding: 0"><a href="Fiche.dc.html" class="nom" style="display: block; padding: 10px 16px; font-weight: 600">{{f.nom}}</a></td>
+<td style="padding: 10px 16px">{{f.ville}}</td>
+<td style="padding: 10px 16px" class="s">{{f.prov}}</td>
+<td style="padding: 10px 16px; text-align: right">{{f.n}}</td>
+<td style="padding: 10px 16px">{{f.derniere}}</td>
+<td style="padding: 10px 16px">{{f.prochaine}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<div class="l" style="padding: 10px 16px; display: flex; align-items: center; gap: 12px"><span class="s" style="flex: 1">1 – 12 sur 48</span><button type="button" class="b o p">Afficher les 36 suivantes</button></div>
+</div>
+<p class="s">« En cours » : une séance dans les 60 derniers jours ou à venir. Les filtres et le tri restent tels que vous les avez laissés.</p>
+</div>
+</main>
+</div>
+@logic
+vals() {
+const C = (nom, tri, align) => ({ nom: nom, tri: tri || 'none', align: align || 'left', fleche: tri === 'descending' ? '↓' : tri === 'ascending' ? '↑' : '', coul: tri ? 'var(--texte)' : 'var(--second)' });
+const F = (nom, ville, kw, n, derniere, prochaine) => ({ nom: nom, ville: ville, prov: 'Google Ads · ' + kw, n: n, derniere: derniere, prochaine: prochaine || '—' });
+return {
+colonnes: [C('Nom'), C('Ville'), C('Provenance'), C('Séances', null, 'right'), C('Dernière séance', 'descending'), C('Prochaine')],
+fiches: [
+F('Nadia Benali', 'Castelnaudary', 'gestion des émotions', 5, 'mer. 25 nov.', 'auj., 14:00'),
+F('Élodie Garcia', 'Villefranche-de-L.', 'anxiété', 4, 'jeu. 26 nov.', 'jeu. 3 déc.'),
+F('Marc Fabre', 'Toulouse', 'hypnose', 7, 'mar. 24 nov.'),
+F('Camille Martin', 'Villefranche-de-L.', 'accompagnement Toulouse', 9, 'lun. 23 nov.', 'lun. 30 nov.'),
+F('Inès Moreau', 'Revel', 'breathwork', 2, 'ven. 20 nov.', 'ven. 4 déc.'),
+F('Hugo Lambert', 'Toulouse', 'hypnose arrêt tabac', 1, 'mer. 18 nov.', 'mer. 2 déc.'),
+F('Camille Roux', 'Toulouse', 'stress travail', 2, 'jeu. 5 nov.'),
+F('Antoine Girard', 'Baziège', 'deuil', 4, 'mar. 3 nov.'),
+F('Manon Blanc', 'Castanet-Tolosan', 'confiance en soi', 2, 'mer. 28 oct.'),
+F('Yasmine Haddad', 'Toulouse', 'anxiété', 5, 'lun. 19 oct.'),
+F('Louis Chevalier', 'Montgiscard', 'sommeil', 1, 'jeu. 8 oct.'),
+F('Clara Dupuis', 'Villefranche-de-L.', 'gestion des émotions', 3, 'mar. 6 oct.', 'mar. 15 déc.')
+]
+};
+}

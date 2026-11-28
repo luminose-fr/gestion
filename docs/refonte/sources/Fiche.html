@@ -7,7 +7,7 @@
 @@TOP@@<a href="Clients.dc.html" class="fil">Clients ›</a><h1>Camille Martin</h1><span style="flex: 1"></span><a href="RendezVous.dc.html" class="b">Poser un rendez-vous</a>@@/TOP@@
 <div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 20px">
 <div style="display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: center">
-<span>34 ans</span>
+<span style="font-weight: 600">34 ans</span>
 <a href="tel:0600000001" class="lien">06 00 00 00 01</a>
 <a href="mailto:camille.martin@exemple.fr" class="lien">camille.martin@exemple.fr</a>
 <span class="s">Venue par Google Ads · mot-clé : accompagnement Toulouse</span>
@@ -58,8 +58,8 @@ const P = (t, cls) => ({ t: t, cls: cls });
 const S = (quand, quoi, montant, p) => ({ quand: quand, quoi: quoi, montant: montant, pastilles: p });
 return {
 cartes: [
-{ titre: 'Identité et coordonnées', lignes: L([['Civilité', 'Mme'], ['Adresse', 'Villefranche-de-Lauragais']]), vide: 'Compléter : naissance, profession' },
-{ titre: 'Provenance et liens', lignes: L([['Origine', 'Google Ads · accompagnement Toulouse'], ['A recommandé', 'Léo Martin']]), vide: '' },
+{ titre: 'Identité et coordonnées', lignes: L([['Âge', '34 ans · née le 14 mars 1992'], ['Civilité', 'Mme'], ['Adresse', 'Villefranche-de-Lauragais']]), vide: 'Compléter : profession' },
+{ titre: 'Provenance et liens', lignes: L([['Origine', 'Google Ads · accompagnement Toulouse'], ['Recommandée par', 'Léo Martin']]), vide: '' },
 { titre: 'Personne de confiance', lignes: L([['Nom', 'Hélène Martin, sa sœur'], ['Téléphone', '06 00 00 00 09']]), vide: '' },
 { titre: 'Notes de la fiche', lignes: L([['', 'Préfère les séances du matin. Ne pas appeler avant 9 h.']]), vide: '' }
 ],

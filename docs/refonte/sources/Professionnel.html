@@ -1,26 +1,31 @@
 @title Fenêtre d’un professionnel
-@size 720 900
+@size 720 960
 @body
 @@WIN@@
-<div style="padding: 20px 24px 12px; display: flex; align-items: flex-start; gap: 12px"><div style="flex: 1"><h1>Claire Dumas</h1><p class="s">Ostéopathe · 4 personnes adressées</p></div><span class="p ok">✓ Connue</span></div>
+<div style="padding: 20px 24px 12px; display: flex; align-items: flex-start; gap: 12px"><div style="flex: 1"><h1>Claire Dumas</h1><p class="s">Ostéopathe · 6 personnes adressées · dernière le 18 novembre</p></div><span class="p ok">✓ Connue</span></div>
 <div style="padding: 8px 24px 16px; display: flex; flex-direction: column; gap: 16px">
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-<div style="display: flex; flex-direction: column; gap: 4px"><label for="pnom" style="font-weight: 500">Nom</label><input id="pnom" class="f" type="text" value="Claire Dumas"></div>
-<div style="display: flex; flex-direction: column; gap: 4px"><label for="pville" style="font-weight: 500">Ville</label><input id="pville" class="f" type="text" value="Villefranche-de-Lauragais"></div>
-<div style="display: flex; flex-direction: column; gap: 4px"><label for="ptel" style="font-weight: 500">Téléphone</label><input id="ptel" class="f" type="tel" value="05 00 00 00 11"></div>
-<div style="display: flex; flex-direction: column; gap: 4px"><label for="pmail" style="font-weight: 500">E-mail</label><input id="pmail" class="f" type="email" value="claire.dumas@exemple.fr"></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="pnom">Nom</label><input id="pnom" class="f" type="text" value="Claire Dumas"></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="pville">Ville</label><input id="pville" class="f" type="text" value="Villefranche-de-Lauragais"></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="ptel">Téléphone</label><input id="ptel" class="f" type="tel" value="05 00 00 00 11"></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="pmail">E-mail</label><input id="pmail" class="f" type="email" value="claire.dumas@exemple.fr"></div>
 </div>
-<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-weight: 500">Catégories</span>
-<div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" aria-pressed="true" class="b o p" style="background: var(--actif)">✓ Ostéopathe</button><button type="button" aria-pressed="false" class="b o p" style="font-weight: 500">Médecin généraliste</button><button type="button" aria-pressed="false" class="b o p" style="font-weight: 500">Psychologue</button><button type="button" aria-pressed="false" class="b o p" style="font-weight: 500">Sage-femme</button><button type="button" class="b d p">Autre…</button></div></div>
-<div style="display: flex; align-items: center; gap: 12px"><span style="flex: 1"><span style="font-weight: 500">Relation</span><br><span class="s">« Connu » : vous vous êtes déjà parlé.</span></span>
-<div role="radiogroup" aria-label="Relation" style="display: flex; gap: 6px"><button type="button" role="radio" aria-checked="true" class="b o p" style="background: var(--actif)">✓ Connue</button><button type="button" role="radio" aria-checked="false" class="b o p" style="font-weight: 500">À rencontrer</button></div></div>
-<details class="c" style="padding: 12px 16px" open="open"><summary style="font-weight: 600"><span style="flex: 1">Courriers de prospection</span><span class="s" style="font-weight: 400">2 envoyés</span></summary>
-<div style="padding-top: 10px; display: flex; flex-direction: column; gap: 6px">
-<div style="display: flex; gap: 12px; align-items: center"><span class="s" style="width: 100px">3 mars</span><span style="flex: 1">Présentation de l’accompagnement</span><span class="p ok">✓ Réponse reçue</span></div>
-<div style="display: flex; gap: 12px; align-items: center"><span class="s" style="width: 100px">12 oct.</span><span style="flex: 1">Annonce du stage de mars</span><span class="p">Sans réponse</span></div>
-<button type="button" class="b o p" style="align-self: flex-start; margin-top: 4px">Noter un courrier</button>
-</div></details>
-<details class="c" style="padding: 12px 16px"><summary style="font-weight: 600"><span style="flex: 1">Personnes adressées</span><span class="s" style="font-weight: 400">4 · ouvre leurs fiches</span></summary></details>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="pcat">Catégories</label>
+<div class="multi"><span class="tag">Ostéopathe <button type="button" aria-label="Retirer Ostéopathe">×</button></span><input id="pcat" type="text" placeholder="" role="combobox" aria-expanded="false"></div></div>
+<div style="display: flex; align-items: center; gap: 12px"><span style="flex: 1"><span style="font-size: 13px; font-weight: 500; color: var(--second)">Relation</span><br><span class="s">« Connue » : vous vous êtes déjà parlé.</span></span>
+<div class="grp" role="radiogroup" aria-label="Relation"><button type="button" role="radio" aria-checked="true">Connue</button><button type="button" role="radio" aria-checked="false">À rencontrer</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="pcour">Courriers envoyés</label>
+<div class="cb">
+<div class="multi ouv"><sc-for list="{{courriers}}" as="t" hint-placeholder-count="3"><span class="tag">{{t}} <button type="button" aria-label="Retirer">×</button></span></sc-for><input id="pcour" type="text" value="re" role="combobox" aria-expanded="true" aria-controls="lcour" aria-autocomplete="list"></div>
+<div class="menu" id="lcour" role="listbox" aria-label="Courriers">
+<div class="t">Choisir un courrier ou en créer un</div>
+<sc-for list="{{options}}" as="o" hint-placeholder-count="3"><div class="o" role="option" aria-selected="{{o.sel}}"><span class="tag">{{o.t}}</span><span class="s">{{o.n}}</span></div></sc-for>
+<div class="o cr" role="option" aria-selected="false">Créer <span class="tag">re</span></div>
+</div>
+</div>
+<span class="s">Un courrier = un envoi groupé. Le même tag sert à tous les destinataires, d’où le compte à droite.</span></div>
+<details class="c" style="padding: 12px 16px"><summary style="font-weight: 600"><span style="flex: 1">Personnes adressées</span><span class="s" style="font-weight: 400">6 · ouvre leurs fiches</span></summary></details>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="pnote">Notes</label><textarea id="pnote" class="f" rows="2" style="height: auto; padding: 10px 12px; font: inherit; resize: vertical">Cabinet partagé avec deux kinés. Préfère être contactée par e-mail.</textarea></div>
 </div>
 <div class="l" style="padding: 16px 24px; display: flex; align-items: center; gap: 8px">
 <button type="button" class="b d" style="color: var(--erreur)">Supprimer</button><span style="flex: 1"></span>
@@ -28,3 +33,11 @@
 </div>
 </div>
 </div>
+@logic
+vals() {
+const O = (t, n, sel) => ({ t: t, n: n + ' envois', sel: sel ? 'true' : 'false' });
+return {
+courriers: ['Présentation 2025', 'Stage de mars', 'Vœux 2026'],
+options: [O('Relance juin', 41, true), O('Rencontre maison de santé', 9), O('Présentation 2024 (ancienne)', 63)]
+};
+}

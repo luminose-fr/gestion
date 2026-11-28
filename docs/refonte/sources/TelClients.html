@@ -4,31 +4,33 @@
 @@TEL@@
 <header style="padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 10px">
 <div style="display: flex; align-items: center; gap: 8px"><h1 style="flex: 1; padding-left: 4px">Clients</h1><a href="TelNouvelleFiche.dc.html" class="b">Nouvelle fiche</a></div>
-<label for="rech" style="position: absolute; left: -9999px">Nom, e-mail ou téléphone</label>
-<input id="rech" class="f" type="search" placeholder="Nom, e-mail ou téléphone">
+<label for="rech" style="position: absolute; left: -9999px">Chercher parmi les 512 fiches</label>
+<input id="rech" class="f" type="search" placeholder="Chercher parmi les 512 fiches">
 </header>
-<div style="flex: 1; min-height: 0; overflow: hidden; padding: 0 16px">
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{sections}}" as="s" hint-placeholder-count="3">
+<section>
+<div style="padding: 0 4px 6px; display: flex; align-items: baseline"><h2 class="e" style="flex: 1">{{s.titre}}</h2><span class="s">{{s.n}}</span></div>
 <div class="c">
-<sc-for list="{{clients}}" as="c" hint-placeholder-count="8">
-<a href="TelFiche.dc.html" class="{{c.cls}}" style="min-height: 60px; box-sizing: border-box; padding: 8px 14px; display: flex; align-items: center; gap: 10px">
-<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">{{c.nom}}</span><span class="s">{{c.ville}} · {{c.n}}</span><span class="s">{{c.quand}}</span></span>
-<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
+<sc-for list="{{s.lignes}}" as="c" hint-placeholder-count="3">
+<a href="TelFiche.dc.html" class="{{c.cls}}" style="min-height: 52px; box-sizing: border-box; padding: 7px 14px; display: flex; align-items: center; gap: 10px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">{{c.nom}}</span><span class="s" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.detail}}</span></span>
+<span class="s" style="color: var(--texte); font-weight: 500; white-space: nowrap">{{c.quand}}</span>
 </a>
 </sc-for>
 </div>
+</section>
+</sc-for>
+<a href="TelClients.dc.html" class="c" style="min-height: 48px; padding: 0 14px; display: flex; align-items: center; font-weight: 600; color: var(--marque)"><span style="flex: 1">Toutes les fiches</span><span class="s">512 ›</span></a>
 </div>
 @@TAB clients@@
 </div>
 @logic
 vals() {
-const c = (nom, ville, n, quand, i) => ({ nom: nom, ville: ville, n: n, quand: quand });
-return { clients: [
-c('Nadia Benali', 'Castelnaudary', '12 séances', 'Prochaine : aujourd’hui, 14 h 00'),
-c('Marc Fabre', 'Toulouse', '7 séances', 'Dernière : mardi 24 novembre'),
-c('Élodie Garcia', 'Villefranche-de-Lauragais', '4 séances', 'Dernière : hier, 15 h 30'),
-c('Sophie Lacombe', 'Castelnaudary', 'aucune séance', 'Dernière : mardi 24 novembre (absente)'),
-c('Camille Martin', 'Villefranche-de-Lauragais', '9 séances', 'Prochaine : lundi 30 novembre, 9 h 00'),
-c('Thomas Petit', 'Toulouse', 'aucune séance', 'Prochaine : aujourd’hui, 16 h 30'),
-c('Camille Roux', 'Toulouse', '2 séances', 'Dernière : jeudi 5 novembre')
-].map((x, i) => ({ ...x, cls: i ? 'l' : '' })) };
+const L = (a) => a.map((x, i) => ({ nom: x[0], detail: x[1], quand: x[2], cls: i ? 'l' : '' }));
+return { sections: [
+{ titre: 'À venir', n: '23 · 14 jours', lignes: L([['Julien Roux', 'Rencontre · première fois', 'auj. 11:00'], ['Nadia Benali', 'Séance · 6e', 'auj. 14:00'], ['Thomas Petit', 'Rencontre · première fois', 'auj. 16:30']]) },
+{ titre: 'Nouvelles personnes', n: '9 · 30 jours', lignes: L([['Julien Roux', 'Google Ads · arrêt tabac', '25 nov.'], ['Sophie Lacombe', 'Par Claire Dumas, ostéopathe', '18 nov.']]) },
+{ titre: 'Vues récemment', n: '41 · 30 jours', lignes: L([['Élodie Garcia', '4 séances', 'jeu. 26'], ['Marc Fabre', '7 séances · rien de prévu', 'mar. 24']]) }
+] };
 }

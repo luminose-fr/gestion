@@ -27,6 +27,7 @@ professionnels.get('/', async (c) => c.json({
     id: p.id, nom: p.nom, categories: liste(p.categories), specialisation: p.specialisation, adresse: p.adresse,
     codePostal: p.code_postal, ville: p.ville, telephone: p.telephone, email: p.email, siteWeb: p.site_web,
     note: p.note, connu: Number(p.connu) === 1, courriers: liste(p.courriers), personnesRecues: Number(p.personnes_recues),
+    derniereAdresseeLe: iso((p.derniere_adressee as number | null) ?? null),
     modifieLe: iso(p.updated_at as number),
   })),
 }));

@@ -1,0 +1,106 @@
+@title Une fiche, en modification
+@size 1440 1080
+@props {"ouvert": "origine"}
+@body
+@@MAC@@
+@@NAV clients@@
+@@MAIN@@
+@@TOP@@<a href="Clients.dc.html" class="fil">Clients ›</a><h1>Camille Martin</h1><span style="flex: 1"></span><a href="RendezVous.dc.html" class="b">Poser un rendez-vous</a>@@/TOP@@
+<div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: center">
+<span style="font-weight: 600">34 ans</span>
+<a href="tel:0600000001" class="lien">06 00 00 00 01</a>
+<a href="mailto:camille.martin@exemple.fr" class="lien">camille.martin@exemple.fr</a>
+<span class="s">Venue par Google Ads · mot-clé : accompagnement Toulouse</span>
+</div>
+<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start">
+<div style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section class="c mod" style="padding: 14px 20px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 32px"><h2 class="e" style="flex: 1">Identité et coordonnées</h2><span class="s">en modification</span></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="civ">Civilité</label><input id="civ" class="f" type="text" value="Mme"></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="adr">Adresse</label><input id="adr" class="f" type="text" value="Villefranche-de-Lauragais"></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="nais">Date de naissance</label>
+<div class="multi" style="flex-wrap: nowrap; padding-right: 12px"><input id="nais" type="text" value="14/03/1992" inputmode="numeric" aria-describedby="age" style="flex: 1 1 auto"><span id="age" style="font-weight: 600; white-space: nowrap">34 ans</span></div></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500; color: var(--second)">Si la date est inconnue</span>
+<button type="button" class="b o" style="justify-content: flex-start">Ne saisir que l’âge</button></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="prof">Profession</label><input id="prof" class="f" type="text" placeholder=""></div>
+</div>
+<p class="s">L’âge se calcule pendant la frappe, et se met à jour tout seul chaque année. Avec « Ne saisir que l’âge », la fiche affiche « environ 34 ans » et l’âge avance d’un an chaque année à la date de saisie.</p>
+</section>
+<section class="c mod" style="padding: 14px 20px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 32px"><h2 class="e" style="flex: 1">Provenance et liens</h2><span class="s">en modification</span></div>
+
+<div style="display: grid; grid-template-columns: 200px 1fr; gap: 12px; align-items: start">
+<label for="orig" style="padding-top: 10px">Origine</label>
+<div class="cb">
+<sc-if value="{{origine.ouvert}}" hint-placeholder-val="{{ true }}">
+<div class="multi ouv"><sc-if value="{{origine.choisi}}" hint-placeholder-val="{{ true }}"><span class="tag">{{origine.choisi}}</span></sc-if><input id="orig" type="text" value="{{origine.saisie}}" placeholder="Chercher ou créer une origine" role="combobox" aria-expanded="true" aria-controls="lorig" aria-autocomplete="list"></div>
+<div class="menu" id="lorig" role="listbox" aria-label="Origines">
+<div class="t">{{origine.aide}}</div>
+<sc-for list="{{origine.options}}" as="o" hint-placeholder-count="6"><div class="o" role="option" aria-selected="{{o.sel}}"><span class="tag">{{o.t}}</span><span class="s">{{o.n}}</span></div></sc-for>
+<sc-if value="{{origine.creer}}" hint-placeholder-val="{{ false }}"><div class="o cr" role="option" aria-selected="false">Créer <span class="tag">{{origine.creer}}</span></div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{origine.ferme}}" hint-placeholder-val="{{ false }}">
+<div class="multi"><span class="tag">Google Ads</span><input id="orig" type="text" role="combobox" aria-expanded="false" aria-label="Origine"></div>
+</sc-if>
+</div>
+
+<sc-if value="{{origine.motcle}}" hint-placeholder-val="{{ true }}"><label for="mot" style="padding-top: 10px">Mot-clé</label><div style="display: flex; flex-direction: column; gap: 4px"><input id="mot" class="f" type="text" value="accompagnement Toulouse"><span class="s">Ce champ n’existe que pour l’origine Google Ads.</span></div></sc-if>
+
+<label for="pro" style="padding-top: 10px">Adressée par un professionnel</label>
+<div class="cb">
+<sc-if value="{{pro.ouvert}}" hint-placeholder-val="{{ false }}">
+<div class="multi ouv"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="margin-left: 4px; color: var(--second)"><path d="M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3"/></svg><input id="pro" type="text" value="dum" role="combobox" aria-expanded="true" aria-controls="lpro" aria-autocomplete="list"></div>
+<div class="menu" id="lpro" role="listbox" aria-label="Professionnels">
+<div class="t">3 sur 214 · nom, ville ou catégorie</div>
+<sc-for list="{{pro.resultats}}" as="r" hint-placeholder-count="3"><div class="o" role="option" aria-selected="{{r.sel}}" style="align-items: flex-start; padding: 7px 10px"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 600">{{r.nom}}</span><span class="s" style="margin: 0">{{r.detail}}</span></span><span class="s">{{r.n}}</span></div></sc-for>
+<div class="l" style="margin: 4px -6px 0; padding: 4px 6px 0"><div class="o cr" role="option" aria-selected="false">Nouveau professionnel « dum… »</div></div>
+</div>
+</sc-if>
+<sc-if value="{{pro.ferme}}" hint-placeholder-val="{{ true }}">
+<div class="multi"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="margin-left: 4px; color: var(--second)"><path d="M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3"/></svg><input id="pro" type="text" placeholder="Chercher parmi les 214 professionnels" role="combobox" aria-expanded="false"></div>
+</sc-if>
+</div>
+
+<label for="pers" style="padding-top: 10px">Recommandée par</label>
+<div class="multi"><span class="tag">Léo Martin <button type="button" aria-label="Retirer Léo Martin">×</button></span><input id="pers" type="text" placeholder="" role="combobox" aria-expanded="false" aria-label="Chercher une personne parmi les fiches"></div>
+
+<span class="s" style="line-height: 22px">A recommandé</span><span class="s" style="line-height: 22px">personne pour l’instant · se remplit depuis les autres fiches</span>
+</div>
+
+<div class="l" style="margin: 2px -20px -16px; padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px"><button type="button" class="b d">Annuler</button><button type="button" class="b">Enregistrer</button></div>
+</section>
+
+<section class="c" style="padding: 14px 20px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 32px"><h2 class="e" style="flex: 1">Personne de confiance</h2><button type="button" class="b d p">Modifier</button></div>
+<div style="display: grid; grid-template-columns: 150px 1fr; gap: 12px"><span class="s">Nom</span><span>Hélène Martin, sa sœur</span></div>
+</section>
+</div>
+
+<div style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section class="c" style="padding: 14px 20px 16px; display: flex; flex-direction: column; gap: 8px"><h2 class="e">Séances</h2><span class="s">4 réalisées · 2 à venir · la liste est identique à la fiche en lecture</span></section>
+<p class="s">Les deux cartes sont montrées ouvertes ensemble pour la maquette. Dans l’écran, une seule carte passe en modification à la fois.</p>
+</div>
+</div>
+</div>
+</main>
+</div>
+@logic
+vals() {
+const o = this.props.ouvert || 'origine';
+const O = (t, n, sel) => ({ t: t, n: String(n), sel: sel ? 'true' : 'false' });
+const toutes = [O('Google Ads', 214, true), O('Bouche-à-oreille', 121), O('Professionnel de santé', 68), O('Instagram', 32), O('Recherche Google (hors annonce)', 29), O('Annuaire Psychologies', 12), O('Salon bien-être de Revel', 6), O('Conférence à la médiathèque', 3)];
+const origine = o === 'origine'
+? { ouvert: true, ferme: false, choisi: 'Google Ads', saisie: '', aide: '8 origines déjà utilisées · les plus fréquentes en haut', options: toutes, creer: '', motcle: true }
+: o === 'creer'
+? { ouvert: true, ferme: false, choisi: '', saisie: 'salon', aide: 'Origines qui contiennent « salon »', options: [O('Salon bien-être de Revel', 6, true)], creer: 'salon', motcle: false }
+: { ouvert: false, ferme: true, choisi: '', saisie: '', aide: '', options: [], creer: '', motcle: true };
+const R = (nom, detail, n, sel) => ({ nom: nom, detail: detail, n: n, sel: sel ? 'true' : 'false' });
+const pro = o === 'pro'
+? { ouvert: true, ferme: false, resultats: [R('Claire Dumas', 'Ostéopathe · Villefranche-de-L.', '6 adressées', true), R('Bernard Dumoulin', 'Médecin généraliste · Revel', '1 adressée'), R('Cabinet Dumont', 'Kiné · Castanet-Tolosan', '')] }
+: { ouvert: false, ferme: true, resultats: [] };
+return { origine: origine, pro: pro };
+}

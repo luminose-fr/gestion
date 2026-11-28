@@ -15,6 +15,7 @@ import {
   rechercherFiches, fichesSemblables, creerFiche, modifierFiche, lireFiche, ficheExiste, type ChampsFiche,
 } from '../clients/fiches';
 import { lireNoteFiche, ecrireNoteFiche, lireConfiance, ecrireConfiance } from '../clients/sensible';
+import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../clients/recents';
 import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif } from './clients-commun';
 
 export const clients = famille();
@@ -50,6 +51,39 @@ clients.post('/recherche', async (c) => {
   });
 });
 
+const ligneEnSortie = (l: LigneRecente) => ({
+  id: l.id, prenom: l.prenom, nom: l.nom, ville: l.ville, origine: l.origine, creeeLe: iso(l.creeeLe),
+  derniere: iso(l.derniere), prochaine: iso(l.prochaine), nbSeances: l.nbSeances, premiereFois: l.premiereFois, aReprogrammer: l.aReprogrammer,
+});
+
+// ─── Récents, Toutes les fiches, les valeurs (lot 06) ───────────────────────
+
+clients.get('/recents', async (c) => {
+  const maintenant = Date.now();
+  const sections = await lireRecents(baseClients(c.env), maintenant);
+  return c.json(Object.fromEntries(Object.entries(sections).map(([s, { lignes, total }]) => [s, { total, lignes: lignes.map(ligneEnSortie) }])));
+});
+
+const Toutes = z.strictObject({
+  q: z.string().max(200).optional(),
+  statut: z.enum(['en_cours', 'en_pause', 'jamais']).optional(),
+  ville: z.string().max(80).optional(),
+  provenance: z.string().max(80).optional(),
+  creee: z.enum(['30j', '90j', 'an']).optional(),
+  section: z.enum(['avenir', 'nouvelles', 'vues', 'sans_suite']).optional(),
+  tri: z.enum(['nom', 'ville', 'provenance', 'seances', 'derniere', 'prochaine']).optional(),
+  sens: z.enum(['asc', 'desc']).optional(),
+  page: z.number().int().min(0).max(1000).optional(),
+});
+
+clients.post('/toutes', async (c) => {
+  const filtres = await corps(c, Toutes);
+  const r = await lireToutes(baseClients(c.env), filtres, Date.now());
+  return c.json({ ...r, fiches: r.fiches.map(ligneEnSortie) });
+});
+
+clients.get('/valeurs', async (c) => c.json(await valeursFiches(baseClients(c.env))));
+
 const Semblables = z.strictObject({
   prenom: z.string().max(80).default(''), nom: z.string().max(80).default(''), email: z.string().max(254).default(''),
 });
@@ -74,6 +108,8 @@ const CHAMPS_FICHE = {
   email: emailFacultatif.optional(),
   telephone: texte(30).optional(),
   dateNaissance: dateSimple.nullable().optional(),
+  anneeNaissanceEstimee: z.number().int().min(1880).max(2100).nullable().optional(),
+  naissanceApprox: z.boolean().optional(),
   profession: texte(120).optional(),
   adresse: texte(200).optional(),
   codePostal: texte(12).optional(),
@@ -100,9 +136,12 @@ clients.post('/', async (c) => {
   return c.json({ id }, 201);
 });
 
-/** L'âge, en années révolues, calculé et jamais rangé (modèle §4). */
-const age = (dateNaissance: string | null, maintenant: number): number | null => {
-  if (!dateNaissance) return null;
+/**
+ * L'âge, en années révolues, calculé et jamais rangé (modèle §4). Sans date,
+ * l'année estimée (« Ne saisir que l'âge », lot 06) donne un âge approché.
+ */
+const age = (dateNaissance: string | null, maintenant: number, anneeEstimee: number | null = null): number | null => {
+  if (!dateNaissance) return anneeEstimee ? new Date(maintenant).getUTCFullYear() - anneeEstimee : null;
   const [a, m, j] = dateNaissance.split('-').map(Number);
   const auj = new Date(maintenant);
   let ans = auj.getUTCFullYear() - a;
@@ -116,7 +155,8 @@ clients.get('/:id', async (c) => {
   const f = lue.fiche;
   return c.json({
     id: f.id, civilite: f.civilite, prenom: f.prenom, nom: f.nom, email: f.email, telephone: f.telephone,
-    dateNaissance: f.date_naissance, age: age(f.date_naissance as string | null, Date.now()),
+    dateNaissance: f.date_naissance, age: age(f.date_naissance as string | null, Date.now(), (f.annee_naissance_estimee as number | null) ?? null),
+    anneeNaissanceEstimee: f.annee_naissance_estimee ?? null, naissanceApprox: !f.date_naissance && Number(f.naissance_approx) === 1,
     profession: f.profession, adresse: f.adresse, codePostal: f.code_postal, ville: f.ville, pays: f.pays,
     origine: f.origine, motCleGoogleAds: f.mot_cle_google_ads,
     viaProfessionnel: lue.viaProfessionnel, viaClient: lue.viaClient, couple: lue.couple, aRecommande: lue.aRecommande,

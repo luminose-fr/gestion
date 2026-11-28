@@ -20,6 +20,9 @@ export type ChampsFiche = Partial<{
   email: string | null;
   telephone: string | null;
   dateNaissance: string | null;
+  /** « Ne saisir que l'âge » (lot 06, §5.2) : l'année déduite, et le drapeau. */
+  anneeNaissanceEstimee: number | null;
+  naissanceApprox: boolean;
   profession: string | null;
   adresse: string | null;
   codePostal: string | null;
@@ -34,7 +37,7 @@ export type ChampsFiche = Partial<{
 
 const COLONNES: Record<Exclude<keyof ChampsFiche, 'coupleClientId'>, string> = {
   civilite: 'civilite', prenom: 'prenom', nom: 'nom', email: 'email', telephone: 'telephone',
-  dateNaissance: 'date_naissance', profession: 'profession', adresse: 'adresse', codePostal: 'code_postal',
+  dateNaissance: 'date_naissance', anneeNaissanceEstimee: 'annee_naissance_estimee', naissanceApprox: 'naissance_approx', profession: 'profession', adresse: 'adresse', codePostal: 'code_postal',
   ville: 'ville', pays: 'pays', origine: 'origine', motCleGoogleAds: 'mot_cle_google_ads',
   viaProfessionnelId: 'via_professionnel_id', viaClientId: 'via_client_id',
 };
@@ -136,7 +139,7 @@ export const creerFiche = async (
   const valeurs: Record<string, unknown> = {};
   for (const [cle, colonne] of Object.entries(COLONNES)) {
     const v = champs[cle as keyof typeof COLONNES];
-    if (v !== undefined) valeurs[colonne] = v;
+    if (v !== undefined) valeurs[colonne] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
   }
   Object.assign(valeurs, {
     id, prenom: ident.prenom, nom: ident.nom, email: ident.email,
@@ -166,7 +169,7 @@ export const modifierFiche = async (db: D1Database, id: string, champs: ChampsFi
   const sets: Record<string, unknown> = {};
   for (const [cle, colonne] of Object.entries(COLONNES)) {
     const v = champs[cle as keyof typeof COLONNES];
-    if (v !== undefined) sets[colonne] = v;
+    if (v !== undefined) sets[colonne] = typeof v === 'boolean' ? (v ? 1 : 0) : v;
   }
   Object.assign(sets, {
     prenom: ident.prenom, nom: ident.nom, email: ident.email,
@@ -203,7 +206,7 @@ export type FicheComplete = {
 export const lireFiche = async (db: D1Database, id: string): Promise<FicheComplete | null> => {
   const [fiche, recommandees, seances, inscriptions, formulaires] = await db.batch([
     db.prepare(`
-      SELECT c.id, c.civilite, c.prenom, c.nom, c.email, c.telephone, c.date_naissance, c.profession, c.adresse,
+      SELECT c.id, c.civilite, c.prenom, c.nom, c.email, c.telephone, c.date_naissance, c.annee_naissance_estimee, c.naissance_approx, c.profession, c.adresse,
         c.code_postal, c.ville, c.pays, c.origine, c.mot_cle_google_ads, c.created_at, c.updated_at,
         p.id AS pro_id, p.nom AS pro_nom,
         v.id AS via_id, v.prenom AS via_prenom, v.nom AS via_nom,

@@ -1,45 +1,70 @@
-@title Clients
-@size 1440 900
+@title Clients, récents
+@size 1440 980
 @body
 @@MAC@@
 @@NAV clients@@
 @@MAIN@@
-@@TOP@@<h1>Clients</h1><span class="s" style="font-size: 15px">8 personnes</span><span style="flex: 1"></span><a href="NouvelleFiche.dc.html" class="b">Nouvelle fiche</a>@@/TOP@@
-<div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 16px">
-<div style="display: flex; flex-direction: column; gap: 4px">
-<label for="rech" class="s">Nom, e-mail ou téléphone · <span style="padding: 0 5px; border: 1px solid var(--bord); border-radius: 4px">/</span> pour y revenir</label>
-<input id="rech" class="f" type="search" placeholder="Rechercher une personne" style="height: 48px; font-size: 16px; outline: 2px solid var(--marque); outline-offset: 2px">
+@@TOP@@<h1>Clients</h1><nav class="ong" role="tablist" aria-label="Vues"><a role="tab" aria-selected="true" href="Clients.dc.html">Récents</a><a role="tab" aria-selected="false" href="ClientsToutes.dc.html">Toutes les fiches <span class="n">512</span></a></nav><span style="flex: 1"></span><a href="NouvelleFiche.dc.html" class="b">Nouvelle fiche</a>@@/TOP@@
+<div style="max-width: 1150px; width: 100%; display: flex; flex-direction: column; gap: 20px">
+<div style="position: relative; max-width: 640px">
+<label for="rech" style="position: absolute; left: -9999px">Chercher une personne par nom, e-mail ou téléphone</label>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="position: absolute; left: 14px; top: 15px; color: var(--second)"><path d="M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3"/></svg>
+<input id="rech" class="f" type="search" placeholder="Nom, e-mail ou téléphone, parmi les 512 fiches" style="height: 48px; padding-left: 42px; font-size: 16px; background: var(--surface); outline: 2px solid var(--marque); outline-offset: -1px">
+<span class="s" style="position: absolute; right: 14px; top: 14px"><span style="padding: 0 6px; border: 1px solid var(--bord); border-radius: 4px">/</span></span>
 </div>
-<div class="c" style="overflow-x: auto">
-<table style="width: 100%; min-width: 640px; border-collapse: collapse; text-align: left">
-<thead><tr class="e"><th scope="col" style="padding: 10px 16px; font: inherit">Nom</th><th scope="col" style="padding: 10px 16px; font: inherit">Ville</th><th scope="col" style="padding: 10px 16px; font: inherit; text-align: right">Séances</th><th scope="col" style="padding: 10px 16px; font: inherit">Dernière ou prochaine séance</th></tr></thead>
-<tbody>
-<sc-for list="{{clients}}" as="c" hint-placeholder-count="8">
-<tr class="l" style="background: {{c.fond}}">
-<td style="padding: 0"><a href="Fiche.dc.html" style="display: block; padding: 12px 16px; font-weight: 600">{{c.nom}}</a></td>
-<td style="padding: 12px 16px">{{c.ville}}</td>
-<td style="padding: 12px 16px; text-align: right">{{c.n}}</td>
-<td style="padding: 12px 16px"><span style="display: flex; align-items: center; gap: 12px"><span style="flex: 1"><span class="s">{{c.sens}}</span> {{c.quand}}</span><sc-if value="{{c.survol}}" hint-placeholder-val="{{ false }}"><a href="RendezVous.dc.html" class="b o p">Poser un rendez-vous</a></sc-if></span></td>
-</tr>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start">
+<sc-for list="{{sections}}" as="s" hint-placeholder-count="4">
+<section class="c">
+<div style="padding: 14px 20px 8px; display: flex; align-items: baseline; gap: 8px"><h2 class="e">{{s.titre}}</h2><span class="s" style="flex: 1">{{s.aide}}</span><a href="ClientsToutes.dc.html" class="lien" style="font-size: 13px">{{s.tout}}</a></div>
+<sc-for list="{{s.lignes}}" as="l" hint-placeholder-count="6">
+<a href="Fiche.dc.html" class="l" style="padding: 9px 20px; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">{{l.nom}}</span><span class="s" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{l.detail}}</span></span>
+<sc-if value="{{l.pastille}}" hint-placeholder-val="{{ false }}"><span class="p">{{l.pastille}}</span></sc-if>
+<span class="s" style="width: 112px; text-align: right; color: var(--texte); font-weight: 500">{{l.quand}}</span>
+</a>
 </sc-for>
-</tbody>
-</table>
+</section>
+</sc-for>
 </div>
-<p class="s">8 personnes. Au survol ou au focus d’une ligne, « Poser un rendez-vous » apparaît (ici sur la troisième). La liste ne montre ni notes ni questionnaires.</p>
+<p class="s">Une personne n’apparaît ici que si quelque chose se passe pour elle. Pour les autres : la recherche, ou « Toutes les fiches ».</p>
 </div>
 </main>
 </div>
 @logic
 vals() {
-const c = (nom, ville, n, sens, quand, survol) => ({ nom: nom, ville: ville, n: n, sens: sens, quand: quand, survol: !!survol, fond: survol ? 'var(--survol)' : 'transparent' });
-return { clients: [
-c('Nadia Benali', 'Castelnaudary', 12, 'Prochaine', 'aujourd’hui, 14 h 00'),
-c('Marc Fabre', 'Toulouse', 7, 'Dernière', 'mardi 24 novembre'),
-c('Élodie Garcia', 'Villefranche-de-Lauragais', 4, 'Dernière', 'hier, 15 h 30', true),
-c('Sophie Lacombe', 'Castelnaudary', 0, 'Dernière', 'mardi 24 novembre (absente)'),
-c('Camille Martin', 'Villefranche-de-Lauragais', 9, 'Prochaine', 'lundi 30 novembre, 9 h 00'),
-c('Thomas Petit', 'Toulouse', 0, 'Prochaine', 'aujourd’hui, 16 h 30'),
-c('Camille Roux', 'Toulouse', 2, 'Dernière', 'jeudi 5 novembre'),
-c('Julien Roux', 'Toulouse', 0, 'Prochaine', 'aujourd’hui, 11 h 00')
+const L = (nom, detail, quand, pastille) => ({ nom: nom, detail: detail, quand: quand, pastille: pastille || '' });
+return { sections: [
+{ titre: 'À venir', aide: '· 14 prochains jours', tout: 'Les 23', lignes: [
+L('Julien Roux', 'Rencontre · au téléphone', 'auj., 11:00', 'Première fois'),
+L('Nadia Benali', 'Séance · 6e séance', 'auj., 14:00'),
+L('Thomas Petit', 'Rencontre · provenance inconnue', 'auj., 16:30', 'Première fois'),
+L('Camille Martin', 'Séance · 10e séance', 'lun. 30, 09:30'),
+L('Élodie Garcia', 'Séance · 5e séance', 'jeu. 3, 15:30'),
+L('Inès Moreau', 'Séance de breathwork holotropique', 'ven. 4, 10:00')
+] },
+{ titre: 'Nouvelles personnes', aide: '· 30 derniers jours', tout: 'Les 9', lignes: [
+L('Julien Roux', 'Google Ads · hypnose arrêt tabac', 'fiche le 25 nov.'),
+L('Thomas Petit', 'Provenance inconnue', 'fiche le 24 nov.'),
+L('Sophie Lacombe', 'Adressée par Claire Dumas, ostéopathe', 'fiche le 18 nov.'),
+L('Hugo Lambert', 'Bouche-à-oreille · Camille Martin', 'fiche le 12 nov.'),
+L('Lucie Faure', 'Instagram', 'fiche le 6 nov.'),
+L('Paul Mercier', 'Google Ads · gestion des émotions', 'fiche le 2 nov.')
+] },
+{ titre: 'Vues récemment', aide: '· 30 derniers jours', tout: 'Les 41', lignes: [
+L('Camille Martin', '9 séances', 'lun. 23 nov.'),
+L('Marc Fabre', '7 séances · rien de prévu', 'mar. 24 nov.', '! À reprogrammer'),
+L('Élodie Garcia', '4 séances', 'jeu. 26 nov.'),
+L('Nadia Benali', '5 séances', 'mer. 25 nov.'),
+L('Sophie Lacombe', 'absente à la rencontre', 'mar. 24 nov.'),
+L('Camille Roux', '2 séances', 'jeu. 5 nov.')
+] },
+{ titre: 'Sans suite prévue', aide: '· dernière séance il y a 3 à 10 semaines', tout: 'Les 12', lignes: [
+L('Antoine Girard', '4 séances', 'il y a 3 sem.'),
+L('Manon Blanc', '2 séances', 'il y a 4 sem.'),
+L('Yasmine Haddad', '5 séances', 'il y a 6 sem.'),
+L('Louis Chevalier', '1 séance', 'il y a 7 sem.'),
+L('Clara Dupuis', '3 séances', 'il y a 8 sem.'),
+L('Romain Perrin', '6 séances', 'il y a 10 sem.')
+] }
 ] };
 }
