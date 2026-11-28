@@ -82,3 +82,27 @@ describe('un morceau périmé après un déploiement', () => {
     expect(estUnMorceauPerime(new Error('Cannot read properties of undefined'))).toBe(false);
   });
 });
+
+import * as ClientsMessages from '../services/clientsService';
+import { MessagesReglages } from '../components/Settings/MessagesReglages';
+import { waitFor } from '@testing-library/react';
+
+describe('Réglages › Messages', () => {
+  const MESSAGE = { cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 2, objet: 'Rappel', corps: 'Bonjour ', modifieLe: 1 };
+
+  it('un champ s’insère, l’aperçu le remplit, l’enregistrement part avec la version lue', async () => {
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE] });
+    const ecrire = vi.spyOn(ClientsMessages, 'ecrireMessage').mockResolvedValue({ cle: 'seance_rappel', version: 3 });
+    const { getByText, getByLabelText, container } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('Rappel avant le rendez-vous')).toBeTruthy());
+    const zone = getByLabelText('Texte') as HTMLTextAreaElement;
+    zone.setSelectionRange(zone.value.length, zone.value.length);
+    fireEvent.click(getByText('Prénom'));
+    expect(zone.value).toBe('Bonjour {{prenom}}');
+    fireEvent.click(getByText('Aperçu'));
+    expect(container.textContent).toContain('Bonjour Camille');
+    expect(container.textContent).toContain('1 modification non enregistrée');
+    fireEvent.click(getByText('Enregistrer'));
+    await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance_rappel', 'Rappel', 'Bonjour {{prenom}}', 2));
+  });
+});

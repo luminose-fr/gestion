@@ -767,6 +767,21 @@ describe('Les réglages de la réservation', () => {
     expect((await appeler('PATCH', `/api/reservation/types/${TYPES.seance}`, { fenetreFinH: 100 })).status).toBe(400);
   });
 
+  it('les messages : quatre, vides d’abord ; une écriture crée une version ; une version périmée → 409', async () => {
+    const avant = (await json(await appeler('GET', '/api/messages'))).messages as { cle: string; version: number; corps: string; variables: string[] }[];
+    expect(avant.map((m) => m.cle)).toEqual(['seance_confirmation', 'seance_rappel', 'seance_annulation', 'questionnaire_accuse']);
+    expect(avant.every((m) => m.version === 0 && m.corps === '')).toBe(true);
+    expect(avant[0].variables).toContain('quand');
+    const ecrire = (version: number, corps: string) => appeler('PUT', '/api/messages/seance_rappel', { objet: 'Rappel — {{quand}}', corps, version });
+    expect((await json(await ecrire(0, 'Bonjour {{prenom}}'))).version).toBe(1);
+    expect((await json(await ecrire(1, 'Bonjour {{prenom}}, à bientôt'))).version).toBe(2);
+    expect((await ecrire(1, 'écrasement')).status).toBe(409);
+    const rappel = ((await json(await appeler('GET', '/api/messages'))).messages as { cle: string; version: number; corps: string }[]).find((m) => m.cle === 'seance_rappel');
+    expect([rappel?.version, rappel?.corps]).toEqual([2, 'Bonjour {{prenom}}, à bientôt']);
+    expect(Number(base.query("SELECT COUNT(*) AS n FROM messages_modeles WHERE cle = 'seance_rappel'")[0].n)).toBe(2);
+    expect((await appeler('PUT', '/api/messages/inconnu', { objet: 'x', corps: 'y', version: 0 })).status).toBe(400);
+  });
+
   it('renomme un type, et range les types en un lot (retours du 28/11, §2.6)', async () => {
     expect((await appeler('PATCH', `/api/reservation/types/${TYPES.seance}`, { libelle: 'Séance individuelle' })).status).toBe(200);
     expect((await appeler('PATCH', `/api/reservation/types/${TYPES.seance}`, { libelle: '  ' })).status).toBe(400);

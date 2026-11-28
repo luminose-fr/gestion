@@ -136,6 +136,12 @@ export const supprimerProfessionnel = (proId: string) => appel<{ id: string }>(`
 
 export const lireReservation = () => appel<Reservation>('/reservation');
 export const modifierType = (typeId: string, champs: ChampsType) => appel<{ id: string }>(`/reservation/types/${id(typeId)}`, 'PATCH', champs);
+/** Les modèles des e-mails automatiques (Réglages › Messages) : la version courante de chacun. */
+export type MessageModele = { cle: string; libelle: string; quand: string; variables: string[]; version: number; objet: string; corps: string; modifieLe: number | null };
+export const lireMessages = () => appel<{ messages: MessageModele[] }>('/messages');
+/** Une nouvelle version, si `version` est toujours la dernière ; sinon 409. */
+export const ecrireMessage = (cle: string, objet: string, corps: string, version: number) =>
+  appel<{ cle: string; version: number }>(`/messages/${id(cle)}`, 'PUT', { objet, corps, version });
 export const ordonnerTypes = (ids: string[]) => appel<{ types: number }>('/reservation/types/ordre', 'PUT', { ids });
 export const remplacerSemaine = (plages: ({ jour: number } & PlageHoraire)[]) =>
   appel<{ plages: number }>('/reservation/semaine', 'PUT', { plages });

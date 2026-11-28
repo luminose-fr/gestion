@@ -17,6 +17,7 @@ import { ChoixTheme } from '../charte/ChoixTheme';
 import { BaseClients } from './BaseClients';
 import { RoleIA } from './RoleIA';
 import { ReservationReglages } from './ReservationReglages';
+import { MessagesReglages } from './MessagesReglages';
 import { AgendaReglages } from './AgendaReglages';
 import * as Api from '../../services/apiService';
 import * as AiService from '../../services/aiService';
@@ -1985,6 +1986,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 {section === 'types' && <ReservationReglages partie="types" />}
                 {section === 'horaires' && <ReservationReglages partie="horaires" />}
                 {section === 'regles' && <ReservationReglages partie="regles" />}
+                {section === 'messages' && <MessagesReglages />}
                 {/* Données et fonctionnement → État : la base des clients (SPEC §14.8). */}
                 {section === 'etat' && <BaseClients partie="etat" />}
                 {section === 'agenda' && <AgendaReglages />}

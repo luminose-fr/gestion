@@ -15,6 +15,7 @@
  *   /api/evenements, /api/inscriptions  les journées et leurs places (§15.3)
  *   /api/professionnels  les professionnels (§15.3)
  *   /api/reservation  types, semaine type, dates d'exception, réglages (§15.3)
+ *   /api/messages     les modèles des e-mails automatiques (Réglages › Messages)
  *   /api/portes   l'état des portes et l'interrupteur de la porte publique (§14.5)
  *
  * Aucun CORS : le front partage l'origine de cette API (SPEC §1.2).
@@ -52,6 +53,7 @@ import { seances } from './routes/seances';
 import { evenements, inscriptions } from './routes/evenements';
 import { professionnels } from './routes/professionnels';
 import { reservation } from './routes/reservation';
+import { messages } from './routes/messages';
 import { agenda } from './routes/agenda';
 import { sante } from './routes/sante';
 
@@ -192,6 +194,7 @@ app.route('/api/evenements', evenements);
 app.route('/api/inscriptions', inscriptions);
 app.route('/api/professionnels', professionnels);
 app.route('/api/reservation', reservation);
+app.route('/api/messages', messages);
 app.route('/api/agenda', agenda);
 app.route('/api/sante', sante);
 
