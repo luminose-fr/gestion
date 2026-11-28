@@ -90,7 +90,7 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute('open'); };
 }
-import { routesChargees, FICHE } from './helpers/clients';
+import { routesChargees, FICHE, RECENTS_VIDES } from './helpers/clients';
 
 describe('la console des clients', () => {
   afterEach(() => { vi.restoreAllMocks(); window.location.hash = ''; });
@@ -99,9 +99,11 @@ describe('la console des clients', () => {
     const appels: { url: string; init: RequestInit }[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       appels.push({ url: String(url), init: init ?? {} });
-      return new Response(JSON.stringify({ fiches: [], page: 0, suite: false }), { status: 200 });
+      const recents = String(url).endsWith('/clients/recents');
+      return new Response(JSON.stringify(recents ? RECENTS_VIDES : { fiches: [], total: 0, suite: false }), { status: 200 });
     });
     const vue = render(<FichesView />);
+    await waitFor(() => expect(vue.getByLabelText('Chercher une fiche')).toBeTruthy());
     fireEvent.change(vue.getByLabelText('Chercher une fiche'), { target: { value: 'Émilie' } });
     await waitFor(() => expect(appels.some((a) => String(a.init.body).includes('Émilie'))).toBe(true));
     const recherche = appels.find((a) => String(a.init.body).includes('Émilie'))!;

@@ -33,6 +33,7 @@ import { useAdresse } from './commun';
 export const EspaceClients: React.FC = () => {
   const [premier, second] = useAdresse();
   if (!premier) return <FichesView />;
+  if (premier === 'toutes') return <FichesView vue="toutes" />;
   if (premier === 'rattacher') return <RattacherView />;
   if (premier === 'questionnaire' && second) return <QuestionnaireView key={second} id={decodeURIComponent(second)} />;
   if (premier === 'nouvelle') return <NouvelleFicheView />;

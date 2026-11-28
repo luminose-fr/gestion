@@ -20,6 +20,7 @@ import type {
   Seance, SeanceDetaillee, NotesSeance, PoseRendezVous, ModificationSeance,
   Evenement, EvenementDetaille, ChampsEvenement, Professionnel, ChampsProfessionnel,
   Reservation, ChampsType, PlageHoraire, Aujourdhui, JourAgenda, QuestionnaireSante, InscriptionAEncaisser,
+  Recents, LigneRecente, FiltresFiches, ValeurComptee,
 } from '../types-clients';
 
 /** Un refus ou une panne d'une route des clients. `champs` : les champs en défaut d'une entrée invalide. */
@@ -53,6 +54,12 @@ const id = (valeur: string) => encodeURIComponent(valeur);
 // ── Les fiches ───────────────────────────────────────────────────────────
 
 export const rechercherFiches = (q: string, page = 0) => appel<PageFiches>('/clients/recherche', 'POST', { q, page });
+/** Lot 06 : les quatre sections de « Récents », six lignes et leur total ; le compte des fiches. */
+export const lireRecents = () => appel<Recents>('/clients/recents');
+/** « Toutes les fiches », filtrée et triée, 50 par page. La recherche part dans le corps (§15.2, règle 3). */
+export const lireToutes = (filtres: FiltresFiches) => appel<{ fiches: LigneRecente[]; total: number; suite: boolean }>('/clients/toutes', 'POST', filtres);
+/** Les origines et les villes déjà utilisées, avec leur nombre, les plus fréquentes d'abord. */
+export const lireValeursFiches = () => appel<{ origines: ValeurComptee[]; villes: ValeurComptee[] }>('/clients/valeurs');
 export const fichesSemblables = (saisie: { prenom: string; nom: string; email: string }) =>
   appel<{ fiches: FicheSemblable[] }>('/clients/semblables', 'POST', saisie);
 export const creerFiche = (champs: ChampsFiche & { prenom: string }) => appel<{ id: string }>('/clients', 'POST', champs);

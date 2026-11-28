@@ -3005,7 +3005,7 @@ import { PoserRendezVous } from '../components/Clients/PoserRendezVous';
 import { ChoixFiche } from '../components/Clients/ChoixFiche';
 import { EspaceClients, EspaceSeances } from '../components/Clients/Espaces';
 import * as ClientsService from '../services/clientsService';
-import { routesChargees, routesNonReliees } from './helpers/clients';
+import { routesChargees, routesNonReliees, RECENTS_VIDES } from './helpers/clients';
 
 const NON_RELIEE_TEXTE = 'La base des clients n’est pas reliée à cet environnement.';
 
@@ -3035,10 +3035,10 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
 
   it('Fiches et Semaine : vides', async () => {
     routesChargees();
-    vi.spyOn(ClientsService, 'rechercherFiches').mockResolvedValue({ fiches: [], page: 0, suite: false });
+    vi.spyOn(ClientsService, 'lireRecents').mockResolvedValue(RECENTS_VIDES);
     vi.spyOn(ClientsService, 'seancesDeLaPeriode').mockResolvedValue({ seances: [] });
     const fiches = render(<FichesView />);
-    await waitFor(() => expect(fiches.container.textContent).toContain('Aucune fiche'));
+    await waitFor(() => expect(fiches.container.textContent).toContain('Personne pour l’instant'));
     cleanup();
     const semaine = render(<PlanningView vue="semaine" date="2027-01-11" />);
     await waitFor(() => expect(semaine.container.textContent).toContain('Aucune séance cette semaine'));

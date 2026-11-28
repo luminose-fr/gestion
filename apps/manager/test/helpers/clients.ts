@@ -17,7 +17,7 @@ export const SEANCE: Seance = {
 
 export const FICHE: Fiche = {
   id: 'fiche-1', civilite: 'Mme', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01',
-  dateNaissance: '1988-04-12', age: 38, profession: null, adresse: null, codePostal: null, ville: 'Ville d’essai', pays: 'FR',
+  dateNaissance: '1988-04-12', age: 38, anneeNaissanceEstimee: null, naissanceApprox: false, profession: null, adresse: null, codePostal: null, ville: 'Ville d’essai', pays: 'FR',
   origine: 'Internet', motCleGoogleAds: null, viaProfessionnel: null, viaClient: null, couple: null, aRecommande: [],
   creeeLe: '2026-11-01T10:00:00+01:00', modifieeLe: '2026-11-01T10:00:00+01:00',
   seances: [{ id: 'seance-1', numero: 1, debut: SEANCE.debut, dureeMin: 90, type: SEANCE.type, libelleImporte: null, statut: 'prevue', etatPaiement: 'a_payer', montantCentimes: 8000, mode: 'sur_place' }],
@@ -44,7 +44,20 @@ export const RESERVATION: Reservation = {
 export const NON_RELIEE = new ErreurClients("La base des clients n'est pas reliée à cet environnement.", 409);
 
 /** Toutes les lectures, chargées. */
+/** Une ligne de Récents ou de Toutes les fiches (lot 06). */
+export const LIGNE_RECENTE = {
+  id: 'fiche-1', prenom: 'Émilie', nom: 'Martin', ville: 'Ville d’essai', origine: 'Google Ads', creeeLe: '2026-11-20T10:00:00+01:00',
+  derniere: '2026-11-23T09:30:00+01:00', prochaine: '2027-01-11T09:30:00+01:00', nbSeances: 3, typeProchaine: 'Séance',
+  premiereFois: false, aReprogrammer: false,
+};
+const vide = { total: 0, lignes: [] };
+export const RECENTS = { fiches: 1, avenir: { total: 1, lignes: [LIGNE_RECENTE] }, nouvelles: vide, vues: { total: 1, lignes: [LIGNE_RECENTE] }, sans_suite: vide };
+export const RECENTS_VIDES = { fiches: 0, avenir: vide, nouvelles: vide, vues: vide, sans_suite: vide };
+
 export const routesChargees = () => {
+  vi.spyOn(Clients, 'lireRecents').mockResolvedValue(RECENTS);
+  vi.spyOn(Clients, 'lireToutes').mockResolvedValue({ fiches: [LIGNE_RECENTE], total: 1, suite: false });
+  vi.spyOn(Clients, 'lireValeursFiches').mockResolvedValue({ origines: [{ valeur: 'Google Ads', n: 3 }], villes: [] });
   vi.spyOn(Clients, 'rechercherFiches').mockResolvedValue({ fiches: [{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin', ville: 'Ville d’essai', nbSeances: 1, derniereSeance: null, prochaineSeance: SEANCE.debut }], page: 0, suite: false });
   vi.spyOn(Clients, 'fichesSemblables').mockResolvedValue({ fiches: [] });
   vi.spyOn(Clients, 'lireFiche').mockResolvedValue(FICHE);
@@ -63,7 +76,7 @@ export const routesChargees = () => {
 
 /** Toutes les lectures répondent « base non reliée ». */
 export const routesNonReliees = () => {
-  for (const nom of ['rechercherFiches', 'fichesSemblables', 'lireFiche', 'lireConfiance', 'lireNoteFiche', 'listeProfessionnels',
+  for (const nom of ['lireRecents', 'lireToutes', 'rechercherFiches', 'fichesSemblables', 'lireFiche', 'lireConfiance', 'lireNoteFiche', 'listeProfessionnels',
     'lireSeance', 'lireNotesSeance', 'seancesDeLaPeriode', 'disponibilites', 'lireReservation', 'listeEvenements'] as const) {
     vi.spyOn(Clients, nom).mockRejectedValue(NON_RELIEE);
   }

@@ -23,12 +23,29 @@ export type LigneFiche = {
   nbSeances: number; derniereSeance: string | null; prochaineSeance: string | null;
 };
 export type PageFiches = { fiches: LigneFiche[]; page: number; suite: boolean };
+
+/** Une ligne de « Récents » ou de « Toutes les fiches » (lot 06). */
+export type LigneRecente = {
+  id: string; prenom: string; nom: string; ville: string | null; origine: string | null; creeeLe: string;
+  derniere: string | null; prochaine: string | null; nbSeances: number; typeProchaine: string | null;
+  premiereFois: boolean; aReprogrammer: boolean;
+};
+export type SectionRecents = 'avenir' | 'nouvelles' | 'vues' | 'sans_suite';
+export type Recents = { fiches: number } & Record<SectionRecents, { total: number; lignes: LigneRecente[] }>;
+export type StatutFiche = 'en_cours' | 'en_pause' | 'jamais';
+export type TriFiches = 'nom' | 'ville' | 'provenance' | 'seances' | 'derniere' | 'prochaine';
+export type FiltresFiches = {
+  q?: string; statut?: StatutFiche; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an'; section?: SectionRecents;
+  tri?: TriFiches; sens?: 'asc' | 'desc'; page?: number;
+};
+export type ValeurComptee = { valeur: string; n: number };
 export type FicheSemblable = { id: string; prenom: string; nom: string; ville: string | null };
 
 /** Ce qu'une création ou une modification de fiche accepte, et rien d'autre (§15.3). */
 export type ChampsFiche = Partial<{
   civilite: string | null; prenom: string; nom: string | null; email: string | null; telephone: string | null;
-  dateNaissance: string | null; profession: string | null; adresse: string | null; codePostal: string | null;
+  dateNaissance: string | null; anneeNaissanceEstimee: number | null; naissanceApprox: boolean;
+  profession: string | null; adresse: string | null; codePostal: string | null;
   ville: string | null; pays: string | null; origine: string | null; motCleGoogleAds: string | null;
   viaProfessionnelId: string | null; viaClientId: string | null; coupleClientId: string | null;
 }>;
@@ -47,6 +64,8 @@ export type QuestionnaireDeFiche = { id: string; date: string; version: 'complet
 export type Fiche = {
   id: string; civilite: string | null; prenom: string; nom: string; email: string | null; telephone: string | null;
   dateNaissance: string | null; age: number | null; profession: string | null; adresse: string | null;
+  /** « Ne saisir que l'âge » (lot 06) : l'année estimée, et le drapeau ; l'âge reste calculé. */
+  anneeNaissanceEstimee: number | null; naissanceApprox: boolean;
   codePostal: string | null; ville: string | null; pays: string | null; origine: string | null; motCleGoogleAds: string | null;
   viaProfessionnel: { id: string; nom: string } | null; viaClient: FicheLiee | null; couple: FicheLiee | null;
   aRecommande: FicheLiee[]; creeeLe: string; modifieeLe: string;
@@ -170,8 +189,10 @@ export type Professionnel = {
   id: string; nom: string; categories: string[]; specialisation: string | null; adresse: string | null;
   codePostal: string | null; ville: string | null; telephone: string | null; email: string | null; siteWeb: string | null;
   note: string | null; connu: boolean; courriers: string[]; personnesRecues: number; modifieLe: string;
+  /** La création de la dernière fiche qui le désigne : son « dernier contact » (lot 06, §3). */
+  derniereAdresseeLe?: string | null;
 };
-export type ChampsProfessionnel = Partial<Omit<Professionnel, 'id' | 'personnesRecues' | 'modifieLe'>>;
+export type ChampsProfessionnel = Partial<Omit<Professionnel, 'id' | 'personnesRecues' | 'modifieLe' | 'derniereAdresseeLe'>>;
 
 export type TypeReservation = {
   id: string; cle: string; libelle: string; nature: 'rencontre' | 'seance'; dureeMin: number; margeApresMin: number;

@@ -69,6 +69,7 @@
   --radius-carte: 12px;
   --shadow-carte: var(--ombre-carte);
   --shadow-fenetre: var(--ombre-fenetre);
+  --shadow-menu: var(--ombre-menu);
 
   /* Lot 2 : les écrans d'avant prennent la police de la charte. Futura reste servie pour le titre
      d'un contenu (font-display) jusqu'à l'habillage de l'éditorial (lot 9). */
@@ -297,3 +298,9 @@
   .ui-feedback[data-confirme="true"] > svg,
   .ui-action[data-confirme="true"] > svg { animation: none; }
 }
+
+/* L'ombre d'un menu déroulant (lot 06, §1.2 ; console-reference.css, `.menu`) :
+   plus forte en sombre, où la surface seule ne détache pas le menu du champ. */
+:root { --ombre-menu: 0 8px 28px rgba(35, 26, 46, .16); }
+:root[data-theme="dark"] { --ombre-menu: 0 8px 28px rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ombre-menu: 0 8px 28px rgba(0, 0, 0, .5); } }

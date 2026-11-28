@@ -54,17 +54,40 @@ describe('la fiche', () => {
   });
 });
 
+describe('Toutes les fiches (lot 06, §2.3)', () => {
+  it('le tri au clic sur l’en-tête, le second clic l’inverse ; le filtre et le tri dans l’adresse, pas la saisie', async () => {
+    routesChargees();
+    window.location.hash = '#clients/toutes';
+    const toutes = vi.mocked(Clients.lireToutes);
+    const { getByRole, getByLabelText } = render(<FichesView vue="toutes" />);
+    await waitFor(() => expect(getByRole('button', { name: /^Nom/ })).toBeTruthy());
+    fireEvent.click(getByRole('button', { name: /^Nom/ }));
+    await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ tri: 'nom', sens: 'asc' })));
+    fireEvent.click(getByRole('button', { name: /^Nom/ }));
+    await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ tri: 'nom', sens: 'desc' })));
+    expect(window.location.hash).toBe('#clients/toutes?tri=nom&sens=desc');
+    fireEvent.change(getByLabelText('Filtrer les fiches'), { target: { value: 'Émilie' } });
+    await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Émilie' })));
+    expect(window.location.hash).not.toContain('mili');
+  });
+});
+
 describe('la liste des fiches', () => {
   it('le focus dans la recherche ; « / » y ramène ; « Poser un rendez-vous » depuis une ligne', async () => {
     routesChargees();
     const { container, getByLabelText, getByRole } = render(<FichesView />);
+    // Récents : les sections d'abord, la recherche a le focus (lot 06, §2.2).
+    await waitFor(() => expect(container.textContent).toContain('À venir'));
     const champ = getByLabelText('Chercher une fiche');
     expect(document.activeElement).toBe(champ);
-    await waitFor(() => expect(container.textContent).toContain('Émilie Martin'));
-    const lien = container.querySelector('a') as HTMLAnchorElement;
+    expect(container.textContent).toContain('Émilie Martin');
+    const lien = container.querySelector('a[href="#clients/fiche-1"]') as HTMLAnchorElement;
     lien.focus();
     fireEvent.keyDown(lien, { key: '/' });
     expect(document.activeElement).toBe(champ);
+    // Pendant la frappe, les sections cèdent la place aux résultats, avec « Poser un rendez-vous ».
+    fireEvent.change(champ, { target: { value: 'Émi' } });
+    await waitFor(() => expect(getByRole('button', { name: 'Poser un rendez-vous pour Émilie Martin' })).toBeTruthy());
     fireEvent.click(getByRole('button', { name: 'Poser un rendez-vous pour Émilie Martin' }));
     await waitFor(() => expect(container.textContent).toContain('PersonneÉmilie Martin'));
   });

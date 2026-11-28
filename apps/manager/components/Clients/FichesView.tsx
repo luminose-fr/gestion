@@ -1,133 +1,407 @@
 /**
- * Clients — les fiches (SPEC §15.4 ; refonte de la console, lot 6, maquettes
- * Clients et TelClients). Un champ de recherche large, qui a le focus à
- * l'ouverture (« / » y ramène), et la liste qui se met à jour pendant la
- * frappe. La recherche part dans le corps d'un `POST` (§15.2, règle 3) : rien
- * de ce qu'on tape n'entre dans une adresse. « Nouvelle fiche » est l'action
- * principale ; au survol ou au focus d'une ligne, « Poser un rendez-vous ».
+ * Clients — deux vues au lieu d'une liste (lot 06, §2 —
+ * docs/refonte/06-volumes-et-saisies.md ; maquettes Clients, ClientsToutes,
+ * TelClients).
+ *
+ * Une liste alphabétique de 500 fiches ne sert à rien. « Récents » garde la
+ * recherche — grande, le focus à l'arrivée, « / » y ramène — et ne montre que
+ * les personnes pour qui il se passe quelque chose : à venir, nouvelles, vues
+ * récemment, sans suite prévue. « Toutes les fiches » filtre et trie.
+ *
+ * Deux écarts au document, voulus : la saisie de recherche n'entre jamais dans
+ * une adresse (§15.2, règle 3) et rien ne se garde dans le navigateur
+ * (règle 5) ; les filtres et le tri, qui ne nomment personne, vivent dans
+ * l'adresse — `#clients/toutes?statut=en_cours&tri=nom` — et le retour arrière
+ * les retrouve.
  *
  * La liste ne montre ni notes, ni réponses de santé, ni personne de confiance.
  */
-import { Bandeau } from '../charte/bandeau';
+import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bouton, Carte, Champ, Secondaire } from '../charte';
+import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire } from '../charte';
+import { Menu } from '../ui';
 import * as Clients from '../../services/clientsService';
-import type { LigneFiche } from '../../types-clients';
-import { aller, dateCourte, EtatLecture, lectureEchouee, type Lecture } from './commun';
+import type { FiltresFiches, LigneRecente, Recents, SectionRecents, StatutFiche, TriFiches, ValeurComptee } from '../../types-clients';
+import { heureListe, jourCourt } from '../../lib/format';
+import { aller, EtatLecture, lectureEchouee, type Lecture } from './commun';
 import { PoserRendezVous } from './PoserRendezVous';
 import type { FicheChoisie } from './ChoixFiche';
 
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const ATTENTE_FRAPPE_MS = 250;
+const JOUR = 86_400_000;
 
-const LigneDeFiche: React.FC<{ fiche: LigneFiche; premiere: boolean; onPoser: (f: FicheChoisie) => void }> = ({ fiche, premiere, onPoser }) => {
-  const seance = fiche.prochaineSeance
-    ? `Prochaine : ${dateCourte(fiche.prochaineSeance)}`
-    : fiche.derniereSeance ? `Dernière : ${dateCourte(fiche.derniereSeance)}` : null;
-  return (
-    <li className={`group relative flex items-center ${premiere ? '' : 'border-t border-bord'} hover:bg-survole focus-within:bg-survole`}>
-      <a href={`#clients/${encodeURIComponent(fiche.id)}`}
-        className="flex min-w-0 flex-1 items-center gap-4 px-4 py-2.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{fiche.prenom} {fiche.nom}</span>
-          <span className="block truncate text-secondaire text-second">{fiche.ville ?? 'Ville non renseignée'}</span>
-        </span>
-        <span className="flex-none text-right">
-          <span className="block text-secondaire font-semibold tabular-nums">{fiche.nbSeances} séance{fiche.nbSeances > 1 ? 's' : ''}</span>
-          {seance && <span className="block text-secondaire text-second">{seance}</span>}
-        </span>
-      </a>
-      {/* Visible au survol et au focus sur le Mac ; toujours là au doigt, où le survol n'existe pas. */}
-      <Bouton taille="petit" intention="borde" className="mr-3 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100"
-        onClick={() => onPoser({ id: fiche.id, prenom: fiche.prenom, nom: fiche.nom })}
-        aria-label={`Poser un rendez-vous pour ${fiche.prenom} ${fiche.nom}`}>
-        Poser un rendez-vous
-      </Bouton>
-    </li>
-  );
+/**
+ * La saisie de « Récents » passée à « Toutes les fiches » par « Voir les N
+ * résultats » : en mémoire, jamais dans l'adresse (§15.2, règle 3).
+ */
+let rechercheTransmise = '';
+
+/** « auj., 11:00 », « demain, 09:30 », « lun. 30, 09:30 ». */
+const quandProche = (iso: string) => {
+  const t = Date.parse(iso);
+  const jour = new Date(t).toDateString();
+  const auj = new Date();
+  const demain = new Date(auj.getTime() + JOUR);
+  const debut = jour === auj.toDateString() ? 'auj.' : jour === demain.toDateString() ? 'demain'
+    : new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric' }).format(t);
+  return `${debut}, ${heureListe(iso)}`;
 };
+const ilYa = (iso: string) => `il y a ${Math.max(1, Math.round((Date.now() - Date.parse(iso)) / (7 * JOUR)))} sem.`;
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
-export const FichesView: React.FC = () => {
+const SECTIONS: { id: SectionRecents; titre: string; aide: string; detail: (l: LigneRecente) => string; quand: (l: LigneRecente) => string }[] = [
+  {
+    id: 'avenir', titre: 'À venir', aide: '14 prochains jours',
+    detail: (l) => `${l.typeProchaine ?? 'Séance'}${l.nbSeances ? ` · ${l.nbSeances + 1}e séance` : ''}`,
+    quand: (l) => (l.prochaine ? quandProche(l.prochaine) : ''),
+  },
+  {
+    id: 'nouvelles', titre: 'Nouvelles personnes', aide: '30 derniers jours',
+    detail: (l) => l.origine ?? 'Provenance inconnue',
+    quand: (l) => `fiche le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`,
+  },
+  {
+    id: 'vues', titre: 'Vues récemment', aide: '30 derniers jours',
+    detail: (l) => `${pluriel(l.nbSeances, 'séance')}${l.prochaine ? '' : ' · rien de prévu'}`,
+    quand: (l) => (l.derniere ? jourCourt(l.derniere) : ''),
+  },
+  {
+    id: 'sans_suite', titre: 'Sans suite prévue', aide: 'dernière séance il y a 3 à 10 semaines',
+    detail: (l) => pluriel(l.nbSeances, 'séance'),
+    quand: (l) => (l.derniere ? ilYa(l.derniere) : ''),
+  },
+];
+
+const PastillesLigne: React.FC<{ l: LigneRecente }> = ({ l }) => (
+  <>
+    {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
+    {l.aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
+  </>
+);
+
+const LigneSection: React.FC<{ l: LigneRecente; detail: string; quand: string; premiere: boolean }> = ({ l, detail, quand, premiere }) => (
+  <a href={`#clients/${encodeURIComponent(l.id)}`}
+    className={cx('flex min-h-[52px] items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque', !premiere && 'border-t border-bord')}>
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate font-semibold">{l.prenom} {l.nom}</span>
+      <Secondaire className="truncate">{detail}</Secondaire>
+    </span>
+    <PastillesLigne l={l} />
+    <span className="flex-none whitespace-nowrap text-right text-secondaire font-medium text-texte md:w-28">{quand}</span>
+  </a>
+);
+
+// ─── Récents ────────────────────────────────────────────────────────────────
+
+const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => void }> = ({ recents, onPoser }) => {
   const [q, setQ] = useState('');
-  const [lecture, setLecture] = useState<Lecture<{ fiches: LigneFiche[]; page: number; suite: boolean }>>({ phase: 'chargement' });
-  const [suiteEnCours, setSuiteEnCours] = useState(false);
-  const [rdv, setRdv] = useState<FicheChoisie | null>(null);
+  const [resultats, setResultats] = useState<Lecture<{ fiches: LigneRecente[]; total: number }> | null>(null);
   const champ = useRef<HTMLInputElement>(null);
   const demande = useRef(0);
 
   useEffect(() => { champ.current?.focus(); }, []);
-
   // « / » ramène à la recherche, sauf quand on écrit déjà quelque part.
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
-      const cible = e.target;
       if (e.key !== '/' || e.metaKey || e.ctrlKey) return;
-      if (cible instanceof Element && cible.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       e.preventDefault();
       champ.current?.focus();
     };
     window.addEventListener('keydown', touche);
     return () => window.removeEventListener('keydown', touche);
   }, []);
-
   useEffect(() => {
+    if (!q.trim()) { setResultats(null); return; }
     const numero = ++demande.current;
     const minuterie = setTimeout(() => {
-      Clients.rechercherFiches(q, 0)
-        // Seule la réponse à la dernière frappe compte : une réponse lente n'écrase pas une plus récente.
-        .then((r) => { if (numero === demande.current) setLecture({ phase: 'prete', donnees: r }); })
-        .catch((e) => { if (numero === demande.current) setLecture(lectureEchouee(e)); });
-    }, q ? ATTENTE_FRAPPE_MS : 0);
+      Clients.lireToutes({ q })
+        // Seule la réponse à la dernière frappe compte.
+        .then((r) => { if (numero === demande.current) setResultats({ phase: 'prete', donnees: r }); })
+        .catch((e) => { if (numero === demande.current) setResultats(lectureEchouee(e)); });
+    }, ATTENTE_FRAPPE_MS);
     return () => clearTimeout(minuterie);
   }, [q]);
 
-  const afficherLaSuite = async () => {
+  return (
+    <>
+      <div className="relative max-w-[640px]">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="pointer-events-none absolute left-3.5 top-[15px] text-second">
+          <path d="M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3" />
+        </svg>
+        <input ref={champ} id="chercher-fiche" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+          aria-label="Chercher une fiche" placeholder={`Nom, e-mail ou téléphone, parmi les ${recents.fiches} fiches`}
+          className={cx('h-12 w-full rounded-controle border border-champ-bord bg-surface pl-[42px] pr-12 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque', FOCUS)} />
+        <span aria-hidden="true" className="absolute right-3.5 top-3.5 hidden rounded border border-bord px-1.5 text-secondaire text-second md:inline">/</span>
+      </div>
+
+      {resultats ? (
+        resultats.phase !== 'prete' ? <EtatLecture lecture={resultats} /> : (
+          <Carte as="section" aria-label="Résultats" className="overflow-hidden">
+            {resultats.donnees.fiches.length === 0 ? <p className="px-5 py-4">Aucune fiche ne répond à cette recherche.</p> : (
+              <ul>
+                {resultats.donnees.fiches.slice(0, 20).map((l, i) => (
+                  <li key={l.id} className={cx('group relative flex items-center', i > 0 && 'border-t border-bord')}>
+                    <div className="min-w-0 flex-1">
+                      <LigneSection l={l} premiere detail={[l.ville, pluriel(l.nbSeances, 'séance')].filter(Boolean).join(' · ')}
+                        quand={l.prochaine ? `Prochaine : ${jourCourt(l.prochaine)}` : l.derniere ? `Dernière : ${jourCourt(l.derniere)}` : ''} />
+                    </div>
+                    {/* Visible au survol et au focus sur le Mac ; toujours là au doigt. */}
+                    <Bouton taille="petit" intention="borde" className="mr-3 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100"
+                      onClick={() => onPoser({ id: l.id, prenom: l.prenom, nom: l.nom })} aria-label={`Poser un rendez-vous pour ${l.prenom} ${l.nom}`}>
+                      Poser un rendez-vous
+                    </Bouton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {resultats.donnees.total > 20 && (
+              <div className="border-t border-bord px-3 py-2">
+                <Bouton taille="petit" intention="souligne" onClick={() => { rechercheTransmise = q; aller('clients/toutes'); }}>
+                  Voir les {resultats.donnees.total} résultats dans Toutes les fiches
+                </Bouton>
+              </div>
+            )}
+          </Carte>
+        )
+      ) : (
+        <>
+          <div className="grid items-start gap-5 md:grid-cols-2">
+            {SECTIONS.map((s, rang) => {
+              const sec = recents[s.id];
+              return (
+                // Sur l'iPhone : trois sections, trois lignes chacune ; « Sans suite prévue » attend le Mac (§2.4).
+                <Carte as="section" key={s.id} aria-labelledby={`section-${s.id}`} className={cx('overflow-hidden', rang === 3 && 'hidden md:block')}>
+                  <div className="flex items-baseline gap-2 px-5 pb-2 pt-3.5">
+                    <Etiquette as="h2" id={`section-${s.id}`}>{s.titre}</Etiquette>
+                    <Secondaire className="flex-1 truncate">· {s.aide}</Secondaire>
+                    {sec.total > 0 && (
+                      <a href={`#clients/toutes?section=${s.id}`} className={cx('rounded-controle text-secondaire font-semibold text-marque', FOCUS)}>Les {sec.total}</a>
+                    )}
+                  </div>
+                  {sec.lignes.length === 0 ? <Secondaire className="border-t border-bord px-5 py-3">Personne pour l’instant.</Secondaire> : (
+                    sec.lignes.map((l, i) => (
+                      <div key={l.id} className={cx(i >= 3 && 'hidden md:block')}>
+                        <LigneSection l={l} premiere={false} detail={s.detail(l)} quand={s.quand(l)} />
+                      </div>
+                    ))
+                  )}
+                </Carte>
+              );
+            })}
+          </div>
+          <a href="#clients/toutes" className={cx('flex min-h-12 items-center rounded-carte border border-bord bg-surface px-3.5 font-semibold text-marque md:hidden', FOCUS)}>
+            <span className="flex-1">Toutes les fiches</span><Secondaire>{recents.fiches} ›</Secondaire>
+          </a>
+          <Secondaire>Une personne n’apparaît ici que si quelque chose se passe pour elle. Pour les autres : la recherche, ou « Toutes les fiches ».</Secondaire>
+        </>
+      )}
+    </>
+  );
+};
+
+// ─── Toutes les fiches ──────────────────────────────────────────────────────
+
+const STATUTS: Record<StatutFiche, string> = { en_cours: 'en cours', en_pause: 'en pause', jamais: 'jamais venue' };
+const CREEES: Record<string, string> = { '30j': 'ces 30 jours', '90j': 'ces 3 mois', an: 'cette année' };
+const SECTIONS_LIBELLES: Record<SectionRecents, string> = { avenir: 'à venir', nouvelles: 'nouvelles personnes', vues: 'vues récemment', sans_suite: 'sans suite prévue' };
+const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string }[] = [
+  { id: 'nom', nom: 'Nom' },
+  { id: 'ville', nom: 'Ville', classe: 'hidden md:table-cell' },
+  { id: 'provenance', nom: 'Provenance', classe: 'hidden lg:table-cell' },
+  { id: 'seances', nom: 'Séances', droite: true, classe: 'hidden sm:table-cell' },
+  { id: 'derniere', nom: 'Dernière séance' },
+  { id: 'prochaine', nom: 'Prochaine', classe: 'hidden sm:table-cell' },
+];
+
+/** Les filtres et le tri, lus dans l'adresse : `#clients/toutes?statut=…&tri=…`. */
+const filtresDeLAdresse = (): FiltresFiches => {
+  const p = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+  const f: FiltresFiches = {};
+  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'section', 'tri', 'sens'] as const) {
+    const v = p.get(cle);
+    if (v) (f as Record<string, string>)[cle] = v;
+  }
+  return f;
+};
+const versLAdresse = (f: FiltresFiches) => {
+  const p = new URLSearchParams();
+  for (const [cle, v] of Object.entries(f)) if (v && cle !== 'q' && cle !== 'page') p.set(cle, String(v));
+  const adresse = `#clients/toutes${p.toString() ? `?${p}` : ''}`;
+  // Une entrée d'historique par réglage : le retour arrière revient au filtre d'avant.
+  if (window.location.hash !== adresse) window.history.pushState(null, '', adresse);
+};
+
+const FiltreMenu: React.FC<{
+  nom: string; valeur?: string; libelleValeur?: string; options: { id: string; libelle: string; aide?: string }[];
+  ouvert: boolean; onOuvrir: () => void; onFermer: () => void; onChoisir: (v: string | undefined) => void;
+}> = ({ nom, valeur, libelleValeur, options, ouvert, onOuvrir, onFermer, onChoisir }) => (
+  <Menu ouvert={ouvert} onFermer={onFermer} largeur={260} alignement="gauche"
+    entrees={options.map((o) => ({ id: o.id, libelle: o.libelle, aDroite: o.aide, courante: o.id === valeur, onChoisir: () => { onChoisir(o.id); onFermer(); } }))}>
+    {valeur ? (
+      <Bouton taille="petit" aria-pressed aria-haspopup="menu" onClick={() => onChoisir(undefined)} aria-label={`${nom} : ${libelleValeur ?? valeur}, retirer ce filtre`}>
+        {nom} : {libelleValeur ?? valeur} <span aria-hidden="true">×</span>
+      </Bouton>
+    ) : (
+      <Bouton taille="petit" intention="borde" aria-haspopup="menu" aria-expanded={ouvert} onClick={() => (ouvert ? onFermer() : onOuvrir())}>{nom} ▾</Bouton>
+    )}
+  </Menu>
+);
+
+const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
+  const [filtres, setFiltres] = useState<FiltresFiches>(filtresDeLAdresse);
+  const [q, setQ] = useState(() => { const r = rechercheTransmise; rechercheTransmise = ''; return r; });
+  const [lecture, setLecture] = useState<Lecture<{ fiches: LigneRecente[]; total: number; suite: boolean }>>({ phase: 'chargement' });
+  const [page, setPage] = useState(0);
+  const [valeurs, setValeurs] = useState<{ origines: ValeurComptee[]; villes: ValeurComptee[] }>({ origines: [], villes: [] });
+  const [menu, setMenu] = useState<string | null>(null);
+  const [suiteEnCours, setSuiteEnCours] = useState(false);
+  const demande = useRef(0);
+
+  useEffect(() => { Clients.lireValeursFiches().then(setValeurs).catch(() => {}); }, []);
+  useEffect(() => {
+    const suivre = () => setFiltres(filtresDeLAdresse());
+    window.addEventListener('popstate', suivre);
+    window.addEventListener('hashchange', suivre);
+    return () => { window.removeEventListener('popstate', suivre); window.removeEventListener('hashchange', suivre); };
+  }, []);
+  useEffect(() => {
+    const numero = ++demande.current;
+    const minuterie = setTimeout(() => {
+      Clients.lireToutes({ ...filtres, q: q || undefined, page: 0 })
+        .then((r) => { if (numero === demande.current) { setLecture({ phase: 'prete', donnees: r }); setPage(0); } })
+        .catch((e) => { if (numero === demande.current) setLecture(lectureEchouee(e)); });
+    }, q ? ATTENTE_FRAPPE_MS : 0);
+    return () => clearTimeout(minuterie);
+  }, [q, JSON.stringify(filtres)]);
+
+  const poser = (f: Partial<FiltresFiches>) => {
+    const suivant = { ...filtres, ...f };
+    for (const k of Object.keys(suivant) as (keyof FiltresFiches)[]) if (suivant[k] === undefined) delete suivant[k];
+    setFiltres(suivant);
+    versLAdresse(suivant);
+  };
+  const tri = filtres.tri ?? 'derniere';
+  const sens = filtres.sens ?? (tri === 'derniere' ? 'desc' : 'asc');
+  // Le second clic inverse ; un premier clic part dans le sens naturel de la colonne.
+  const trier = (col: TriFiches) => poser(tri === col
+    ? { tri: col, sens: sens === 'asc' ? 'desc' : 'asc' }
+    : { tri: col, sens: col === 'derniere' || col === 'seances' ? 'desc' : 'asc' });
+  const suite = async () => {
     if (lecture.phase !== 'prete') return;
     setSuiteEnCours(true);
     try {
-      const r = await Clients.rechercherFiches(q, lecture.donnees.page + 1);
+      const r = await Clients.lireToutes({ ...filtres, q: q || undefined, page: page + 1 });
       setLecture({ phase: 'prete', donnees: { ...r, fiches: [...lecture.donnees.fiches, ...r.fiches] } });
-    } catch (e) {
-      setLecture(lectureEchouee(e));
-    } finally {
-      setSuiteEnCours(false);
-    }
+      setPage(page + 1);
+    } catch (e) { setLecture(lectureEchouee(e)); } finally { setSuiteEnCours(false); }
   };
+  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee || filtres.section);
+  const ouvrir = (m: string) => () => setMenu(m);
+  const fermer = () => setMenu(null);
 
   return (
-    <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <Champ
-          ref={champ}
-          className="flex-1"
-          label="Chercher une fiche"
-          masquerLabel
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Nom, e-mail ou téléphone · / pour y revenir"
-        />
-        <Bandeau actions={<Bouton onClick={() => aller('clients/nouvelle')}>Nouvelle fiche</Bouton>} />
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtrer les fiches" placeholder="Nom, e-mail, téléphone"
+          className={cx('h-11 w-full rounded-controle border border-champ-bord bg-champ-fond px-3 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque focus:bg-surface sm:w-64 md:h-10 md:text-courant', FOCUS)} />
+        {filtres.section && (
+          <Bouton taille="petit" aria-pressed onClick={() => poser({ section: undefined })} aria-label={`Section : ${SECTIONS_LIBELLES[filtres.section]}, retirer ce filtre`}>
+            {SECTIONS_LIBELLES[filtres.section]} <span aria-hidden="true">×</span>
+          </Bouton>
+        )}
+        <FiltreMenu nom="Statut" valeur={filtres.statut} libelleValeur={filtres.statut && STATUTS[filtres.statut]}
+          options={(Object.keys(STATUTS) as StatutFiche[]).map((s) => ({ id: s, libelle: STATUTS[s] }))}
+          ouvert={menu === 'statut'} onOuvrir={ouvrir('statut')} onFermer={fermer} onChoisir={(v) => poser({ statut: v as StatutFiche | undefined })} />
+        <FiltreMenu nom="Ville" valeur={filtres.ville}
+          options={valeurs.villes.slice(0, 15).map((v) => ({ id: v.valeur, libelle: v.valeur, aide: String(v.n) }))}
+          ouvert={menu === 'ville'} onOuvrir={ouvrir('ville')} onFermer={fermer} onChoisir={(v) => poser({ ville: v })} />
+        <FiltreMenu nom="Provenance" valeur={filtres.provenance}
+          options={valeurs.origines.slice(0, 15).map((v) => ({ id: v.valeur, libelle: v.valeur, aide: String(v.n) }))}
+          ouvert={menu === 'provenance'} onOuvrir={ouvrir('provenance')} onFermer={fermer} onChoisir={(v) => poser({ provenance: v })} />
+        <FiltreMenu nom="Fiche créée" valeur={filtres.creee} libelleValeur={filtres.creee && CREEES[filtres.creee]}
+          options={Object.entries(CREEES).map(([id, libelle]) => ({ id, libelle }))}
+          ouvert={menu === 'creee'} onOuvrir={ouvrir('creee')} onFermer={fermer} onChoisir={(v) => poser({ creee: v as FiltresFiches['creee'] })} />
+        {actifs && <Bouton taille="petit" intention="souligne" onClick={() => { setQ(''); setFiltres({}); versLAdresse({}); }}>Tout effacer</Bouton>}
+        <span className="flex-1" />
+        {lecture.phase === 'prete' && (
+          <Secondaire><span className="font-semibold text-texte">{lecture.donnees.total}</span> fiche{lecture.donnees.total > 1 ? 's' : ''}{total !== null && actifs ? ` sur ${total}` : ''}</Secondaire>
+        )}
       </div>
 
       {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : (
-        <>
-          {lecture.donnees.fiches.length === 0 ? (
-            <Carte className="px-4 py-4"><p>{q ? 'Aucune fiche ne répond à cette recherche.' : 'Aucune fiche pour l’instant.'}</p></Carte>
-          ) : (
-            <Carte as="div" className="overflow-hidden">
-              <ul>{lecture.donnees.fiches.map((f, i) => <LigneDeFiche key={f.id} fiche={f} premiere={i === 0} onPoser={setRdv} />)}</ul>
-            </Carte>
-          )}
-          {lecture.donnees.suite && (
-            <div className="flex justify-center">
-              <Bouton intention="borde" onClick={afficherLaSuite} disabled={suiteEnCours}>{suiteEnCours ? 'Lecture…' : 'Afficher la suite'}</Bouton>
+        <Carte className="overflow-x-auto">
+          <table className="w-full whitespace-nowrap text-left">
+            <thead>
+              <tr>
+                {COLONNES.map((c) => {
+                  const choisie = c.id === tri;
+                  return (
+                    <th key={c.id} scope="col" aria-sort={choisie ? (sens === 'asc' ? 'ascending' : 'descending') : 'none'} className={cx('p-0', c.classe)}>
+                      <button type="button" onClick={() => trier(c.id)}
+                        className={cx('h-10 w-full px-4 font-charte text-etiquette font-semibold uppercase tracking-[.1em]', c.droite ? 'text-right' : 'text-left', choisie ? 'text-texte' : 'text-second', FOCUS)}>
+                        {c.nom} <span aria-hidden="true">{choisie ? (sens === 'asc' ? '↑' : '↓') : ''}</span>
+                      </button>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {lecture.donnees.fiches.length === 0 && (
+                <tr><td colSpan={COLONNES.length} className="border-t border-bord px-4 py-4">Aucune fiche ne répond à ces filtres.</td></tr>
+              )}
+              {lecture.donnees.fiches.map((f) => (
+                <tr key={f.id} className="border-t border-bord hover:bg-survole">
+                  <td className="p-0">
+                    <a href={`#clients/${encodeURIComponent(f.id)}`} className={cx('block px-4 py-2.5 font-semibold text-texte hover:text-marque', FOCUS)}>{f.prenom} {f.nom}</a>
+                  </td>
+                  <td className="hidden px-4 py-2.5 md:table-cell">{f.ville ?? '—'}</td>
+                  <td className="hidden px-4 py-2.5 text-second lg:table-cell">{f.origine ?? '—'}</td>
+                  <td className="hidden px-4 py-2.5 text-right tabular-nums sm:table-cell">{f.nbSeances}</td>
+                  <td className="px-4 py-2.5">{f.derniere ? jourCourt(f.derniere) : '—'}</td>
+                  <td className="hidden px-4 py-2.5 sm:table-cell">{f.prochaine ? quandProche(f.prochaine) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {lecture.donnees.fiches.length > 0 && (
+            <div className="flex items-center gap-3 border-t border-bord px-4 py-2.5">
+              <Secondaire className="flex-1">1 – {lecture.donnees.fiches.length} sur {lecture.donnees.total}</Secondaire>
+              {lecture.donnees.suite && (
+                <Bouton taille="petit" intention="borde" onClick={() => void suite()} disabled={suiteEnCours}>
+                  {suiteEnCours ? 'Lecture…' : `Afficher les ${Math.min(50, lecture.donnees.total - lecture.donnees.fiches.length)} suivantes`}
+                </Bouton>
+              )}
             </div>
           )}
-          {lecture.donnees.fiches.length > 0 && (
-            <Secondaire>{lecture.donnees.fiches.length}{lecture.donnees.suite ? ' premières' : ''} personne{lecture.donnees.fiches.length > 1 ? 's' : ''}. La liste ne montre ni notes, ni réponses de santé.</Secondaire>
-          )}
-        </>
+        </Carte>
       )}
+      <Secondaire>« En cours » : une séance dans les 60 derniers jours, ou un rendez-vous à venir. Les filtres et le tri restent dans l’adresse : le retour arrière les retrouve.</Secondaire>
+    </>
+  );
+};
+
+// ─── L'écran ────────────────────────────────────────────────────────────────
+
+export const FichesView: React.FC<{ vue?: 'recents' | 'toutes' }> = ({ vue = 'recents' }) => {
+  const [recents, setRecents] = useState<Lecture<Recents>>({ phase: 'chargement' });
+  const [rdv, setRdv] = useState<FicheChoisie | null>(null);
+  useEffect(() => {
+    Clients.lireRecents().then((r) => setRecents({ phase: 'prete', donnees: r })).catch((e) => setRecents(lectureEchouee(e)));
+  }, []);
+  const total = recents.phase === 'prete' ? recents.donnees.fiches : null;
+
+  return (
+    <div className="mx-auto flex max-w-[1150px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
+      <Bandeau
+        onglets={<OngletsBarre libelle="Vues des clients" actif={vue} onChange={(v) => aller(v === 'toutes' ? 'clients/toutes' : 'clients')}
+          onglets={[{ id: 'recents', libelle: 'Récents' }, { id: 'toutes', libelle: 'Toutes les fiches', compte: total ?? undefined }]} />}
+        actions={<Bouton onClick={() => aller('clients/nouvelle')}>Nouvelle fiche</Bouton>} />
+
+      {vue === 'toutes' ? <VueToutes total={total} />
+        : recents.phase !== 'prete' ? <EtatLecture lecture={recents} /> : <VueRecents recents={recents.donnees} onPoser={setRdv} />}
 
       {rdv && (
         <PoserRendezVous fiche={rdv} onFermer={() => setRdv(null)}

@@ -9,7 +9,8 @@
  * et « Toutes les fiches » la reprend comme filtre derrière « Les N ».
  *
  * Nombre d'instructions fixe, indépendant du volume : Récents, un lot de
- * quatre (le total vient de `COUNT(*) OVER ()`) ; Toutes les fiches, une
+ * cinq (les quatre sections, leur total par `COUNT(*) OVER ()`, et le compte
+ * des fiches) ; Toutes les fiches, une
  * instruction ; les valeurs, une instruction. Aucune table sensible.
  */
 import { normaliserEmail, nomRecherche } from '@luminose/pratique';
@@ -65,7 +66,9 @@ const ORDRE: Record<Section, string> = {
 const COLONNES = `c.id, c.nom_recherche, c.email, c.telephone, c.prenom, c.nom, c.ville, c.origine, c.created_at,
   ${DERNIERE} AS derniere, ${PROCHAINE} AS prochaine, ${NB} AS nb,
   (SELECT t.nature FROM seances s JOIN types_seance t ON t.id = s.type_seance_id
-   WHERE s.client_id = c.id AND s.statut = 'prevue' AND s.debut >= ?1 ORDER BY s.debut LIMIT 1) AS nature_prochaine`;
+   WHERE s.client_id = c.id AND s.statut = 'prevue' AND s.debut >= ?1 ORDER BY s.debut LIMIT 1) AS nature_prochaine,
+  (SELECT COALESCE(t.libelle, s.libelle_importe) FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id
+   WHERE s.client_id = c.id AND s.statut = 'prevue' AND s.debut >= ?1 ORDER BY s.debut LIMIT 1) AS type_prochaine`;
 
 /** Les fiches et leurs agrégats, comme une table : les conditions s'écrivent dessus. */
 const FICHES = `(SELECT ${COLONNES} FROM clients c) c`;
@@ -73,6 +76,8 @@ const FICHES = `(SELECT ${COLONNES} FROM clients c) c`;
 export type LigneRecente = {
   id: string; prenom: string; nom: string; ville: string | null; origine: string | null; creeeLe: number;
   derniere: number | null; prochaine: number | null; nbSeances: number;
+  /** Le type du prochain rendez-vous : « Rencontre », « Séance »… */
+  typeProchaine: string | null;
   /** Une rencontre ou une première séance à venir. */
   premiereFois: boolean;
   /** Vue récemment, rien de prévu, dernière séance il y a plus de 21 jours. */
@@ -86,6 +91,7 @@ const enLigne = (r: Record<string, unknown>, maintenant: number): LigneRecente =
   return {
     id: String(r.id), prenom: String(r.prenom), nom: String(r.nom), ville: (r.ville as string | null) ?? null,
     origine: (r.origine as string | null) ?? null, creeeLe: Number(r.created_at), derniere, prochaine, nbSeances: nb,
+    typeProchaine: (r.type_prochaine as string | null) ?? null,
     premiereFois: prochaine !== null && (r.nature_prochaine === 'rencontre' || nb === 0),
     aReprogrammer: prochaine === null && derniere !== null && derniere < maintenant - SEUILS.aReprogrammerJours * JOUR,
   };
@@ -96,13 +102,17 @@ const enLigne = (r: Record<string, unknown>, maintenant: number): LigneRecente =
  * calculé avant la limite) : un lot de quatre instructions.
  */
 export const lireRecents = async (db: D1Database, maintenant: number) => {
-  const resultats = await db.batch(SECTIONS.map((s) => db.prepare(`
-    SELECT *, COUNT(*) OVER () AS total FROM ${FICHES} WHERE ${CONDITION[s]}
-    ORDER BY ${ORDRE[s]}, c.id LIMIT ?2`).bind(maintenant, LIGNES_PAR_SECTION)));
-  return Object.fromEntries(SECTIONS.map((s, i) => {
+  const resultats = await db.batch([
+    ...SECTIONS.map((s) => db.prepare(`
+      SELECT *, COUNT(*) OVER () AS total FROM ${FICHES} WHERE ${CONDITION[s]}
+      ORDER BY ${ORDRE[s]}, c.id LIMIT ?2`).bind(maintenant, LIGNES_PAR_SECTION)),
+    db.prepare('SELECT COUNT(*) AS n FROM clients'),
+  ]);
+  const sections = Object.fromEntries(SECTIONS.map((s, i) => {
     const lignes = resultats[i].results as Record<string, unknown>[];
     return [s, { lignes: lignes.map((r) => enLigne(r, maintenant)), total: lignes.length ? Number(lignes[0].total) : 0 }];
   })) as Record<Section, { lignes: LigneRecente[]; total: number }>;
+  return { sections, fiches: Number((resultats[SECTIONS.length].results[0] as { n: number }).n) };
 };
 
 // ─── Toutes les fiches ──────────────────────────────────────────────────────

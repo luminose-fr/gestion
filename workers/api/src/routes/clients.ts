@@ -53,15 +53,16 @@ clients.post('/recherche', async (c) => {
 
 const ligneEnSortie = (l: LigneRecente) => ({
   id: l.id, prenom: l.prenom, nom: l.nom, ville: l.ville, origine: l.origine, creeeLe: iso(l.creeeLe),
-  derniere: iso(l.derniere), prochaine: iso(l.prochaine), nbSeances: l.nbSeances, premiereFois: l.premiereFois, aReprogrammer: l.aReprogrammer,
+  derniere: iso(l.derniere), prochaine: iso(l.prochaine), nbSeances: l.nbSeances, typeProchaine: l.typeProchaine,
+  premiereFois: l.premiereFois, aReprogrammer: l.aReprogrammer,
 });
 
 // ─── Récents, Toutes les fiches, les valeurs (lot 06) ───────────────────────
 
 clients.get('/recents', async (c) => {
   const maintenant = Date.now();
-  const sections = await lireRecents(baseClients(c.env), maintenant);
-  return c.json(Object.fromEntries(Object.entries(sections).map(([s, { lignes, total }]) => [s, { total, lignes: lignes.map(ligneEnSortie) }])));
+  const { sections, fiches } = await lireRecents(baseClients(c.env), maintenant);
+  return c.json({ fiches, ...Object.fromEntries(Object.entries(sections).map(([s, { lignes, total }]) => [s, { total, lignes: lignes.map(ligneEnSortie) }])) });
 });
 
 const Toutes = z.strictObject({
