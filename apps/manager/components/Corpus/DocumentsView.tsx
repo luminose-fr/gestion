@@ -19,6 +19,8 @@ import {
 import { Bouton, Champ, Markdown } from '../ui';
 import { Carte, Etiquette, FOCUS, Pastille, Secondaire } from '../charte';
 import { BLOCS } from './sections';
+import { ListeSecondNiveau } from '../charte/cadre';
+import { ecran } from '../ui';
 
 /**
  * Le fichier, ouvert dans l'éditeur web de GitHub.
@@ -219,40 +221,33 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
     }
   };
 
-  if (erreur && !liste) return <p className="text-secondaire text-sens-erreur">× {erreur}</p>;
-  if (!liste) return <Secondaire>Lecture des documents…</Secondaire>;
+  const enveloppe = (contenu: React.ReactNode) => <main className="min-w-0 flex-1 overflow-y-auto"><div className={ecran('liste')}>{contenu}</div></main>;
+  if (erreur && !liste) return enveloppe(<p className="text-secondaire text-sens-erreur">× {erreur}</p>);
+  if (!liste) return enveloppe(<Secondaire>Lecture des documents…</Secondaire>);
 
   const fiche = ouvert ? liste.find((d) => d.chemin === ouvert.chemin) : undefined;
   const profils = ouvert ? profilsDe(ouvert.bloc, ouvert.meta) : [];
   const statut = ouvert ? String(ouvert.meta.statut ?? '') : '';
 
   return (
-    <div className="flex flex-col gap-6 font-charte md:flex-row md:items-start md:gap-10">
-      <nav aria-label="Documents du corpus" className="flex flex-none flex-col gap-0.5 md:w-64">
-        {blocs.map((b) => (
-          <React.Fragment key={b.id}>
-            <Etiquette as="h2" className="flex whitespace-nowrap px-3 pb-1.5 pt-4 first:pt-0"><span className="flex-1">{b.label}</span><span>{b.docs.length}</span></Etiquette>
-            {b.docs.length === 0 && <Secondaire className="px-3">Vide pour l’instant.</Secondaire>}
-            {b.docs.map((d) => {
-              const choisi = ouvert?.chemin === d.chemin;
-              return (
-                <button key={d.chemin} type="button" aria-current={choisi ? 'page' : undefined} title={d.titre}
-                  onClick={() => {
-                    // L'adresse suit le bloc sans relancer la route : la fiche choisie reste ouverte.
-                    if (d.bloc !== bloc) window.history.replaceState(null, '', `#corpus/documents/${d.bloc}`);
-                    void ouvrir(d.chemin);
-                  }}
-                  className={`flex min-h-9 items-center gap-2 rounded-controle px-3 py-1.5 text-left text-courant ${FOCUS} ${choisi ? 'bg-actif font-semibold text-marque' : 'font-medium text-texte hover:bg-survole'}`}>
-                  <span className="min-w-0 flex-1">{d.titre}{chargement === d.chemin && <span className="text-second"> · ouverture…</span>}</span>
-                  {!estActif(d.statut) && <Pastille>{STATUTS[d.statut ?? ''] ?? d.statut}</Pastille>}
-                </button>
-              );
-            })}
-          </React.Fragment>
-        ))}
-      </nav>
+    <div className="flex min-h-0 flex-1 flex-col font-charte md:flex-row">
+      {/* La liste de gauche, comme celle de Réglages : les six blocs en titres de groupe, avec leur nombre. */}
+      <ListeSecondNiveau libelle="Documents du corpus" actif={ouvert?.chemin ?? null}
+        onChoisir={(chemin) => {
+          const d = liste.find((x) => x.chemin === chemin);
+          // L'adresse suit le bloc sans relancer la route : la fiche choisie reste ouverte.
+          if (d && d.bloc !== bloc) window.history.replaceState(null, '', `#corpus/documents/${d.bloc}`);
+          void ouvrir(chemin);
+        }}
+        entrees={blocs.flatMap((b) => b.docs.map((d) => ({
+          id: d.chemin, libelle: d.titre, groupe: b.label, compteGroupe: b.docs.length,
+          marque: !estActif(d.statut) ? <Pastille>{STATUTS[d.statut ?? ''] ?? d.statut}</Pastille> : chargement === d.chemin ? <Secondaire>…</Secondaire> : undefined,
+        })))} />
 
-      <article className="flex min-w-0 max-w-[770px] flex-1 flex-col gap-4 md:pt-2">
+      <main className="min-w-0 flex-1 overflow-y-auto">
+      {/* La zone de lecture, comme celle de Réglages : 770 px, alignée sur la liste. */}
+      <div className="max-w-[770px] px-4 py-5 md:px-10 md:py-6">
+      <article className="flex min-w-0 flex-col gap-4">
         {erreur && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {erreur}</p>}
         {!ouvert ? (
           <Secondaire>Choisissez un document.</Secondaire>
@@ -262,7 +257,7 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
               <Etiquette>{BLOCS.find((b) => b.id === ouvert.bloc)?.label ?? ouvert.bloc}</Etiquette>
               <h2 className="font-titre text-ecran-tel font-medium text-texte">{ouvert.titre}</h2>
               <div className="flex flex-wrap items-center gap-2">
-                {statut && <Pastille ton={estActif(statut) ? 'succes' : 'alerte'}>{estActif(statut) ? '✓ Actif' : STATUTS[statut] ?? statut}</Pastille>}
+                {statut && <Pastille ton={estActif(statut) ? 'succes' : 'alerte'}>{estActif(statut) ? 'Actif' : STATUTS[statut] ?? statut}</Pastille>}
                 <Secondaire>
                   {[profils.length ? `Dans ${profils.length > 1 ? 'les profils' : 'le profil'} ${profils.join(' et ')}` : 'Dans aucun profil composé',
                     fiche ? `${fiche.taille.toLocaleString('fr-FR')} signes` : null, revuLe(ouvert.meta.revu)].filter(Boolean).join(' · ')}
@@ -350,6 +345,8 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
           </>
         )}
       </article>
+      </div>
+      </main>
     </div>
   );
 };

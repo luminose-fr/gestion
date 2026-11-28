@@ -409,7 +409,13 @@ export const EcranPlus: React.FC<{
 
 // ─── Le second niveau ───────────────────────────────────────────────────────
 
-export type EntreeSecondNiveau<T extends string> = { id: T; libelle: string; compte?: number; groupe?: string };
+export type EntreeSecondNiveau<T extends string> = {
+  id: T; libelle: string; compte?: number; groupe?: string;
+  /** Le nombre d'entrées du groupe, à droite de son titre (les blocs du Corpus). */
+  compteGroupe?: number;
+  /** Une pastille après le libellé : le statut d'un document quand il n'est pas « actif ». */
+  marque?: React.ReactNode;
+};
 
 /**
  * Au-delà de quatre vues, une liste à gauche DANS l'écran (01, §3, règle 4) —
@@ -434,7 +440,9 @@ export function ListeSecondNiveau<T extends string>({ entrees, actif, onChoisir,
         const choisi = e.id === actif;
         // Un titre de groupe quand le groupe change — sur le Mac seulement : la rangée de l'iPhone reste une rangée.
         const titreGroupe = e.groupe && e.groupe !== entrees[i - 1]?.groupe
-          ? <Etiquette key={`g-${e.groupe}`} as="h3" className={cx('hidden whitespace-nowrap px-3 pb-1 md:block', i > 0 && 'mt-3')}>{e.groupe}</Etiquette>
+          ? <Etiquette key={`g-${e.groupe}`} as="h3" className={cx('hidden whitespace-nowrap px-3 pb-1 md:flex', i > 0 && 'mt-3')}>
+              <span className="flex-1">{e.groupe}</span>{e.compteGroupe !== undefined && <span>{e.compteGroupe}</span>}
+            </Etiquette>
           : null;
         return (
           <React.Fragment key={e.id}>
@@ -445,7 +453,8 @@ export function ListeSecondNiveau<T extends string>({ entrees, actif, onChoisir,
               'flex h-11 md:h-9 flex-none items-center justify-between gap-2 whitespace-nowrap rounded-controle px-3 text-courant md:text-left', FOCUS_DEDANS,
               choisi ? 'bg-actif font-semibold text-marque' : 'text-texte hover:bg-survole',
             )}>
-            <span className="truncate">{e.libelle}</span>
+            <span className="truncate" title={e.libelle}>{e.libelle}</span>
+            {e.marque}
             {!!e.compte && <span className="text-secondaire font-normal text-second tabular-nums">{e.compte}</span>}
           </button>
           </React.Fragment>

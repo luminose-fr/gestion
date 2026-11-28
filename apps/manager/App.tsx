@@ -1546,12 +1546,16 @@ function App() {
 
         {currentSpace === 'corpus' && (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-            {/* Documents porte sa liste dans l'écran, les six blocs en sur-titre (retours du 28/11, §2.7). */}
+            {/* Documents porte sa liste à gauche, comme Réglages : il prend toute la hauteur (retours du 28/11, §2.7). */}
+            {currentCorpusSection === 'documents' ? (
+                <CorpusSpace section={currentCorpusSection} bloc={currentCorpusBloc} />
+            ) : (
             <main className="flex-1 min-w-0 overflow-y-auto">
                 <div className={ecran('liste')}>
                     <CorpusSpace section={currentCorpusSection} bloc={currentCorpusBloc} />
                 </div>
             </main>
+            )}
           </div>
         )}
 
