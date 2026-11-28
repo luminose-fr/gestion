@@ -60,6 +60,9 @@ export const lireRecents = () => appel<Recents>('/clients/recents');
 export const lireToutes = (filtres: FiltresFiches) => appel<{ fiches: LigneRecente[]; total: number; suite: boolean }>('/clients/toutes', 'POST', filtres);
 /** Les origines et les villes déjà utilisées, avec leur nombre, les plus fréquentes d'abord. */
 export const lireValeursFiches = () => appel<{ origines: ValeurComptee[]; villes: ValeurComptee[] }>('/clients/valeurs');
+/** Les fiches qu'un professionnel a adressées : nom et date de la fiche. */
+export const personnesAdressees = (proId: string) =>
+  appel<{ personnes: { id: string; prenom: string; nom: string; creeeLe: string }[] }>(`/professionnels/${id(proId)}/adressees`);
 export const fichesSemblables = (saisie: { prenom: string; nom: string; email: string }) =>
   appel<{ fiches: FicheSemblable[] }>('/clients/semblables', 'POST', saisie);
 export const creerFiche = (champs: ChampsFiche & { prenom: string }) => appel<{ id: string }>('/clients', 'POST', champs);

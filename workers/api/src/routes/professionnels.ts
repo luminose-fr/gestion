@@ -48,6 +48,17 @@ const CHAMPS = {
   courriers: etiquettes.optional(),
 };
 
+/**
+ * Les personnes qu'un professionnel a adressées (lot 06, §4) : de quoi ouvrir
+ * leurs fiches — le nom et la date de la fiche, rien d'autre. Une instruction.
+ */
+professionnels.get('/:id/adressees', async (c) => {
+  const { results } = await baseClients(c.env).prepare(`
+    SELECT id, prenom, nom, created_at FROM clients WHERE via_professionnel_id = ?1 ORDER BY created_at DESC, id LIMIT 200`)
+    .bind(c.req.param('id')).all<{ id: string; prenom: string; nom: string; created_at: number }>();
+  return c.json({ personnes: results.map((r) => ({ id: r.id, prenom: r.prenom, nom: r.nom, creeeLe: iso(r.created_at) })) });
+});
+
 professionnels.post('/', async (c) => {
   const champs = await corps(c, z.strictObject({ ...CHAMPS, nom: z.string().trim().min(1).max(200) }));
   const id = newId();

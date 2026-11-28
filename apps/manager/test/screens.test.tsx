@@ -3132,7 +3132,7 @@ describe('la console des clients — tranche C2b', () => {
     routesChargeesC2b();
     expect(render(<NouvelEvenement />).container.textContent).toContain('Créer le stage');
     cleanup();
-    expect(render(<FenetreProfessionnel pro={PROFESSIONNEL} onFermer={() => {}} onEnregistre={() => {}} />).container.textContent).toContain('Modifier le professionnel');
+    expect(render(<FenetreProfessionnel pro={PROFESSIONNEL} tous={[PROFESSIONNEL]} onFermer={() => {}} onEnregistre={() => {}} />).container.textContent).toContain('Courriers envoyés');
     cleanup();
     expect(render(<FenetreProfessionnel onFermer={() => {}} onEnregistre={() => {}} />).container.textContent).toContain('Nouveau professionnel');
     cleanup();
