@@ -121,7 +121,7 @@ export const inscrire = (evenementId: string, clientId: string) =>
 export const changerStatutInscription = (inscriptionId: string, statut: 'annulee' | 'deconseillee' | 'confirmee') =>
   appel<{ id: string }>(`/inscriptions/${id(inscriptionId)}`, 'PATCH', { statut });
 /** Un stage payé en espèces ou par virement : le paiement, et l'ordre de la facture brouillon. */
-export const encaisserInscription = (inscriptionId: string, moyen: 'especes' | 'virement') =>
+export const encaisserInscription = (inscriptionId: string, moyen: 'zettle' | 'especes' | 'virement') =>
   appel<{ id: string }>(`/inscriptions/${id(inscriptionId)}/paiement`, 'POST', { moyen });
 
 // ── Les professionnels ───────────────────────────────────────────────────

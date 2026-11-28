@@ -150,7 +150,7 @@ export const changerStatutInscription = async (
  * `false` : rien d'écrit (absente, annulée, ou déjà payée).
  */
 export const encaisserInscription = async (
-  db: D1Database, inscriptionId: string, moyen: 'especes' | 'virement', maintenant: number,
+  db: D1Database, inscriptionId: string, moyen: 'especes' | 'virement' | 'zettle', maintenant: number,
 ): Promise<boolean> => {
   const paiementId = newId();
   const [paiement] = await db.batch([

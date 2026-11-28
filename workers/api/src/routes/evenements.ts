@@ -185,7 +185,7 @@ inscriptions.patch('/:id', async (c) => {
 /** Encaisser à la main un stage payé en espèces ou par virement (refonte, lot 8). */
 inscriptions.post('/:id/paiement', async (c) => {
   const db = baseClients(c.env);
-  const { moyen } = await corps(c, z.strictObject({ moyen: z.enum(['especes', 'virement']) }));
+  const { moyen } = await corps(c, z.strictObject({ moyen: z.enum(['especes', 'virement', 'zettle']) }));
   if (await encaisserInscription(db, c.req.param('id'), moyen, Date.now())) return c.json({ id: c.req.param('id') });
   if (!(await inscriptionExiste(db, c.req.param('id')))) throw new Refus('Cette inscription n’existe pas.', 404);
   throw new Refus('Rien à encaisser : l’inscription est déjà payée, ou elle est annulée.', 409);

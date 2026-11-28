@@ -112,6 +112,12 @@ describe('encaisser un stage à la main (lot 8)', () => {
     expect(base.query('SELECT COUNT(*) AS n FROM paiements')[0].n).toBe(1);
   });
 
+  it('par carte, sur le terminal Zettle (28/11/2026) : le même paiement, prestataire `zettle`', async () => {
+    await poser('confirmee');
+    expect((await encaisser('zettle')).status).toBe(200);
+    expect(base.query("SELECT prestataire, statut FROM paiements WHERE inscription_id = 'ins'")).toEqual([{ prestataire: 'zettle', statut: 'reussi' }]);
+  });
+
   it('une inscription annulée ne s’encaisse pas ; un moyen inconnu : 400', async () => {
     await poser('annulee');
     expect((await encaisser('especes')).status).toBe(409);

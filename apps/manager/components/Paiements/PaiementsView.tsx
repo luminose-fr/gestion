@@ -55,7 +55,7 @@ export const PaiementsView: React.FC = () => {
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
 
-  const encaisserStage = async (inscriptionId: string, moyen: 'especes' | 'virement') => {
+  const encaisserStage = async (inscriptionId: string, moyen: 'zettle' | 'especes' | 'virement') => {
     setEnCours(true);
     setRefus(null);
     try { await Clients.encaisserInscription(inscriptionId, moyen); await lecture.recharger(); }
@@ -118,6 +118,7 @@ export const PaiementsView: React.FC = () => {
                       {i.statut === 'retenue' && <Pastille ton="alerte">Place retenue</Pastille>}
                       <span className="w-20 text-right font-semibold tabular-nums">{euros(i.montantCentimes)}</span>
                       <span className="flex gap-1.5">
+                        <Bouton taille="petit" intention="borde" disabled={enCours} onClick={() => void encaisserStage(i.id, 'zettle')}>Carte</Bouton>
                         <Bouton taille="petit" intention="borde" disabled={enCours} onClick={() => void encaisserStage(i.id, 'especes')}>Espèces</Bouton>
                         <Bouton taille="petit" intention="borde" disabled={enCours} onClick={() => void encaisserStage(i.id, 'virement')}>Virement</Bouton>
                       </span>

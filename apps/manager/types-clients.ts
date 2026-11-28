@@ -143,7 +143,7 @@ export type InscriptionVue = {
   id: string; statut: StatutInscription; modePaiement: 'carte' | 'virement' | null; retenueJusqua: string | null;
   montantCentimes: number | null; origine: 'site' | 'console' | 'import'; le: string; personne: PersonneVue;
   /** Le paiement réussi, s'il y en a un (refonte, lot 8). */
-  paiement?: { moyen: 'stancer' | 'stripe' | 'virement' | 'especes'; le: string | null } | null;
+  paiement?: { moyen: 'stancer' | 'stripe' | 'virement' | 'especes' | 'zettle'; le: string | null } | null;
   /** Le questionnaire de la personne pour ce stage : de quoi l'ouvrir, et relu ou non (retours du 28/11, §4). */
   questionnaire?: { id: string; etat: 'relu' | 'non_relu' } | null;
 };

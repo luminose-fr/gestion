@@ -28,7 +28,7 @@ import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-const MOYENS: Record<string, string> = { especes: 'en espèces', virement: 'par virement', stripe: 'en ligne', stancer: 'en ligne' };
+const MOYENS: Record<string, string> = { zettle: 'par carte', especes: 'en espèces', virement: 'par virement', stripe: 'en ligne', stancer: 'en ligne' };
 const TON: Record<string, 'succes' | 'alerte' | 'erreur' | 'neutre'> = { succes: 'succes', alerte: 'alerte', erreur: 'erreur', neutre: 'neutre' };
 
 // « Breathwork holotropique », le mot du site (§4) ; la valeur stockée ne change pas.
@@ -386,6 +386,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
                         {encaissable && (
                           <Menu ouvert={menu === `${i.id}:encaisser`} onFermer={() => setMenu(null)} largeur={260}
                             entrees={[
+                              { id: 'zettle', libelle: 'Par carte', aide: 'Sur le terminal Zettle', onChoisir: () => void agir(() => Clients.encaisserInscription(i.id, 'zettle')) },
                               { id: 'especes', libelle: 'En espèces', onChoisir: () => void agir(() => Clients.encaisserInscription(i.id, 'especes')) },
                               { id: 'virement', libelle: 'Par virement', onChoisir: () => void agir(() => Clients.encaisserInscription(i.id, 'virement')) },
                             ]}>
@@ -404,7 +405,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
               </ul>
             )}
           </Carte>
-          <Secondaire>« Encaisser » enregistre un paiement en espèces ou par virement. « ··· » : changer le statut, désinscrire. Une place retenue se libère seule à son échéance.</Secondaire>
+          <Secondaire>« Encaisser » enregistre un paiement par carte (Zettle), en espèces ou par virement. « ··· » : changer le statut, désinscrire. Une place retenue se libère seule à son échéance.</Secondaire>
         </>
       )}
 

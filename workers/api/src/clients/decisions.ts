@@ -336,7 +336,7 @@ export type NouvelleInscription = {
 
 /** La tentative de paiement qui accompagne une inscription : écrite seulement si la place est prise. */
 export type TentativePaiement = {
-  prestataire: 'stancer' | 'stripe' | 'virement' | 'especes';
+  prestataire: 'stancer' | 'stripe' | 'virement' | 'especes' | 'zettle';
   reference: string;
   test: boolean;
 };
