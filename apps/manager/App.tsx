@@ -1360,9 +1360,8 @@ function App() {
             <div ref={setSlotTitre} className="group flex h-16 min-w-0 flex-1 items-center gap-3 md:flex-initial">
             <div className="flex min-w-0 items-center gap-3 group-has-[[data-titre-ecran]]:hidden">
               <TitreCharte className="truncate">
-                  {currentSpace === 'social' && (currentSocialTab === 'series'
-                      ? (editingSerie ? `Série · ${editingSerie.titre}` : 'Série')
-                      : libelleDeListe(currentSocialTab))}
+                  {/* Le titre reste « Contenus » : la vue choisie se lit dans ses onglets, comme ailleurs. */}
+                  {currentSpace === 'social' && (currentSocialTab === 'series' && editingSerie ? `Série · ${editingSerie.titre}` : 'Contenus')}
                   {currentSpace === 'clients' && 'Clients'}
                   {currentSpace === 'seances' && 'Agenda'}
                   {currentSpace === 'evenements' && 'Stages'}
