@@ -336,6 +336,15 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | `components/ui/TitreEcran.tsx` | `text-[22px]`, `text-[20px]` | le titre en Abril Display relève de l'identité, pas de l'échelle (voir plus haut) |
 | `components/ui/BarreProgression.tsx` | `gap-[3px]`, `h-[5px]` | des segments, pas un espacement : 4 px les séparerait en blocs, 2 les fondrait |
 
+### Les exceptions du lot 06 (28/11/2026, docs/refonte/06-volumes-et-saisies.md)
+
+| Où | Ce qui reste | Pourquoi |
+| :--- | :--- | :--- |
+| `components/charte/tags.tsx`, le tag | `h-[22px]`, `rounded-[5px]` | le tag de la maquette (`.tag`) : une étiquette de valeur, plus basse qu'une pastille, et carrée pour ne pas s'y confondre |
+| `components/charte/tags.tsx`, le menu | `rounded-[10px]`, `rounded-[6px]`, `min-h-[34px]`, `max-h-[330px]`, l'ombre `shadow-menu` | le menu déroulant de la maquette (`.menu`, `.o`) : entre le bouton et la carte, comme le sélecteur d'étape |
+| `components/Clients/FichesView.tsx` | `min-h-[52px]` d'une ligne, `pl-[42px]` et `top-[15px]` de la loupe | la ligne de Récents (52 px, comme sur l'iPhone) et la recherche de 48 px de la maquette `Clients` |
+| `components/charte/index.tsx` | `CLASSES_LIBELLE`, `CLASSES_TITRE_ZONE`, `CLASSES_CHIFFRE`, `GRAISSE_MOYENNE` en 500 | la charte de la refonte pose le libellé d'un champ et les titres en 500 (`Champ` le fait déjà) ; hors de la charte, on emploie ces classes nommées, on ne réécrit pas `font-medium` |
+
 ## Comment on saura que c'est fini
 
 Ces commandes, lancées à la racine, doivent rendre **zéro ligne**. Un écran refait (lot 3 et suivants)

@@ -12,7 +12,7 @@
  * « dum… » »), elle rend l'identifiant créé : la fiche le sélectionne.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bouton, Champ, Fenetre, Pastille, Repliable, Secondaire, ZoneTexte } from '../charte';
+import { Bouton, Champ, Fenetre, Pastille, Repliable, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
 import { Positions } from '../charte/reglage';
 import { ChampTags, type ValeurComptee } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
@@ -112,20 +112,20 @@ export const FenetreProfessionnel: React.FC<{
           {champ('email', 'E-mail', { type: 'email' })}
         </div>
         <div>
-          <label htmlFor="pro-categories" className="mb-1 block text-secondaire font-medium text-second">Catégories</label>
+          <label htmlFor="pro-categories" className={`mb-1 block ${CLASSES_LIBELLE}`}>Catégories</label>
           <ChampTags id="pro-categories" libelle="Catégories" multiple valeurs={s.categories} options={categories} nom="catégorie"
             onChange={(v) => setS((x) => ({ ...x, categories: v }))} placeholder="Choisir ou créer une catégorie" />
         </div>
         <div className="flex items-center gap-3">
           <span className="flex-1">
-            <span id="pro-relation" className="block text-secondaire font-medium text-second">Relation</span>
+            <span id="pro-relation" className="block ${CLASSES_LIBELLE}">Relation</span>
             <Secondaire>« Connue » : vous vous êtes déjà parlé.</Secondaire>
           </span>
           <Positions libelleId="pro-relation" valeur={s.connu ? 'connue' : 'a_rencontrer'} onChange={(v) => setS((x) => ({ ...x, connu: v === 'connue' }))}
             options={[{ valeur: 'connue', libelle: 'Connue' }, { valeur: 'a_rencontrer', libelle: 'À rencontrer' }]} />
         </div>
         <div>
-          <label htmlFor="pro-courriers" className="mb-1 block text-secondaire font-medium text-second">Courriers envoyés</label>
+          <label htmlFor="pro-courriers" className={`mb-1 block ${CLASSES_LIBELLE}`}>Courriers envoyés</label>
           <ChampTags id="pro-courriers" libelle="Courriers envoyés" multiple valeurs={s.courriers} options={courriers} nom="courrier"
             onChange={(v) => setS((x) => ({ ...x, courriers: v }))} placeholder="Choisir un courrier ou en créer un" />
           <Secondaire className="mt-1">Un courrier = un envoi groupé. Le même tag sert à tous les destinataires, d’où le compte à droite.</Secondaire>

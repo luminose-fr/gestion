@@ -17,7 +17,7 @@
  */
 import { duree as dureeEnClair, heureCreneau, montant as montantEnClair } from '../../lib/format';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bouton, Champ, Choix, Etiquette, FOCUS, Fenetre, Pastille, Repliable, Secondaire } from '../charte';
+import { Bouton, Champ, Choix, Etiquette, FOCUS, Fenetre, Pastille, Repliable, Secondaire, CLASSES_LIBELLE } from '../charte';
 import * as Clients from '../../services/clientsService';
 import type { ModeSeance, Seance, TypeReservation } from '../../types-clients';
 import { aujourdhui, centimesDepuis, heure, isoDepuis, jourDe, jourEnLettres, messageDe, MODES, nomComplet, STATUTS } from './commun';
@@ -193,7 +193,7 @@ export const PoserRendezVous: React.FC<{
           <div className="flex flex-wrap items-end gap-4">
             <div className="min-w-56 flex-1">
               {fiche
-                ? <><span className="mb-1 block text-secondaire font-medium text-second">Personne</span><p className="flex h-10 items-center font-semibold">{nomComplet(fiche)}</p></>
+                ? <><span className={`mb-1 block ${CLASSES_LIBELLE}`}>Personne</span><p className="flex h-10 items-center font-semibold">{nomComplet(fiche)}</p></>
                 : <ChoixFiche id="rdv-personne" label="Personne" valeur={personne} onChange={setPersonne} autoFocus />}
             </div>
             <Choix id="rdv-type" label="Type" className="min-w-64 flex-1" value={typeId} onChange={(e) => { setTypeId(e.target.value); setHeureChoisie(null); }} autoFocus={!!fiche}>
@@ -269,7 +269,7 @@ export const PoserRendezVous: React.FC<{
               <Bouton taille="petit" intention="souligne" className="mt-0.5 self-start !px-0" onClick={() => { setAutre(true); setAutreDate(jour); setRefus(null); }}>Autre heure…</Bouton>
             )}
 
-            {refus && <p role="alert" className="rounded-carte border border-sens-erreur bg-sens-erreur-fond px-3 py-2.5 font-medium text-sens-erreur">× {refus}</p>}
+            {refus && <p role="alert" className={`rounded-carte border border-sens-erreur bg-sens-erreur-fond px-3 py-2.5 font-semibold text-sens-erreur`}>× {refus}</p>}
 
             <div className="mt-1.5 flex flex-col gap-1 border-t border-bord pt-2.5">
               <Etiquette as="h3">Déjà prévu ce jour</Etiquette>

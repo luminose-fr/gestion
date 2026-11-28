@@ -16,6 +16,20 @@ import React, { useEffect, useId, useRef } from 'react';
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
 /** Le focus de la charte, sur tout ce qui se manipule. */
+/**
+ * Les classes nommées de la charte, pour ce qui n'est pas un composant : le
+ * libellé d'un champ (500, comme dans `Champ`), le titre d'une zone de travail
+ * (Réglages, Corpus), le chiffre d'une tuile, l'en-tête d'une colonne de
+ * tableau (un `<th>` ne devient pas une `Etiquette`), et la graisse moyenne des
+ * maquettes. Hors de la charte, on les emploie ; on ne les réécrit pas
+ * (DESIGN.md, « Graisses »).
+ */
+export const CLASSES_LIBELLE = 'font-charte text-secondaire font-medium text-second';
+export const CLASSES_TITRE_ZONE = 'font-titre text-ecran-tel font-medium text-texte';
+export const CLASSES_CHIFFRE = 'font-titre text-ecran-tel font-medium tabular-nums';
+export const CLASSES_ENTETE_COLONNE = 'font-charte text-etiquette font-semibold uppercase tracking-[.1em]';
+export const GRAISSE_MOYENNE = 'font-medium';
+
 export const FOCUS = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marque';
 const MOUVEMENT = 'transition-[background-color,border-color,color,transform] duration-[var(--duree)]';
 

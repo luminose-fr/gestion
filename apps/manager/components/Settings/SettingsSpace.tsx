@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AIModel, MesureSynthese, QuotasReponse, QuotaPoste } from '../../types';
 import { ChoixTheme } from '../charte/ChoixTheme';
+import { CLASSES_TITRE_ZONE } from '../charte/index';
 import { BaseClients } from './BaseClients';
 import { RoleIA } from './RoleIA';
 import { ReservationReglages } from './ReservationReglages';
@@ -922,7 +923,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
             <div className={ETROITES.includes(section) ? 'flex max-w-[770px] flex-col gap-5 px-4 py-5 md:px-10 md:py-6' : ecran('liste')}>
                 {section !== 'personas' && (
                     <header className={ETROITES.includes(section) ? '' : 'mb-5'}>
-                        <h2 className="font-titre text-ecran-tel font-medium text-texte">{settingsSectionLabel(section)}</h2>
+                        <h2 className={`${CLASSES_TITRE_ZONE}`}>{settingsSectionLabel(section)}</h2>
                         <p className="font-charte text-secondaire text-second">{settingsSectionSousTitre(section)}</p>
                     </header>
                 )}

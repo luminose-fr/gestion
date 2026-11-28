@@ -17,7 +17,7 @@ import {
   type DocumentCorpus, type DocumentListe, type EtatDeploiement,
 } from '../../services/apiService';
 import { Bouton, Champ, Markdown } from '../ui';
-import { Carte, Etiquette, FOCUS, Pastille, Secondaire } from '../charte';
+import { Carte, Etiquette, FOCUS, Pastille, Secondaire, CLASSES_TITRE_ZONE } from '../charte';
 import { BLOCS } from './sections';
 import { ListeSecondNiveau } from '../charte/cadre';
 import { ecran } from '../ui';
@@ -255,7 +255,7 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
           <>
             <header className="flex flex-col gap-1.5">
               <Etiquette>{BLOCS.find((b) => b.id === ouvert.bloc)?.label ?? ouvert.bloc}</Etiquette>
-              <h2 className="font-titre text-ecran-tel font-medium text-texte">{ouvert.titre}</h2>
+              <h2 className={`${CLASSES_TITRE_ZONE}`}>{ouvert.titre}</h2>
               <div className="flex flex-wrap items-center gap-2">
                 {statut && <Pastille ton={estActif(statut) ? 'succes' : 'alerte'}>{estActif(statut) ? 'Actif' : STATUTS[statut] ?? statut}</Pastille>}
                 <Secondaire>

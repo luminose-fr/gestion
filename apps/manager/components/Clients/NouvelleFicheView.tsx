@@ -11,8 +11,7 @@ import { Bouton, Carte, FOCUS, Repliable, Secondaire, TitreCarte, TitreEcran } f
 import * as Clients from '../../services/clientsService';
 import type { FicheSemblable, Professionnel } from '../../types-clients';
 import { aller, messageDe, useGardeSaisie } from './commun';
-import { ChampsCoordonnees, ChampsEssentiels, ChampsProvenance, ChoixProfessionnel, SAISIE_VIDE, versRoute, type SaisieFiche } from './champsFiche';
-import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
+import { ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, SAISIE_VIDE, versRoute, type Choisi, type SaisieFiche } from './champsFiche';
 
 /**
  * Ce que la recherche (⌘K, « Nouvelle fiche « … » ») a tapé, repris dans la
@@ -33,9 +32,8 @@ const reprendreSaisie = (): SaisieFiche => {
 
 export const NouvelleFicheView: React.FC = () => {
   const [saisie, setSaisie] = useState<SaisieFiche>(reprendreSaisie);
-  const [viaProfessionnel, setViaProfessionnel] = useState('');
-  const [viaClient, setViaClient] = useState<FicheChoisie | null>(null);
-  const [professionnels, setProfessionnels] = useState<Pick<Professionnel, 'id' | 'nom'>[]>([]);
+  const [viaProfessionnel, setViaProfessionnel] = useState<Choisi>(null);
+  const [viaClient, setViaClient] = useState<Choisi>(null);
   const [semblables, setSemblables] = useState<FicheSemblable[]>([]);
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -43,10 +41,6 @@ export const NouvelleFicheView: React.FC = () => {
 
   const modifie = Object.values(saisie).some((v) => v.trim() !== '') || !!viaProfessionnel || !!viaClient;
   useGardeSaisie(modifie && !enCours);
-
-  useEffect(() => {
-    Clients.listeProfessionnels().then((r) => setProfessionnels(r.professionnels)).catch(() => setProfessionnels([]));
-  }, []);
 
   // Les fiches semblables, pendant la frappe. Une valeur vide ne se compare à rien (§15.3).
   useEffect(() => {
@@ -71,7 +65,7 @@ export const NouvelleFicheView: React.FC = () => {
     try {
       const { id } = await Clients.creerFiche({
         ...(versRoute(saisie) as { prenom: string }),
-        viaProfessionnelId: viaProfessionnel || null,
+        viaProfessionnelId: viaProfessionnel?.id ?? null,
         viaClientId: viaClient?.id ?? null,
       });
       aller(`clients/${encodeURIComponent(id)}`);
@@ -104,11 +98,8 @@ export const NouvelleFicheView: React.FC = () => {
             <Repliable titre="Le reste, quand vous l’avez" resume={`${vides} champ${vides > 1 ? 's' : ''} de provenance et d’identité vides`}>
               <div className="flex flex-col gap-3">
                 <ChampsCoordonnees saisie={saisie} changer={changer} prefixe="nouvelle" />
-                <ChampsProvenance saisie={saisie} changer={changer} prefixe="nouvelle" />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoixProfessionnel id="nouvelle-via-pro" valeur={viaProfessionnel} onChange={setViaProfessionnel} professionnels={professionnels} />
-                  <ChoixFiche id="nouvelle-via-client" label="Venu par une personne" valeur={viaClient} onChange={setViaClient} />
-                </div>
+                <ChampsProvenanceLiens saisie={saisie} changer={changer} prefixe="nouvelle"
+                  viaPro={viaProfessionnel} setViaPro={setViaProfessionnel} viaClient={viaClient} setViaClient={setViaClient} />
               </div>
             </Repliable>
           </Carte>

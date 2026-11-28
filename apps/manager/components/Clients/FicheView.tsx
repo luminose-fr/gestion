@@ -11,7 +11,7 @@
 import { Bandeau } from '../charte/bandeau';
 import { duree as dureeEnClair, heureListe, jourCourt, montant as montantEnClair } from '../../lib/format';
 import React, { useEffect, useState } from 'react';
-import { Bouton, Carte, Champ, Etiquette, FOCUS, Pastille as PastilleCharte, Secondaire, ZoneTexte } from '../charte';
+import { Bouton, Carte, Champ, Etiquette, FOCUS, Pastille as PastilleCharte, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
 import * as Clients from '../../services/clientsService';
 import type { Confiance, Fiche, Professionnel } from '../../types-clients';
 import {
@@ -21,7 +21,8 @@ import {
 
 /** Les tons de l'échelle d'avant (commun.tsx) vers ceux de la charte. */
 const TONS: Record<string, 'succes' | 'alerte' | 'erreur' | 'neutre'> = { succes: 'succes', alerte: 'alerte', erreur: 'erreur', neutre: 'neutre' };
-import { ChampsCoordonnees, ChampsEssentiels, ChampsProvenance, ChoixProfessionnel, SAISIE_VIDE, versRoute, type SaisieFiche } from './champsFiche';
+import { accord, ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, SAISIE_VIDE, versRoute, type Choisi, type SaisieFiche } from './champsFiche';
+import { FenetreProfessionnel } from './FenetreProfessionnel';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 import { PoserRendezVous } from './PoserRendezVous';
 
@@ -81,11 +82,12 @@ const CarteModifiable: React.FC<{
     }
   };
   return (
-    <Carte as="section" className="flex flex-col gap-2.5 px-5 pb-4 pt-3.5">
+    <Carte as="section" className={`flex flex-col gap-2.5 px-5 pb-4 pt-3.5 ${enEdition ? '!border-marque' : ''}`}>
       <div className="flex min-h-8 items-center justify-between gap-3">
         {/* Un sur-titre, pas un titre d'élément (retours du 28/11, §3). */}
         <Etiquette as="h2">{titre}</Etiquette>
         {!enEdition && <Bouton taille="petit" intention="souligne" onClick={onModifier}>Modifier</Bouton>}
+        {enEdition && <Secondaire>en modification</Secondaire>}
       </div>
       {enEdition ? (
         <form onSubmit={valider} className="flex flex-col gap-3">
@@ -106,14 +108,27 @@ const depuisFiche = (f: Fiche): SaisieFiche => ({
   civilite: f.civilite ?? '', prenom: f.prenom, nom: f.nom, email: f.email ?? '', telephone: f.telephone ?? '',
   dateNaissance: f.dateNaissance ?? '', profession: f.profession ?? '', adresse: f.adresse ?? '', codePostal: f.codePostal ?? '',
   ville: f.ville ?? '', pays: f.pays ?? '', origine: f.origine ?? '', motCleGoogleAds: f.motCleGoogleAds ?? '',
+  naissanceApprox: f.naissanceApprox ? '1' : '', anneeNaissanceEstimee: f.anneeNaissanceEstimee ? String(f.anneeNaissanceEstimee) : '',
 });
 
-const CHAMPS_IDENTITE: (keyof SaisieFiche)[] = ['civilite', 'prenom', 'nom', 'email', 'telephone', 'dateNaissance', 'profession', 'adresse', 'codePostal', 'ville', 'pays'];
+const CHAMPS_IDENTITE: (keyof SaisieFiche)[] = ['civilite', 'prenom', 'nom', 'email', 'telephone', 'dateNaissance', 'naissanceApprox', 'anneeNaissanceEstimee', 'profession', 'adresse', 'codePostal', 'ville', 'pays'];
 const CHAMPS_PROVENANCE: (keyof SaisieFiche)[] = ['origine', 'motCleGoogleAds'];
 const extrait = (s: SaisieFiche, champs: (keyof SaisieFiche)[]) => Object.fromEntries(champs.map((c) => [c, s[c]])) as Partial<SaisieFiche>;
 const differe = (a: SaisieFiche, b: SaisieFiche, champs: (keyof SaisieFiche)[]) => champs.some((c) => a[c] !== b[c]);
 
 type Carteid = 'identite' | 'provenance' | 'confiance' | 'notes';
+
+const choisiPro = (f: Fiche): Choisi => (f.viaProfessionnel ? { id: f.viaProfessionnel.id, libelle: f.viaProfessionnel.nom } : null);
+const choisiClient = (f: Fiche): Choisi => (f.viaClient ? { id: f.viaClient.id, libelle: nomComplet(f.viaClient) } : null);
+
+const DATE_LONGUE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** « 34 ans · née le 14 mars 1992 » ; sans civilité, « date de naissance : … » ; sans date, « environ 34 ans » (lot 06, §5.1). */
+const ageEnClair = (f: Fiche) => {
+  if (f.age === null) return null;
+  if (!f.dateNaissance) return `environ ${f.age} ans`;
+  const date = DATE_LONGUE.format(Date.parse(`${f.dateNaissance}T12:00:00Z`));
+  return `${f.age} ans · ${accord(f.civilite, `née le ${date}`, `né le ${date}`, `date de naissance : ${date}`)}`;
+};
 
 const LIEN = `rounded-controle font-semibold text-marque ${FOCUS}`;
 
@@ -121,10 +136,11 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const lecture = useLecture(() => Clients.lireFiche(id), [id]);
   const [edition, setEdition] = useState<Carteid | null>(null);
   const [saisie, setSaisie] = useState<SaisieFiche>(SAISIE_VIDE);
-  const [viaPro, setViaPro] = useState('');
-  const [viaClient, setViaClient] = useState<FicheChoisie | null>(null);
+  const [viaPro, setViaPro] = useState<Choisi>(null);
+  const [viaClient, setViaClient] = useState<Choisi>(null);
   const [couple, setCouple] = useState<FicheChoisie | null>(null);
-  const [professionnels, setProfessionnels] = useState<Pick<Professionnel, 'id' | 'nom'>[]>([]);
+  const [professionnels, setProfessionnels] = useState<Professionnel[]>([]);
+  const [proOuvert, setProOuvert] = useState<Professionnel | null>(null);
   const [confiance, setConfiance] = useState<Confiance | null>(null);
   const [saisieConfiance, setSaisieConfiance] = useState({ civilite: '', prenom: '', nom: '', telephone: '', email: '' });
   const [note, setNote] = useState<{ texte: string; version: number | null } | null>(null);
@@ -138,8 +154,8 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   useEffect(() => {
     if (!fiche) return;
     setSaisie(depuisFiche(fiche));
-    setViaPro(fiche.viaProfessionnel?.id ?? '');
-    setViaClient(fiche.viaClient);
+    setViaPro(choisiPro(fiche));
+    setViaClient(choisiClient(fiche));
     setCouple(fiche.couple);
   }, [fiche]);
   useEffect(() => {
@@ -155,7 +171,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const origine = depuisFiche(fiche);
   const changer = (champ: keyof SaisieFiche, valeur: string) => setSaisie((s) => ({ ...s, [champ]: valeur }));
   const terminer = async () => { setEdition(null); await lecture.recharger(); };
-  const annuler = () => { setEdition(null); setSaisie(origine); setViaPro(fiche.viaProfessionnel?.id ?? ''); setViaClient(fiche.viaClient); setCouple(fiche.couple); };
+  const annuler = () => { setEdition(null); setSaisie(origine); setViaPro(choisiPro(fiche)); setViaClient(choisiClient(fiche)); setCouple(fiche.couple); };
 
   const confianceDe = (c: Confiance | null) => ({
     civilite: c?.civilite ?? '', prenom: c?.prenom ?? '', nom: c?.nom ?? '', telephone: c?.telephone ?? '', email: c?.email ?? '',
@@ -179,7 +195,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
         actions={<Bouton onClick={() => setRdvOuvert(true)}>Poser un rendez-vous</Bouton>} />
       {/* L'âge, le téléphone et l'e-mail sur une ligne, sans « · » : des liens de la marque, sans soulignement (§3). */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {fiche.age !== null && <span>{fiche.age} ans</span>}
+        {fiche.age !== null && <span className="font-semibold">{fiche.naissanceApprox ? `environ ${fiche.age} ans` : `${fiche.age} ans`}</span>}
         {fiche.telephone && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`tel:${fiche.telephone.replace(/\s/g, '')}`}>{fiche.telephone}</a>}
         {fiche.email && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`mailto:${fiche.email}`}>{fiche.email}</a>}
         <Secondaire>{provenance ? `Venue par ${provenance}` : 'Provenance inconnue'}</Secondaire>
@@ -204,12 +220,12 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             saisie={<><ChampsEssentiels saisie={saisie} changer={changer} prefixe="fiche" focus /><ChampsCoordonnees saisie={saisie} changer={changer} prefixe="fiche" /></>}
             lecture={(
               <div className="flex flex-col gap-2.5">
+                <Ligne libelle="Âge" valeur={ageEnClair(fiche)} />
                 <Ligne libelle="Civilité" valeur={fiche.civilite} />
-                <Ligne libelle="Date de naissance" valeur={fiche.dateNaissance ? dateCourte(`${fiche.dateNaissance}T12:00:00Z`) : null} />
                 <Ligne libelle="Profession" valeur={fiche.profession} />
                 <Ligne libelle="Adresse" valeur={[fiche.adresse, [fiche.codePostal, fiche.ville].filter(Boolean).join(' '), fiche.pays].filter(Boolean).join(', ')} />
                 <Completer onCompleter={() => setEdition('identite')} manque={[
-                  !fiche.civilite && 'civilité', !fiche.dateNaissance && 'naissance', !fiche.profession && 'profession',
+                  !fiche.civilite && 'civilité', fiche.age === null && 'naissance', !fiche.profession && 'profession',
                   !(fiche.adresse || fiche.ville) && 'adresse',
                 ]} />
               </div>
@@ -219,22 +235,22 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
           <CarteModifiable
             titre="Provenance et liens"
             enEdition={edition === 'provenance'}
-            modifiee={differe(saisie, origine, CHAMPS_PROVENANCE) || viaPro !== (fiche.viaProfessionnel?.id ?? '') || viaClient?.id !== fiche.viaClient?.id || couple?.id !== fiche.couple?.id}
+            modifiee={differe(saisie, origine, CHAMPS_PROVENANCE) || viaPro?.id !== fiche.viaProfessionnel?.id || viaClient?.id !== fiche.viaClient?.id || couple?.id !== fiche.couple?.id}
             onModifier={() => setEdition('provenance')}
             onAnnuler={annuler}
             enregistrer={async () => {
               await Clients.modifierFiche(id, {
                 ...(versRoute(extrait(saisie, CHAMPS_PROVENANCE)) as object),
-                viaProfessionnelId: viaPro || null, viaClientId: viaClient?.id ?? null, coupleClientId: couple?.id ?? null,
+                viaProfessionnelId: viaPro?.id ?? null, viaClientId: viaClient?.id ?? null, coupleClientId: couple?.id ?? null,
               });
               await terminer();
             }}
             saisie={(
               <>
-                <ChampsProvenance saisie={saisie} changer={changer} prefixe="fiche" />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoixProfessionnel id="fiche-via-pro" valeur={viaPro} onChange={setViaPro} professionnels={professionnels} />
-                  <ChoixFiche id="fiche-via-client" label="Venu par une personne" valeur={viaClient} onChange={setViaClient} sauf={id} />
+                <ChampsProvenanceLiens saisie={saisie} changer={changer} prefixe="fiche" sauf={id} aRecommande={fiche.aRecommande}
+                  viaPro={viaPro} setViaPro={setViaPro} viaClient={viaClient} setViaClient={setViaClient} />
+                <div className="grid gap-1 sm:grid-cols-[200px_1fr] sm:items-start sm:gap-3">
+                  <span className={`${CLASSES_LIBELLE} sm:pt-2.5 sm:text-courant sm:font-normal`}>Couple</span>
                   <ChoixFiche id="fiche-couple" label="Couple" valeur={couple} onChange={setCouple} sauf={id} />
                 </div>
               </>
@@ -243,8 +259,11 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
               <div className="flex flex-col gap-2.5">
                 <Ligne libelle="Origine" valeur={fiche.origine} />
                 <Ligne libelle="Mot-clé" valeur={fiche.motCleGoogleAds} />
-                <Ligne libelle="Venu par un professionnel" valeur={fiche.viaProfessionnel?.nom} />
-                <Ligne libelle="Venu par" valeur={fiche.viaClient && <a className={LIEN} href={`#clients/${fiche.viaClient.id}`}>{nomComplet(fiche.viaClient)}</a>} />
+                <Ligne libelle={`${accord(fiche.civilite, 'Adressée', 'Adressé', 'Adressé·e')} par`} valeur={fiche.viaProfessionnel && (
+                  // En lecture, un lien vers la fenêtre du professionnel (lot 06, §1.3).
+                  <button type="button" className={LIEN} onClick={() => setProOuvert(professionnels.find((p) => p.id === fiche.viaProfessionnel?.id) ?? null)}>{fiche.viaProfessionnel.nom}</button>
+                )} />
+                <Ligne libelle={accord(fiche.civilite, 'Recommandée par', 'Recommandé par', 'Recommandation de')} valeur={fiche.viaClient && <a className={LIEN} href={`#clients/${fiche.viaClient.id}`}>{nomComplet(fiche.viaClient)}</a>} />
                 <Ligne libelle="Couple" valeur={fiche.couple && <a className={LIEN} href={`#clients/${fiche.couple.id}`}>{nomComplet(fiche.couple)}</a>} />
                 <Ligne libelle="A recommandé" valeur={fiche.aRecommande.length ? fiche.aRecommande.map((r, i) => (
                   <React.Fragment key={r.id}>{i > 0 && ', '}<a className={LIEN} href={`#clients/${r.id}`}>{nomComplet(r)}</a></React.Fragment>
@@ -310,7 +329,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             {fiche.seances.length === 0 ? <Secondaire className="px-5 pb-3">Aucune séance.</Secondaire> : (
               [{ nom: 'À venir', seances: seancesAVenir }, { nom: 'Passées', seances: passeesVues }].filter((g) => g.seances.length > 0).map((g) => (
                 <div key={g.nom}>
-                  <p className="px-5 pb-1 pt-2.5 text-secondaire font-medium text-second">{g.nom}</p>
+                  <p className={`px-5 pb-1 pt-2.5 ${CLASSES_LIBELLE}`}>{g.nom}</p>
                   <ul>
                     {g.seances.map((x) => (
                       <li key={x.id}>
@@ -383,6 +402,11 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
           </Carte>
         </div>
       </div>
+
+      {proOuvert && (
+        <FenetreProfessionnel pro={proOuvert} tous={professionnels} onFermer={() => setProOuvert(null)}
+          onEnregistre={() => { setProOuvert(null); void lecture.recharger(); }} />
+      )}
 
       {rdvOuvert && (
         <PoserRendezVous

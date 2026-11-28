@@ -14,7 +14,7 @@
  */
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import React, { useEffect, useState } from 'react';
-import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, FOCUS, Pastille, Repliable, Secondaire, ZoneTexte } from '../charte';
+import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, FOCUS, Pastille, Repliable, Secondaire, ZoneTexte, CLASSES_LIBELLE, CLASSES_CHIFFRE } from '../charte';
 import { ChampSuffixe, Compteur, ListeValeurs } from '../charte/reglage';
 import { Menu } from '../ui';
 import * as Clients from '../../services/clientsService';
@@ -137,7 +137,7 @@ const versRoute = (s: Saisie): ChampsEvenement & { nom: string; debut: string } 
   };
 };
 
-const LIBELLE = 'text-secondaire font-medium text-second';
+const LIBELLE = `${CLASSES_LIBELLE}`;
 
 const FormulaireEvenement: React.FC<{
   initiale: Saisie; enregistrer: (s: Saisie) => Promise<void>; libelle: string;
@@ -276,7 +276,7 @@ const PastilleStatut: React.FC<{ i: InscriptionVue }> = ({ i }) =>
 
 const Tuile: React.FC<{ valeur: number; nom: string; alerte?: boolean }> = ({ valeur, nom, alerte }) => (
   <Carte className="flex flex-col gap-0.5 px-4 py-3">
-    <span className={cx('font-titre text-ecran-tel font-medium tabular-nums', alerte ? 'text-sens-alerte' : 'text-texte')}>{valeur}</span>
+    <span className={cx(`${CLASSES_CHIFFRE}`, alerte ? 'text-sens-alerte' : 'text-texte')}>{valeur}</span>
     <Secondaire>{nom}</Secondaire>
   </Carte>
 );

@@ -155,18 +155,21 @@ export const ChercheEntite: React.FC<{
   const [saisie, setSaisie] = useState('');
   const [ouvert, setOuvert] = useState(false);
   const [actif, setActif] = useState(0);
-  const [trouve, setTrouve] = useState<{ resultats: Resultat[]; total: number } | null>(null);
+  const [trouve, setTrouve] = useState<{ resultats: Resultat[]; total: number; trouves: number } | null>(null);
   const boite = useRef<HTMLDivElement>(null);
   const champ = useRef<HTMLInputElement>(null);
   const liste = useId();
   useDehors(boite, ouvert, () => setOuvert(false));
 
+  // La dernière fonction de recherche : sa source (la liste des professionnels) peut arriver après la frappe.
+  const chercherRef = useRef(chercher);
+  chercherRef.current = chercher;
   useEffect(() => {
     const q = saisie.trim();
     if (q.length < 2) { setTrouve(null); return; }
     let vivant = true;
     const minuterie = setTimeout(() => {
-      chercher(q).then((r) => { if (vivant) { setTrouve({ resultats: r.resultats.slice(0, 6), total: r.total }); setActif(0); } }).catch(() => { if (vivant) setTrouve({ resultats: [], total: 0 }); });
+      chercherRef.current(q).then((r) => { if (vivant) { setTrouve({ resultats: r.resultats.slice(0, 6), total: r.total, trouves: r.resultats.length }); setActif(0); } }).catch(() => { if (vivant) setTrouve({ resultats: [], total: 0, trouves: 0 }); });
     }, 150);
     return () => { vivant = false; clearTimeout(minuterie); };
   }, [saisie]);
@@ -200,7 +203,7 @@ export const ChercheEntite: React.FC<{
       </div>
       {montre && (
         <div id={liste} role="listbox" aria-label={libelle} className={MENU}>
-          <div className="px-2.5 pb-1 pt-1.5 text-etiquette font-medium text-second">{trouve ? entete(resultats.length, trouve.total) : 'Recherche…'}</div>
+          <div className="px-2.5 pb-1 pt-1.5 text-etiquette font-medium text-second">{trouve ? entete(trouve.trouves, trouve.total) : 'Recherche…'}</div>
           {resultats.map((r, i) => (
             <div key={r.id} id={`${liste}-${i}`} role="option" aria-selected={i === actif}
               onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setActif(i)} onClick={() => choisir(i)}

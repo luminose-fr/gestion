@@ -13,7 +13,7 @@
  * qui est déjà posé.
  */
 import React, { useEffect, useState } from 'react';
-import { Bouton, Carte, Champ, Etiquette, Pastille, Secondaire, TitreCarte, FOCUS } from '../charte';
+import { Bouton, Carte, Champ, Etiquette, Pastille, Secondaire, TitreCarte, FOCUS, CLASSES_LIBELLE, GRAISSE_MOYENNE } from '../charte';
 import { BarreEnregistrer, ChampSuffixe, Compteur, ListeValeurs, Phrase, Positions, type OptionValeur } from '../charte/reglage';
 import * as Clients from '../../services/clientsService';
 import type { PlageHoraire, Reservation, TypeReservation } from '../../types-clients';
@@ -201,7 +201,7 @@ const resumeType = (t: TypeReservation) => [
   t.actif && t.reservableEnLigne ? `se réserve de ${delai(t.fenetreDebutH)} à ${delai(t.fenetreFinH)} à l’avance` : null,
 ].filter(Boolean).join(' · ');
 
-const LIBELLE = 'text-secondaire font-medium text-second';
+const LIBELLE = `${CLASSES_LIBELLE}`;
 
 /** Le formulaire d'un type, ouvert dans sa ligne (§2.6). */
 const FormulaireType: React.FC<{ type: TypeReservation; onFermer: () => void; onEnregistre: () => void }> = ({ type, onFermer, onEnregistre }) => {
@@ -262,7 +262,7 @@ const FormulaireType: React.FC<{ type: TypeReservation; onFermer: () => void; on
           return (
             <label key={o.valeur} className={cx('flex cursor-pointer items-start gap-2.5 rounded-controle px-3 py-2', choisi && 'bg-surface')}>
               <input type="radio" name={`${p}-proposition`} checked={choisi} onChange={() => poser('proposition')(o.valeur)} className="mt-1 accent-marque" />
-              <span className="flex flex-col"><span className={choisi ? 'font-semibold' : 'font-medium'}>{o.nom}</span><Secondaire>{o.aide}</Secondaire></span>
+              <span className="flex flex-col"><span className={choisi ? 'font-semibold' : GRAISSE_MOYENNE}>{o.nom}</span><Secondaire>{o.aide}</Secondaire></span>
             </label>
           );
         })}

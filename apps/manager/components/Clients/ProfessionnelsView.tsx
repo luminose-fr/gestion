@@ -10,7 +10,7 @@
  */
 import { Bandeau } from '../charte/bandeau';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bouton, Carte, Fenetre, FOCUS, Pastille, Secondaire } from '../charte';
+import { Bouton, Carte, Fenetre, FOCUS, Pastille, Secondaire, CLASSES_ENTETE_COLONNE } from '../charte';
 import { TagsCourts, sansAccents } from '../charte/tags';
 import { Menu } from '../ui';
 import * as Clients from '../../services/clientsService';
@@ -181,7 +181,7 @@ export const ProfessionnelsView: React.FC = () => {
               <tr>
                 {COLONNES.map((c) => {
                   const choisie = c.id === tri;
-                  const titre = cx('h-10 w-full px-4 font-charte text-etiquette font-semibold uppercase tracking-[.1em]', c.droite ? 'text-right' : 'text-left', choisie ? 'text-texte' : 'text-second');
+                  const titre = cx(`h-10 w-full px-4 ${CLASSES_ENTETE_COLONNE}`, c.droite ? 'text-right' : 'text-left', choisie ? 'text-texte' : 'text-second');
                   return (
                     <th key={c.nom} scope="col" aria-sort={c.id ? (choisie ? (sens === 'asc' ? 'ascending' : 'descending') : 'none') : undefined} className="p-0">
                       {c.id ? (

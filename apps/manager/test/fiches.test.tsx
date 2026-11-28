@@ -92,3 +92,56 @@ describe('la liste des fiches', () => {
     await waitFor(() => expect(container.textContent).toContain('PersonneÉmilie Martin'));
   });
 });
+
+import { ChampNaissance, ChampsProvenanceLiens, SAISIE_VIDE as VIDE, type SaisieFiche as Saisie } from '../components/Clients/champsFiche';
+import { PROFESSIONNEL } from './helpers/clients';
+
+describe('la naissance et la provenance (lot 06, §5 et recette §7)', () => {
+  const Naissance: React.FC = () => {
+    const [s, setS] = React.useState<Saisie>(VIDE);
+    return <><ChampNaissance saisie={s} prefixe="t" changer={(c, v) => setS((x) => ({ ...x, [c]: v }))} /><output>{s.dateNaissance}|{s.naissanceApprox}|{s.anneeNaissanceEstimee}</output></>;
+  };
+
+  it('le masque, l’âge pendant la frappe : 29/02/2000 → 26 ans ; une date future : erreur', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-28T12:00:00Z'));
+    const { getByLabelText, container } = render(<Naissance />);
+    const champ = getByLabelText('Date de naissance') as HTMLInputElement;
+    fireEvent.change(champ, { target: { value: '29022000' } });
+    expect(champ.value).toBe('29/02/2000');
+    expect(container.textContent).toContain('26 ans');
+    expect(container.querySelector('output')?.textContent).toBe('2000-02-29||');
+    fireEvent.change(champ, { target: { value: '01/01/2030' } });
+    expect(container.textContent).toContain('Cette date est dans le futur.');
+    vi.useRealTimers();
+  });
+
+  it('« Ne saisir que l’âge » : un compteur, l’année estimée, « environ »', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-28T12:00:00Z'));
+    const { getByText, container } = render(<Naissance />);
+    fireEvent.click(getByText('Ne saisir que l’âge'));
+    expect(container.textContent).toContain('environ 30 ans');
+    fireEvent.click(getByText('+'));
+    expect(container.querySelector('output')?.textContent).toBe('|1|1995');
+    vi.useRealTimers();
+  });
+
+  it('la fiche dit l’âge, et « née le » selon la civilité', async () => {
+    routesChargees();
+    const { container } = render(<FicheView id="fiche-1" />);
+    await waitFor(() => expect(container.textContent).toMatch(/\d+ ans · née le 12 avril 1988/));
+  });
+
+  it('« dum » dans « Adressée par un professionnel » : les résultats, puis la création', async () => {
+    const pros = ['Claire Dumas', 'Bernard Dumoulin', 'Cabinet Dumont', 'Autre Cabinet'].map((nom, i) => ({ ...PROFESSIONNEL, id: `p${i}`, nom }));
+    vi.spyOn(Clients, 'listeProfessionnels').mockResolvedValue({ professionnels: pros });
+    vi.spyOn(Clients, 'lireValeursFiches').mockResolvedValue({ origines: [], villes: [] });
+    const { getByLabelText, findByText, getAllByRole } = render(
+      <ChampsProvenanceLiens saisie={{ ...VIDE, civilite: 'Mme' }} changer={() => {}} prefixe="t" viaPro={null} setViaPro={() => {}} viaClient={null} setViaClient={() => {}} />);
+    fireEvent.change(getByLabelText('Adressée par un professionnel'), { target: { value: 'dum' } });
+    await findByText('3 sur 4 · nom, ville ou catégorie');
+    expect(getAllByRole('option').map((o) => o.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Claire Dumas'), 'Nouveau professionnel « dum »']));
+    expect(getAllByRole('option')).toHaveLength(4);
+  });
+});

@@ -14,7 +14,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Bouton, Champ } from '../ui';
-import { Carte, Etiquette, FOCUS, Secondaire, TitreCarte } from '../charte';
+import { Carte, Etiquette, FOCUS, Secondaire, TitreCarte, CLASSES_CHIFFRE } from '../charte';
 import { Positions } from '../charte/reglage';
 import { ConfirmModal } from '../CommonModals';
 import * as Api from '../../services/apiService';
@@ -167,7 +167,7 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {tuiles.map((t) => (
               <Carte key={t.nom} className={`flex flex-col gap-0.5 px-3.5 py-3 ${t.alerte ? '!border-sens-alerte' : ''}`}>
-                <span className={`font-titre text-ecran-tel font-medium tabular-nums ${t.alerte ? 'text-sens-alerte' : 'text-texte'}`}>{t.n.toLocaleString('fr-FR')}</span>
+                <span className={`${CLASSES_CHIFFRE} ${t.alerte ? 'text-sens-alerte' : 'text-texte'}`}>{t.n.toLocaleString('fr-FR')}</span>
                 <Secondaire>{t.nom}</Secondaire>
               </Carte>
             ))}

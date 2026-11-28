@@ -18,7 +18,7 @@
  */
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire } from '../charte';
+import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire, CLASSES_ENTETE_COLONNE, GRAISSE_MOYENNE } from '../charte';
 import { Menu } from '../ui';
 import * as Clients from '../../services/clientsService';
 import type { FiltresFiches, LigneRecente, Recents, SectionRecents, StatutFiche, TriFiches, ValeurComptee } from '../../types-clients';
@@ -88,7 +88,7 @@ const LigneSection: React.FC<{ l: LigneRecente; detail: string; quand: string; p
       <Secondaire className="truncate">{detail}</Secondaire>
     </span>
     <PastillesLigne l={l} />
-    <span className="flex-none whitespace-nowrap text-right text-secondaire font-medium text-texte md:w-28">{quand}</span>
+    <span className={`flex-none whitespace-nowrap text-right text-secondaire ${GRAISSE_MOYENNE} text-texte md:w-28`}>{quand}</span>
   </a>
 );
 
@@ -340,7 +340,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
                   return (
                     <th key={c.id} scope="col" aria-sort={choisie ? (sens === 'asc' ? 'ascending' : 'descending') : 'none'} className={cx('p-0', c.classe)}>
                       <button type="button" onClick={() => trier(c.id)}
-                        className={cx('h-10 w-full px-4 font-charte text-etiquette font-semibold uppercase tracking-[.1em]', c.droite ? 'text-right' : 'text-left', choisie ? 'text-texte' : 'text-second', FOCUS)}>
+                        className={cx(`h-10 w-full px-4 ${CLASSES_ENTETE_COLONNE}`, c.droite ? 'text-right' : 'text-left', choisie ? 'text-texte' : 'text-second', FOCUS)}>
                         {c.nom} <span aria-hidden="true">{choisie ? (sens === 'asc' ? '↑' : '↓') : ''}</span>
                       </button>
                     </th>
