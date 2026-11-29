@@ -132,6 +132,13 @@ export type Env = {
    */
   MAKE_SECRET?: string;
   MAKE_WEBHOOK_MESSAGE_EMAIL?: string;
+  /**
+   * L'adresse du webhook Make des ordres `notification.florent` : la
+   * notification sur l'iPhone de Florent à chaque réservation du site
+   * (clients/notifications.ts). FACULTATIVE : absente, rien ne part, et les
+   * notifications en attente se périment au lieu de s'accumuler.
+   */
+  MAKE_WEBHOOK_NOTIFICATION_FLORENT?: string;
 
   /**
    * Hors production, l'adresse vers laquelle tout e-mail est détourné

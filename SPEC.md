@@ -4027,6 +4027,18 @@ webhook, l'envoie par le Gmail de florent@luminose.fr — **un filtre n'envoie q
 florent@luminose.fr**, en plus du détournement de gestion —, puis confirme l'ordre à la porte de
 service avec le jeton de service. Le webhook n'a pas de clé d'API (l'outil qui l'a créé ne sait
 pas en poser) : `x-make-apikey` n'y est pas vérifié ; à poser à la main avant la production.
+
+**La notification de Florent à chaque réservation** (29/11/2026, demande de Florent, recette
+seulement) : en plus de l'e-mail, une réservation faite sur le site inscrit un ordre
+`notification.florent` (clé `reservation:<séance>`, `workers/api/src/clients/notifications.ts`).
+Il se compose au départ depuis la séance — prénom, nom, type de séance, date, mode ; **jamais de
+donnée de santé** — et part **tout de suite**, dans la suite de la réservation ; le passage
+planifié n'est que le filet. Une notification de plus de deux heures, ou dont la séance n'est
+plus prévue, est annulée sans être remise : le jour où le webhook est posé, il ne déverse pas
+l'arriéré. Le scénario Make « Recette gestion : notification.florent -> iPhone » la reçoit sur
+le webhook du secret `MAKE_WEBHOOK_NOTIFICATION_FLORENT` (posé en recette seulement), l'envoie à
+l'iPhone de Florent par l'application Make — comme le scénario du questionnaire de santé — puis
+confirme l'ordre à la porte de service. Le titre porte `[Recette]` hors production.
 2. **La newsletter sans reCAPTCHA** : faire passer l'inscription à la newsletter Brevo du site par
    la porte publique, qui a déjà sa limite de fréquence et son champ piège, et retirer reCAPTCHA
    de la page (une origine de service de moins, aussi pour la recette).
