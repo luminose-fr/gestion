@@ -63,7 +63,7 @@ export const EffacerLaPersonne: React.FC<{ fiche: { id: string; prenom: string; 
               <li>la fiche, ses notes, sa personne de confiance ;</li>
               <li>{pluriel(bilan.seances, 'séance')}, avec leurs notes et leurs résumés ;</li>
               <li>{pluriel(bilan.inscriptions, 'inscription')} à un stage ;</li>
-              <li>{pluriel(bilan.sante, 'questionnaire de santé', 'questionnaires de santé')} ;</li>
+              <li>{bilan.sante} questionnaire{bilan.sante > 1 ? 's' : ''} de santé ;</li>
               <li>les demandes reçues du site qui portent son e-mail ou son téléphone.</li>
             </ul>
           ) : !refus && <Secondaire>Calcul de ce qui sera retiré…</Secondaire>}
