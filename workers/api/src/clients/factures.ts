@@ -1,0 +1,104 @@
+/**
+ * La facture brouillon d'une séance, dans Qonto (décision du 29/11/2026).
+ *
+ * Make la créait quand Stancer confirmait un paiement ; les séances payées
+ * autrement — espèces, virement, carte au terminal — n'en avaient pas. Florent
+ * la demande depuis l'écran de la séance : gestion lit la séance et la fiche,
+ * appelle Qonto, et range l'identifiant de la facture sur la séance.
+ *
+ * Écart assumé à la règle 9 du §14.2 (« Gestion décide, Make exécute ») : ici
+ * Florent attend la réponse à l'écran, et Make n'avait pas de scénario à qui
+ * remettre un ordre `facture.qonto.creer`. SPEC §15.3 le dit.
+ *
+ * Une facture ne se crée qu'une fois : la séance est PRISE avant l'appel, par
+ * une écriture conditionnelle (`facture_qonto_id = 'en_cours:<instant>'`) —
+ * un double clic n'appelle qu'une fois. Une prise restée en plan (le Worker
+ * tombé pendant l'appel) se reprend après deux minutes.
+ *
+ * Requêtes D1 : une lecture, une prise, une écriture finale (ou la levée de la
+ * prise sur un échec). Trois, quel que soit le volume.
+ */
+import { isoDeParis } from '@luminose/pratique';
+import type { Env } from '../env';
+import { Refus } from '../refus';
+import { resolveApiKey } from '../keys';
+import { clientQonto, connexionQonto, creerFactureBrouillon, ibanDeLOrganisation } from '../qonto';
+
+export const PRISE_EXPIREE_MS = 2 * 60_000;
+
+export const MESSAGE_SEANCE_INTROUVABLE = 'Cette séance n’existe pas.';
+export const MESSAGE_SANS_FICHE = 'Cette séance n’est rattachée à aucune fiche : rattachez-la avant de la facturer.';
+export const MESSAGE_SANS_MONTANT = 'Cette séance n’a pas de montant : il n’y a rien à facturer.';
+export const MESSAGE_NON_FACTURABLE = 'Une séance offerte ou annulée ne se facture pas.';
+export const MESSAGE_DEJA_FACTUREE = 'Cette séance a déjà sa facture dans Qonto.';
+export const MESSAGE_FACTURE_EN_COURS = 'La facture de cette séance est en train de se créer.';
+
+type Lue = {
+  client_id: string | null; debut: number; etat_paiement: string; montant_centimes: number;
+  facture_qonto_id: string | null; facture_paiement: string | null;
+  prenom: string | null; nom: string | null; email: string | null; adresse: string | null;
+  code_postal: string | null; ville: string | null; pays: string | null; qonto_client_id: string | null;
+};
+
+/** La condition de la prise : libre, ou prise depuis plus de deux minutes. `?2` : l'instant. */
+const LIBRE = `(facture_qonto_id IS NULL OR (facture_qonto_id LIKE 'en_cours:%'
+  AND CAST(substr(facture_qonto_id, 10) AS INTEGER) < ?2 - ${PRISE_EXPIREE_MS}))`;
+
+export type FactureCreee = { id: string; numero: string | null; bacASable: boolean };
+
+export const creerFactureDeSeance = async (env: Env, db: D1Database, seanceId: string, maintenant: number): Promise<FactureCreee> => {
+  const s = await db.prepare(`
+    SELECT s.client_id, s.debut, s.etat_paiement, s.montant_centimes, s.facture_qonto_id,
+      (SELECT p.facture_qonto_id FROM paiements p WHERE p.seance_id = s.id AND p.facture_qonto_id IS NOT NULL LIMIT 1) AS facture_paiement,
+      c.prenom, c.nom, c.email, c.adresse, c.code_postal, c.ville, c.pays, c.qonto_client_id
+    FROM seances s LEFT JOIN clients c ON c.id = s.client_id
+    WHERE s.id = ?1`).bind(seanceId).first<Lue>();
+  if (!s) throw new Refus(MESSAGE_SEANCE_INTROUVABLE, 404);
+  if (s.facture_paiement || (s.facture_qonto_id && !s.facture_qonto_id.startsWith('en_cours:'))) throw new Refus(MESSAGE_DEJA_FACTUREE, 409);
+  if (!s.client_id || s.prenom === null) throw new Refus(MESSAGE_SANS_FICHE, 409);
+  if (s.etat_paiement === 'offerte' || s.etat_paiement === 'annulee') throw new Refus(MESSAGE_NON_FACTURABLE, 409);
+  if (!(s.montant_centimes > 0)) throw new Refus(MESSAGE_SANS_MONTANT, 409);
+
+  // Avant toute prise : la clé et l'environnement. Un refus ici ne laisse rien.
+  const cx = connexionQonto(env, await resolveApiKey(env, 'qonto'));
+
+  // La prise se lie comme un texte déjà composé : un nombre concaténé en SQL
+  // ressortirait en réel (« 1795…159.0 ») et ne se retrouverait plus.
+  const jeton = `en_cours:${maintenant}`;
+  const prise = await db.prepare(`
+    UPDATE seances SET facture_qonto_id = ?3, updated_at = ?2
+    WHERE id = ?1 AND ${LIBRE}
+      AND NOT EXISTS (SELECT 1 FROM paiements p WHERE p.seance_id = seances.id AND p.facture_qonto_id IS NOT NULL)`)
+    .bind(seanceId, maintenant, jeton).run();
+  if (prise.meta.changes !== 1) {
+    throw new Refus(s.facture_qonto_id?.startsWith('en_cours:') ? MESSAGE_FACTURE_EN_COURS : MESSAGE_DEJA_FACTUREE, 409);
+  }
+
+  try {
+    const [iban, client] = await Promise.all([
+      ibanDeLOrganisation(cx, env.QONTO_IBAN),
+      clientQonto(cx, s.qonto_client_id, {
+        prenom: s.prenom, nom: s.nom ?? '', email: s.email, adresse: s.adresse,
+        codePostal: s.code_postal, ville: s.ville, pays: s.pays,
+      }),
+    ]);
+    const facture = await creerFactureBrouillon(cx, {
+      clientId: client.id, iban, jour: isoDeParis(maintenant).slice(0, 10),
+      prestation: isoDeParis(s.debut).slice(0, 10), ttcCentimes: s.montant_centimes,
+    });
+    await db.batch([
+      db.prepare(`
+        UPDATE seances SET facture_qonto_id = ?2, facture_qonto_numero = ?3, facture_creee_le = ?4, updated_at = ?4
+        WHERE id = ?1 AND facture_qonto_id = ?5`).bind(seanceId, facture.id, facture.numero, maintenant, jeton),
+      ...(client.nouveau
+        ? [db.prepare('UPDATE clients SET qonto_client_id = ?2, updated_at = ?3 WHERE id = ?1').bind(s.client_id, client.id, maintenant)]
+        : []),
+    ]);
+    return { ...facture, bacASable: cx.bacASable };
+  } catch (e) {
+    // Rien n'a été créé chez Qonto, ou on ne le sait pas : la séance redevient libre.
+    await db.prepare('UPDATE seances SET facture_qonto_id = NULL, updated_at = ?2 WHERE id = ?1 AND facture_qonto_id = ?3')
+      .bind(seanceId, maintenant, jeton).run();
+    throw e;
+  }
+};

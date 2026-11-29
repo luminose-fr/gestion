@@ -58,6 +58,7 @@ const ENV_VARS: Record<string, keyof Env> = {
   openai: 'OPENAI_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
+  qonto: 'QONTO_CLE',
 };
 
 const clean = (value: unknown): string | null => {

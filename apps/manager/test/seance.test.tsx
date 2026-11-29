@@ -73,6 +73,36 @@ describe('une séance, selon le moment', () => {
   });
 });
 
+describe('la facture brouillon (29/11/2026)', () => {
+  const REALISEE = { ...SEANCE_DETAILLEE, ...PASSEE, statut: 'realisee' as const, etatPaiement: 'payee' as const, montantCentimes: 9000 };
+
+  it('une séance payée : le bouton, qui demande la facture puis relit', async () => {
+    routesChargees();
+    const creer = vi.spyOn(Clients, 'creerFactureSeance').mockResolvedValue({ id: 'seance-1', numero: null, bacASable: true });
+    const lire = vi.spyOn(Clients, 'lireSeance').mockResolvedValue(REALISEE);
+    const { getByText } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(getByText('Créer la facture brouillon')).toBeTruthy());
+    lire.mockResolvedValue({ ...REALISEE, facture: { etat: 'creee', numero: null, creeeLe: '2026-11-29T20:00:00+01:00' } });
+    fireEvent.click(getByText('Créer la facture brouillon'));
+    await waitFor(() => expect(getByText('Brouillon créé')).toBeTruthy());
+    expect(creer).toHaveBeenCalledWith('seance-1');
+    expect(getByText(/Bac à sable/)).toBeTruthy();
+  });
+
+  it('une facture faite : sa trace, plus de bouton ; une séance offerte : rien', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...REALISEE, facture: { etat: 'creee', numero: 'F-2026-12', creeeLe: '2026-11-29T20:00:00+01:00' } });
+    const vue = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(vue.getByText('Brouillon n° F-2026-12')).toBeTruthy());
+    expect(vue.queryByText('Créer la facture brouillon')).toBeNull();
+    cleanup();
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...REALISEE, etatPaiement: 'offerte' });
+    const offerte = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(offerte.container.textContent).toContain('Histoire du rendez-vous'));
+    expect(offerte.queryByText('Créer la facture brouillon')).toBeNull();
+  });
+});
+
 describe('la fenêtre des rendez-vous', () => {
   it('déplacer : la personne et le type fixés, la révision lue part avec la demande', async () => {
     routesChargees();

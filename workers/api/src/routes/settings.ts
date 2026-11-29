@@ -24,7 +24,17 @@ const LABELS: Record<string, string> = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
   anthropic: 'Anthropic (Claude en direct)',
+  qonto: 'Qonto (factures)',
 };
+
+/**
+ * Les services qui ne sont pas des modèles mais dont la clé se pose au même
+ * endroit, avec la même règle du sens unique : Qonto, pour les factures
+ * brouillon des séances (29/11/2026). Ils n'apparaissent dans aucun choix de
+ * modèle — le drapeau `service` le dit au front.
+ */
+const SERVICES = ['qonto'];
+const CONNUS = [...PROVIDER_IDS, ...SERVICES];
 
 /**
  * 1 requête, quel que soit le nombre d'adaptateurs : on lit toutes les clés
@@ -39,7 +49,7 @@ settings.get('/providers', async (c) => {
     (results as any[]).map((r) => [String(r.key), { value: String(r.value ?? ''), updatedAt: r.updated_at as number }])
   );
 
-  const providers = PROVIDER_IDS.map((id) => {
+  const providers = CONNUS.map((id) => {
     const enBase = stored.get(settingKeyFor(id));
     const cleEnBase = enBase?.value.trim();
     const cleEnv = readEnvKey(c.env, id);
@@ -48,6 +58,7 @@ settings.get('/providers', async (c) => {
     return {
       id,
       label: LABELS[id] ?? id,
+      service: SERVICES.includes(id),
       configured: !!clef,
       // Jamais la clé : son empreinte seulement.
       hint: clef ? fingerprint(clef) : null,
@@ -62,7 +73,7 @@ settings.get('/providers', async (c) => {
 /** 1 requête. Remplace la clé de ce fournisseur, ou la pose. */
 settings.put('/providers/:id', async (c) => {
   const id = c.req.param('id');
-  if (!PROVIDER_IDS.includes(id)) {
+  if (!CONNUS.includes(id)) {
     return c.json({ error: `Fournisseur inconnu : « ${id} ».` }, 404);
   }
 
@@ -85,7 +96,7 @@ settings.put('/providers/:id', async (c) => {
  */
 settings.delete('/providers/:id', async (c) => {
   const id = c.req.param('id');
-  if (!PROVIDER_IDS.includes(id)) {
+  if (!CONNUS.includes(id)) {
     return c.json({ error: `Fournisseur inconnu : « ${id} ».` }, 404);
   }
 

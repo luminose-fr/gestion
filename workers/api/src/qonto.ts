@@ -1,0 +1,179 @@
+/**
+ * Qonto : de quoi créer une facture brouillon (décision du 29/11/2026).
+ *
+ * Ce module ne connaît ni les bases ni les fiches : il reçoit une personne et
+ * une ligne de facture, il parle à Qonto, il rend des identifiants. Le contenu
+ * reprend celui que Make posait jusqu'ici (scénario « Stancer Paiement
+ * Confirmé ») : même intitulé, même description, TVA à 20 %, prix hors taxe
+ * déduit du montant payé, émise et échue le jour même, payable sur le compte
+ * de Luminose (le compte principal de l'organisation Qonto).
+ *
+ * **Hors production, le bac à sable et lui seul.** L'adresse se choisit sur
+ * `ENVIRONNEMENT`, jamais sur la clé : une clé de production posée par erreur
+ * en recette se heurte au bac à sable, qui la refuse, et rien n'atteint le
+ * vrai compte.
+ *
+ * Rien de personnel dans les journaux : une panne se journalise par un code
+ * d'étape et un statut HTTP, jamais par le corps reçu.
+ */
+import type { Env } from './env';
+import { Refus } from './refus';
+
+export const QONTO_PRODUCTION = 'https://thirdparty.qonto.com';
+export const QONTO_BAC_A_SABLE = 'https://thirdparty-sandbox.staging.qonto.co';
+
+
+/** La ligne d'une séance, telle que Make l'écrivait (40 caractères au plus pour l'intitulé). */
+export const LIGNE_SEANCE = {
+  titre: 'Séance psychopraticien transpersonnel',
+  description: 'Hypnothérapie, méditation, breathwork holotropique',
+  tauxTva: '0.2',
+};
+
+export const MESSAGE_CLE_QONTO_ABSENTE =
+  'La clé de Qonto n’est pas posée. Renseignez-la dans Réglages → Clés des fournisseurs, sous la forme identifiant:clé-secrète.';
+export const MESSAGE_BAC_A_SABLE_ABSENT =
+  'Le bac à sable de Qonto n’est pas configuré dans cet environnement : il manque le jeton du portail des développeurs.';
+export const MESSAGE_CLE_QONTO_REFUSEE =
+  'Qonto refuse la clé posée. Vérifiez-la dans Réglages → Clés des fournisseurs (identifiant:clé-secrète).';
+
+const DELAI_MS = 15_000;
+
+export type Connexion = { base: string; entetes: Record<string, string>; bacASable: boolean };
+
+/** Où et comment parler à Qonto, ou le refus qui dit quoi poser. */
+export const connexionQonto = (env: Env, cle: string | null): Connexion => {
+  if (!cle) throw new Refus(MESSAGE_CLE_QONTO_ABSENTE, 400);
+  const entetes: Record<string, string> = { Authorization: cle, 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (env.ENVIRONNEMENT === 'production') return { base: QONTO_PRODUCTION, entetes, bacASable: false };
+  const jeton = env.QONTO_JETON_STAGING?.trim();
+  if (!jeton) throw new Refus(MESSAGE_BAC_A_SABLE_ABSENT, 400);
+  return { base: QONTO_BAC_A_SABLE, entetes: { ...entetes, 'X-Qonto-Staging-Token': jeton }, bacASable: true };
+};
+
+type Etape = 'organisation' | 'client_lu' | 'client_cherche' | 'client_cree' | 'facture';
+
+/**
+ * Un appel. 401 et 403 : la clé, que Florent peut corriger. 422 : ce que Qonto
+ * reproche, rendu à Florent (un refus ne se journalise pas). Le reste est une
+ * panne. `null` pour un 404, que l'appelant sait traiter.
+ */
+const appeler = async <T>(cx: Connexion, etape: Etape, methode: 'GET' | 'POST', chemin: string, corps?: unknown): Promise<T | null> => {
+  let res: Response;
+  try {
+    res = await fetch(`${cx.base}${chemin}`, {
+      method: methode, headers: cx.entetes,
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+      signal: AbortSignal.timeout(DELAI_MS),
+    });
+  } catch {
+    throw new Error(`qonto_${etape}_injoignable`);
+  }
+  if (res.status === 404) return null;
+  if (res.status === 401 || res.status === 403) throw new Refus(MESSAGE_CLE_QONTO_REFUSEE, 400);
+  if (res.status === 422 || res.status === 400) {
+    const motif = await motifDe(res);
+    throw new Refus(`Qonto refuse ${etape === 'facture' ? 'la facture' : 'la fiche'}${motif ? ` : ${motif}` : '.'}`, 400);
+  }
+  if (!res.ok) throw new Error(`qonto_${etape}_${res.status}`);
+  return (await res.json()) as T;
+};
+
+/** Ce que Qonto dit d'un refus : ses `errors[].detail`, sans plus. */
+const motifDe = async (res: Response): Promise<string | null> => {
+  try {
+    const b = (await res.json()) as { errors?: { detail?: string; code?: string; source?: { pointer?: string } }[] };
+    const motifs = (b.errors ?? []).map((e) => [e.source?.pointer?.replace(/^\/?(data\/)?/, ''), e.detail ?? e.code].filter(Boolean).join(' : ')).filter(Boolean);
+    return motifs.length ? motifs.slice(0, 3).join(' ; ') : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Le compte où se paie la facture : celui que désigne `QONTO_IBAN` s'il est
+ * parmi ceux de l'organisation, sinon le compte principal — celui que Make
+ * indiquait. Le numéro ne s'écrit pas dans le dépôt : Qonto le donne.
+ */
+export const ibanDeLOrganisation = async (cx: Connexion, prefere?: string): Promise<string> => {
+  const o = await appeler<{ organization?: { bank_accounts?: { iban?: string; main?: boolean; status?: string }[] } }>(cx, 'organisation', 'GET', '/v2/organization');
+  const comptes = (o?.organization?.bank_accounts ?? []).filter((c) => c.iban && c.status !== 'closed');
+  const voulu = prefere?.replace(/\s/g, '');
+  const iban = (voulu ? comptes.find((c) => c.iban?.replace(/\s/g, '') === voulu)?.iban : undefined)
+    ?? comptes.find((c) => c.main)?.iban ?? comptes[0]?.iban;
+  if (!iban) throw new Error('qonto_organisation_sans_compte');
+  return iban.replace(/\s/g, '');
+};
+
+export type Personne = {
+  prenom: string; nom: string; email: string | null;
+  adresse: string | null; codePostal: string | null; ville: string | null; pays: string | null;
+};
+
+/** Le client Qonto d'une personne. Le corps suit celui de Make : nom en capitales, adresse de facturation. */
+export const corpsClient = (p: Personne) => {
+  const nom = (p.nom.trim() || p.prenom.trim()).toLocaleUpperCase('fr-FR');
+  const adresse = p.adresse || p.codePostal || p.ville
+    ? {
+      billing_address: {
+        street_address: p.adresse ?? '', zip_code: p.codePostal ?? '', city: p.ville ?? '',
+        country_code: (p.pays?.trim().slice(-2) || 'FR').toLowerCase(),
+      },
+    }
+    : {};
+  return {
+    kind: 'individual', first_name: p.prenom.trim(), last_name: nom,
+    ...(p.email ? { email: p.email } : {}), currency: 'EUR', locale: 'FR', ...adresse,
+  };
+};
+
+/**
+ * Le client Qonto : celui que la fiche connaît s'il existe encore, sinon celui
+ * de même adresse e-mail, sinon un nouveau. Deux appels au plus avant la
+ * création. `nouveau` : l'identifiant est à ranger sur la fiche.
+ */
+export const clientQonto = async (cx: Connexion, connu: string | null, p: Personne): Promise<{ id: string; nouveau: boolean }> => {
+  if (connu) {
+    const lu = await appeler<{ client?: { id?: string } }>(cx, 'client_lu', 'GET', `/v2/clients/${encodeURIComponent(connu)}`);
+    if (lu?.client?.id) return { id: lu.client.id, nouveau: false };
+  }
+  if (p.email) {
+    const trouves = await appeler<{ clients?: { id: string }[] }>(cx, 'client_cherche', 'GET', `/v2/clients?filter[email]=${encodeURIComponent(p.email)}`);
+    const id = trouves?.clients?.[0]?.id;
+    if (id) return { id, nouveau: true };
+  }
+  const cree = await appeler<{ client?: { id?: string } }>(cx, 'client_cree', 'POST', '/v2/clients', corpsClient(p));
+  if (!cree?.client?.id) throw new Error('qonto_client_cree_sans_id');
+  return { id: cree.client.id, nouveau: true };
+};
+
+/** « 83.33 » : le hors-taxe d'un montant toutes taxes comprises, en centimes, au centime près. */
+export const horsTaxe = (ttcCentimes: number, taux: string) =>
+  (Math.round(ttcCentimes / (1 + Number(taux))) / 100).toFixed(2);
+
+export type Facture = { clientId: string; iban: string; jour: string; prestation: string; ttcCentimes: number };
+
+/** Le corps de la facture brouillon d'une séance. `jour` et `prestation` : AAAA-MM-JJ, à Paris. */
+export const corpsFacture = (f: Facture) => ({
+  client_id: f.clientId,
+  status: 'draft',
+  issue_date: f.jour,
+  due_date: f.jour,
+  performance_start_date: f.prestation,
+  performance_end_date: f.prestation,
+  currency: 'EUR',
+  payment_methods: { iban: f.iban },
+  items: [{
+    title: LIGNE_SEANCE.titre,
+    description: LIGNE_SEANCE.description,
+    quantity: '1',
+    unit_price: { value: horsTaxe(f.ttcCentimes, LIGNE_SEANCE.tauxTva), currency: 'EUR' },
+    vat_rate: LIGNE_SEANCE.tauxTva,
+  }],
+});
+
+export const creerFactureBrouillon = async (cx: Connexion, f: Facture): Promise<{ id: string; numero: string | null }> => {
+  const r = await appeler<{ client_invoice?: { id?: string; number?: string | null } }>(cx, 'facture', 'POST', '/v2/client_invoices', corpsFacture(f));
+  if (!r?.client_invoice?.id) throw new Error('qonto_facture_sans_id');
+  return { id: r.client_invoice.id, numero: r.client_invoice.number ?? null };
+};

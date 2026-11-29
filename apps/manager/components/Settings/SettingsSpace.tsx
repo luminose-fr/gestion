@@ -1069,7 +1069,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                 onChange={e => { setTestProvider(e.target.value); setTestStatus('idle'); setTestResult(null); }}
                                 className={`${CHAMP} font-semibold cursor-pointer`}
                             >
-                                {providers.map(p => (
+                                {providers.filter(p => !p.service).map(p => (
                                     <option key={p.id} value={p.id}>{p.label}</option>
                                 ))}
                             </select>
@@ -1490,7 +1490,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                         onChange={e => setEditModel({ ...editModel, provider: e.target.value })}
                                         className={`${CHAMP} cursor-pointer`}
                                     >
-                                        {providers.map(p => (
+                                        {providers.filter(p => !p.service).map(p => (
                                             <option key={p.id} value={p.id}>{p.label}</option>
                                         ))}
                                         {/* Une valeur héritée qui ne correspond à aucun adaptateur connu
@@ -1747,7 +1747,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                             spellCheck={false}
                                             value={saisies[p.id] ?? ''}
                                             onChange={e => setSaisies(prev => ({ ...prev, [p.id]: e.target.value }))}
-                                            placeholder={p.configured ? 'Nouvelle clé…' : "Clé d'API…"}
+                                            placeholder={p.id === 'qonto' ? 'identifiant:clé-secrète' : p.configured ? 'Nouvelle clé…' : "Clé d'API…"}
                                             className={`${CHAMP} flex-1 min-w-0 font-mono`}
                                         />
                                         <Bouton

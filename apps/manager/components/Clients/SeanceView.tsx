@@ -42,6 +42,40 @@ export const reponseSmsDe = (texte: string): string => {
 };
 
 const NATURES: Record<string, string> = { creee: 'Créée', deplacee: 'Déplacée', annulee: 'Annulée', retablie: 'Remise à « prévue »' };
+/**
+ * La facture brouillon dans Qonto (décision du 29/11/2026) : un bouton tant
+ * qu'il n'y en a pas, puis la trace. Florent la relit et l'envoie depuis Qonto ;
+ * hors production, elle part dans le bac à sable, et l'écran le dit.
+ */
+const CarteFacture: React.FC<{ s: SeanceDetaillee; enCours: boolean; agir: (action: () => Promise<unknown>) => Promise<boolean> }> = ({ s, enCours, agir }) => {
+  const [bacASable, setBacASable] = useState(false);
+  const creer = () => void agir(async () => { const r = await Clients.creerFactureSeance(s.id); setBacASable(r.bacASable); });
+  return (
+    <Carte className="flex flex-col gap-2 px-4 py-3">
+      <TitreCarte>Facture</TitreCarte>
+      {s.facture?.etat === 'creee' ? (
+        <>
+          <div><Pastille ton="succes">{s.facture.numero ? `Brouillon n° ${s.facture.numero}` : 'Brouillon créé'}</Pastille></div>
+          <Secondaire>
+            {s.facture.creeeLe ? <>Créé dans Qonto le {jourEnLettres(s.facture.creeeLe)}. </> : <>Dans Qonto. </>}
+            À relire et envoyer depuis Qonto.{bacASable ? ' Bac à sable : ce n’est pas le vrai compte.' : ''}
+          </Secondaire>
+        </>
+      ) : s.facture?.etat === 'en_cours' ? (
+        <>
+          <Secondaire>Qonto n’a pas encore répondu. Si rien n’apparaît dans deux minutes, vous pourrez réessayer : vérifiez d’abord dans Qonto qu’aucun brouillon n’y est déjà.</Secondaire>
+          <Bouton taille="petit" intention="borde" className="self-start" disabled={enCours} onClick={creer}>Réessayer</Bouton>
+        </>
+      ) : (
+        <>
+          <Secondaire>Un brouillon dans Qonto, {montantEnClair(s.montantCentimes)} TTC, à relire et envoyer depuis Qonto.</Secondaire>
+          <Bouton taille="petit" className="self-start" disabled={enCours} onClick={creer}>Créer la facture brouillon</Bouton>
+        </>
+      )}
+    </Carte>
+  );
+};
+
 const PAR: Record<string, string> = { florent: 'par Florent', personne: 'par la personne', import: 'à l’import' };
 
 type EtatNotes = 'a-jour' | 'en-attente' | 'enregistrement' | 'echec' | 'conflit';
@@ -463,6 +497,11 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
           </Carte>
 
           {s.precedente && <DerniereFois id={s.precedente.id} debut={s.precedente.debut} />}
+
+          {(s.facture || (s.personne.clientId && s.montantCentimes > 0 && s.etatPaiement !== 'offerte' && s.etatPaiement !== 'annulee'
+            && (s.etatPaiement === 'payee' || s.statut === 'realisee' || s.statut === 'absent'))) && (
+            <CarteFacture s={s} enCours={enCours} agir={agir} />
+          )}
 
           <Carte className="px-4 py-3">
             <Repliable titre="Statut, paiement et montant" resume={resume}>

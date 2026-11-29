@@ -100,6 +100,8 @@ export type SeanceDetaillee = Seance & {
   /** La dernière séance réalisée de la même personne. */
   precedente?: { id: string; debut: string } | null;
   questionnaireId?: string | null;
+  /** La facture Qonto : `en_cours` quand Qonto n'a pas encore répondu. */
+  facture?: { etat: 'creee' | 'en_cours'; numero: string | null; creeeLe: string | null } | null;
 };
 
 /**

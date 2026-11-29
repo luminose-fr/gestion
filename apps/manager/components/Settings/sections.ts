@@ -76,7 +76,7 @@ export const grouperParAdaptateur = (
     models: AIModel[],
     providers: ProviderKeyState[]
 ): Array<{ id: string; label: string; models: AIModel[] }> => {
-    const connus = providers.map(p => p.id);
+    const connus = providers.filter(p => !p.service).map(p => p.id);
     const presents = Array.from(new Set(models.map(m => m.provider)));
     const orphelins = presents.filter(id => !connus.includes(id));
 

@@ -286,6 +286,8 @@ export interface ProviderKeyState {
   hint: string | null;
   source: 'base' | 'environnement' | null;
   updatedAt: number | null;
+  /** Un service (Qonto) et non un adaptateur de modèles : absent de tout choix de modèle. */
+  service?: boolean;
 }
 
 export const fetchProviders = () => api<{ providers: ProviderKeyState[] }>('/settings/providers');

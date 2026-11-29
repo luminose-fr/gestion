@@ -43,7 +43,9 @@ export const lireSeance = async (db: D1Database, id: string): Promise<{ seance: 
   const [seance, mouvements, precedente] = await db.batch([
     db.prepare(`
       SELECT ${COLONNES}, s.provenance, s.questionnaire_id, t.nature AS type_nature, t.questionnaire_requis,
-        c.origine AS client_origine, c.mot_cle_google_ads, ${etatQuestionnaireSql('s')} AS questionnaire
+        c.origine AS client_origine, c.mot_cle_google_ads, ${etatQuestionnaireSql('s')} AS questionnaire,
+        s.facture_qonto_id, s.facture_qonto_numero, s.facture_creee_le,
+        (SELECT p.facture_qonto_id FROM paiements p WHERE p.seance_id = s.id AND p.facture_qonto_id IS NOT NULL LIMIT 1) AS facture_paiement
       FROM seances s
       LEFT JOIN clients c ON c.id = s.client_id
       LEFT JOIN types_seance t ON t.id = s.type_seance_id

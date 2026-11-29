@@ -128,6 +128,9 @@ export const annulerSeance = (seanceId: string) => appel<{ id: string; fait: boo
 export const remettreAPrevue = (seanceId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/prevoir`, 'POST');
 export const modifierSeance = (seanceId: string, champs: ModificationSeance) =>
   appel<{ id: string }>(`/seances/${id(seanceId)}`, 'PATCH', champs);
+/** La facture brouillon dans Qonto (le bac à sable hors production). Une fois par séance. */
+export const creerFactureSeance = (seanceId: string) =>
+  appel<{ id: string; numero: string | null; bacASable: boolean }>(`/seances/${id(seanceId)}/facture`, 'POST');
 
 // ── Les évènements et les inscriptions ───────────────────────────────────
 

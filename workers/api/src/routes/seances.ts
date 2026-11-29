@@ -21,6 +21,7 @@ import { inscriptionsAEncaisser } from '../clients/evenements';
 import { seancesDeLaPeriode, lireSeance, etatSeance, gabaritType, seancePourUnLien, revoquerLesLiens, quiOccupe, gabaritSeance, lirePaiements, seancesARattacher, rattacherSeance } from '../clients/seances';
 import { secretDesPortes, signerJeton } from '../clients/jetons';
 import { lireNotesSeance, ecrireNotesSeance, questionnairesARattacher, identifiantsDeLaSeance, proposerResume, lireResumesSeance, garderResume, ecarterResume } from '../clients/sensible';
+import { creerFactureDeSeance } from '../clients/factures';
 import { masquer, remettre, resumer, transcrire, MOTEUR } from '../clients/enregistrement';
 
 import { famille, corps, valider, dateSimple, identifiant, instantIso, iso, resumeEnSortie } from './clients-commun';
@@ -248,6 +249,17 @@ seances.delete('/resumes/:rid', async (c) => {
   return c.json({ id: c.req.param('rid') });
 });
 
+/**
+ * La facture Qonto d'une séance : la sienne, ou celle que la reprise de Notion
+ * a rattachée à son paiement. `en_cours` : l'appel à Qonto n'a pas répondu.
+ */
+const factureEnSortie = (s: Brut) => {
+  const id = (s.facture_qonto_id as string | null) ?? (s.facture_paiement as string | null);
+  if (!id) return null;
+  if (id.startsWith('en_cours:')) return { etat: 'en_cours' as const, numero: null, creeeLe: null };
+  return { etat: 'creee' as const, numero: (s.facture_qonto_numero as string | null) ?? null, creeeLe: iso(s.facture_creee_le as number | null) };
+};
+
 seances.get('/:id', async (c) => {
   const lue = await lireSeance(baseClients(c.env), c.req.param('id'));
   if (!lue) throw new Refus(SEANCE_INTROUVABLE, 404);
@@ -259,6 +271,7 @@ seances.get('/:id', async (c) => {
     provenance: lue.seance.type_nature === 'rencontre' ? provenanceEnClair(lue.seance) : null,
     questionnaire: (lue.seance.questionnaire as string | null) ?? (Number(lue.seance.questionnaire_requis) === 1 ? 'pas_recu' : null),
     questionnaireId: lue.seance.questionnaire_id ?? null,
+    facture: factureEnSortie(lue.seance),
     precedente: lue.precedente ? { id: lue.precedente.id, debut: iso(lue.precedente.debut as number) } : null,
     mouvements: lue.mouvements.map((m) => ({
       id: m.id, nature: m.nature, par: m.par, ancienDebut: iso(m.ancien_debut as number | null),
@@ -393,6 +406,19 @@ seances.patch('/:id', async (c) => {
   }
   if (!(await etatSeance(db, id))) throw new Refus(SEANCE_INTROUVABLE, 404);
   throw await refusPourLaSeance(db, id, undefined, { dureeMin, typeId: typeSeanceId });
+});
+
+// ─── La facture brouillon (décision du 29/11/2026) ──────────────────────────
+
+/**
+ * Créer dans Qonto la facture brouillon de la séance (clients/factures.ts) :
+ * une seule fois, et seulement pour une séance rattachée à une fiche, avec un
+ * montant, ni offerte ni annulée. Hors production, dans le bac à sable de
+ * Qonto. Florent la relit et l'envoie depuis Qonto.
+ */
+seances.post('/:id/facture', async (c) => {
+  const f = await creerFactureDeSeance(c.env, baseClients(c.env), c.req.param('id'), Date.now());
+  return c.json({ id: c.req.param('id'), numero: f.numero, bacASable: f.bacASable });
 });
 
 // ─── Les liens d'une séance (SPEC §14.5, phase S2b) ─────────────────────────

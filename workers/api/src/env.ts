@@ -148,6 +148,24 @@ export type Env = {
    * pouvoir écrire à une vraie personne.
    */
   DETOURNEMENT_EMAIL?: string;
+
+  /**
+   * Qonto, pour les factures brouillon des séances (décision du 29/11/2026).
+   * La clé d'API (`identifiant:clé-secrète`) se pose de préférence dans
+   * Réglages → Fournisseurs, comme celles des modèles ; cette variable n'est
+   * que le repli d'un `wrangler secret put`.
+   *
+   * Hors production, gestion ne parle qu'au bac à sable de Qonto, qui exige en
+   * plus le jeton personnel du portail des développeurs : sans lui, rien ne
+   * part — une recette ne doit jamais pouvoir écrire dans le vrai compte.
+   *
+   * FACULTATIVES l'une et l'autre : absentes, seul le bouton de la facture
+   * refuse, en disant quoi poser.
+   */
+  QONTO_CLE?: string;
+  QONTO_JETON_STAGING?: string;
+  /** Le compte à indiquer, s'il n'est pas le principal de l'organisation. Facultatif. */
+  QONTO_IBAN?: string;
 };
 
 /** Qui appelle : la console, par son jeton de session, ou le serveur MCP, par le sien. */
