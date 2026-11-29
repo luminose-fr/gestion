@@ -105,6 +105,9 @@ export const ibanDeLOrganisation = async (cx: Connexion, prefere?: string): Prom
   const voulu = prefere?.replace(/\s/g, '').toUpperCase();
   const iban = (voulu ? comptes.find((c) => c.iban === voulu)?.iban : undefined)
     ?? comptes.find((c) => c.main)?.iban ?? comptes[0]?.iban;
+  // Le bac à sable masque ses IBAN (« …XXXX », vu le 29/11/2026) : on y indique
+  // celui de l'exemple de la documentation de Qonto, valide, qui n'est à personne.
+  if (!iban && cx.bacASable) return voulu && ibanValide(voulu) ? voulu : IBAN_BAC_A_SABLE;
   if (!iban) {
     // Les quatre derniers caractères, jamais plus : assez pour reconnaître le compte.
     const vus = lus.map((c) => `…${c.iban.slice(-4)}${c.main ? ' (principal)' : ''}`).join(', ');
@@ -112,6 +115,9 @@ export const ibanDeLOrganisation = async (cx: Connexion, prefere?: string): Prom
   }
   return iban;
 };
+
+/** L'IBAN de l'exemple de la documentation de Qonto : le bac à sable, et lui seul. */
+export const IBAN_BAC_A_SABLE = 'FR7616798000010000005663951';
 
 /** La clé d'un IBAN (ISO 13616) : le reste de la division par 97 doit valoir 1. */
 export const ibanValide = (iban: string): boolean => {

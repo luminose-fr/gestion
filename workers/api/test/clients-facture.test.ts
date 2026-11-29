@@ -10,7 +10,7 @@ import {
 } from '../src/clients/factures';
 import {
   MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_CLE_QONTO_REFUSEE,
-  QONTO_BAC_A_SABLE, QONTO_PRODUCTION, codePays, ibanValide, corpsClient, horsTaxe,
+  QONTO_BAC_A_SABLE, QONTO_PRODUCTION, IBAN_BAC_A_SABLE, codePays, ibanValide, corpsClient, horsTaxe,
 } from '../src/qonto';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, TYPES, MINUTE } from './helpers/clients';
@@ -202,10 +202,17 @@ describe('ce que Qonto reçoit', () => {
     expect([ibanValide('FR7630006000011234567890189'), ibanValide('FR7630006000011234567890188'), ibanValide('FR76')]).toEqual([true, false, false]);
     reponses['GET /v2/organization'] = () => json({ organization: { bank_accounts: [{ iban: 'FR7630006000011234567890188', main: true, status: 'active' }] } });
     await seance('s-2');
-    const res = await appeler('POST', '/api/seances/s-2/facture');
+    const res = await appeler('POST', '/api/seances/s-2/facture', { ...env, ENVIRONNEMENT: 'production', QONTO_JETON_STAGING: undefined });
     expect(res.status).toBe(400);
-    expect((await res.json() as any).error).toBe('Qonto n’indique aucun compte dont l’IBAN soit valide dans le bac à sable (comptes lus : …0188 (principal)).');
+    expect((await res.json() as any).error).toBe('Qonto n’indique aucun compte dont l’IBAN soit valide (comptes lus : …0188 (principal)).');
     expect(ligne('s-2').facture_qonto_id).toBeNull();
+  });
+
+  it('le bac à sable masque ses IBAN : celui de l’exemple de Qonto', async () => {
+    reponses['GET /v2/organization'] = () => json({ organization: { bank_accounts: [{ iban: 'FRXX XXXX XXXX', main: true, status: 'active' }] } });
+    await seance('s-3');
+    expect((await appeler('POST', '/api/seances/s-3/facture')).status).toBe(200);
+    expect(appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps.payment_methods.iban).toBe(IBAN_BAC_A_SABLE);
   });
 
   it('le pays en deux capitales, la France à défaut', () => {
