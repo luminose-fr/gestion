@@ -4,6 +4,7 @@
  * les tables sensibles.
  */
 import { TestD1, MIGRATIONS_CLIENTS } from './d1';
+import { nomRecherche } from '@luminose/pratique';
 
 export const MINUTE = 60_000;
 export const HEURE = 60 * MINUTE;
@@ -22,7 +23,7 @@ export const baseClients = () => new TestD1(MIGRATIONS_CLIENTS);
 
 export const ajouterClient = (db: TestD1, id: string, prenom: string, nom: string, email: string | null = null) =>
   db.prepare(`INSERT INTO clients (id, prenom, nom, nom_recherche, email, created_at, updated_at)
-              VALUES (?, ?, ?, ?, ?, 0, 0)`).bind(id, prenom, nom, `${prenom} ${nom}`.toLowerCase(), email).run();
+              VALUES (?, ?, ?, ?, ?, 0, 0)`).bind(id, prenom, nom, nomRecherche(prenom, nom), email).run(); // comme l'application : sans accents, le prénom d'abord
 
 export const ajouterEvenement = (db: TestD1, id: string, places: number, prix = 5000) =>
   db.prepare(`INSERT INTO evenements (id, nom, type, debut, places_totales, prix_centimes, created_at, updated_at)

@@ -35,7 +35,7 @@ export type Recents = { fiches: number; recents: LigneRecente[] };
 export type StatutFiche = 'en_cours' | 'en_pause' | 'jamais';
 export type TriFiches = 'nom' | 'ville' | 'provenance' | 'seances' | 'derniere' | 'prochaine';
 export type FiltresFiches = {
-  q?: string; statut?: StatutFiche; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an';
+  q?: string; statut?: StatutFiche; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an'; lettre?: string;
   tri?: TriFiches; sens?: 'asc' | 'desc'; page?: number;
 };
 export type ValeurComptee = { valeur: string; n: number };

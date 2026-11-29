@@ -180,6 +180,7 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
 // ─── Toutes les fiches ──────────────────────────────────────────────────────
 
 const STATUTS: Record<StatutFiche, string> = { en_cours: 'en cours', en_pause: 'en pause', jamais: 'jamais venue' };
+const LETTRES = 'abcdefghijklmnopqrstuvwxyz'.split('');
 const CREEES: Record<string, string> = { '30j': 'ces 30 jours', '90j': 'ces 3 mois', an: 'cette année' };
 const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string }[] = [
   { id: 'nom', nom: 'Nom' },
@@ -194,7 +195,7 @@ const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string 
 const filtresDeLAdresse = (): FiltresFiches => {
   const p = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const f: FiltresFiches = {};
-  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'tri', 'sens'] as const) {
+  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'lettre', 'tri', 'sens'] as const) {
     const v = p.get(cle);
     if (v) (f as Record<string, string>)[cle] = v;
   }
@@ -272,7 +273,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       setPage(page + 1);
     } catch (e) { setLecture(lectureEchouee(e)); } finally { setSuiteEnCours(false); }
   };
-  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee);
+  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee || filtres.lettre);
   const ouvrir = (m: string) => () => setMenu(m);
   const fermer = () => setMenu(null);
 
@@ -299,6 +300,19 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
           <Secondaire><span className="font-semibold text-texte">{lecture.donnees.total}</span> fiche{lecture.donnees.total > 1 ? 's' : ''}{total !== null && actifs ? ` sur ${total}` : ''}</Secondaire>
         )}
       </div>
+
+      {/* L'abécédaire (29/11/2026) : la première lettre du prénom ; une lettre trie par prénom, de A à Z. */}
+      <nav aria-label="Première lettre du prénom" className="flex flex-wrap gap-1">
+        {LETTRES.map((l) => {
+          const choisie = filtres.lettre === l;
+          return (
+            <Bouton key={l} taille="petit" intention={choisie ? undefined : 'souligne'} aria-pressed={choisie} className="min-w-8 justify-center"
+              onClick={() => poser(choisie ? { lettre: undefined } : { lettre: l, tri: 'nom', sens: 'asc' })}>
+              {l.toUpperCase()}
+            </Bouton>
+          );
+        })}
+      </nav>
 
       {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : (
         <Carte className="overflow-x-auto">
