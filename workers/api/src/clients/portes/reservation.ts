@@ -38,6 +38,7 @@ import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { synchroniserAgenda } from '../agenda-seances';
 import { inscrireMessagesSeance } from '../messages-seances';
+import { notifierReservation } from '../notifications';
 
 const MINUTE = 60_000;
 const JOUR = 24 * 3_600_000;
@@ -249,6 +250,13 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     return {
       reponse: recu,
       suite: async () => {
+        // La notification de Florent d'abord, et seule : qu'elle échoue n'empêche
+        // ni l'agenda ni les e-mails — le passage planifié la représentera.
+        try {
+          await notifierReservation(env, seanceId, Date.now());
+        } catch {
+          console.error('incident: notification_reservation');
+        }
         const n = await db.prepare('SELECT client_id FROM seances WHERE id = ?1').bind(seanceId).first<{ client_id: string | null }>();
         if (n && n.client_id === null) await ouvrirAlerte(db, { sorte: 'a_rapprocher', objetType: 'seance', objetId: seanceId }, Date.now()).run();
         if (agenda) await synchroniserAgenda(env, db, agenda, seanceId);

@@ -11,6 +11,7 @@
 import type { Env } from '../env';
 import { baseClients, clientsReliee } from './base';
 import { releverLesOrdres, type Bilan } from './ordres';
+import { releverLesNotifications } from './notifications';
 import { purgerLesCommandes } from './commandes';
 import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
@@ -30,6 +31,11 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     bilan.ordres = await releverLesOrdres(env, maintenant);
   } catch {
     console.error('incident: passage_ordres');
+  }
+  try {
+    await releverLesNotifications(env, maintenant);
+  } catch {
+    console.error('incident: passage_notifications');
   }
   try {
     for (const id of await questionnairesAReprendre(db, FICHES_PAR_PASSAGE)) {
