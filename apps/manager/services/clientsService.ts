@@ -67,6 +67,12 @@ export const fichesSemblables = (saisie: { prenom: string; nom: string; email: s
   appel<{ fiches: FicheSemblable[] }>('/clients/semblables', 'POST', saisie);
 export const creerFiche = (champs: ChampsFiche & { prenom: string }) => appel<{ id: string }>('/clients', 'POST', champs);
 export const lireFiche = (ficheId: string) => appel<Fiche>(`/clients/${id(ficheId)}`);
+
+/** L'effacement d'une personne (règle 8, S4) : ce qui partirait, puis le geste, confirmé par le nom. */
+export type BilanEffacement = { seances: number; inscriptions: number; sante: number; paiements: number };
+export const apercuEffacement = (ficheId: string) => appel<BilanEffacement>(`/clients/${id(ficheId)}/effacement`);
+export const effacerLaPersonne = (ficheId: string, confirmation: string) =>
+  appel<BilanEffacement>(`/clients/${id(ficheId)}/effacement`, 'POST', { confirmation });
 export const modifierFiche = (ficheId: string, champs: ChampsFiche) => appel<{ id: string }>(`/clients/${id(ficheId)}`, 'PATCH', champs);
 export const lireNoteFiche = (ficheId: string) => appel<NoteFiche>(`/clients/${id(ficheId)}/notes`);
 /** `version` : celle reçue à la lecture. Un 409 dit que la note a changé ailleurs. */

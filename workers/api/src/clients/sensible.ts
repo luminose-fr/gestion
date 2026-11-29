@@ -597,3 +597,28 @@ export const garderResume = async (db: D1Database, id: string, resume: string, m
 /** Écarter un résumé : il est effacé, rien n'en reste. */
 export const ecarterResume = async (db: D1Database, id: string): Promise<boolean> =>
   (await db.prepare(`DELETE FROM seances_resumes WHERE id = ?1`).bind(id).run()).meta.changes === 1;
+
+// ─── S4 : l'effacement d'une personne (règle 8, Annexe C) ───────────────────
+
+/**
+ * Les questionnaires d'une personne à effacer : les siens, et ceux « à
+ * rapprocher » qui la désignent — par l'e-mail ou le téléphone reçus, ou par
+ * une séance ou une inscription retirée avec elle. `?1` : la fiche ; `?2` :
+ * l'e-mail normalisé ; `?3` : les neuf derniers chiffres du téléphone ; `?4`
+ * et `?5` : les séances et les inscriptions retirées, en tableaux JSON.
+ */
+export const lireQuestionnairesAEffacer = (db: D1Database, clientId: string, email: string, telephone9: string, seances: string[], inscriptions: string[]) =>
+  db.prepare(`SELECT id FROM questionnaires WHERE client_id = ?1 OR (client_id IS NULL AND (
+      (?2 <> '' AND (LOWER(TRIM(json_extract(identite, '$.email'))) = ?2 OR LOWER(TRIM(json_extract(coordonnees, '$.email'))) = ?2))
+      OR (LENGTH(?3) = 9 AND (${neufChiffres("json_extract(identite, '$.telephone')")} = ?3 OR ${neufChiffres("json_extract(coordonnees, '$.telephone')")} = ?3))
+      OR seance_id IN (SELECT value FROM json_each(?4))
+      OR inscription_id IN (SELECT value FROM json_each(?5))))`)
+    .bind(clientId, email, telephone9, JSON.stringify(seances), JSON.stringify(inscriptions));
+
+/** Les neuf derniers chiffres d'un téléphone, en SQL : « 06 12… » et « +33 6 12… » se rejoignent. */
+export const neufChiffres = (expr: string) =>
+  `SUBSTR(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(${expr}, ''), ' ', ''), '.', ''), '-', ''), '+', ''), '(', ''), ')', ''), -9)`;
+
+/** Les questionnaires « à rapprocher » retirés avec la personne ; les siens partent par la cascade. */
+export const effacerQuestionnairesSansFiche = (db: D1Database, ids: string[]) =>
+  db.prepare('DELETE FROM questionnaires WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids));

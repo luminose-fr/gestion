@@ -4082,6 +4082,29 @@ la vérification est celle de `@simplewebauthn/server`.
 6. **L'origine et le site attendus** sont ceux de l'environnement (`originesAcceptees`) : une clé
    de la recette ne sert pas en production, et l'inverse.
 
+#### 14.13.3 L'effacement d'une personne
+
+Sur la fiche, « Effacer cette personne… » (`clients/effacement.ts`, migration clients 0011).
+
+1. **La fenêtre dit d'abord ce qui partira**, en nombres lus sur le serveur
+   (`GET /api/clients/:id/effacement`), ce qui reste et combien de temps l'historique le garde.
+   Le geste (`POST /api/clients/:id/effacement`) exige le prénom et le nom retapés — sans accents
+   ni casse, mais en entier.
+2. **Ce qui part.** La fiche et sa cascade (Annexe C) ; plus ce qu'aucune cascade n'atteint : les
+   séances, inscriptions et questionnaires « à rapprocher » qui portent son **e-mail ou son
+   téléphone** (pas son seul nom : un homonyme n'est pas elle), les questionnaires sans fiche
+   reliés à une séance ou une inscription retirée, et les commandes, ordres et alertes qui
+   désignent l'une de ces lignes, la fiche, ou un ordre retiré.
+3. **Ce qui reste.** Les paiements, détachés. Hors de la console : les factures dans Qonto, les
+   évènements de l'agenda Google, les e-mails envoyés — la fenêtre le dit.
+4. **Deux lots, un nombre d'instructions fixe** : la lecture, puis l'écriture d'un seul tenant
+   (une transaction D1). Rien n'est journalisé.
+5. **La trace** (`effacements`) garde l'identifiant de la fiche et ceux des lignes « à
+   rapprocher » retirées — jamais une identité. Elle sert à rejouer l'effacement après une
+   restauration (§14.13.2).
+6. **Les durées dites à l'écran** : l'historique de D1 (Time Travel), 7 jours sur le plan
+   gratuit ; les sauvegardes, 30 jours.
+
 ## 15. La console des clients — NORMATIF
 
 > **v0.1, proposition** — en attente de la relecture de Florent. Les routes du §15.3 sont

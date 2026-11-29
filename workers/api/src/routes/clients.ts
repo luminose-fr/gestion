@@ -16,6 +16,8 @@ import {
 } from '../clients/fiches';
 import { lireNoteFiche, ecrireNoteFiche, lireConfiance, ecrireConfiance, lireResumesFiche } from '../clients/sensible';
 import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../clients/recents';
+import { apercuEffacement, effacer } from '../clients/effacement';
+import { nomRecherche } from '@luminose/pratique';
 import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif, resumeEnSortie } from './clients-commun';
 
 export const clients = famille();
@@ -148,6 +150,28 @@ const age = (dateNaissance: string | null, maintenant: number, anneeEstimee: num
   if (auj.getUTCMonth() + 1 < m || (auj.getUTCMonth() + 1 === m && auj.getUTCDate() < j)) ans -= 1;
   return ans;
 };
+
+// ─── L'effacement (règle 8, S4) ─────────────────────────────────────────────
+
+/** Ce que l'effacement retirerait : des nombres, pour l'écran de confirmation. */
+clients.get('/:id/effacement', async (c) => c.json(await apercuEffacement(baseClients(c.env), c.req.param('id'))));
+
+/**
+ * Effacer la personne. La confirmation est son prénom et son nom, retapés :
+ * sans accents ni casse, mais en entier. Un geste qui ne se défait pas ne part
+ * pas d'un clic.
+ */
+const Effacement = z.strictObject({ confirmation: z.string().trim().min(1).max(200) });
+clients.post('/:id/effacement', async (c) => {
+  const { confirmation } = await corps(c, Effacement);
+  const db = baseClients(c.env);
+  const fiche = await db.prepare('SELECT prenom, nom FROM clients WHERE id = ?').bind(c.req.param('id')).first<{ prenom: string; nom: string }>();
+  if (!fiche) throw new Refus(FICHE_INTROUVABLE, 404);
+  if (nomRecherche(confirmation, '') !== nomRecherche(fiche.prenom, fiche.nom)) {
+    throw new Refus('Le nom tapé ne correspond pas à la fiche : rien n’a été effacé.', 400);
+  }
+  return c.json(await effacer(db, c.req.param('id'), Date.now()));
+});
 
 clients.get('/:id', async (c) => {
   const lue = await lireFiche(baseClients(c.env), c.req.param('id'));

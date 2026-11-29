@@ -20,7 +20,9 @@ const TABLES_S1 = [
 const TABLES_S2A = ['commandes', 'ordres', 'alertes', 'messages_modeles'];
 // SPEC §16 (0009) : le résumé d'une séance enregistrée, table sensible.
 const TABLES_16 = ['seances_resumes'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16];
+// Phase S4 (0011) : la trace des effacements — des identifiants, aucune personne.
+const TABLES_S4 = ['effacements'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });

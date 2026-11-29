@@ -26,6 +26,7 @@ import { FenetreProfessionnel } from './FenetreProfessionnel';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 import { PoserRendezVous } from './PoserRendezVous';
 import { ResumesDeLaFiche } from './Enregistrement';
+import { EffacerLaPersonne } from './Effacement';
 
 /**
  * Une ligne « libellé : valeur » d'une carte en lecture : la valeur dans une
@@ -403,6 +404,8 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
               </ul>
             )}
           </Carte>
+
+          <EffacerLaPersonne fiche={{ id: fiche.id, prenom: fiche.prenom, nom: fiche.nom }} />
         </div>
       </div>
 
