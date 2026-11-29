@@ -65,7 +65,7 @@ interdits à toute session :
    montage, accès du serveur MCP, `packages/{editorial,ai,corpus}`. Seul `clients/base.ts`
    lit `env.CLIENTS`. Un test suit les imports.
 2. **Nommer une table sensible hors de `clients/sensible.ts`** — `questionnaires`,
-   `seances_notes`, `seances_reponses`, `clients_confiance`, `clients_notes`, dans
+   `seances_notes`, `seances_reponses`, `clients_confiance`, `clients_notes`, `seances_resumes`, dans
    `workers/*/src`, `packages/*` ou `apps/*`. Un test parcourt ces sources.
 3. **Lancer le jeu d'essai ou un import ailleurs qu'en local ou en recette.** La commande
    vérifie sa cible ; ne pas la contourner, et ne jamais poser de données réelles en recette.

@@ -25,6 +25,7 @@ import { accord, ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, SAI
 import { FenetreProfessionnel } from './FenetreProfessionnel';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 import { PoserRendezVous } from './PoserRendezVous';
+import { ResumesDeLaFiche } from './Enregistrement';
 
 /**
  * Une ligne « libellé : valeur » d'une carte en lecture : la valeur dans une
@@ -362,6 +363,8 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
               </div>
             )}
           </Carte>
+
+          <ResumesDeLaFiche clientId={fiche.id} />
 
           <Carte as="section" className="overflow-hidden">
             <div className="px-5 pb-1.5 pt-3.5"><Etiquette as="h2">Stages</Etiquette></div>

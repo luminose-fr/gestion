@@ -17,6 +17,7 @@ import type { EtatPaiement, NotesSeance, SeanceDetaillee, StatutSeance } from '.
 import { RichTextarea } from '../RichTextarea';
 import { MarkdownToolbar } from '../MarkdownToolbar';
 import { PoserRendezVous } from './PoserRendezVous';
+import { CarteEnregistrement } from './Enregistrement';
 import {
   aller, centimesDepuis, euros, EtatLecture, heure, jourDe, jourEnLettres, messageDe,
   MODES, nomComplet, PAIEMENTS, STATUTS, useGardeSaisie, useLecture,
@@ -432,6 +433,8 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           <NotesDeSeance id={id} />
+          {/* SPEC §16 : déposer l'enregistrement, relire le résumé proposé. */}
+          <CarteEnregistrement seanceId={id} />
           <Carte className="px-4 py-3">
             <Repliable titre="Histoire du rendez-vous" resume={`${s.mouvements.length} mouvement${s.mouvements.length > 1 ? 's' : ''}`} ouvert>
               <ul className="flex flex-col gap-1.5">

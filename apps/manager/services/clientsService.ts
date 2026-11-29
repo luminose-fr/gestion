@@ -103,6 +103,17 @@ export const disponibilites = (du: string, au: string) =>
 /** Les heures libres d'un type, du jour `du` au jour `au` (62 jours au plus) ; `sauf` : la séance qu'on déplace. */
 export const creneauxLibres = (typeId: string, du: string, au: string, sauf?: string) =>
   appel<{ creneaux: string[]; agendaLu: boolean }>(`/seances/creneaux?type=${encodeURIComponent(typeId)}&du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}${sauf ? `&sauf=${encodeURIComponent(sauf)}` : ''}`);
+/** SPEC §16 : une tranche de son → son texte. Rien n'est gardé. */
+export const transcrireTranche = (seanceId: string, audio: string) =>
+  appel<{ texte: string; duree: number | null }>(`/seances/${id(seanceId)}/enregistrement/tranche`, 'POST', { audio });
+/** Le texte assemblé → le résumé proposé ; seul le résumé est rangé. */
+export const resumerEnregistrement = (seanceId: string, transcription: string, dureeS: number | null) =>
+  appel<{ id: string; resume: string; etat: 'propose' }>(`/seances/${id(seanceId)}/enregistrement/resume`, 'POST', { transcription, dureeS });
+export type ResumeSeance = { id: string; seanceId: string; resume: string; etat: 'propose' | 'garde'; dureeS: number | null; creeLe: string; seanceDebut?: string; typeLibelle?: string | null };
+export const lireResumesSeance = (seanceId: string) => appel<{ resumes: ResumeSeance[] }>(`/seances/${id(seanceId)}/resumes`);
+export const lireResumesFiche = (clientId: string) => appel<{ resumes: ResumeSeance[] }>(`/clients/${id(clientId)}/resumes`);
+export const garderResume = (resumeId: string, resume: string) => appel<{ id: string }>(`/seances/resumes/${id(resumeId)}`, 'PATCH', { resume });
+export const ecarterResume = (resumeId: string) => appel<{ id: string }>(`/seances/resumes/${id(resumeId)}`, 'DELETE');
 export const lireSeance = (seanceId: string) => appel<SeanceDetaillee>(`/seances/${id(seanceId)}`);
 /** L'écran Aujourd'hui : la journée, la prochaine séance, À traiter — une lecture. */
 export const lireAujourdhui = () => appel<Aujourdhui>('/seances/aujourdhui');

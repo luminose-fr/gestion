@@ -3263,14 +3263,16 @@ données de santé, envoyées par des gens qu'elle ne peut pas authentifier.
    réelle en ligne avant les protections de la phase S4 : en production, la liaison n'est posée
    qu'à ce moment-là.
 3. **Les données sensibles ont leurs tables, et un seul module les nomme.** Sont sensibles :
-   `questionnaires`, `seances_notes`, `seances_reponses`, `clients_confiance`, `clients_notes`.
+   `questionnaires`, `seances_notes`, `seances_reponses`, `clients_confiance`, `clients_notes`,
+   `seances_resumes` (§16).
    Dans le code (`workers/*/src`, `packages/*`, `apps/*`), seul
    `workers/api/src/clients/sensible.ts` écrit leurs noms ; un test parcourt ces sources et échoue
    si un autre fichier en nomme une. Les migrations, les tests, le jeu d'essai, l'outil d'import
    (`workers/api/import/`, hors de `src` : il écrit ces tables, sur le poste, dans une base
    locale — §14.9.1) et cette spécification sont hors du contrôle. Ces données ne sortent par aucun autre chemin : ni la
    porte de service, ni le serveur MCP, ni l'IA, ni l'export général, ni les journaux, ni le
-   stockage du navigateur.
+   stockage du navigateur. **Une exception, écrite au §16** : l'enregistrement d'une séance passe
+   par Workers AI, sans conservation, par un seul module (`clients/enregistrement.ts`).
 4. **La porte publique n'apprend rien sur personne, et ne change rien à une fiche.** À parcours
    égal, elle répond la même chose — même corps, même statut, mêmes en-têtes — que la personne
    soit connue ou non, en double ou non, attendue ou non ; ce qui dépend de qui elle est se traite
@@ -4296,11 +4298,23 @@ cet environnement. » Un refus s'affiche tel que la route l'écrit (`error`). Un
 
 ---
 
-## 16. L'entretien enregistré (v3.4, 29/11/2026) — PROPOSITION, à valider par Florent
+## 16. L'entretien enregistré (v3.4, 29/11/2026) — NORMATIF
 
 > Demandé par Florent le 27/11/2026 et précisé le 28/11 : « Transcription d'entretien de 20 min
-> + résumé structuré enregistré dans la fiche. » Ce chapitre n'est pas encore normatif : il le
-> devient quand Florent a tranché les quatre questions du §16.8. Rien n'est construit avant.
+> + résumé structuré enregistré dans la fiche. » **Tranché par Florent le 29/11/2026** :
+> option A (tout chez Cloudflare) ; la structure du §16.5 pour l'entretien ; **ni l'audio ni la
+> transcription ne sont conservés** ; le dépôt se fait **depuis une séance**, de tout type —
+> l'entretien préalable (une rencontre) reçoit la structure du §16.5, toute autre séance un
+> résumé de suivi qui vaut pour toutes (`PROMPT_SEANCE`). Le résumé gardé se lit sur la séance
+> et sur la fiche. Là où la suite de ce chapitre dit autre chose, ces choix l'emportent.
+>
+> Construit : `clients/enregistrement.ts` (retrait des identifiants, prompts, appels), routes
+> `POST /api/seances/:id/enregistrement/tranche` (le son par tranches de 5 minutes, découpées
+> dans le navigateur, revient en texte) et `/enregistrement/resume` (le texte assemblé revient en
+> résumé proposé), `GET /api/seances/:id/resumes`, `GET /api/clients/:id/resumes`,
+> `PATCH` et `DELETE /api/seances/resumes/:id` ; table sensible `seances_resumes` (0009), sans
+> colonne de transcription. Même ajout : le type « Séance de suivi d'intégration » (0008,
+> 30 minutes, visio, téléphone ou sur place, posé depuis la console).
 
 ### 16.1 Ce que ça remplace
 
