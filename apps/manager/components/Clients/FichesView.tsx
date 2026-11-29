@@ -182,7 +182,8 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
 const STATUTS: Record<StatutFiche, string> = { en_cours: 'en cours', en_pause: 'en pause', jamais: 'jamais venue' };
 /** La lettre d'une fiche : la première du prénom, sans accent ; « # » pour le reste. */
 const lettreDe = (prenom: string) => {
-  const l = prenom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase();
+  // « Œnone » se range avec les O, comme dans la base (`nomRecherche`) : Œ et Æ ne se décomposent pas.
+  const l = prenom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase().replace('Œ', 'O').replace('Æ', 'A');
   return /[A-Z]/.test(l) ? l : '#';
 };
 const CREEES: Record<string, string> = { '30j': 'ces 30 jours', '90j': 'ces 3 mois', an: 'cette année' };
