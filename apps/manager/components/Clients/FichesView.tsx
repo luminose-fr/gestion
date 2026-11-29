@@ -282,9 +282,10 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
   };
   // `overflow-x-clip` et non `auto` à partir du Mac : une boîte qui défile garderait l'en-tête de lettre pour elle.
   // Le tableau en `border-separate` : en `collapse`, Chrome peint les lignes suivantes PAR-DESSUS l'en-tête collé.
-  // Rangée par lettre, la liste se lit en défilant, comme Contacts : la suite se charge à l'approche du bas.
+  // La liste se lit en défilant, comme Contacts : la suite se charge à l'approche du bas, quel que soit le tri
+  // (« relou de devoir cliquer », 29/11/2026). Le bouton reste, pour le clavier et si l'observateur manque.
   const bas = useRef<HTMLDivElement>(null);
-  const aSuivre = parLettre && lecture.phase === 'prete' && lecture.donnees.suite && !suiteEnCours;
+  const aSuivre = lecture.phase === 'prete' && lecture.donnees.suite && !suiteEnCours;
   useEffect(() => {
     if (!aSuivre || !bas.current || typeof IntersectionObserver === 'undefined') return;
     const veille = new IntersectionObserver((e) => { if (e[0]?.isIntersecting) void suite(); }, { rootMargin: '600px' });
