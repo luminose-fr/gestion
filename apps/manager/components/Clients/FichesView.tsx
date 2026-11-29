@@ -73,21 +73,22 @@ const SECTIONS: { id: SectionRecents; titre: string; aide: string; detail: (l: L
   },
 ];
 
-const PastillesLigne: React.FC<{ l: LigneRecente }> = ({ l }) => (
+/** « À reprogrammer » parmi les personnes vues récemment seulement (§2.2) : dans « Sans suite », il serait sur chaque ligne. */
+const PastillesLigne: React.FC<{ l: LigneRecente; reprogrammer?: boolean }> = ({ l, reprogrammer }) => (
   <>
     {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
-    {l.aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
+    {reprogrammer && l.aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
   </>
 );
 
-const LigneSection: React.FC<{ l: LigneRecente; detail: string; quand: string; premiere: boolean }> = ({ l, detail, quand, premiere }) => (
+const LigneSection: React.FC<{ l: LigneRecente; detail: string; quand: string; premiere: boolean; reprogrammer?: boolean }> = ({ l, detail, quand, premiere, reprogrammer }) => (
   <a href={`#clients/${encodeURIComponent(l.id)}`}
     className={cx('flex min-h-[52px] items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque', !premiere && 'border-t border-bord')}>
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="truncate font-semibold">{l.prenom} {l.nom}</span>
       <Secondaire className="truncate">{detail}</Secondaire>
     </span>
-    <PastillesLigne l={l} />
+    <PastillesLigne l={l} reprogrammer={reprogrammer} />
     <span className={`flex-none whitespace-nowrap text-right text-secondaire ${GRAISSE_MOYENNE} text-texte md:w-28`}>{quand}</span>
   </a>
 );
@@ -183,7 +184,7 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
                   {sec.lignes.length === 0 ? <Secondaire className="border-t border-bord px-5 py-3">Personne pour l’instant.</Secondaire> : (
                     sec.lignes.map((l, i) => (
                       <div key={l.id} className={cx(i >= 3 && 'hidden md:block')}>
-                        <LigneSection l={l} premiere={false} detail={s.detail(l)} quand={s.quand(l)} />
+                        <LigneSection l={l} premiere={false} detail={s.detail(l)} quand={s.quand(l)} reprogrammer={s.id === 'vues'} />
                       </div>
                     ))
                   )}

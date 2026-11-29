@@ -82,6 +82,7 @@ export const PoserRendezVous: React.FC<{
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [premiereLecture, setPremiereLecture] = useState(true);
+  const [moisAvances, setMoisAvances] = useState(0);
 
   useEffect(() => {
     if (deplacer) return;
@@ -115,8 +116,10 @@ export const PoserRendezVous: React.FC<{
   // À la première lecture : le jour proposé s'il a des heures, sinon le premier qui en a ; l'heure d'avant présélectionnée.
   useEffect(() => {
     if (!creneaux || !premiereLecture) return;
-    setPremiereLecture(false);
     const jourLibre = parJour.has(depart) ? depart : [...parJour.keys()].sort().find((j) => j >= depart);
+    // Rien de libre ce mois-ci (un dimanche de fin de mois…) : on ouvre sur le mois suivant, deux fois au plus.
+    if (!jourLibre && moisAvances < 2 && typeId) { setMoisAvances(moisAvances + 1); setMois(moisVoisin(mois, 1)); return; }
+    setPremiereLecture(false);
     if (jourLibre) {
       setJour(jourLibre);
       if (heureInitiale && !deplacer) {

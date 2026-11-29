@@ -35,7 +35,7 @@ export const Tag: React.FC<{ children: React.ReactNode; onRetirer?: () => void; 
 
 /** Dans un tableau : deux tags au plus, puis « +n », qui dit le reste au survol. */
 export const TagsCourts: React.FC<{ valeurs: string[]; max?: number }> = ({ valeurs, max = 2 }) => (
-  <span className="inline-flex flex-wrap gap-1">
+  <span className="inline-flex gap-1">
     {valeurs.slice(0, max).map((v) => <Tag key={v}>{v}</Tag>)}
     {valeurs.length > max && <Tag title={valeurs.slice(max).join(', ')}>+{valeurs.length - max}</Tag>}
   </span>
