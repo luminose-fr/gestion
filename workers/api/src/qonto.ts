@@ -110,6 +110,17 @@ export type Personne = {
   adresse: string | null; codePostal: string | null; ville: string | null; pays: string | null;
 };
 
+/**
+ * Le pays en ISO 3166 alpha-2, EN CAPITALES : Qonto refuse « fr » (vu en
+ * recette le 29/11/2026, malgré l'exemple de sa documentation). La fiche porte
+ * « FR » ; une valeur de la reprise de Notion, « France - FR », donne ses deux
+ * dernières lettres ; tout le reste, la France.
+ */
+export const codePays = (pays: string | null): string => {
+  const code = pays?.trim().slice(-2).toUpperCase() ?? '';
+  return /^[A-Z]{2}$/.test(code) ? code : 'FR';
+};
+
 /** Le client Qonto d'une personne. Le corps suit celui de Make : nom en capitales, adresse de facturation. */
 export const corpsClient = (p: Personne) => {
   const nom = (p.nom.trim() || p.prenom.trim()).toLocaleUpperCase('fr-FR');
@@ -117,7 +128,7 @@ export const corpsClient = (p: Personne) => {
     ? {
       billing_address: {
         street_address: p.adresse ?? '', zip_code: p.codePostal ?? '', city: p.ville ?? '',
-        country_code: (p.pays?.trim().slice(-2) || 'FR').toLowerCase(),
+        country_code: codePays(p.pays),
       },
     }
     : {};

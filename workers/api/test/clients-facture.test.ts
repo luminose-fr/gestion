@@ -10,7 +10,7 @@ import {
 } from '../src/clients/factures';
 import {
   MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_CLE_QONTO_REFUSEE,
-  QONTO_BAC_A_SABLE, QONTO_PRODUCTION, corpsClient, horsTaxe,
+  QONTO_BAC_A_SABLE, QONTO_PRODUCTION, codePays, corpsClient, horsTaxe,
 } from '../src/qonto';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, TYPES, MINUTE } from './helpers/clients';
@@ -198,10 +198,14 @@ describe('ce que Qonto reçoit', () => {
     expect(horsTaxe(8000, '0.2')).toBe('66.67');
   });
 
-  it('une adresse complète part en adresse de facturation, pays en minuscules', () => {
+  it('le pays en deux capitales, la France à défaut', () => {
+    expect([codePays('FR'), codePays('fr'), codePays('France - BE'), codePays(null), codePays('?'), codePays('')]).toEqual(['FR', 'FR', 'BE', 'FR', 'FR', 'FR']);
+  });
+
+  it('une adresse complète part en adresse de facturation, pays en capitales', () => {
     expect(corpsClient({ prenom: 'Léa', nom: '', email: null, adresse: '1 rue des Lilas', codePostal: '75011', ville: 'Paris', pays: 'France - FR' })).toEqual({
       kind: 'individual', first_name: 'Léa', last_name: 'LÉA', currency: 'EUR', locale: 'FR',
-      billing_address: { street_address: '1 rue des Lilas', zip_code: '75011', city: 'Paris', country_code: 'fr' },
+      billing_address: { street_address: '1 rue des Lilas', zip_code: '75011', city: 'Paris', country_code: 'FR' },
     });
   });
 });
