@@ -4296,6 +4296,137 @@ cet environnement. » Un refus s'affiche tel que la route l'écrit (`error`). Un
 
 ---
 
+## 16. L'entretien enregistré (v3.4, 29/11/2026) — PROPOSITION, à valider par Florent
+
+> Demandé par Florent le 27/11/2026 et précisé le 28/11 : « Transcription d'entretien de 20 min
+> + résumé structuré enregistré dans la fiche. » Ce chapitre n'est pas encore normatif : il le
+> devient quand Florent a tranché les quatre questions du §16.8. Rien n'est construit avant.
+
+### 16.1 Ce que ça remplace
+
+Aujourd'hui, après l'entretien préalable de 20 minutes, Florent fait transcrire l'enregistrement
+(Whisper Transcription, sur le Mac), demande un résumé à Claude, et recopie ce résumé dans Notion.
+Trois outils, quatre copier-coller, et un enregistrement qui reste sur le poste.
+
+Demain : il dépose le fichier sur la fiche (ou sur la séance de l'entretien) ; gestion transcrit,
+retire les identifiants, fait résumer, et **propose** le résumé dans la fiche. Florent le garde, le
+retouche ou l'écarte. Rien ne s'écrit par-dessus ce qu'il a tapé.
+
+### 16.2 Pourquoi ce chapitre existe
+
+Un entretien est une donnée de santé. La règle 3 du §14.2 interdit qu'une donnée sensible passe par
+l'IA. Ce chapitre est l'exception écrite, et ses limites : un seul chemin, nommé ici, et rien
+d'autre ne change. Les autres modules IA (éditorial, corpus) restent sans accès aux clients
+(§14.2, règle 1).
+
+### 16.3 Le parcours
+
+1. **Déposer.** Sur la fiche, carte « Entretien » : « Déposer l'enregistrement » (glisser le
+   fichier sur le Mac, le choisir sur l'iPhone). Formats : m4a, mp3, wav, webm. 30 minutes au plus.
+2. **Transcrire.** Le son part au Worker, qui le transmet au moteur de transcription (§16.4) et ne
+   le range nulle part : ni R2, ni la base, ni les journaux. Il vit le temps de l'appel.
+3. **Retirer les identifiants.** Avant tout modèle de langue, la transcription perd ce que la fiche
+   permet de reconnaître : prénom, nom, téléphone, e-mail, adresse, ville, et ceux de la personne de
+   confiance ; puis, par motif, tout numéro de téléphone, e-mail et adresse postale. Ils deviennent
+   « [prénom] », « [téléphone] »… Le récit peut encore identifier la personne : le texte reste une
+   donnée de santé, et le fournisseur du résumé obéit aux mêmes règles que celui de la transcription.
+4. **Résumer.** Un modèle de langue rend un résumé structuré (§16.5). Les identifiants sont remis en
+   place dans le résumé, chez gestion, après la réponse.
+5. **Proposer.** Le résumé apparaît dans la carte « Entretien » de la fiche, marqué « Proposé » :
+   « Garder », « Retoucher », « Écarter ». Gardé, il devient le résumé de la fiche. Aujourd'hui →
+   À traiter porte « Résumé d'entretien à relire » tant qu'il n'est pas tranché.
+6. **Information de la personne.** Décidé par Florent le 27/11/2026 : une phrase dans l'e-mail de
+   confirmation de l'entretien préalable (`{{enregistrement}}`, déjà en place dans Réglages ›
+   Messages) dit que l'entretien peut être enregistré pour la prise de notes, et que
+   l'enregistrement est effacé une fois les notes prises.
+
+### 16.4 Les fournisseurs — deux options
+
+| | **A. Tout chez Cloudflare** (recommandée) | **B. Mistral, en Europe** |
+| :--- | :--- | :--- |
+| Transcription | Workers AI, `whisper-large-v3-turbo` — déjà employé pour les vidéos (§12.5) | Voxtral, point d'accès européen `api.eu.mistral.ai` |
+| Résumé | Workers AI, un modèle de langue hébergé par Cloudflare (Mistral Small 3.1 ou équivalent) | Mistral Medium, même point d'accès |
+| Conservation | aucune : Cloudflare ne garde le contenu que le temps du calcul ; Whisper est indiqué « zero data retention » | 30 jours par défaut ; « zero data retention » sur demande, accordée ou non par Mistral, plan payant |
+| Entraînement | aucun sur le contenu des clients | aucun sur l'API payante |
+| Lieu du calcul | non garanti : le réseau choisit (en pratique, près de Villefranche) | garanti en Europe sur le point d'accès européen |
+| Sous-traitant nouveau | **aucun** : Cloudflare héberge déjà la base des clients | un de plus, son contrat de traitement à signer |
+| Clé, coût | aucune clé (liaison `AI`) ; dans le quota gratuit de Workers AI, à mesurer en recette | une clé dans Réglages › Fournisseurs ; quelques centimes par entretien |
+| Qualité attendue | bonne en transcription ; résumé correct, moins fin qu'un grand modèle | meilleure sur le résumé |
+
+**Recommandation : A.** Elle n'ajoute aucun sous-traitant (le registre de Florent ne change pas),
+ne demande ni clé ni contrat, et ne garde rien. Sa limite, le lieu du calcul non garanti, est la
+même que pour tout le reste du Worker (§14.2, règle 7). Si la qualité du résumé déçoit en recette,
+B se branche à la place du seul résumé, sans changer le parcours.
+
+Les deux exigent : aucun journal du contenu (règle 7), aucune copie de l'audio, une seule route qui
+appelle l'IA avec une donnée de client (`clients/entretien.ts`), et un test qui vérifie qu'aucun
+autre module de `clients/` n'importe l'IA.
+
+### 16.5 Le résumé structuré
+
+Proposé, à ajuster par Florent (il a déjà un prompt pour Claude : le reprendre tel quel est le plus
+sûr) :
+
+- **La demande**, dans ses mots ;
+- **Le contexte** : ce qui se passe, depuis quand ;
+- **Ce qui a déjà été tenté** ;
+- **Les ressources** : ce qui tient, qui soutient ;
+- **Points d'attention** : santé, traitements, contre-indications évoquées — sans diagnostic ;
+- **Ce qui a été convenu** : le type de séance, le prochain rendez-vous.
+
+Le prompt et sa *golden fixture* suivent la règle 5 du CLAUDE.md : toute évolution du prompt met la
+fixture à jour, et la revue de la fixture est la revue du changement.
+
+### 16.6 Les données
+
+Une table sensible de plus, nommée dans `clients/sensible.ts` seulement (règle 3) :
+
+```sql
+-- 0008_entretiens.sql
+CREATE TABLE entretiens (
+  id             TEXT PRIMARY KEY,
+  client_id      TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  seance_id      TEXT REFERENCES seances(id) ON DELETE SET NULL,
+  duree_s        INTEGER,
+  transcription  TEXT,            -- voir §16.8, question 3
+  resume         TEXT,            -- le résumé proposé, puis gardé
+  etat           TEXT NOT NULL CHECK (etat IN ('propose', 'garde', 'ecarte')),
+  moteur         TEXT NOT NULL,   -- « workers-ai:whisper-large-v3-turbo + … »
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+```
+
+Pas de `deleted_at` : un effacement est réel (règle 8). L'effacement d'une personne (phase S4)
+emporte ses entretiens. L'export général ne les porte pas (règle 3).
+
+### 16.7 Ce qui se teste
+
+- L'audio ne se range nulle part : la route ne touche ni R2, ni la base avec le son.
+- Les identifiants de la fiche et ceux trouvés par motif ne sont plus dans le texte envoyé au
+  modèle (un test avec une fiche d'essai, sur un appel simulé).
+- Une seule route appelle l'IA avec une donnée de client ; aucun autre module de `clients/`
+  n'importe le module IA ; aucun module IA n'importe `clients/` (le test de la règle 1, étendu).
+- Le résumé arrive « proposé », et rien ne s'écrit dans les notes sans le geste de Florent.
+- La golden fixture du prompt.
+
+### 16.8 Ce que Florent tranche avant la construction
+
+1. **Le fournisseur** : A (tout chez Cloudflare, recommandée) ou B (Mistral en Europe).
+2. **La structure du résumé** : celle du §16.5, ou son prompt actuel pour Claude, à coller tel quel.
+3. **La transcription** : gardée dans la fiche (repliée, sous le résumé), ou effacée dès que le
+   résumé est gardé ou écarté. Recommandé : effacée — moins on garde, moins on a à protéger.
+4. **Où déposer** : sur la fiche seulement, ou aussi sur la séance de l'entretien (qui renvoie à la
+   fiche).
+
+### 16.9 Phasage
+
+| # | Étape | Critère de sortie |
+| :--- | :--- | :--- |
+| **E1** | La route, le retrait des identifiants, le prompt et sa fixture, la table, en local avec un enregistrement d'essai | Un entretien fictif de 20 minutes donne un résumé proposé ; les tests du §16.7 passent |
+| **E2** | La carte « Entretien » de la fiche, la ligne d'Aujourd'hui, en recette | Florent dépose un enregistrement d'essai et garde le résumé |
+| **E3** | En production, avec la base des clients (après S4) | — |
+
 ## Annexe A — Schéma D1
 
 ```sql
