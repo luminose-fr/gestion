@@ -279,6 +279,15 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       setPage(page + 1);
     } catch (e) { setLecture(lectureEchouee(e)); } finally { setSuiteEnCours(false); }
   };
+  // Rangée par lettre, la liste se lit en défilant, comme Contacts : la suite se charge à l'approche du bas.
+  const bas = useRef<HTMLDivElement>(null);
+  const aSuivre = parLettre && lecture.phase === 'prete' && lecture.donnees.suite && !suiteEnCours;
+  useEffect(() => {
+    if (!aSuivre || !bas.current || typeof IntersectionObserver === 'undefined') return;
+    const veille = new IntersectionObserver((e) => { if (e[0]?.isIntersecting) void suite(); }, { rootMargin: '600px' });
+    veille.observe(bas.current);
+    return () => veille.disconnect();
+  }, [aSuivre, lecture]);
   const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee);
   const ouvrir = (m: string) => () => setMenu(m);
   const fermer = () => setMenu(null);
@@ -354,7 +363,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
             </tbody>
           </table>
           {lecture.donnees.fiches.length > 0 && (
-            <div className="flex items-center gap-3 border-t border-bord px-4 py-2.5">
+            <div ref={bas} className="flex items-center gap-3 border-t border-bord px-4 py-2.5">
               <Secondaire className="flex-1">1 – {lecture.donnees.fiches.length} sur {lecture.donnees.total}</Secondaire>
               {lecture.donnees.suite && (
                 <Bouton taille="petit" intention="borde" onClick={() => void suite()} disabled={suiteEnCours}>
