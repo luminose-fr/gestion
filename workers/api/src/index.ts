@@ -169,7 +169,7 @@ const requireSession = async (c: any, next: () => Promise<void>) => {
     .bind(await empreinteSession(jeton!), Date.now()).first();
   if (revoquee) return c.json({ error: 'Session révoquée' }, 401);
   if (!check.deuxFacteurs && ouvreLesClients(new URL(c.req.url).pathname)) {
-    return c.json({ error: 'Les données des clients s’ouvrent avec une clé d’accès. Ajoutez-en une dans Réglages › Sécurité, puis reconnectez-vous.', code: 'cle_acces' }, 403);
+    return c.json({ error: 'Les données des clients s’ouvrent avec une clé d’accès. Créez-en une dans Réglages › Sécurité.', code: 'cle_acces' }, 403);
   }
   c.set('deuxFacteurs', check.deuxFacteurs);
   c.set('appelant', 'console');
