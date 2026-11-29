@@ -32,6 +32,8 @@ describe('le retrait des identifiants (§16.3, point 3)', () => {
 
   it('le prénom revient dans le résumé, chez gestion', () => {
     expect(remettre('## La demande\n[prénom] veut dormir.', IDS)).toBe('## La demande\nÉmilie veut dormir.');
+    // Vu en recette le 29/11 : le modèle écrit « [Prénom] ».
+    expect(remettre('[Prénom] est arrivée.', IDS)).toBe('Émilie est arrivée.');
   });
 });
 
@@ -48,6 +50,7 @@ describe('les prompts (golden fixture : la revue du texte est la revue du change
     for (const p of [PROMPT_ENTRETIEN, PROMPT_SEANCE]) {
       expect(p).toContain('Ne pose aucun diagnostic');
       expect(p).toContain('garde ces marques telles quelles');
+      expect(p).toContain('Ne devine pas son genre');
     }
   });
 });

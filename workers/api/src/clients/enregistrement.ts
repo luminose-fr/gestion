@@ -60,15 +60,16 @@ export const masquer = (texte: string, ids: Identifiants): string => {
 };
 
 /** Le prénom remis en place dans le résumé, chez gestion, après la réponse du modèle. */
+// Le modèle met parfois une capitale à la marque (« [Prénom] ») : on la reconnaît sans casse.
 export const remettre = (resume: string, ids: Identifiants): string =>
-  ids.prenom ? resume.replace(/\[prénom\]/g, ids.prenom) : resume;
+  ids.prenom ? resume.replace(/\[prénom\]/gi, ids.prenom) : resume;
 
 // ─── Les prompts ────────────────────────────────────────────────────────────
 
 const COMMUN = `Tu aides Florent Jaouali, psychopraticien, à tenir ses notes de séance. Tu reçois la transcription automatique d'un enregistrement. Les noms, téléphones, e-mails et adresses en ont été retirés et remplacés par des marques entre crochets : garde ces marques telles quelles, n'invente rien à leur place.
 
 Règles :
-- Écris en français, de façon sobre et factuelle, à la troisième personne (« la personne », ou [prénom]).
+- Écris en français, de façon sobre et factuelle, à la troisième personne (« la personne », ou [prénom]). Ne devine pas son genre : accorde avec « la personne ».
 - Ne pose aucun diagnostic, n'interprète pas au-delà de ce qui est dit ; rapporte les mots de la personne quand ils comptent, entre guillemets.
 - La transcription peut contenir des erreurs de reconnaissance : si un passage est incompréhensible, ignore-le plutôt que de deviner.
 - N'ajoute ni introduction ni conclusion : seulement les rubriques demandées, en Markdown, chacune sous un titre « ## ». Une rubrique sans matière se dit « Rien de dit. ».`;

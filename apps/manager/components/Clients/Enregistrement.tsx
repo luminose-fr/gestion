@@ -36,7 +36,7 @@ const UnResume: React.FC<{ r: Clients.ResumeSeance; onChange: () => void }> = ({
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         {r.etat === 'propose' ? <Pastille ton="alerte">Proposé</Pastille> : <Pastille ton="succes">Gardé</Pastille>}
-        <Secondaire>{r.dureeS ? `${duree(Math.round(r.dureeS / 60))} d’enregistrement` : 'Enregistrement'} · relu par Whisper et un modèle de Cloudflare</Secondaire>
+        <Secondaire>{r.dureeS ? (r.dureeS < 60 ? 'Moins d’une minute d’enregistrement' : `${duree(Math.round(r.dureeS / 60))} d’enregistrement`) : 'Enregistrement'} · relu par Whisper et un modèle de Cloudflare</Secondaire>
       </div>
       {retouche === null
         ? <div className="rounded-carte border border-bord bg-fond px-4 py-3"><Markdown texte={r.resume} /></div>
