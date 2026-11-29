@@ -26,7 +26,7 @@ const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps
 
 const appeler = async (methode: string, chemin: string, e: EnvTest = env) =>
   app.fetch(new Request(`https://api.test${chemin}`, {
-    method: methode, headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(e as any) },
+    method: methode, headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(e as any, true) },
   }), e as any);
 
 /** Une séance du lundi 11 janvier 2027 à 9 h 30, Paris. */
