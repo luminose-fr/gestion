@@ -26,7 +26,7 @@
 import { normaliserEmail } from '@luminose/pratique';
 import { newId } from '../db';
 import { Refus } from '../refus';
-import { effacerQuestionnairesSansFiche, lireQuestionnairesAEffacer, neufChiffres } from './sensible';
+import { lireQuestionnairesAEffacer, neufChiffres, sqlEffacerQuestionnairesSansFiche } from './sensible';
 
 export type Retires = { seances: string[]; inscriptions: string[]; sante: string[] };
 export type BilanEffacement = { seances: number; inscriptions: number; sante: number; paiements: number };
@@ -60,8 +60,14 @@ export const apercuEffacement = async (db: D1Database, clientId: string): Promis
   return { seances: r.seances.length, inscriptions: r.inscriptions.length, sante: r.sante.length, paiements: r.paiements };
 };
 
-/** Les instructions qui retirent la personne et tout ce qui mène à elle ; rejouables (elles ne visent que des identifiants). */
-export const instructionsEffacement = (db: D1Database, clientId: string, r: Retires) => {
+export type Instruction = { sql: string; params: unknown[] };
+
+/**
+ * Les instructions qui retirent la personne et tout ce qui mène à elle. Sans
+ * base, rejouables : elles ne visent que des identifiants. Le Worker les
+ * exécute ; la restauration (sauvegarde/restaurer.ts) les rejoue après coup.
+ */
+export const planEffacement = (clientId: string, r: Retires): Instruction[] => {
   const objets = JSON.stringify([
     ['client', clientId], ...r.seances.map((id) => ['seance', id]), ...r.inscriptions.map((id) => ['inscription', id]),
     ...r.sante.map((id) => ['questionnaire', id]),
@@ -70,14 +76,14 @@ export const instructionsEffacement = (db: D1Database, clientId: string, r: Reti
   const vise = (alias: string) => `EXISTS (SELECT 1 FROM json_each(?1) j WHERE json_extract(j.value, '$[0]') = ${alias}.objet_type AND json_extract(j.value, '$[1]') = ${alias}.objet_id)`;
   const ordres = `SELECT o.id FROM ordres o WHERE ${vise('o')}`;
   return [
-    db.prepare(`DELETE FROM alertes WHERE ${vise('alertes')} OR (objet_type = 'ordre' AND objet_id IN (${ordres}))`).bind(objets),
-    db.prepare(`DELETE FROM commandes WHERE ${vise('commandes')} OR (objet_type = 'ordre' AND objet_id IN (${ordres}))`).bind(objets),
-    db.prepare(`DELETE FROM ordres WHERE ${vise('ordres')}`).bind(objets),
-    effacerQuestionnairesSansFiche(db, r.sante),
-    db.prepare('DELETE FROM inscriptions WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(r.inscriptions)),
-    db.prepare('DELETE FROM seances WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(r.seances)),
+    { sql: `DELETE FROM alertes WHERE ${vise('alertes')} OR (objet_type = 'ordre' AND objet_id IN (${ordres}))`, params: [objets] },
+    { sql: `DELETE FROM commandes WHERE ${vise('commandes')} OR (objet_type = 'ordre' AND objet_id IN (${ordres}))`, params: [objets] },
+    { sql: `DELETE FROM ordres WHERE ${vise('ordres')}`, params: [objets] },
+    sqlEffacerQuestionnairesSansFiche(r.sante),
+    { sql: 'DELETE FROM inscriptions WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))', params: [JSON.stringify(r.inscriptions)] },
+    { sql: 'DELETE FROM seances WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))', params: [JSON.stringify(r.seances)] },
     // La fiche, et la cascade de l'Annexe C.
-    db.prepare('DELETE FROM clients WHERE id = ?1').bind(clientId),
+    { sql: 'DELETE FROM clients WHERE id = ?1', params: [clientId] },
   ];
 };
 
@@ -85,7 +91,7 @@ export const effacer = async (db: D1Database, clientId: string, maintenant: numb
   const r = await recenser(db, clientId);
   const retires: Retires = { seances: r.seances, inscriptions: r.inscriptions, sante: r.sante };
   await db.batch([
-    ...instructionsEffacement(db, clientId, retires),
+    ...planEffacement(clientId, retires).map((i) => db.prepare(i.sql).bind(...i.params)),
     db.prepare('INSERT INTO effacements (id, client_id, retires, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .bind(newId(), clientId, JSON.stringify(retires), maintenant, maintenant),
   ]);

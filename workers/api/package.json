@@ -11,6 +11,8 @@
     "essai": "node essai/charger.ts",
     "essai:questionnaire": "node --experimental-transform-types --import ./essai/resolution.mjs essai/questionnaire.ts",
     "essai:contraintes": "node essai/contraintes.ts",
+    "sauvegarde": "node sauvegarde/sauvegarder.ts",
+    "restauration": "node --experimental-transform-types --import ./essai/resolution.mjs sauvegarde/restaurer.ts",
     "import": "node import/outil.ts"
   },
   "devDependencies": {

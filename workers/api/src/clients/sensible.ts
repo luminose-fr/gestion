@@ -619,6 +619,9 @@ export const lireQuestionnairesAEffacer = (db: D1Database, clientId: string, ema
 export const neufChiffres = (expr: string) =>
   `SUBSTR(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(${expr}, ''), ' ', ''), '.', ''), '-', ''), '+', ''), '(', ''), ')', ''), -9)`;
 
-/** Les questionnaires « à rapprocher » retirés avec la personne ; les siens partent par la cascade. */
-export const effacerQuestionnairesSansFiche = (db: D1Database, ids: string[]) =>
-  db.prepare('DELETE FROM questionnaires WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids));
+/**
+ * Les questionnaires « à rapprocher » retirés avec la personne ; les siens partent par la cascade.
+ * Une instruction et ses paramètres, sans base : la restauration la rejoue hors du Worker.
+ */
+export const sqlEffacerQuestionnairesSansFiche = (ids: string[]) =>
+  ({ sql: 'DELETE FROM questionnaires WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))', params: [JSON.stringify(ids)] });

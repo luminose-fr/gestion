@@ -4082,6 +4082,32 @@ la vérification est celle de `@simplewebauthn/server`.
 6. **L'origine et le site attendus** sont ceux de l'environnement (`originesAcceptees`) : une clé
    de la recette ne sert pas en production, et l'inverse.
 
+#### 14.13.2 La sauvegarde chiffrée, et sa restauration
+
+Deux scripts, sur la VM (`workers/api/sauvegarde/`), `source ~/.cf-luminose` d'abord.
+
+1. **Sauvegarder** : `npm run sauvegarde -w workers/api -- --recette` (ou `--production`, quand
+   la liaison y sera posée). L'export de D1 — le schéma d'abord, puis les données, sans quoi une
+   ligne désigne une table pas encore créée — est compressé puis chiffré (AES-256-GCM) et rangé
+   dans `~/Shared/Sites/Sauvegardes/luminose-clients/` (le dossier partagé avec le Mac, hors de
+   tout dépôt). Le texte en clair ne vit que dans un dossier temporaire. Les sauvegardes de plus
+   de **30 jours** d'une cible sont retirées.
+2. **La clé** est un fichier de la VM, `~/.luminose-sauvegarde.cle` (droits 600), créé au premier
+   usage, jamais affiché : les scripts n'en montrent que l'empreinte. **Florent en garde une copie
+   dans son gestionnaire de mots de passe** : sans elle, aucune sauvegarde ne se lit.
+3. **Restaurer** : `npm run restauration -w workers/api -- <fichier> --rejouer <cible>` déchiffre,
+   charge dans une base D1 **locale, neuve et jetable**, rejoue les effacements de la base vivante
+   que la sauvegarde ne porte pas (les instructions mêmes du Worker, `planEffacement`), puis compare
+   table par table avec la base vivante. Aucune base distante n'est écrite.
+4. **Restaurer la production** (le jour où il le faudrait) : la même commande avec
+   `--vers-sql <fichier>`, qui écrit le SQL restauré et rejoué ; le charger dans une base D1 neuve
+   (`wrangler d1 create`, puis `d1 execute --file`), pointer la liaison `CLIENTS` de
+   `wrangler.toml` sur elle, déployer, et effacer le fichier en clair.
+5. **Essayée le 29/11/2026** sur la recette : 1 017 fiches, 4 318 séances, identique à la base
+   vivante, table par table.
+6. **La cadence** : une sauvegarde par jour de la production, par une tâche planifiée de la VM, à
+   poser à la bascule. La base n'a pas de fichiers : rien à sauvegarder hors de D1.
+
 #### 14.13.3 L'effacement d'une personne
 
 Sur la fiche, « Effacer cette personne… » (`clients/effacement.ts`, migration clients 0011).
