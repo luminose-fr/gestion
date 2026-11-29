@@ -96,13 +96,30 @@ const motifDe = async (res: Response): Promise<string | null> => {
  * indiquait. Le numéro ne s'écrit pas dans le dépôt : Qonto le donne.
  */
 export const ibanDeLOrganisation = async (cx: Connexion, prefere?: string): Promise<string> => {
-  const o = await appeler<{ organization?: { bank_accounts?: { iban?: string; main?: boolean; status?: string }[] } }>(cx, 'organisation', 'GET', '/v2/organization');
-  const comptes = (o?.organization?.bank_accounts ?? []).filter((c) => c.iban && c.status !== 'closed');
-  const voulu = prefere?.replace(/\s/g, '');
-  const iban = (voulu ? comptes.find((c) => c.iban?.replace(/\s/g, '') === voulu)?.iban : undefined)
+  const o = await appeler<{ organization?: { bank_accounts?: { iban?: string; main?: boolean; status?: string; is_external_account?: boolean }[] } }>(cx, 'organisation', 'GET', '/v2/organization');
+  const lus = (o?.organization?.bank_accounts ?? [])
+    .filter((c) => c.iban && c.status !== 'closed' && !c.is_external_account)
+    .map((c) => ({ iban: c.iban!.replace(/\s/g, '').toUpperCase(), main: !!c.main }));
+  // Qonto refuse un IBAN dont la clé ne tombe pas juste ; mieux vaut le voir avant.
+  const comptes = lus.filter((c) => ibanValide(c.iban));
+  const voulu = prefere?.replace(/\s/g, '').toUpperCase();
+  const iban = (voulu ? comptes.find((c) => c.iban === voulu)?.iban : undefined)
     ?? comptes.find((c) => c.main)?.iban ?? comptes[0]?.iban;
-  if (!iban) throw new Error('qonto_organisation_sans_compte');
-  return iban.replace(/\s/g, '');
+  if (!iban) {
+    // Les quatre derniers caractères, jamais plus : assez pour reconnaître le compte.
+    const vus = lus.map((c) => `…${c.iban.slice(-4)}${c.main ? ' (principal)' : ''}`).join(', ');
+    throw new Refus(`Qonto n’indique aucun compte dont l’IBAN soit valide${cx.bacASable ? ' dans le bac à sable' : ''}${vus ? ` (comptes lus : ${vus})` : ' (aucun compte lu)'}.`, 400);
+  }
+  return iban;
+};
+
+/** La clé d'un IBAN (ISO 13616) : le reste de la division par 97 doit valoir 1. */
+export const ibanValide = (iban: string): boolean => {
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
+  const chiffres = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (l) => String(l.charCodeAt(0) - 55));
+  let reste = 0;
+  for (const c of chiffres) reste = (reste * 10 + Number(c)) % 97;
+  return reste === 1;
 };
 
 export type Personne = {
@@ -184,7 +201,12 @@ export const corpsFacture = (f: Facture) => ({
 });
 
 export const creerFactureBrouillon = async (cx: Connexion, f: Facture): Promise<{ id: string; numero: string | null }> => {
-  const r = await appeler<{ client_invoice?: { id?: string; number?: string | null } }>(cx, 'facture', 'POST', '/v2/client_invoices', corpsFacture(f));
+  const r = await appeler<{ client_invoice?: { id?: string; number?: string | null } }>(cx, 'facture', 'POST', '/v2/client_invoices', corpsFacture(f))
+    .catch((e: unknown) => {
+      // Qonto ne dit pas quel compte il refuse : on le dit, par ses quatre derniers caractères.
+      if (e instanceof Refus && /iban/i.test(e.message)) throw new Refus(`${e.message} (compte indiqué : …${f.iban.slice(-4)})`, 400);
+      throw e;
+    });
   if (!r?.client_invoice?.id) throw new Error('qonto_facture_sans_id');
   return { id: r.client_invoice.id, numero: r.client_invoice.number ?? null };
 };

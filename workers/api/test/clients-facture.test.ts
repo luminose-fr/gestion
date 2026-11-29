@@ -10,7 +10,7 @@ import {
 } from '../src/clients/factures';
 import {
   MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_CLE_QONTO_REFUSEE,
-  QONTO_BAC_A_SABLE, QONTO_PRODUCTION, codePays, corpsClient, horsTaxe,
+  QONTO_BAC_A_SABLE, QONTO_PRODUCTION, codePays, ibanValide, corpsClient, horsTaxe,
 } from '../src/qonto';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, TYPES, MINUTE } from './helpers/clients';
@@ -46,7 +46,7 @@ beforeEach(async () => {
   await ajouterClient(base, 'client-a', 'Émilie', 'Martin', 'emilie.martin@example.org');
   appels = [];
   reponses = {
-    'GET /v2/organization': () => json({ organization: { bank_accounts: [{ iban: 'FR76 0000 0000 0000', main: true, status: 'active' }] } }),
+    'GET /v2/organization': () => json({ organization: { bank_accounts: [{ iban: 'FR76 3000 6000 0112 3456 7890 189', main: true, status: 'active' }] } }),
     'GET /v2/clients': () => json({ clients: [] }),
     'POST /v2/clients': () => json({ client: { id: 'qc-nouveau' } }),
     'POST /v2/client_invoices': () => json({ client_invoice: { id: 'qi-1', number: 'F-2027-001' } }, 201),
@@ -78,7 +78,7 @@ describe('la facture brouillon d’une séance', () => {
     });
     const facture = appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps;
     expect(facture).toMatchObject({
-      client_id: 'qc-nouveau', status: 'draft', currency: 'EUR', payment_methods: { iban: 'FR76000000000000' },
+      client_id: 'qc-nouveau', status: 'draft', currency: 'EUR', payment_methods: { iban: 'FR7630006000011234567890189' },
       performance_start_date: '2027-01-11', performance_end_date: '2027-01-11',
       items: [{ title: 'Séance psychopraticien transpersonnel', description: 'Hypnothérapie, méditation, breathwork holotropique',
         quantity: '1', unit_price: { value: '75.00', currency: 'EUR' }, vat_rate: '0.2' }],
@@ -121,15 +121,15 @@ describe('la facture brouillon d’une séance', () => {
   });
 
   it('en production, le vrai compte, sans jeton de bac à sable, et le compte désigné s’il est là', async () => {
-    const e = { ...env, ENVIRONNEMENT: 'production', QONTO_JETON_STAGING: undefined, QONTO_IBAN: 'FR76 1111 2222' };
+    const e = { ...env, ENVIRONNEMENT: 'production', QONTO_JETON_STAGING: undefined, QONTO_IBAN: 'DE89 3704 0044 0532 0130 00' };
     reponses['GET /v2/organization'] = () => json({ organization: { bank_accounts: [
-      { iban: 'FR76 9999', main: true, status: 'active' }, { iban: 'FR7611112222', main: false, status: 'active' }] } });
+      { iban: 'FR7630006000011234567890189', main: true, status: 'active' }, { iban: 'DE89370400440532013000', main: false, status: 'active' }] } });
     await seance('s-1');
     const res = await appeler('POST', '/api/seances/s-1/facture', e);
     expect(res.status).toBe(200);
     expect((await res.json() as any).bacASable).toBe(false);
     expect(appels.every((a) => a.url.startsWith(QONTO_PRODUCTION) && !('X-Qonto-Staging-Token' in a.entetes))).toBe(true);
-    expect(appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps.payment_methods.iban).toBe('FR7611112222');
+    expect(appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps.payment_methods.iban).toBe('DE89370400440532013000');
   });
 
   it.each([
@@ -196,6 +196,16 @@ describe('ce que Qonto reçoit', () => {
   it('le hors-taxe au centime : 90 € → 75.00, 80 € → 66.67', () => {
     expect(horsTaxe(9000, '0.2')).toBe('75.00');
     expect(horsTaxe(8000, '0.2')).toBe('66.67');
+  });
+
+  it('un IBAN dont la clé est fausse est écarté, et le refus montre ce qui a été lu', async () => {
+    expect([ibanValide('FR7630006000011234567890189'), ibanValide('FR7630006000011234567890188'), ibanValide('FR76')]).toEqual([true, false, false]);
+    reponses['GET /v2/organization'] = () => json({ organization: { bank_accounts: [{ iban: 'FR7630006000011234567890188', main: true, status: 'active' }] } });
+    await seance('s-2');
+    const res = await appeler('POST', '/api/seances/s-2/facture');
+    expect(res.status).toBe(400);
+    expect((await res.json() as any).error).toBe('Qonto n’indique aucun compte dont l’IBAN soit valide dans le bac à sable (comptes lus : …0188 (principal)).');
+    expect(ligne('s-2').facture_qonto_id).toBeNull();
   });
 
   it('le pays en deux capitales, la France à défaut', () => {
