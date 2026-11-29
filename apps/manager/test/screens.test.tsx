@@ -586,6 +586,20 @@ describe('espace Réglages', () => {
     expect(container.textContent).toContain('Aucune clé');
   });
 
+  it('une ligne par fournisseur ; une clé posée ne montre son champ qu’après « Modifier la clé »', () => {
+    const { container, getAllByText, getByLabelText, queryByLabelText, getByText } = render(<SettingsSpace {...(props as any)} section="providers" />);
+    const lignes = container.querySelectorAll('ul > li');
+    expect(lignes.length).toBe((props as any).providers.length);
+    const posee = (props as any).providers.find((p: any) => p.configured);
+    const libre = (props as any).providers.find((p: any) => !p.configured);
+    expect(queryByLabelText(`Clé de ${posee.label}`)).toBeNull();
+    expect(getByLabelText(`Clé de ${libre.label}`)).toBeTruthy();
+    fireEvent.click(getAllByText('Modifier la clé')[0]);
+    expect(container.querySelectorAll('input[type="password"]').length).toBeGreaterThan(1);
+    fireEvent.click(getByText('Annuler'));
+    expect(getAllByText('Modifier la clé').length).toBeGreaterThan(0);
+  });
+
   /**
    * L'écran Personas ne liste plus rien : la liste est passée dans le panneau
    * de troisième niveau, et l'écran montre le détail du rôle que porte la

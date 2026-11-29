@@ -322,6 +322,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
     /** Ce que Florent est en train de taper. Se vide dès que c'est envoyé — une clé ne traîne pas. */
     const [saisies, setSaisies] = useState<Record<string, string>>({});
+    /** Les fournisseurs dont la clé posée est en train d'être remplacée : leur champ est ouvert. */
+    const [enEdition, setEnEdition] = useState<Record<string, boolean>>({});
     const [providerBusy, setProviderBusy] = useState<string | null>(null);
     const [providerError, setProviderError] = useState<string | null>(null);
 
@@ -458,6 +460,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
             const etat = await Api.setProviderKey(id, cle);
             onProvidersChange(providers.map(p => (p.id === etat.id ? { ...p, ...etat } : p)));
             setSaisies(prev => ({ ...prev, [id]: '' }));
+            setEnEdition(prev => ({ ...prev, [id]: false }));
         } catch (e: any) {
             setProviderError(e?.message || "La clé n'a pas pu être enregistrée.");
         } finally {
@@ -1704,8 +1707,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                     <div className="space-y-4 animate-fade-in">
                         <p className="text-sm leading-relaxed text-second max-w-3xl">
                             Une clé posée ici part au Worker et n'en revient jamais : l'application n'en affiche que
-                            les quatre derniers caractères. Pour la remplacer, saisissez-en une nouvelle — il n'y a
-                            rien à relire.
+                            les quatre derniers caractères. Pour la remplacer, « Modifier la clé » : il n'y a rien à
+                            relire, on en saisit une nouvelle.
                         </p>
 
                         {providerError && (
@@ -1718,61 +1721,86 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                             <Patience titre="Lecture des adaptateurs" />
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                            {providers.map(p => (
-                                <div key={p.id} className="rounded-xl border border-bord bg-surface p-4 space-y-3">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <h3 className="font-semibold text-sm text-texte">{p.label}</h3>
-                                        {p.configured ? (
-                                            <span className="flex items-center gap-1.5 text-micro font-bold px-2 py-1 rounded-full bg-succes/10 text-succes border border-succes/30">
-                                                <CheckCircle2 className="w-3 h-3" />
-                                                {p.hint}
-                                            </span>
-                                        ) : (
-                                            <span className="text-micro font-bold px-2 py-1 rounded-full bg-fond text-texte border border-bord">
-                                                Aucune clé
-                                            </span>
-                                        )}
-                                    </div>
+                        {/* Une ligne par fournisseur (29/11/2026). Une clé posée ne
+                            montre pas de champ : « Modifier la clé » l'ouvre. */}
+                        {providers.length > 0 && (
+                            <ul className="rounded-xl border border-bord bg-surface divide-y divide-bord">
+                                {providers.map(p => {
+                                    const ouvert = !p.configured || !!enEdition[p.id];
+                                    return (
+                                        <li key={p.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center">
+                                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                                                <h3 className="font-semibold text-sm text-texte">{p.label}</h3>
+                                                {p.configured ? (
+                                                    <span className="flex items-center gap-1.5 text-micro font-bold px-2 py-1 rounded-full bg-succes/10 text-succes border border-succes/30">
+                                                        <CheckCircle2 className="w-3 h-3" />
+                                                        {p.hint}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-micro font-bold px-2 py-1 rounded-full bg-fond text-texte border border-bord">
+                                                        Aucune clé
+                                                    </span>
+                                                )}
+                                                {p.source === 'environnement' && (
+                                                    <span className="text-micro text-second">Héritée des secrets du Worker.</span>
+                                                )}
+                                            </div>
 
-                                    {p.source === 'environnement' && (
-                                        <p className="text-micro text-second leading-relaxed">
-                                            Clé héritée des secrets du Worker. En saisir une ici la remplacera.
-                                        </p>
-                                    )}
-
-                                    <div className="flex items-center gap-2">
-                                        <input
-                                            type="password"
-                                            autoComplete="off"
-                                            spellCheck={false}
-                                            value={saisies[p.id] ?? ''}
-                                            onChange={e => setSaisies(prev => ({ ...prev, [p.id]: e.target.value }))}
-                                            placeholder={p.id === 'qonto' ? 'identifiant:clé-secrète' : p.configured ? 'Nouvelle clé…' : "Clé d'API…"}
-                                            className={`${CHAMP} flex-1 min-w-0 font-mono`}
-                                        />
-                                        <Bouton
-                                            onClick={() => handleSaveKey(p.id)}
-                                            disabled={!(saisies[p.id] ?? '').trim() || providerBusy === p.id}
-                                            className="shrink-0" intention="principale">
-                                            {providerBusy === p.id
-                                                ? <EnCours label="Pose…" />
-                                                : <><Save className="w-3.5 h-3.5" /> Poser</>}
-                                        </Bouton>
-                                    </div>
-
-                                    {p.source === 'base' && (
-                                        <button
-                                            onClick={() => handleDeleteKey(p.id)}
-                                            disabled={providerBusy === p.id}
-                                            className="text-micro font-semibold text-erreur hover:underline disabled:opacity-40"
-                                        >
-                                            Effacer la clé enregistrée
-                                        </button>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
+                                            {ouvert ? (
+                                                <form
+                                                    className="flex items-center gap-2 md:w-[440px]"
+                                                    onSubmit={e => { e.preventDefault(); void handleSaveKey(p.id); }}
+                                                >
+                                                    <input
+                                                        type="password"
+                                                        autoComplete="off"
+                                                        spellCheck={false}
+                                                        autoFocus={!!enEdition[p.id]}
+                                                        aria-label={`Clé de ${p.label}`}
+                                                        value={saisies[p.id] ?? ''}
+                                                        onChange={e => setSaisies(prev => ({ ...prev, [p.id]: e.target.value }))}
+                                                        placeholder={p.id === 'qonto' ? 'identifiant:clé-secrète' : p.configured ? 'Nouvelle clé…' : "Clé d'API…"}
+                                                        className={`${CHAMP} flex-1 min-w-0 font-mono`}
+                                                    />
+                                                    {p.configured && (
+                                                        <Bouton
+                                                            type="button" intention="discrete" className="shrink-0"
+                                                            onClick={() => { setEnEdition(prev => ({ ...prev, [p.id]: false })); setSaisies(prev => ({ ...prev, [p.id]: '' })); }}>
+                                                            Annuler
+                                                        </Bouton>
+                                                    )}
+                                                    <Bouton
+                                                        type="submit"
+                                                        disabled={!(saisies[p.id] ?? '').trim() || providerBusy === p.id}
+                                                        className="shrink-0" intention="principale">
+                                                        {providerBusy === p.id
+                                                            ? <EnCours label="Pose…" />
+                                                            : <><Save className="w-3.5 h-3.5" /> Poser</>}
+                                                    </Bouton>
+                                                </form>
+                                            ) : (
+                                                <div className="flex items-center gap-2">
+                                                    {p.source === 'base' && (
+                                                        <Bouton
+                                                            type="button" intention="discrete" ton="erreur"
+                                                            onClick={() => handleDeleteKey(p.id)}
+                                                            disabled={providerBusy === p.id}>
+                                                            Effacer
+                                                        </Bouton>
+                                                    )}
+                                                    <Bouton
+                                                        type="button" intention="principale"
+                                                        onClick={() => setEnEdition(prev => ({ ...prev, [p.id]: true }))}
+                                                        disabled={providerBusy === p.id}>
+                                                        Modifier la clé
+                                                    </Bouton>
+                                                </div>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
                     </div>
                 )}
 
