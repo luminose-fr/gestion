@@ -187,7 +187,7 @@ type EnvTest = ReturnType<typeof makeEnv> & { MCP_JETON_EMPREINTE?: string; ENVI
 const appeler = (env: EnvTest, chemin: string, entetes: Record<string, string>) =>
   app.fetch(new Request(`https://api.test${chemin}`, { headers: entetes }), env as any);
 const parSession = async (env: EnvTest, chemin: string) =>
-  appeler(env, chemin, { 'X-Session-Token': await createSessionToken(env) });
+  appeler(env, chemin, { 'X-Session-Token': await createSessionToken(env, true) });
 const parMcp = (env: EnvTest, chemin: string) => appeler(env, chemin, { Authorization: `Bearer ${JETON_MCP}` });
 
 /** Compte les instructions préparées sur une base, sans en changer le comportement. */

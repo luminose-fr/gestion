@@ -13,7 +13,7 @@ const appeler = async (methode: string, chemin: string, corps?: unknown, avecSes
   app.fetch(new Request(`https://gestion-recette.luminose.fr${chemin}`, {
     method: methode,
     redirect: 'manual',
-    headers: { 'Content-Type': 'application/json', ...(avecSession ? { 'X-Session-Token': await createSessionToken(env) } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(avecSession ? { 'X-Session-Token': await createSessionToken(env, true) } : {}) },
     body: corps === undefined ? undefined : JSON.stringify(corps),
   }), env as any);
 

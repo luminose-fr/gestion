@@ -35,7 +35,7 @@ let jeton: string;
 const appeler = async (methode: string, chemin: string, corps?: unknown, entetes: Record<string, string> = {}, e: EnvTest = env) =>
   app.fetch(new Request(`https://api.test${chemin}`, {
     method: methode,
-    headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(e), ...entetes },
+    headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(e, true), ...entetes },
     body: corps === undefined ? undefined : typeof corps === 'string' ? corps : JSON.stringify(corps),
   }), e as any);
 
@@ -53,7 +53,7 @@ let journaux: ReturnType<typeof vi.spyOn>[];
 beforeEach(async () => {
   env = makeEnv({ clients: true });
   base = env.CLIENTS as unknown as TestD1;
-  jeton = await createSessionToken(env);
+  jeton = await createSessionToken(env, true);
   journaux = (['error', 'warn', 'log', 'info', 'debug'] as const).map((n) => vi.spyOn(console, n).mockImplementation(() => {}));
 });
 afterEach(() => { for (const j of journaux) j.mockRestore(); vi.restoreAllMocks(); });

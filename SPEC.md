@@ -4052,6 +4052,36 @@ confirme l'ordre à la porte de service. Le titre porte `[Recette]` hors product
    phrase disant que l'entretien peut être enregistré pour sa prise de notes, puis effacé (à
    écrire avec les modèles de la phase des e-mails).
 
+### 14.13 Phase S4 — les protections (29/11/2026) — NORMATIF
+
+Florent a demandé de les faire tout de suite (29/11/2026), en recette d'abord. Trois parties :
+le second facteur, la sauvegarde chiffrée, l'effacement d'une personne.
+
+#### 14.13.1 Le second facteur : une clé d'accès
+
+**Choix de Florent du 29/11/2026 : Touch ID** (une clé d'accès WebAuthn), plutôt qu'un code à
+six chiffres. La base ne range que la clé publique (`cles_acces`, migration éditoriale 0019) ;
+la vérification est celle de `@simplewebauthn/server`.
+
+1. **La connexion en deux temps.** S'il existe au moins une clé, `POST /auth/login` ne pose pas
+   de session : il rend un défi (`{ etape: 'cle', options }`), créé seulement après un mot de
+   passe juste, à usage unique, valable cinq minutes (`defis_cle`). `POST /auth/cle/connexion`
+   le signe et pose la session.
+2. **Une session porte `af`** quand elle a été ouverte avec une clé. **Sans `af`, les familles de
+   la base des clients répondent 403** (`code: 'cle_acces'`) : `/api/clients`, `portes`,
+   `seances`, `evenements`, `inscriptions`, `professionnels`, `reservation`, `messages`,
+   `agenda`, `sante`, et `/v1/`. L'éditorial reste ouvert au mot de passe.
+3. **Les clés se gèrent dans Réglages › Sécurité.** La première s'ajoute au mot de passe seul (il
+   n'y a pas d'autre moyen de commencer) ; les suivantes, et tout retrait, demandent une session
+   `af` : un mot de passe volé n'ajoute pas sa clé. La dernière clé ne se retire pas.
+4. **Ajouter une clé prouve la clé** : la session est remplacée par une session `af`, l'ancienne
+   révoquée.
+5. **Plus aucune clé** (appareil perdu) : `DELETE FROM cles_acces` depuis la VM, sur la base
+   éditoriale de l'environnement ; la connexion repasse au mot de passe seul, les données des
+   clients restent fermées jusqu'à la nouvelle clé.
+6. **L'origine et le site attendus** sont ceux de l'environnement (`originesAcceptees`) : une clé
+   de la recette ne sert pas en production, et l'inverse.
+
 ## 15. La console des clients — NORMATIF
 
 > **v0.1, proposition** — en attente de la relecture de Florent. Les routes du §15.3 sont

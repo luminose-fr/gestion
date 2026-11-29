@@ -18,6 +18,7 @@ import { CLASSES_TITRE_ZONE } from '../charte/index';
 import { BaseClients } from './BaseClients';
 import { RoleIA } from './RoleIA';
 import { ReservationReglages } from './ReservationReglages';
+import { SecuriteReglages } from './SecuriteReglages';
 import { MessagesReglages } from './MessagesReglages';
 import { AgendaReglages } from './AgendaReglages';
 import * as Api from '../../services/apiService';
@@ -1990,6 +1991,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 {section === 'messages' && <MessagesReglages />}
                 {/* Données et fonctionnement → État : la base des clients (SPEC §14.8). */}
                 {section === 'etat' && <BaseClients partie="etat" />}
+                {section === 'securite' && <SecuriteReglages />}
                 {section === 'agenda' && <AgendaReglages />}
 
                 {section === 'apparence' && <ChoixTheme />}

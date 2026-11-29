@@ -3,14 +3,14 @@
  * mobiles et l'écran lui-même — pour qu'une section ajoutée le soit à un
  * seul endroit.
  */
-import { Mail, Cpu, Crosshair, KeyRound, Download, Gauge, Cloud, CalendarClock, CalendarCheck, SunMoon, DoorOpen, Clock, ListChecks, Database } from 'lucide-react';
+import { Mail, Cpu, Crosshair, KeyRound, Download, Gauge, Cloud, CalendarClock, CalendarCheck, SunMoon, DoorOpen, Clock, ListChecks, Database, Fingerprint } from 'lucide-react';
 import type { AIModel } from '../../types';
 import type { ProviderKeyState } from '../../services/apiService';
 
 export type SettingsSection =
     | 'reception' | 'types' | 'horaires' | 'regles' | 'messages' | 'agenda'
     | 'models' | 'presets' | 'mesures' | 'providers' | 'personas'
-    | 'etat' | 'quotas' | 'backup'
+    | 'etat' | 'securite' | 'quotas' | 'backup'
     | 'apparence';
 
 /**
@@ -39,6 +39,7 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'mesures',   groupe: 'Rédaction IA', label: 'Coûts et durées',    sousTitre: 'Ce que chaque action consomme, et en combien de temps', icon: Gauge },
     { id: 'providers', groupe: 'Rédaction IA', label: 'Clés des fournisseurs', sousTitre: 'Écriture seule — rien ne revient',     icon: KeyRound },
     { id: 'etat',      groupe: 'Console', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
+    { id: 'securite',  groupe: 'Console', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
     { id: 'quotas',    groupe: 'Console', label: 'Hébergement', sousTitre: 'La consommation du jour, face au plan gratuit', icon: Cloud },
     { id: 'backup',    groupe: 'Console', label: 'Export éditorial', sousTitre: 'Les contenus, les séries, le corpus : un fichier JSON', icon: Download },
     { id: 'apparence', groupe: 'Console', label: 'Apparence',               sousTitre: 'Le thème : celui de l’appareil, clair ou sombre', icon: SunMoon },

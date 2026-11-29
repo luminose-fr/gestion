@@ -51,7 +51,7 @@ beforeEach(async () => {
             },
         },
     };
-    token = await createSessionToken(env);
+    token = await createSessionToken(env, true);
 });
 
 describe('POST /api/transcription', () => {

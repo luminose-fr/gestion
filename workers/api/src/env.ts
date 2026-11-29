@@ -172,4 +172,4 @@ export type Env = {
 export type Appelant = 'console' | 'mcp';
 
 /** Le contexte Hono des routes qui distinguent leur appelant. */
-export type Contexte = { Bindings: Env; Variables: { appelant: Appelant } };
+export type Contexte = { Bindings: Env; Variables: { appelant: Appelant; /** Session ouverte avec une clé d'accès (SPEC §14.11, S4). */ deuxFacteurs?: boolean } };

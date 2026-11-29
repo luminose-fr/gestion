@@ -49,7 +49,7 @@ const deposer = async (role = 'principale', parties = ['abc', 'def']) => {
 beforeEach(async () => {
     r2 = new FauxR2();
     env = { ...makeEnv(), MONTAGE: r2 };
-    token = await createSessionToken(env);
+    token = await createSessionToken(env, true);
     const cree = await appeler('POST', '/api/contents', { title: 'Le perfectionnisme' });
     contenu = (await json(cree)).content.id;
 });

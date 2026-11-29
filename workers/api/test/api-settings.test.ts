@@ -35,7 +35,7 @@ const seedModel = async (id: string, provider: string) => {
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 describe('clés des fournisseurs', () => {

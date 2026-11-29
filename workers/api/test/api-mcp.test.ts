@@ -45,7 +45,7 @@ const POST_COURT = JSON.stringify({ format: 'Post Texte', accroche: 'Et si la pe
 
 beforeEach(async () => {
   env = { ...makeEnv(), MCP_JETON_EMPREINTE: await empreinte(JETON_MCP) };
-  session = await createSessionToken(env);
+  session = await createSessionToken(env, true);
 });
 
 describe('NORMATIF — le jeton du serveur MCP', () => {

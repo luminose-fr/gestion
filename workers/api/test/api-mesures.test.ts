@@ -56,7 +56,7 @@ const seed = async (m: {
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
   compteur = 0;
 });
 

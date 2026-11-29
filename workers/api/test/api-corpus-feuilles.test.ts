@@ -19,7 +19,7 @@ let token: string;
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 const feuilles = async () => {

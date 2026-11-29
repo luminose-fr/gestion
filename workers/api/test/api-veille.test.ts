@@ -55,7 +55,7 @@ const ajouterModele = (name: string, apiCode: string, provider: string) =>
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
   // Les trois modèles d'image de la migration 0014 sont suivis chez OpenRouter.
   await ajouterModele('Claude Fable 5', 'claude-fable-5', 'onemin');
   await ajouterModele('Claude Opus 4.5', 'claude-opus-4-5', 'anthropic');

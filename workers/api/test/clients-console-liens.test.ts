@@ -23,7 +23,7 @@ const empreinte = async (t: string) =>
 const appeler = async (env: any, chemin: string, entetes?: Record<string, string>) =>
   app.fetch(new Request(`https://gestion-recette.luminose.fr${chemin}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(entetes ?? { 'X-Session-Token': await createSessionToken(env) }) },
+    headers: { 'Content-Type': 'application/json', ...(entetes ?? { 'X-Session-Token': await createSessionToken(env, true) }) },
   }), env);
 
 let journal: string[];
@@ -98,7 +98,7 @@ describe('POST /api/seances/:id/lien-questionnaire', () => {
     const env = avecClients({ ENVIRONNEMENT: 'recette' });
     expect((await appeler(env, '/api/seances/s1/lien-questionnaire', { 'Content-Type': 'application/json' })).status).toBe(401);
     const autre = await appeler(env, '/api/seances/s1/lien-questionnaire', {
-      'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env), Origin: 'https://gestion.luminose.fr',
+      'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true), Origin: 'https://gestion.luminose.fr',
     });
     expect(autre.status).toBe(403);
   });

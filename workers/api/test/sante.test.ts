@@ -12,7 +12,7 @@ import { ajouterClient } from './helpers/clients';
 let env: ReturnType<typeof makeEnv>;
 let base: TestD1;
 const appeler = async (methode: string, chemin: string, e = env) => app.fetch(new Request(`https://api.test${chemin}`, {
-  method: methode, headers: { 'X-Session-Token': await createSessionToken(e) },
+  method: methode, headers: { 'X-Session-Token': await createSessionToken(e, true) },
 }), e as any);
 
 beforeEach(async () => {
@@ -69,7 +69,7 @@ describe('rattacher (lot 8)', () => {
     let liste = await (await appeler('GET', '/api/seances/a-rattacher')).json() as any;
     expect(liste.seances.map((s: any) => [s.personne.prenom, s.email])).toEqual([['Sophie', 's.lacombe@example.org']]);
     const res = await app.fetch(new Request('https://api.test/api/seances/s/rattacher', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env) }, body: JSON.stringify({ clientId: 'client-a' }),
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) }, body: JSON.stringify({ clientId: 'client-a' }),
     }), env as any);
     expect(res.status).toBe(200);
     expect(base.query("SELECT client_id FROM seances WHERE id = 's'")[0].client_id).toBe('client-a');
@@ -85,7 +85,7 @@ describe('rattacher (lot 8)', () => {
     expect(liste.sante.map((q: any) => q.prenom)).toEqual(['Sophie']);
     expect(JSON.stringify(liste)).not.toContain('REPERE-REPONSES');
     const res = await app.fetch(new Request('https://api.test/api/sante/qr/rattacher', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env) }, body: JSON.stringify({ clientId: 'client-a' }),
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) }, body: JSON.stringify({ clientId: 'client-a' }),
     }), env as any);
     expect(res.status).toBe(200);
     expect(base.query("SELECT client_id, rattachement FROM questionnaires WHERE id = 'qr'")[0]).toEqual({ client_id: 'client-a', rattachement: 'fait' });
@@ -99,7 +99,7 @@ describe('encaisser un stage à la main (lot 8)', () => {
       VALUES ('ins', 'ev', 'client-a', ?, ?, ?, 'REF', 'console', 0, 0)`).bind(statut, statut === 'retenue' ? 'virement' : null, statut === 'retenue' ? 9 : null).run();
   };
   const encaisser = async (moyen: string) => app.fetch(new Request('https://api.test/api/inscriptions/ins/paiement', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env) }, body: JSON.stringify({ moyen }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) }, body: JSON.stringify({ moyen }),
   }), env as any);
 
   it('par virement : le paiement au prix du stage, la place payée, l’ordre de la facture brouillon ; deux fois : refusé', async () => {

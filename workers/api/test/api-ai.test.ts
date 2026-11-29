@@ -45,7 +45,7 @@ const seedModel = async (id: string, provider: string) => {
 
 beforeEach(async () => {
   env = { ...makeEnv(), OPENAI_API_KEY: 'cle-openai' };
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
   stubProviders();
 });
 

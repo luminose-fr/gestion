@@ -60,7 +60,7 @@ describe('les routes, avec un Workers AI simulé', () => {
   let base: TestD1;
   const recu: { modele: string; entree: any }[] = [];
   const appeler = async (methode: string, chemin: string, corps?: unknown) => app.fetch(new Request(`https://api.test${chemin}`, {
-    method: methode, headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env) },
+    method: methode, headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) },
     body: corps === undefined ? undefined : JSON.stringify(corps),
   }), env as any);
 

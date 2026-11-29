@@ -129,7 +129,7 @@ const stubOpenRouter = (opts: StubOpts = {}) => {
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 // Un stub qui fuit d'un test à l'autre fait tomber huit tests pour un défaut :

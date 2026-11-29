@@ -27,6 +27,7 @@
     "@luminose/editorial": "^2.0.0",
     "@luminose/pratique": "*",
     "@luminose/shared": "^2.0.0",
+    "@simplewebauthn/server": "^14.1.0",
     "hono": "^4.13.3",
     "zod": "^4.6.7"
   }

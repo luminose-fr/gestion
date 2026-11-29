@@ -24,7 +24,7 @@ const json = async (r: Response) => await r.json() as any;
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 describe('export', () => {

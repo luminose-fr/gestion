@@ -26,7 +26,7 @@ const PREMIER = CHEMINS[0];
 beforeEach(async () => {
   env = makeEnv();
   env.GITHUB_TOKEN = 'gh-jeton-de-test';
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });

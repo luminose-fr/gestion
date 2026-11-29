@@ -19,7 +19,7 @@ const LUNDI = '2027-01-11T09:30:00+01:00';
 const appeler = async (methode: string, chemin: string, corps?: unknown) =>
   app.fetch(new Request(`https://gestion-recette.luminose.fr${chemin}`, {
     method: methode,
-    headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env) },
+    headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) },
     body: corps === undefined ? undefined : JSON.stringify(corps),
   }), env as any);
 const seance = (id: string) => base.query('SELECT statut, agenda_etat, agenda_evenement_id, visio_url FROM seances WHERE id = ?', id)[0];

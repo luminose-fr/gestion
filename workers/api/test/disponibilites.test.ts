@@ -15,7 +15,7 @@ let base: TestD1;
 
 const appeler = async (methode: string, chemin: string, corps?: unknown, e = env) => app.fetch(new Request(`https://api.test${chemin}`, {
   method: methode,
-  headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(e) },
+  headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(e, true) },
   body: corps === undefined ? undefined : JSON.stringify(corps),
 }), e as any);
 

@@ -26,6 +26,7 @@ import { Refus } from './refus';
 import type { Contexte, Env } from './env';
 import { createSessionToken, verifySessionToken, getSessionSecret, sessionDe, cookieSession, empreinteSession, expirationSession } from './auth';
 import { routeOuverteAuMcp, verifierJetonMcp } from './acces-mcp';
+import { clesEnSortie, inscrire, nombreDeCles, optionsConnexion, optionsInscription, retirerCle, siteAttendu, verifierConnexion } from './cles-acces';
 import { contents } from './routes/contents';
 import { series } from './routes/series';
 import { models } from './routes/models';
@@ -107,11 +108,38 @@ app.post('/auth/login', async (c) => {
   let ecart = 0;
   for (let i = 0; i < attendu.length; i++) ecart |= fourni.charCodeAt(i) ^ attendu.charCodeAt(i);
   if (ecart) return c.json({ error: 'Identifiants incorrects' }, 401);
-  const sessionToken = await createSessionToken(c.env);
+  // Le second facteur (SPEC §14.11, S4) : s'il y a une clé d'accès, pas de session sans elle.
+  if (await nombreDeCles(c.env.DB) > 0) {
+    const site = siteAttendu(c.env, c.req.url, c.req.header('Origin'));
+    return c.json({ etape: 'cle', options: await optionsConnexion(c.env.DB, site, Date.now()) });
+  }
+  const sessionToken = await createSessionToken(c.env, false);
   c.header('Set-Cookie', cookieSession(c.req.url, sessionToken));
   // Le champ est conservé pour les anciens clients pendant la bascule ; le nouveau front ne le stocke plus.
   return c.json({ success: true, sessionToken });
 });
+
+/** La seconde étape : la clé d'accès répond au défi posé après le mot de passe. */
+const ReponseCle = z.object({ id: z.string().min(1).max(1024), response: z.object({ clientDataJSON: z.string().max(10_000) }).passthrough() }).passthrough();
+app.post('/auth/cle/connexion', async (c) => {
+  const lu = ReponseCle.safeParse(await c.req.json().catch(() => null));
+  if (!lu.success) return c.json({ error: 'Clé d’accès refusée' }, 401);
+  const site = siteAttendu(c.env, c.req.url, c.req.header('Origin'));
+  if (!(await verifierConnexion(c.env.DB, site, lu.data as never, Date.now()))) {
+    return c.json({ error: 'Clé d’accès refusée. Reprenez la connexion depuis le mot de passe.' }, 401);
+  }
+  const sessionToken = await createSessionToken(c.env, true);
+  c.header('Set-Cookie', cookieSession(c.req.url, sessionToken));
+  return c.json({ success: true });
+});
+
+/**
+ * Les familles de la base des clients : une session sans clé d'accès ne les
+ * ouvre pas (SPEC §14.11, S4). L'éditorial reste ouvert au mot de passe.
+ */
+const FAMILLES_CLIENTS = ['/api/clients', '/api/portes', '/api/seances', '/api/evenements', '/api/inscriptions',
+  '/api/professionnels', '/api/reservation', '/api/messages', '/api/agenda', '/api/sante', '/v1/'];
+const ouvreLesClients = (chemin: string) => FAMILLES_CLIENTS.some((f) => chemin === f || chemin.startsWith(f.endsWith('/') ? f : `${f}/`));
 
 /**
  * Toute route hors /auth/login exige un jeton valide : celui de la session —
@@ -140,6 +168,10 @@ const requireSession = async (c: any, next: () => Promise<void>) => {
   const revoquee = await c.env.DB.prepare('SELECT 1 FROM auth_revocations WHERE token_hash = ? AND expires_at > ?')
     .bind(await empreinteSession(jeton!), Date.now()).first();
   if (revoquee) return c.json({ error: 'Session révoquée' }, 401);
+  if (!check.deuxFacteurs && ouvreLesClients(new URL(c.req.url).pathname)) {
+    return c.json({ error: 'Les données des clients s’ouvrent avec une clé d’accès. Ajoutez-en une dans Réglages › Sécurité, puis reconnectez-vous.', code: 'cle_acces' }, 403);
+  }
+  c.set('deuxFacteurs', check.deuxFacteurs);
   c.set('appelant', 'console');
   await next();
 };
@@ -148,9 +180,45 @@ app.use('/api/*', requireSession);
 app.use('/v1/*', requireSession);
 app.use('/auth/session', requireSession);
 app.use('/auth/logout', requireSession);
-app.get('/auth/session', (c) => {
+app.use('/auth/cles', requireSession);
+app.use('/auth/cles/*', requireSession);
+app.get('/auth/session', async (c) => {
   c.header('Set-Cookie', cookieSession(c.req.url, sessionDe(c.req.raw)!));
-  return c.json({ authenticated: true });
+  return c.json({ authenticated: true, deuxFacteurs: c.get('deuxFacteurs') === true, cles: await nombreDeCles(c.env.DB) });
+});
+
+// ── Les clés d'accès, dans Réglages › Sécurité ───────────────────────────
+// La première clé s'ajoute au mot de passe seul ; les suivantes demandent une
+// session ouverte avec une clé : un mot de passe volé n'ajoute pas la sienne.
+const peutAjouter = async (c: any) => c.get('deuxFacteurs') === true || (await nombreDeCles(c.env.DB)) === 0;
+app.get('/auth/cles', async (c) => c.json({ cles: await clesEnSortie(c.env.DB), deuxFacteurs: c.get('deuxFacteurs') === true }));
+app.post('/auth/cles/options', async (c) => {
+  if (!(await peutAjouter(c))) return c.json({ error: 'Reconnectez-vous avec une clé d’accès pour en ajouter une autre.' }, 403);
+  const site = siteAttendu(c.env, c.req.url, c.req.header('Origin'));
+  return c.json(await optionsInscription(c.env.DB, site, c.env.ENVIRONNEMENT ?? 'local', Date.now()));
+});
+const NouvelleCle = z.object({ reponse: ReponseCle, appareil: z.string().trim().max(60).nullable().optional() });
+app.post('/auth/cles', async (c) => {
+  if (!(await peutAjouter(c))) return c.json({ error: 'Reconnectez-vous avec une clé d’accès pour en ajouter une autre.' }, 403);
+  const lu = NouvelleCle.safeParse(await c.req.json().catch(() => null));
+  if (!lu.success) return c.json({ error: 'Réponse de la clé illisible.' }, 400);
+  const site = siteAttendu(c.env, c.req.url, c.req.header('Origin'));
+  if (!(await inscrire(c.env.DB, site, lu.data.reponse as never, lu.data.appareil || null, Date.now()))) {
+    return c.json({ error: 'La clé n’a pas été enregistrée. Recommencez.' }, 400);
+  }
+  // La clé vient d'être prouvée : la session vaut désormais deux facteurs.
+  const ancienne = sessionDe(c.req.raw)!;
+  const sessionToken = await createSessionToken(c.env, true);
+  await c.env.DB.prepare('INSERT OR IGNORE INTO auth_revocations (token_hash, expires_at) VALUES (?, ?)')
+    .bind(await empreinteSession(ancienne), expirationSession(ancienne)).run();
+  c.header('Set-Cookie', cookieSession(c.req.url, sessionToken));
+  return c.json({ success: true }, 201);
+});
+app.delete('/auth/cles/:id', async (c) => {
+  if (c.get('deuxFacteurs') !== true) return c.json({ error: 'Reconnectez-vous avec une clé d’accès pour en retirer une.' }, 403);
+  if ((await nombreDeCles(c.env.DB)) <= 1) return c.json({ error: 'C’est la seule clé : ajoutez-en une autre avant de la retirer.' }, 409);
+  if (!(await retirerCle(c.env.DB, c.req.param('id')))) return c.json({ error: 'Clé introuvable.' }, 404);
+  return c.json({ success: true });
 });
 app.post('/auth/logout', async (c) => {
   const jeton = sessionDe(c.req.raw)!;

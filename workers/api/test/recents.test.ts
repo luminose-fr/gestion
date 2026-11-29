@@ -15,7 +15,7 @@ const MAINTENANT = Date.UTC(2027, 0, 15, 10, 0);
 
 const appeler = async (methode: string, chemin: string, corps?: unknown) => app.fetch(new Request(`https://api.test${chemin}`, {
   method: methode,
-  headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env) },
+  headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) },
   body: corps === undefined ? undefined : JSON.stringify(corps),
 }), env as any);
 const json = async (r: Response) => (await r.json()) as any;

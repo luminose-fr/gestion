@@ -27,7 +27,7 @@ const db = () => env.DB as unknown as TestD1;
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 const serie = async (titre: string) => (await json(await post('/api/series', { titre }))).serie;

@@ -30,17 +30,23 @@ const base64ToBytes = (value: string) =>
 const importSigningKey = (secret: string) =>
   crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 
-export const createSessionToken = async (env: { SESSION_SECRET?: string; AUTH_PASSWORD?: string }) => {
+/**
+ * `deuxFacteurs` : la session a été ouverte avec le mot de passe ET une clé
+ * d'accès (SPEC §14.11, phase S4). Sans lui, les données des clients restent
+ * fermées. Le paramètre est obligatoire : qui crée une session dit ce qu'elle vaut.
+ */
+export const createSessionToken = async (env: { SESSION_SECRET?: string; AUTH_PASSWORD?: string }, deuxFacteurs: boolean) => {
   const payloadB64 = btoa(JSON.stringify({
     token: crypto.randomUUID(),
     expiresAt: Date.now() + SESSION_TTL_MS,
+    ...(deuxFacteurs ? { af: 1 } : {}),
   }));
   const key = await importSigningKey(getSessionSecret(env));
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
   return `${payloadB64}.${bytesToBase64(new Uint8Array(signature))}`;
 };
 
-export type TokenCheck = { valid: true } | { valid: false; error: string };
+export type TokenCheck = { valid: true; deuxFacteurs: boolean } | { valid: false; error: string };
 
 export const verifySessionToken = async (
   sessionToken: string | null,
@@ -74,7 +80,7 @@ export const verifySessionToken = async (
       return { valid: false, error: 'Token invalide' };
     }
     if (Date.now() >= data.expiresAt) return { valid: false, error: 'Session expirée' };
-    return { valid: true };
+    return { valid: true, deuxFacteurs: data.af === 1 };
   } catch {
     return { valid: false, error: 'Token invalide' };
   }

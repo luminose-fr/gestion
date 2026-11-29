@@ -17,7 +17,7 @@ let base: TestD1;
 
 const lire = async (e = env) => {
   const res = await app.fetch(new Request('https://api.test/api/seances/aujourdhui', {
-    headers: { 'X-Session-Token': await createSessionToken(e) },
+    headers: { 'X-Session-Token': await createSessionToken(e, true) },
   }), e as any);
   return { statut: res.status, corps: await res.json() as any };
 };

@@ -18,7 +18,7 @@ const empreinte = async (t: string) =>
 const appeler = async (env: any, chemin: string, init: RequestInit = {}, entetes?: Record<string, string>) =>
   app.fetch(new Request(`https://api.test${chemin}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(entetes ?? { 'X-Session-Token': await createSessionToken(env) }) },
+    headers: { 'Content-Type': 'application/json', ...(entetes ?? { 'X-Session-Token': await createSessionToken(env, true) }) },
   }), env);
 
 let journaux: ReturnType<typeof vi.spyOn>[];

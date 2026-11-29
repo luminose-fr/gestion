@@ -23,6 +23,7 @@
     "@remotion/media": "4.0.532",
     "@remotion/player": "4.0.532",
     "@remotion/web-renderer": "4.0.532",
+    "@simplewebauthn/browser": "^14.0.0",
     "date-fns": "^4.1.0",
     "lucide-react": "^0.575.0",
     "mediabunny": "1.56.1",

@@ -55,7 +55,7 @@ const STOCKAGE = (octets: number) => ({
 
 beforeEach(async () => {
   env = { ...makeEnv(), CLOUDFLARE_ANALYTICS_TOKEN: 'jeton-cf', CLOUDFLARE_ACCOUNT_ID: 'compte-cf' };
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 describe('quotas Cloudflare', () => {

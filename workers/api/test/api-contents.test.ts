@@ -26,7 +26,7 @@ const createContent = async (over: Record<string, unknown> = {}) => {
 
 beforeEach(async () => {
   env = makeEnv();
-  token = await createSessionToken(env);
+  token = await createSessionToken(env, true);
 });
 
 describe('authentification', () => {
