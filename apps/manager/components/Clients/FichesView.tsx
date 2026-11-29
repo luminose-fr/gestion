@@ -280,6 +280,8 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       setPage(page + 1);
     } catch (e) { setLecture(lectureEchouee(e)); } finally { setSuiteEnCours(false); }
   };
+  // `overflow-x-clip` et non `auto` à partir du Mac : une boîte qui défile garderait l'en-tête de lettre pour elle.
+  // Le tableau en `border-separate` : en `collapse`, Chrome peint les lignes suivantes PAR-DESSUS l'en-tête collé.
   // Rangée par lettre, la liste se lit en défilant, comme Contacts : la suite se charge à l'approche du bas.
   const bas = useRef<HTMLDivElement>(null);
   const aSuivre = parLettre && lecture.phase === 'prete' && lecture.donnees.suite && !suiteEnCours;
@@ -318,8 +320,8 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       </div>
 
       {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : (
-        <Carte className="overflow-x-auto md:overflow-visible">
-          <table className="w-full whitespace-nowrap text-left">
+        <Carte className="overflow-x-auto md:overflow-x-clip">
+          <table className="w-full border-separate border-spacing-0 whitespace-nowrap text-left md:whitespace-normal">
             <thead>
               <tr>
                 {COLONNES.map((c) => {
@@ -349,7 +351,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
                     </th>
                   </tr>
                 )}
-                <tr className="border-t border-bord hover:bg-survole">
+                <tr className="hover:bg-survole *:border-t *:border-bord">
                   <td className="p-0">
                     <a href={`#clients/${encodeURIComponent(f.id)}`} className={cx('block px-4 py-2.5 font-semibold text-texte hover:text-marque', FOCUS)}>{f.prenom} {f.nom}</a>
                   </td>
