@@ -76,8 +76,9 @@ describe('la liste des fiches', () => {
   it('le focus dans la recherche ; « / » y ramène ; « Poser un rendez-vous » depuis une ligne', async () => {
     routesChargees();
     const { container, getByLabelText, getByRole } = render(<FichesView />);
-    // Récents : les sections d'abord, la recherche a le focus (lot 06, §2.2).
-    await waitFor(() => expect(container.textContent).toContain('À venir'));
+    // Récents : une liste, la recherche a le focus (lot 06, §2.2 ; une seule liste depuis le 29/11).
+    await waitFor(() => expect(container.textContent).toContain('Modifiées récemment'));
+    expect(container.textContent).not.toContain('Sans suite prévue');
     const champ = getByLabelText('Chercher une fiche');
     expect(document.activeElement).toBe(champ);
     expect(container.textContent).toContain('Émilie Martin');
@@ -85,7 +86,7 @@ describe('la liste des fiches', () => {
     lien.focus();
     fireEvent.keyDown(lien, { key: '/' });
     expect(document.activeElement).toBe(champ);
-    // Pendant la frappe, les sections cèdent la place aux résultats, avec « Poser un rendez-vous ».
+    // Pendant la frappe, la liste cède la place aux résultats, avec « Poser un rendez-vous ».
     fireEvent.change(champ, { target: { value: 'Émi' } });
     await waitFor(() => expect(getByRole('button', { name: 'Poser un rendez-vous pour Émilie Martin' })).toBeTruthy());
     fireEvent.click(getByRole('button', { name: 'Poser un rendez-vous pour Émilie Martin' }));

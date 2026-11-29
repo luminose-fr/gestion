@@ -30,12 +30,12 @@ export type LigneRecente = {
   derniere: string | null; prochaine: string | null; nbSeances: number; typeProchaine: string | null;
   premiereFois: boolean; aReprogrammer: boolean;
 };
-export type SectionRecents = 'avenir' | 'nouvelles' | 'vues' | 'sans_suite';
-export type Recents = { fiches: number } & Record<SectionRecents, { total: number; lignes: LigneRecente[] }>;
+/** Les dix fiches créées ou modifiées le plus récemment (29/11/2026), et le compte des fiches. */
+export type Recents = { fiches: number; recents: LigneRecente[] };
 export type StatutFiche = 'en_cours' | 'en_pause' | 'jamais';
 export type TriFiches = 'nom' | 'ville' | 'provenance' | 'seances' | 'derniere' | 'prochaine';
 export type FiltresFiches = {
-  q?: string; statut?: StatutFiche; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an'; section?: SectionRecents;
+  q?: string; statut?: StatutFiche; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an';
   tri?: TriFiches; sens?: 'asc' | 'desc'; page?: number;
 };
 export type ValeurComptee = { valeur: string; n: number };

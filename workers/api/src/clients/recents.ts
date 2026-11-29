@@ -1,17 +1,18 @@
 /**
  * Les personnes à des volumes réels (lot 06 — docs/refonte/06-volumes-et-saisies.md,
- * §2 et §6) : les quatre sections de « Récents », « Toutes les fiches » avec ses
- * filtres et son tri, et les valeurs d'origine avec leur nombre d'usages.
+ * §2 et §6) : « Récents », « Toutes les fiches » avec ses filtres et son tri,
+ * et les valeurs d'origine avec leur nombre d'usages.
  *
  * Une liste alphabétique de 500 fiches ne sert à rien : par défaut, on montre
- * les personnes pour qui il se passe quelque chose. Chaque section est UNE
- * condition SQL, définie ici une seule fois : « Récents » en prend six lignes,
- * et « Toutes les fiches » la reprend comme filtre derrière « Les N ».
+ * les personnes pour qui il vient de se passer quelque chose. « Récents » est
+ * une seule liste depuis le 29/11/2026 (demande de Florent, qui remplace les
+ * quatre sections « À venir », « Nouvelles », « Vues », « Sans suite ») : les
+ * dix fiches créées ou modifiées le plus récemment — la fiche elle-même, ou
+ * une séance qui lui est rattachée.
  *
- * Nombre d'instructions fixe, indépendant du volume : Récents, un lot de
- * cinq (les quatre sections, leur total par `COUNT(*) OVER ()`, et le compte
- * des fiches) ; Toutes les fiches, une
- * instruction ; les valeurs, une instruction. Aucune table sensible.
+ * Nombre d'instructions fixe, indépendant du volume : Récents, un lot de deux
+ * (la liste, le compte des fiches) ; Toutes les fiches, une instruction ; les
+ * valeurs, une instruction. Aucune table sensible.
  */
 import { normaliserEmail, nomRecherche } from '@luminose/pratique';
 
@@ -19,52 +20,25 @@ const JOUR = 86_400_000;
 
 /**
  * Les seuils, en un seul endroit (§2.2) : ils iront plus tard dans Réglages.
- * À venir dans 14 jours ; nouvelle depuis 30 jours ; vue dans les 30 jours ;
- * sans suite entre 3 et 10 semaines ; à reprogrammer au-delà de 21 jours ;
- * « en cours » si une séance dans les 60 jours.
+ * À reprogrammer au-delà de 21 jours ; « en cours » si une séance dans les 60 jours.
  */
 export const SEUILS = {
-  aVenirJours: 14,
-  nouvelleJours: 30,
-  vueJours: 30,
-  sansSuiteDe: 21,
-  sansSuiteA: 70,
   aReprogrammerJours: 21,
   enCoursJours: 60,
 } as const;
 
-export const LIGNES_PAR_SECTION = 6;
+export const LIGNES_RECENTS = 10;
 export const PAR_PAGE_TOUTES = 50;
-
-export type Section = 'avenir' | 'nouvelles' | 'vues' | 'sans_suite';
-export const SECTIONS: Section[] = ['avenir', 'nouvelles', 'vues', 'sans_suite'];
 
 /** Les agrégats d'une fiche, en sous-requêtes ; `?1` est l'instant présent. */
 const DERNIERE = `(SELECT MAX(s.debut) FROM seances s WHERE s.client_id = c.id AND s.statut = 'realisee' AND s.debut < ?1)`;
 const PROCHAINE = `(SELECT MIN(s.debut) FROM seances s WHERE s.client_id = c.id AND s.statut = 'prevue' AND s.debut >= ?1)`;
 const NB = `(SELECT COUNT(*) FROM seances s WHERE s.client_id = c.id AND s.statut = 'realisee')`;
-
-/**
- * La condition de chaque section, sur une fiche `c` déjà enrichie de ses
- * agrégats (`derniere`, `prochaine`, `nb` : voir `FICHES`).
- */
-const CONDITION: Record<Section, string> = {
-  avenir: `c.prochaine < ?1 + ${SEUILS.aVenirJours * JOUR}`,
-  nouvelles: `c.created_at >= ?1 - ${SEUILS.nouvelleJours * JOUR}`,
-  vues: `c.derniere >= ?1 - ${SEUILS.vueJours * JOUR}`,
-  sans_suite: `c.derniere BETWEEN ?1 - ${SEUILS.sansSuiteA * JOUR} AND ?1 - ${SEUILS.sansSuiteDe * JOUR} AND c.prochaine IS NULL`,
-};
-
-/** L'ordre de chaque section (§2.2). */
-const ORDRE: Record<Section, string> = {
-  avenir: 'prochaine ASC',
-  nouvelles: 'c.created_at DESC',
-  vues: 'derniere DESC',
-  sans_suite: 'derniere DESC',
-};
+/** Le dernier geste sur la fiche : elle-même, ou l'une de ses séances (créée, déplacée, notée, payée…). */
+const ACTIVITE = `MAX(c.updated_at, c.created_at, COALESCE((SELECT MAX(s.updated_at) FROM seances s WHERE s.client_id = c.id), 0))`;
 
 const COLONNES = `c.id, c.nom_recherche, c.email, c.telephone, c.prenom, c.nom, c.ville, c.origine, c.created_at,
-  ${DERNIERE} AS derniere, ${PROCHAINE} AS prochaine, ${NB} AS nb,
+  ${DERNIERE} AS derniere, ${PROCHAINE} AS prochaine, ${NB} AS nb, ${ACTIVITE} AS activite,
   (SELECT t.nature FROM seances s JOIN types_seance t ON t.id = s.type_seance_id
    WHERE s.client_id = c.id AND s.statut = 'prevue' AND s.debut >= ?1 ORDER BY s.debut LIMIT 1) AS nature_prochaine,
   (SELECT COALESCE(t.libelle, s.libelle_importe) FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id
@@ -80,7 +54,7 @@ export type LigneRecente = {
   typeProchaine: string | null;
   /** Une rencontre ou une première séance à venir. */
   premiereFois: boolean;
-  /** Vue récemment, rien de prévu, dernière séance il y a plus de 21 jours. */
+  /** Rien de prévu, dernière séance il y a plus de 21 jours. */
   aReprogrammer: boolean;
 };
 
@@ -97,22 +71,16 @@ const enLigne = (r: Record<string, unknown>, maintenant: number): LigneRecente =
   };
 };
 
-/**
- * Les quatre sections, six lignes chacune et leur total (`COUNT(*) OVER ()`,
- * calculé avant la limite) : un lot de quatre instructions.
- */
+/** Les dix fiches les plus récemment créées ou modifiées, et le compte des fiches : un lot de deux. */
 export const lireRecents = async (db: D1Database, maintenant: number) => {
-  const resultats = await db.batch([
-    ...SECTIONS.map((s) => db.prepare(`
-      SELECT *, COUNT(*) OVER () AS total FROM ${FICHES} WHERE ${CONDITION[s]}
-      ORDER BY ${ORDRE[s]}, c.id LIMIT ?2`).bind(maintenant, LIGNES_PAR_SECTION)),
+  const [liste, compte] = await db.batch([
+    db.prepare(`SELECT * FROM ${FICHES} ORDER BY c.activite DESC, c.id LIMIT ?2`).bind(maintenant, LIGNES_RECENTS),
     db.prepare('SELECT COUNT(*) AS n FROM clients'),
   ]);
-  const sections = Object.fromEntries(SECTIONS.map((s, i) => {
-    const lignes = resultats[i].results as Record<string, unknown>[];
-    return [s, { lignes: lignes.map((r) => enLigne(r, maintenant)), total: lignes.length ? Number(lignes[0].total) : 0 }];
-  })) as Record<Section, { lignes: LigneRecente[]; total: number }>;
-  return { sections, fiches: Number((resultats[SECTIONS.length].results[0] as { n: number }).n) };
+  return {
+    recents: (liste.results as Record<string, unknown>[]).map((r) => enLigne(r, maintenant)),
+    fiches: Number((compte.results[0] as { n: number }).n),
+  };
 };
 
 // ─── Toutes les fiches ──────────────────────────────────────────────────────
@@ -128,7 +96,7 @@ const TRIS = { nom: 'c.nom_recherche', ville: "COALESCE(c.ville, '')", provenanc
 export type Tri = keyof typeof TRIS;
 
 export type FiltresToutes = {
-  q?: string; statut?: Statut; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an'; section?: Section;
+  q?: string; statut?: Statut; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an';
   tri?: Tri; sens?: 'asc' | 'desc'; page?: number;
 };
 
@@ -164,7 +132,6 @@ export const lireToutes = async (db: D1Database, f: FiltresToutes, maintenant: n
   if (f.ville) conditions.push(`c.ville = ${lier(f.ville)}`);
   if (f.provenance) conditions.push(`c.origine = ${lier(f.provenance)}`);
   if (f.creee) conditions.push(`c.created_at >= ?1 - ${CREEE[f.creee] * JOUR}`);
-  if (f.section) conditions.push(CONDITION[f.section]);
   const tri = TRIS[f.tri ?? 'derniere'];
   const sens = (f.sens ?? (f.tri && f.tri !== 'derniere' ? 'asc' : 'desc')) === 'asc' ? 'ASC' : 'DESC';
   // Une recherche sans tri explicite : ce qui commence par la saisie d'abord.

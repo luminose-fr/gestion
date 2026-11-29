@@ -61,8 +61,8 @@ const ligneEnSortie = (l: LigneRecente) => ({
 
 clients.get('/recents', async (c) => {
   const maintenant = Date.now();
-  const { sections, fiches } = await lireRecents(baseClients(c.env), maintenant);
-  return c.json({ fiches, ...Object.fromEntries(Object.entries(sections).map(([s, { lignes, total }]) => [s, { total, lignes: lignes.map(ligneEnSortie) }])) });
+  const { recents, fiches } = await lireRecents(baseClients(c.env), maintenant);
+  return c.json({ fiches, recents: recents.map(ligneEnSortie) });
 });
 
 const Toutes = z.strictObject({
@@ -71,7 +71,6 @@ const Toutes = z.strictObject({
   ville: z.string().max(80).optional(),
   provenance: z.string().max(80).optional(),
   creee: z.enum(['30j', '90j', 'an']).optional(),
-  section: z.enum(['avenir', 'nouvelles', 'vues', 'sans_suite']).optional(),
   tri: z.enum(['nom', 'ville', 'provenance', 'seances', 'derniere', 'prochaine']).optional(),
   sens: z.enum(['asc', 'desc']).optional(),
   page: z.number().int().min(0).max(1000).optional(),

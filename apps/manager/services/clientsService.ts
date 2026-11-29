@@ -54,7 +54,7 @@ const id = (valeur: string) => encodeURIComponent(valeur);
 // ── Les fiches ───────────────────────────────────────────────────────────
 
 export const rechercherFiches = (q: string, page = 0) => appel<PageFiches>('/clients/recherche', 'POST', { q, page });
-/** Lot 06 : les quatre sections de « Récents », six lignes et leur total ; le compte des fiches. */
+/** « Récents » : les dix fiches créées ou modifiées le plus récemment ; le compte des fiches. */
 export const lireRecents = () => appel<Recents>('/clients/recents');
 /** « Toutes les fiches », filtrée et triée, 50 par page. La recherche part dans le corps (§15.2, règle 3). */
 export const lireToutes = (filtres: FiltresFiches) => appel<{ fiches: LigneRecente[]; total: number; suite: boolean }>('/clients/toutes', 'POST', filtres);

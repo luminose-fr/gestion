@@ -50,9 +50,8 @@ export const LIGNE_RECENTE = {
   derniere: '2026-11-23T09:30:00+01:00', prochaine: '2027-01-11T09:30:00+01:00', nbSeances: 3, typeProchaine: 'Séance',
   premiereFois: false, aReprogrammer: false,
 };
-const vide = { total: 0, lignes: [] };
-export const RECENTS = { fiches: 1, avenir: { total: 1, lignes: [LIGNE_RECENTE] }, nouvelles: vide, vues: { total: 1, lignes: [LIGNE_RECENTE] }, sans_suite: vide };
-export const RECENTS_VIDES = { fiches: 0, avenir: vide, nouvelles: vide, vues: vide, sans_suite: vide };
+export const RECENTS = { fiches: 1, recents: [LIGNE_RECENTE] };
+export const RECENTS_VIDES = { fiches: 0, recents: [] };
 
 export const routesChargees = () => {
   vi.spyOn(Clients, 'lireRecents').mockResolvedValue(RECENTS);

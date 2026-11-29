@@ -44,28 +44,26 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
-describe('Récents (§2.2)', () => {
-  it('quatre sections, leurs lignes, leurs totaux, leurs pastilles', async () => {
+describe('Récents (§2.2, simplifié le 29/11/2026)', () => {
+  it('une liste : la fiche ou une de ses séances modifiée le plus récemment d’abord ; les pastilles', async () => {
+    // Les dates de modification : d la fiche hier, c une séance il y a 2 jours, b créée il y a 3 jours.
+    await base.prepare('UPDATE clients SET updated_at = created_at').run();
+    await base.prepare("UPDATE clients SET updated_at = ? WHERE id = 'd'").bind(MAINTENANT - 1 * JOUR).run();
+    await base.prepare("UPDATE seances SET updated_at = ? WHERE id = 'c1'").bind(MAINTENANT - 2 * JOUR).run();
+    await base.prepare("UPDATE seances SET updated_at = ? WHERE id = 'a1'").bind(MAINTENANT - 10 * JOUR).run();
     const r = await json(await appeler('GET', '/api/clients/recents'));
-    const ids = (s: string) => r[s].lignes.map((l: { id: string }) => l.id);
-    expect(ids('avenir')).toEqual(['a', 'b']);
-    expect(ids('nouvelles')).toEqual(['b']);
-    expect(ids('vues')).toEqual(['a', 'c']);
-    expect(ids('sans_suite')).toEqual(['c', 'd']);
-    expect([r.avenir.total, r.nouvelles.total, r.vues.total, r.sans_suite.total]).toEqual([2, 1, 2, 2]);
-    expect(r.avenir.lignes.find((l: any) => l.id === 'b').premiereFois).toBe(true);
-    expect(r.avenir.lignes.find((l: any) => l.id === 'a').premiereFois).toBe(false);
-    expect(r.vues.lignes.find((l: any) => l.id === 'c').aReprogrammer).toBe(true);
+    expect(r.recents.map((l: { id: string }) => l.id)).toEqual(['d', 'c', 'b', 'a', 'e']);
+    expect(r.fiches).toBe(5);
+    expect(r.recents.find((l: any) => l.id === 'b').premiereFois).toBe(true);
+    expect(r.recents.find((l: any) => l.id === 'a').premiereFois).toBe(false);
+    expect(r.recents.find((l: any) => l.id === 'c').aReprogrammer).toBe(true);
   });
 
-  it('six lignes au plus, et le total juste', async () => {
-    for (let i = 0; i < 9; i++) {
-      await ajouterClient(base, `n${i}`, `Nouvelle${i}`, 'Essai');
-      await base.prepare('UPDATE clients SET created_at = ? WHERE id = ?').bind(MAINTENANT - i * JOUR, `n${i}`).run();
-    }
+  it('dix lignes au plus', async () => {
+    for (let i = 0; i < 9; i++) await ajouterClient(base, `n${i}`, `Nouvelle${i}`, 'Essai');
     const r = await json(await appeler('GET', '/api/clients/recents'));
-    expect(r.nouvelles.lignes).toHaveLength(6);
-    expect(r.nouvelles.total).toBe(10);
+    expect(r.recents).toHaveLength(10);
+    expect(r.fiches).toBe(14);
   });
 });
 
@@ -78,13 +76,12 @@ describe('Toutes les fiches (§2.3)', () => {
     expect(r.fiches.slice(0, 3).map((f: { id: string }) => f.id)).toEqual(['a', 'c', 'd']);
   });
 
-  it('statut, ville, provenance, section, et le tri inversé', async () => {
+  it('statut, ville, provenance, et le tri inversé', async () => {
     expect((await toutes({ statut: 'jamais' })).fiches.map((f: any) => f.id).sort()).toEqual(['b', 'e']);
     expect((await toutes({ statut: 'en_pause' })).fiches.map((f: any) => f.id)).toEqual([]);
     expect((await toutes({ statut: 'en_cours' })).total).toBe(4);
     expect((await toutes({ ville: 'Toulouse' })).fiches.map((f: any) => f.id)).toEqual(['a']);
     expect((await toutes({ provenance: 'Bouche à oreille' })).fiches.map((f: any) => f.id)).toEqual(['c']);
-    expect((await toutes({ section: 'sans_suite' })).total).toBe(2);
     expect((await toutes({ tri: 'nom', sens: 'desc' })).fiches[0].id).toBe('e');
   });
 

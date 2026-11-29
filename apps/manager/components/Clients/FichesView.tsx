@@ -4,9 +4,11 @@
  * TelClients).
  *
  * Une liste alphabétique de 500 fiches ne sert à rien. « Récents » garde la
- * recherche — grande, le focus à l'arrivée, « / » y ramène — et ne montre que
- * les personnes pour qui il se passe quelque chose : à venir, nouvelles, vues
- * récemment, sans suite prévue. « Toutes les fiches » filtre et trie.
+ * recherche — grande, le focus à l'arrivée, « / » y ramène — et une seule
+ * liste : les dix fiches créées ou modifiées le plus récemment, la fiche ou une
+ * de ses séances (demande de Florent du 29/11/2026, qui remplace les sections
+ * « À venir », « Nouvelles », « Vues récemment », « Sans suite prévue »).
+ * « Toutes les fiches » filtre et trie.
  *
  * Deux écarts au document, voulus : la saisie de recherche n'entre jamais dans
  * une adresse (§15.2, règle 3) et rien ne se garde dans le navigateur
@@ -21,7 +23,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire, CLASSES_ENTETE_COLONNE, GRAISSE_MOYENNE } from '../charte';
 import { Menu } from '../ui';
 import * as Clients from '../../services/clientsService';
-import type { FiltresFiches, LigneRecente, Recents, SectionRecents, StatutFiche, TriFiches, ValeurComptee } from '../../types-clients';
+import type { FiltresFiches, LigneRecente, Recents, StatutFiche, TriFiches, ValeurComptee } from '../../types-clients';
 import { heureListe, jourCourt } from '../../lib/format';
 import { aller, EtatLecture, lectureEchouee, type Lecture } from './commun';
 import { PoserRendezVous } from './PoserRendezVous';
@@ -47,33 +49,19 @@ const quandProche = (iso: string) => {
     : new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric' }).format(t);
   return `${debut}, ${heureListe(iso)}`;
 };
-const ilYa = (iso: string) => `il y a ${Math.max(1, Math.round((Date.now() - Date.parse(iso)) / (7 * JOUR)))} sem.`;
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
-const SECTIONS: { id: SectionRecents; titre: string; aide: string; detail: (l: LigneRecente) => string; quand: (l: LigneRecente) => string }[] = [
-  {
-    id: 'avenir', titre: 'À venir', aide: '14 prochains jours',
-    detail: (l) => `${l.typeProchaine ?? 'Séance'}${l.nbSeances ? ` · ${l.nbSeances + 1}e séance` : ''}`,
-    quand: (l) => (l.prochaine ? quandProche(l.prochaine) : ''),
-  },
-  {
-    id: 'nouvelles', titre: 'Nouvelles personnes', aide: '30 derniers jours',
-    detail: (l) => l.origine ?? 'Provenance inconnue',
-    quand: (l) => `fiche le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`,
-  },
-  {
-    id: 'vues', titre: 'Vues récemment', aide: '30 derniers jours',
-    detail: (l) => `${pluriel(l.nbSeances, 'séance')}${l.prochaine ? '' : ' · rien de prévu'}`,
-    quand: (l) => (l.derniere ? jourCourt(l.derniere) : ''),
-  },
-  {
-    id: 'sans_suite', titre: 'Sans suite prévue', aide: 'dernière séance il y a 3 à 10 semaines',
-    detail: (l) => pluriel(l.nbSeances, 'séance'),
-    quand: (l) => (l.derniere ? ilYa(l.derniere) : ''),
-  },
-];
+/**
+ * Ce que dit une ligne de Récents, selon ce qui compte pour la personne : le
+ * prochain rendez-vous s'il y en a un, sinon la dernière séance, sinon la fiche.
+ */
+const detailRecent = (l: LigneRecente) => (l.prochaine
+  ? `${l.typeProchaine ?? 'Séance'}${l.nbSeances ? ` · ${l.nbSeances + 1}e séance` : ''}`
+  : l.derniere ? `${pluriel(l.nbSeances, 'séance')} · rien de prévu` : l.origine ?? 'Provenance inconnue');
+const quandRecent = (l: LigneRecente) => (l.prochaine ? quandProche(l.prochaine)
+  : l.derniere ? jourCourt(l.derniere)
+    : `fiche le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`);
 
-/** « À reprogrammer » parmi les personnes vues récemment seulement (§2.2) : dans « Sans suite », il serait sur chaque ligne. */
 const PastillesLigne: React.FC<{ l: LigneRecente; reprogrammer?: boolean }> = ({ l, reprogrammer }) => (
   <>
     {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
@@ -168,34 +156,21 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
         )
       ) : (
         <>
-          <div className="grid items-start gap-5 md:grid-cols-2">
-            {SECTIONS.map((s, rang) => {
-              const sec = recents[s.id];
-              return (
-                // Sur l'iPhone : trois sections, trois lignes chacune ; « Sans suite prévue » attend le Mac (§2.4).
-                <Carte as="section" key={s.id} aria-labelledby={`section-${s.id}`} className={cx('overflow-hidden', rang === 3 && 'hidden md:block')}>
-                  <div className="flex items-baseline gap-2 px-5 pb-2 pt-3.5">
-                    <Etiquette as="h2" id={`section-${s.id}`}>{s.titre}</Etiquette>
-                    <Secondaire className="flex-1 truncate">· {s.aide}</Secondaire>
-                    {sec.total > 0 && (
-                      <a href={`#clients/toutes?section=${s.id}`} className={cx('rounded-controle text-secondaire font-semibold text-marque', FOCUS)}>Les {sec.total}</a>
-                    )}
-                  </div>
-                  {sec.lignes.length === 0 ? <Secondaire className="border-t border-bord px-5 py-3">Personne pour l’instant.</Secondaire> : (
-                    sec.lignes.map((l, i) => (
-                      <div key={l.id} className={cx(i >= 3 && 'hidden md:block')}>
-                        <LigneSection l={l} premiere={false} detail={s.detail(l)} quand={s.quand(l)} reprogrammer={s.id === 'vues'} />
-                      </div>
-                    ))
-                  )}
-                </Carte>
-              );
-            })}
-          </div>
+          <Carte as="section" aria-labelledby="section-recents" className="overflow-hidden">
+            <div className="flex items-baseline gap-2 px-5 pb-2 pt-3.5">
+              <Etiquette as="h2" id="section-recents">Modifiées récemment</Etiquette>
+              <Secondaire className="flex-1 truncate">· la fiche ou une de ses séances</Secondaire>
+            </div>
+            {recents.recents.length === 0 ? <Secondaire className="border-t border-bord px-5 py-3">Personne pour l’instant.</Secondaire> : (
+              recents.recents.map((l) => (
+                <LigneSection key={l.id} l={l} premiere={false} detail={detailRecent(l)} quand={quandRecent(l)} reprogrammer />
+              ))
+            )}
+          </Carte>
           <a href="#clients/toutes" className={cx('flex min-h-12 items-center rounded-carte border border-bord bg-surface px-3.5 font-semibold text-marque md:hidden', FOCUS)}>
             <span className="flex-1">Toutes les fiches</span><Secondaire>{recents.fiches} ›</Secondaire>
           </a>
-          <Secondaire>Une personne n’apparaît ici que si quelque chose se passe pour elle. Pour les autres : la recherche, ou « Toutes les fiches ».</Secondaire>
+          <Secondaire>Les dix dernières fiches créées ou modifiées. Pour les autres : la recherche, ou « Toutes les fiches ».</Secondaire>
         </>
       )}
     </>
@@ -206,7 +181,6 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
 
 const STATUTS: Record<StatutFiche, string> = { en_cours: 'en cours', en_pause: 'en pause', jamais: 'jamais venue' };
 const CREEES: Record<string, string> = { '30j': 'ces 30 jours', '90j': 'ces 3 mois', an: 'cette année' };
-const SECTIONS_LIBELLES: Record<SectionRecents, string> = { avenir: 'à venir', nouvelles: 'nouvelles personnes', vues: 'vues récemment', sans_suite: 'sans suite prévue' };
 const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string }[] = [
   { id: 'nom', nom: 'Nom' },
   { id: 'ville', nom: 'Ville', classe: 'hidden md:table-cell' },
@@ -220,7 +194,7 @@ const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string 
 const filtresDeLAdresse = (): FiltresFiches => {
   const p = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const f: FiltresFiches = {};
-  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'section', 'tri', 'sens'] as const) {
+  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'tri', 'sens'] as const) {
     const v = p.get(cle);
     if (v) (f as Record<string, string>)[cle] = v;
   }
@@ -298,7 +272,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       setPage(page + 1);
     } catch (e) { setLecture(lectureEchouee(e)); } finally { setSuiteEnCours(false); }
   };
-  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee || filtres.section);
+  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee);
   const ouvrir = (m: string) => () => setMenu(m);
   const fermer = () => setMenu(null);
 
@@ -307,11 +281,6 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtrer les fiches" placeholder="Nom, e-mail, téléphone"
           className={cx('h-11 w-full rounded-controle border border-champ-bord bg-champ-fond px-3 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque focus:bg-surface sm:w-64 md:h-10 md:text-courant', FOCUS)} />
-        {filtres.section && (
-          <Bouton taille="petit" aria-pressed onClick={() => poser({ section: undefined })} aria-label={`Section : ${SECTIONS_LIBELLES[filtres.section]}, retirer ce filtre`}>
-            {SECTIONS_LIBELLES[filtres.section]} <span aria-hidden="true">×</span>
-          </Bouton>
-        )}
         <FiltreMenu nom="Statut" valeur={filtres.statut} libelleValeur={filtres.statut && STATUTS[filtres.statut]}
           options={(Object.keys(STATUTS) as StatutFiche[]).map((s) => ({ id: s, libelle: STATUTS[s] }))}
           ouvert={menu === 'statut'} onOuvrir={ouvrir('statut')} onFermer={fermer} onChoisir={(v) => poser({ statut: v as StatutFiche | undefined })} />
