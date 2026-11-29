@@ -181,7 +181,8 @@ export const jeuDeVolume = (dateReference: string): JeuDEssai => {
       }
       // La fiche naît quelques jours avant le premier rendez-vous (lot 06) : sans
       // cela, toutes les fiches auraient la même date, et « Nouvelles personnes » les montrerait toutes.
-      if (k === 1) fiche.created_at = Math.min(Number(fiche.created_at), debut - entre(1, 21) * JOUR);
+      // Un premier rendez-vous encore à venir : la fiche date de ces dernières semaines, pas du futur.
+      if (k === 1) fiche.created_at = Math.min(Number(fiche.created_at), debut - entre(1, 21) * JOUR, jour - entre(0, 29) * JOUR);
     }
   }
 
