@@ -38,13 +38,13 @@ export const lireReservation = async (db: D1Database, aPartirDu: string) => {
 };
 
 export type ChampsType = Partial<{
-  libelle: string; dureeMin: number; margeApresMin: number; pasMin: number; lieu: 'sur_place' | 'visio' | 'visio_ou_appel';
+  libelle: string; etatPaiementDefaut: 'a_payer' | 'offerte'; dureeMin: number; margeApresMin: number; pasMin: number; lieu: 'sur_place' | 'visio' | 'visio_ou_appel';
   montantCentimes: number; fenetreDebutH: number; fenetreFinH: number;
   reservableEnLigne: boolean; actif: boolean; ordre: number;
 }>;
 
 const COLONNES_TYPE: Record<keyof ChampsType, string> = {
-  libelle: 'libelle', dureeMin: 'duree_min', margeApresMin: 'marge_apres_min', pasMin: 'pas_min', lieu: 'lieu',
+  libelle: 'libelle', etatPaiementDefaut: 'etat_paiement_defaut', dureeMin: 'duree_min', margeApresMin: 'marge_apres_min', pasMin: 'pas_min', lieu: 'lieu',
   montantCentimes: 'montant_centimes', fenetreDebutH: 'fenetre_debut_h', fenetreFinH: 'fenetre_fin_h',
   reservableEnLigne: 'reservable_en_ligne', actif: 'actif', ordre: 'ordre',
 };

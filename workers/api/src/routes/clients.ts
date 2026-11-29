@@ -14,9 +14,9 @@ import { Refus } from '../refus';
 import {
   rechercherFiches, fichesSemblables, creerFiche, modifierFiche, lireFiche, ficheExiste, type ChampsFiche,
 } from '../clients/fiches';
-import { lireNoteFiche, ecrireNoteFiche, lireConfiance, ecrireConfiance } from '../clients/sensible';
+import { lireNoteFiche, ecrireNoteFiche, lireConfiance, ecrireConfiance, lireResumesFiche } from '../clients/sensible';
 import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../clients/recents';
-import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif } from './clients-commun';
+import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif, resumeEnSortie } from './clients-commun';
 
 export const clients = famille();
 
@@ -187,6 +187,9 @@ clients.patch('/:id', async (c) => {
 });
 
 // ─── La note et la personne de confiance (règles 4 et 7) ────────────────────
+
+/** Les résumés gardés des séances de la fiche (SPEC §16), du plus récent au plus ancien. */
+clients.get('/:id/resumes', async (c) => c.json({ resumes: (await lireResumesFiche(baseClients(c.env), c.req.param('id'))).map(resumeEnSortie) }));
 
 clients.get('/:id/notes', async (c) => {
   const db = baseClients(c.env);

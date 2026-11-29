@@ -33,6 +33,8 @@ export const TYPES: Record<string, { id: string; dureeMin: number; margeApresMin
   seance_distance: { id: '62a866c3-35b0-40ec-8a99-848223a207ee', dureeMin: 90, margeApresMin: 0, montantCentimes: 8000 },
   seance_enfant: { id: '66375c3a-ae15-4b90-9ecc-6bb721d7e863', dureeMin: 60, margeApresMin: 0, montantCentimes: 6000 },
   seance_breathwork: { id: '96477be8-8460-4874-bc12-723ca512f586', dureeMin: 105, margeApresMin: 15, montantCentimes: 14000 },
+  // 0008 (29/11/2026) : aucun libellé de Notion n'y mène, mais la table des types le porte.
+  suivi_integration: { id: '3c1f8e52-7a4d-4b9e-9f2a-5d6e8b1c0a47', dureeMin: 30, margeApresMin: 0, montantCentimes: 0 },
 };
 
 /** Sans fin ni type reconnu : la durée retenue, et le cas est listé. */

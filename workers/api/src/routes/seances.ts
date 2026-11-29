@@ -20,8 +20,10 @@ import { creneauxDuType, disponibilites } from '../clients/disponibilites';
 import { inscriptionsAEncaisser } from '../clients/evenements';
 import { seancesDeLaPeriode, lireSeance, etatSeance, gabaritType, seancePourUnLien, revoquerLesLiens, quiOccupe, gabaritSeance, lirePaiements, seancesARattacher, rattacherSeance } from '../clients/seances';
 import { secretDesPortes, signerJeton } from '../clients/jetons';
-import { lireNotesSeance, ecrireNotesSeance, questionnairesARattacher } from '../clients/sensible';
-import { famille, corps, valider, dateSimple, identifiant, instantIso, iso } from './clients-commun';
+import { lireNotesSeance, ecrireNotesSeance, questionnairesARattacher, identifiantsDeLaSeance, proposerResume, lireResumesSeance, garderResume, ecarterResume } from '../clients/sensible';
+import { masquer, remettre, resumer, transcrire, MOTEUR } from '../clients/enregistrement';
+
+import { famille, corps, valider, dateSimple, identifiant, instantIso, iso, resumeEnSortie } from './clients-commun';
 import { MESSAGE_NOTE_MODIFIEE } from './clients';
 
 export const seances = famille();
@@ -190,6 +192,60 @@ seances.get('/aujourdhui', async (c) => {
       ...lu.aRattacher.map((s) => ({ sorte: 'rattacher' as const, s })),
     ].sort((a, b) => Number(a.s.debut) - Number(b.s.debut)).map(({ sorte, s }) => ({ sorte, seance: enLigne(s) })),
   });
+});
+
+// ─── Le résumé d'une séance enregistrée (SPEC §16) ─────────────────────────
+//
+// Deux temps, pour qu'un enregistrement de 20 minutes ne dépasse aucune limite :
+// le navigateur envoie le son par tranches de quelques minutes, et reçoit leur
+// texte ; puis il envoie le texte assemblé, et reçoit le résumé proposé. Ni le
+// son ni le texte ne sont rangés, ni journalisés (§14.2, règle 7) : seul le
+// résumé l'est. Déclarées avant `/:id`.
+
+const sansAI = () => new Refus('La transcription passe par Workers AI, et la liaison « AI » manque à ce Worker : ajoutez-la à workers/api/wrangler.toml pour cet environnement, puis redéployez.', 409);
+
+seances.post('/:id/enregistrement/tranche', async (c) => {
+  if (!c.env.AI) throw sansAI();
+  // Cinq minutes de WAV mono 16 kHz pèsent environ 13 Mo en base64.
+  const { audio } = await corps(c, z.strictObject({ audio: z.string().min(100).max(20_000_000) }));
+  if (!(await etatSeance(baseClients(c.env), c.req.param('id')))) throw new Refus(SEANCE_INTROUVABLE, 404);
+  try {
+    return c.json(await transcrire(c.env.AI, audio));
+  } catch (e) {
+    // Le message du fournisseur, jamais le contenu : un quota épuisé se corrige.
+    return c.json({ error: `Workers AI n’a pas transcrit ce passage : ${e instanceof Error ? e.message : 'erreur'}` }, 502);
+  }
+});
+
+seances.post('/:id/enregistrement/resume', async (c) => {
+  if (!c.env.AI) throw sansAI();
+  const { transcription, dureeS } = await corps(c, z.strictObject({
+    transcription: z.string().trim().min(20).max(200_000), dureeS: z.number().int().min(0).max(4 * 3600).nullable().optional(),
+  }));
+  const db = baseClients(c.env);
+  const ids = await identifiantsDeLaSeance(db, c.req.param('id'));
+  if (!ids) throw new Refus(SEANCE_INTROUVABLE, 404);
+  let resume: string;
+  try {
+    resume = remettre(await resumer(c.env.AI, masquer(transcription, ids), String(ids.nature)), ids);
+  } catch (e) {
+    return c.json({ error: `Workers AI n’a pas résumé l’enregistrement : ${e instanceof Error ? e.message : 'erreur'}` }, 502);
+  }
+  const id = await proposerResume(db, c.req.param('id'), resume, dureeS ?? null, MOTEUR, Date.now());
+  return c.json({ id, resume, etat: 'propose' }, 201);
+});
+
+seances.get('/:id/resumes', async (c) => c.json({ resumes: (await lireResumesSeance(baseClients(c.env), c.req.param('id'))).map(resumeEnSortie) }));
+
+seances.patch('/resumes/:rid', async (c) => {
+  const { resume } = await corps(c, z.strictObject({ resume: z.string().trim().min(1).max(50_000) }));
+  if (!(await garderResume(baseClients(c.env), c.req.param('rid'), resume, Date.now()))) throw new Refus('Ce résumé n’existe plus.', 404);
+  return c.json({ id: c.req.param('rid'), etat: 'garde' });
+});
+
+seances.delete('/resumes/:rid', async (c) => {
+  if (!(await ecarterResume(baseClients(c.env), c.req.param('rid')))) throw new Refus('Ce résumé n’existe plus.', 404);
+  return c.json({ id: c.req.param('rid') });
 });
 
 seances.get('/:id', async (c) => {

@@ -61,7 +61,9 @@ reservation.patch('/types/:id', async (c) => {
   if (champs.fenetreDebutH !== undefined && champs.fenetreFinH !== undefined && champs.fenetreFinH <= champs.fenetreDebutH) {
     throw new Refus('La fenêtre doit se fermer après s’être ouverte.', 400);
   }
-  if (!(await modifierType(baseClients(c.env), c.req.param('id'), champs, Date.now()))) throw new Refus('Ce type n’existe pas.', 404);
+  // L'état de paiement par défaut suit le montant : 0 € s'offre, le reste est à payer.
+  const avecEtat = champs.montantCentimes === undefined ? champs : { ...champs, etatPaiementDefaut: champs.montantCentimes > 0 ? 'a_payer' as const : 'offerte' as const };
+  if (!(await modifierType(baseClients(c.env), c.req.param('id'), avecEtat, Date.now()))) throw new Refus('Ce type n’existe pas.', 404);
   return c.json({ id: c.req.param('id') });
 });
 

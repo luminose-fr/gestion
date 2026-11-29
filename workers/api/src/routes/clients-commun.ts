@@ -18,6 +18,7 @@
  * `Cache-Control: no-store` est posé par `index.ts` sur TOUTE réponse, y compris
  * celles de `onError` : une seule pose, que les tests vérifient famille par famille.
  */
+import type { ResumeSeance } from '../clients/sensible';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Context } from 'hono';
@@ -141,3 +142,9 @@ export const iso = (instant: number | null | undefined): string | null =>
 export const emailFacultatif = z.string().max(254).nullable()
   .transform((v) => (v === null ? null : normaliserEmail(v) || null))
   .refine((v) => v === null || z.email().safeParse(v).success);
+
+/** Un résumé de séance (SPEC §16), tel que les routes le rendent. */
+export const resumeEnSortie = (r: ResumeSeance) => ({
+  id: r.id, seanceId: r.seanceId, resume: r.resume, etat: r.etat, dureeS: r.dureeS, creeLe: iso(r.creeLe),
+  ...(r.seanceDebut !== undefined ? { seanceDebut: iso(r.seanceDebut), typeLibelle: r.typeLibelle ?? null } : {}),
+});

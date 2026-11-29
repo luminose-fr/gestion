@@ -18,7 +18,9 @@ const TABLES_S1 = [
 ];
 /** Les tables de la phase S2a (0003_portes.sql) : aucune ne porte de personne. */
 const TABLES_S2A = ['commandes', 'ordres', 'alertes', 'messages_modeles'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A];
+// SPEC §16 (0009) : le résumé d'une séance enregistrée, table sensible.
+const TABLES_16 = ['seances_resumes'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });
@@ -32,7 +34,7 @@ describe('NORMATIF — le schéma des phases S1 et S2a', () => {
   });
 
   it('les tables sensibles sont des tables de la phase', () => {
-    for (const t of TABLES_SENSIBLES) expect(TABLES_S1).toContain(t);
+    for (const t of TABLES_SENSIBLES) expect([...TABLES_S1, ...TABLES_16]).toContain(t);
   });
 
   it('created_at et updated_at partout ; deleted_at seulement sur les tables sans personne', () => {
@@ -119,7 +121,7 @@ describe('NORMATIF — le schéma des phases S1 et S2a', () => {
 });
 
 describe('les données de départ', () => {
-  it('les six types de séance, avec durées, marges, pas, montants et fenêtres de Calendly', () => {
+  it('les sept types de séance, avec durées, marges, pas, montants et fenêtres de Calendly', () => {
     const types = base.query(`SELECT cle, nature, duree_min, marge_apres_min, pas_min, lieu, montant_centimes, etat_paiement_defaut,
       questionnaire_requis, conditions_annulation, liste_attente_proposee, fenetre_debut_h, fenetre_fin_h, questions,
       reservable_en_ligne, actif, deleted_at FROM types_seance ORDER BY ordre`).map((r) => ({ ...r }));
@@ -131,6 +133,8 @@ describe('les données de départ', () => {
       { cle: 'seance_distance', nature: 'seance', duree_min: 90, marge_apres_min: 0, pas_min: 90, lieu: 'visio', montant_centimes: 8000, etat_paiement_defaut: 'a_payer', questionnaire_requis: 0, conditions_annulation: 1, liste_attente_proposee: 1, fenetre_debut_h: 504, ...commun },
       { cle: 'seance_enfant', nature: 'seance', duree_min: 60, marge_apres_min: 0, pas_min: 60, lieu: 'sur_place', montant_centimes: 6000, etat_paiement_defaut: 'a_payer', questionnaire_requis: 0, conditions_annulation: 1, liste_attente_proposee: 0, fenetre_debut_h: 504, ...commun },
       { cle: 'seance_breathwork', nature: 'seance', duree_min: 105, marge_apres_min: 15, pas_min: 60, lieu: 'sur_place', montant_centimes: 14000, etat_paiement_defaut: 'a_payer', questionnaire_requis: 1, conditions_annulation: 1, liste_attente_proposee: 0, fenetre_debut_h: 504, ...commun },
+      // 0008 (29/11/2026) : le suivi d'intégration du breathwork, posé depuis la console seulement.
+      { cle: 'suivi_integration', nature: 'seance', duree_min: 30, marge_apres_min: 0, pas_min: 30, lieu: 'visio_ou_appel', montant_centimes: 0, etat_paiement_defaut: 'a_payer', questionnaire_requis: 0, conditions_annulation: 1, liste_attente_proposee: 0, fenetre_debut_h: 24, ...commun, reservable_en_ligne: 0 },
     ]);
     expect(base.query('SELECT libelle FROM types_seance WHERE id = ?', TYPES.breathwork)[0].libelle).toBe('Séance de breathwork holotropique');
   });

@@ -255,7 +255,10 @@ export const ecartsRecette = (source: string): string[] => {
   if (r.vars.ENVIRONNEMENT !== 'recette') ecarts.push('vars.ENVIRONNEMENT doit valoir "recette"');
   // L'origine des liens : la page d'essai de la recette, jamais le site de production.
   if (r.vars.ORIGINE_SITE !== 'https://essai-recette.luminose.fr') ecarts.push('vars.ORIGINE_SITE doit valoir "https://essai-recette.luminose.fr"');
-  if (r.r2.length > 0 || r.ai) ecarts.push('ni R2 ni Workers AI en recette : ces liaisons sont facultatives');
+  // R2 reste hors de la recette : il facture au-delà du gratuit. Workers AI y est attendu depuis le
+  // SPEC §16 (29/11/2026) : le résumé d'une séance enregistrée s'essaie en recette avant la production.
+  if (r.r2.length > 0) ecarts.push('pas de R2 en recette : cette liaison est facultative, et elle facture');
+  if (!r.ai) ecarts.push('Workers AI attendu en recette (SPEC §16) : ajoutez [env.recette.ai] binding = "AI"');
 
   const attendues: [string, string, string][] = [
     ['DB', RECETTE.gestion, 'migrations'],

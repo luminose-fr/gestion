@@ -34,7 +34,7 @@ describe('le contenu du jeu d’essai', () => {
 
   it('chaque ligne écrite porte le préfixe essai- ; les données de départ sont intactes', () => {
     for (const table of Object.keys(EFFECTIFS)) expect(compter(base, table, "id NOT LIKE 'essai-%'"), table).toBe(0);
-    expect(compter(base, 'types_seance')).toBe(6);
+    expect(compter(base, 'types_seance')).toBe(7);
     expect(compter(base, 'horaires')).toBe(6);
   });
 

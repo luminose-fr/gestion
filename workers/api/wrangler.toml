@@ -115,6 +115,11 @@ ORIGINE_SITE = "https://essai-recette.luminose.fr"
 [env.recette.triggers]
 crons = ["*/5 * * * *"]
 
+# Workers AI : le résumé d'une séance enregistrée (SPEC §16) passe par là, et
+# rien n'en est conservé chez Cloudflare. Sans liaison, la route le dit (409).
+[env.recette.ai]
+binding = "AI"
+
 # npx wrangler d1 create luminose-gestion-recette --location weur
 [[env.recette.d1_databases]]
 binding = "DB"

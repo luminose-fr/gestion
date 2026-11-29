@@ -59,14 +59,14 @@ describe('NORMATIF — la recette', () => {
     expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr' });
   });
 
-  it('a ses deux bases, chacune avec ses migrations ; ni R2 ni Workers AI', () => {
+  it('a ses deux bases, chacune avec ses migrations ; pas de R2, et Workers AI pour le résumé des séances (§16)', () => {
     const r = resoudre(SOURCE, 'recette');
     expect(r.d1.map(({ binding, databaseName, migrationsDir }) => ({ binding, databaseName, migrationsDir }))).toEqual([
       { binding: 'DB', databaseName: 'luminose-gestion-recette', migrationsDir: 'migrations' },
       { binding: 'CLIENTS', databaseName: 'luminose-clients-recette', migrationsDir: 'migrations-clients' },
     ]);
     expect(r.r2).toEqual([]);
-    expect(r.ai).toBe(false);
+    expect(r.ai).toBe(true);
   });
 
   it('le fichier du dépôt est une recette conforme', () => {

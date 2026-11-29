@@ -25,6 +25,8 @@ export const TABLES_SENSIBLES = [
   'seances_reponses',
   'clients_confiance',
   'clients_notes',
+  // SPEC §16 : le résumé d'une séance enregistrée.
+  'seances_resumes',
 ] as const;
 
 export type TableSensible = (typeof TABLES_SENSIBLES)[number];
@@ -529,3 +531,69 @@ export const rattacherQuestionnaire = async (db: D1Database, id: string, clientI
   ]);
   return maj.meta.changes === 1;
 };
+
+// ═══ SPEC §16 : le résumé d'une séance enregistrée ═════════════════════════
+//
+// Ni l'audio ni la transcription ne sont gardés (choix de Florent, 29/11/2026) :
+// seul le résumé, proposé puis gardé. Écarté, il est effacé.
+
+export type ResumeSeance = {
+  id: string; seanceId: string; resume: string; etat: 'propose' | 'garde'; dureeS: number | null;
+  moteur: string; creeLe: number; seanceDebut?: number; typeLibelle?: string | null;
+};
+
+const enResume = (r: Record<string, unknown>): ResumeSeance => ({
+  id: String(r.id), seanceId: String(r.seance_id), resume: String(r.resume), etat: r.etat as ResumeSeance['etat'],
+  dureeS: r.duree_s === null ? null : Number(r.duree_s), moteur: String(r.moteur), creeLe: Number(r.created_at),
+  seanceDebut: r.seance_debut === undefined ? undefined : Number(r.seance_debut), typeLibelle: (r.type_libelle as string | null | undefined) ?? undefined,
+});
+
+/**
+ * Ce qu'il faut retirer d'une transcription avant de la faire résumer : les
+ * coordonnées de la personne et de sa personne de confiance. Une instruction.
+ */
+export const identifiantsDeLaSeance = async (db: D1Database, seanceId: string) => db.prepare(`
+  SELECT c.prenom, c.nom, c.email, c.telephone, c.adresse, c.code_postal, c.ville,
+    k.prenom AS confiance_prenom, k.nom AS confiance_nom, k.telephone AS confiance_telephone, k.email AS confiance_email,
+    COALESCE(t.nature, 'seance') AS nature, s.client_id
+  FROM seances s LEFT JOIN clients c ON c.id = s.client_id
+  LEFT JOIN clients_confiance k ON k.client_id = s.client_id
+  LEFT JOIN types_seance t ON t.id = s.type_seance_id
+  WHERE s.id = ?1`).bind(seanceId).first<Record<string, string | null>>();
+
+/** Le résumé proposé d'une séance : il remplace le précédent proposé, jamais un résumé gardé. Un lot. */
+export const proposerResume = async (
+  db: D1Database, seanceId: string, resume: string, dureeS: number | null, moteur: string, maintenant: number,
+): Promise<string> => {
+  const id = newId();
+  await db.batch([
+    db.prepare(`DELETE FROM seances_resumes WHERE seance_id = ?1 AND etat = 'propose'`).bind(seanceId),
+    db.prepare(`
+      INSERT INTO seances_resumes (id, seance_id, client_id, resume, etat, duree_s, moteur, created_at, updated_at)
+      SELECT ?1, s.id, s.client_id, ?3, 'propose', ?4, ?5, ?6, ?6 FROM seances s WHERE s.id = ?2`)
+      .bind(id, seanceId, resume, dureeS, moteur, maintenant),
+  ]);
+  return id;
+};
+
+export const lireResumesSeance = async (db: D1Database, seanceId: string): Promise<ResumeSeance[]> => {
+  const { results } = await db.prepare(`SELECT * FROM seances_resumes WHERE seance_id = ?1 ORDER BY created_at DESC, id`).bind(seanceId).all();
+  return (results as Record<string, unknown>[]).map(enResume);
+};
+
+/** Les résumés gardés d'une fiche, avec la date et le type de leur séance. Une instruction. */
+export const lireResumesFiche = async (db: D1Database, clientId: string): Promise<ResumeSeance[]> => {
+  const { results } = await db.prepare(`
+    SELECT r.*, s.debut AS seance_debut, COALESCE(t.libelle, s.libelle_importe) AS type_libelle
+    FROM seances_resumes r JOIN seances s ON s.id = r.seance_id LEFT JOIN types_seance t ON t.id = s.type_seance_id
+    WHERE r.client_id = ?1 AND r.etat = 'garde' ORDER BY s.debut DESC, r.id`).bind(clientId).all();
+  return (results as Record<string, unknown>[]).map(enResume);
+};
+
+/** Garder un résumé, retouché ou non. */
+export const garderResume = async (db: D1Database, id: string, resume: string, maintenant: number): Promise<boolean> =>
+  (await db.prepare(`UPDATE seances_resumes SET resume = ?2, etat = 'garde', updated_at = ?3 WHERE id = ?1`).bind(id, resume, maintenant).run()).meta.changes === 1;
+
+/** Écarter un résumé : il est effacé, rien n'en reste. */
+export const ecarterResume = async (db: D1Database, id: string): Promise<boolean> =>
+  (await db.prepare(`DELETE FROM seances_resumes WHERE id = ?1`).bind(id).run()).meta.changes === 1;
