@@ -5,13 +5,15 @@
  *
  * Chaque message : son objet, son texte, les champs qu'on y insère d'un clic
  * (`{{prenom}}`, `{{quand}}`…) et un aperçu avec des valeurs d'exemple. Le
- * texte se compose au départ, avec les vraies valeurs (workers/api/src/clients/
- * ordres.ts, `composer`) ; un paragraphe par bloc séparé d'une ligne vide.
+ * texte se compose au départ, avec les vraies valeurs, dans le gabarit commun
+ * (`@luminose/pratique`, `composerCourriel`) — celui-là même que montre l'aperçu ;
+ * un paragraphe par bloc séparé d'une ligne vide.
  *
  * Rien ne s'écrase : un enregistrement crée une nouvelle version, et une
  * version périmée (enregistrée ailleurs entre-temps) est refusée.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { composerCourriel } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Etiquette, Secondaire, TitreCarte, ZoneTexte } from '../charte';
 import { BarreEnregistrer } from '../charte/reglage';
 import * as Clients from '../../services/clientsService';
@@ -28,7 +30,30 @@ const CHAMPS: Record<string, { libelle: string; exemple: string }> = {
   enregistrement: { libelle: 'Phrase sur l’enregistrement', exemple: 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.' },
 };
 
-const remplir = (texte: string) => texte.replace(/\{\{(\w+)\}\}/g, (tel, nom: string) => CHAMPS[nom]?.exemple ?? tel);
+const EXEMPLES = Object.fromEntries(Object.entries(CHAMPS).map(([k, c]) => [k, c.exemple]));
+
+/**
+ * L'e-mail tel qu'il partira : le même gabarit que la remise à Make
+ * (`composerCourriel`), avec des valeurs d'exemple. Le cadre est isolé
+ * (`sandbox`, sans script) : le HTML du message ne touche pas la console, et
+ * sa hauteur suit son contenu pour qu'on le lise sans second défilement.
+ */
+const Apercu: React.FC<{ objet: string; corps: string }> = ({ objet, corps }) => {
+  const cadre = useRef<HTMLIFrameElement>(null);
+  const compose = useMemo(() => composerCourriel({ objet, corps }, EXEMPLES), [objet, corps]);
+  const ajuster = () => {
+    const doc = cadre.current?.contentDocument;
+    if (cadre.current && doc?.documentElement) cadre.current.style.height = `${doc.documentElement.scrollHeight}px`;
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <p><Etiquette as="span" className="mr-2">Objet</Etiquette>{compose.objet || <span className="text-second">Sans objet</span>}</p>
+      <iframe ref={cadre} title="Aperçu de l’e-mail" sandbox="allow-same-origin" srcDoc={compose.html} onLoad={ajuster}
+        className="h-96 w-full rounded-carte border border-bord" />
+      <Secondaire>Aperçu avec des valeurs d’exemple. Un champ vide au départ (pas de questionnaire à demander, par exemple) laisse sa ligne vide.</Secondaire>
+    </div>
+  );
+};
 
 type Saisie = Record<string, { objet: string; corps: string }>;
 
@@ -64,15 +89,7 @@ const CarteMessage: React.FC<{
         <span className="flex-1" />
         <Bouton taille="petit" intention="souligne" aria-expanded={apercu} onClick={() => setApercu(!apercu)}>{apercu ? 'Masquer l’aperçu' : 'Aperçu'}</Bouton>
       </div>
-      {apercu && (
-        <div className="rounded-carte border border-bord bg-fond px-4 py-3">
-          <p className="pb-2 font-semibold">{remplir(saisie.objet) || <span className="text-second">Sans objet</span>}</p>
-          {saisie.corps.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p, i) => (
-            <p key={i} className="whitespace-pre-wrap pb-2">{remplir(p)}</p>
-          ))}
-          <Secondaire>Aperçu avec des valeurs d’exemple. Un champ vide au départ (pas de questionnaire à demander, par exemple) laisse sa ligne vide.</Secondaire>
-        </div>
-      )}
+      {apercu && <Apercu objet={saisie.objet} corps={saisie.corps} />}
     </Carte>
   );
 };
@@ -113,7 +130,7 @@ export const MessagesReglages: React.FC = () => {
       {messages.map((m) => saisie[m.cle] && (
         <CarteMessage key={m.cle} m={m} saisie={saisie[m.cle]} onChange={(s) => { setRefus(null); setSaisie((x) => ({ ...x, [m.cle]: s })); }} />
       ))}
-      <Secondaire>Chaque enregistrement garde la version d’avant. Le texte part tel quel, en paragraphes séparés par une ligne vide.</Secondaire>
+      <Secondaire>Chaque enregistrement garde la version d’avant. Le texte part dans la mise en page de Luminose (logo, signature), en paragraphes séparés par une ligne vide.</Secondaire>
       <BarreEnregistrer modifications={changes.length} enCours={enCours} refus={refus}
         onAnnuler={() => { setSaisie(lus()); setRefus(null); }} onEnregistrer={() => void enregistrer()} />
     </div>

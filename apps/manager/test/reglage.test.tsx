@@ -100,7 +100,10 @@ describe('Réglages › Messages', () => {
     fireEvent.click(getByText('Prénom'));
     expect(zone.value).toBe('Bonjour {{prenom}}');
     fireEvent.click(getByText('Aperçu'));
-    expect(container.textContent).toContain('Bonjour Camille');
+    // L'aperçu est l'e-mail lui-même, dans le gabarit Luminose.
+    const apercu = container.querySelector('iframe')?.getAttribute('srcdoc') ?? '';
+    expect(apercu).toContain('Bonjour Camille');
+    expect(apercu).toContain('luminose-logo');
     expect(container.textContent).toContain('1 modification non enregistrée');
     fireEvent.click(getByText('Enregistrer'));
     await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance_rappel', 'Rappel', 'Bonjour {{prenom}}', 2));

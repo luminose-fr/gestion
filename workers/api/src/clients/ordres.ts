@@ -7,6 +7,7 @@
  * moment, et ne se range nulle part.
  */
 import { messageEmail, type MessageEmail, type SorteOrdre } from '@luminose/contrat';
+import { composerCourriel } from '@luminose/pratique';
 import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
@@ -74,25 +75,12 @@ export const configurationDesRemises = (env: Env): Configuration | RaisonAttente
   return ADRESSE_UNIQUE.test(detournement) ? { webhook, secret, detournement } : 'detournement_absent';
 };
 
-const echapper = (t: string) =>
-  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const remplir = (gabarit: string, valeurs: Record<string, string>) =>
-  gabarit.replace(/\{\{(\w+)\}\}/g, (tel, nom: string) => (nom in valeurs ? valeurs[nom] : tel));
-
 /**
- * Un message composé AU DÉPART, depuis le modèle et les données du moment. Le
- * corps du modèle est du texte ; le HTML en est déduit, un paragraphe par bloc,
- * et toute valeur insérée y est échappée. Variables de la phase : `{{prenom}}`.
+ * Un message composé AU DÉPART, depuis le modèle et les données du moment :
+ * le gabarit commun (`@luminose/pratique`, `composerCourriel`), le même que
+ * celui de l'aperçu dans Réglages › Pratique › Messages.
  */
-export const composer = (modele: { objet: string | null; corps: string }, valeurs: Record<string, string>) => {
-  const echappees = Object.fromEntries(Object.entries(valeurs).map(([k, v]) => [k, echapper(v)]));
-  return {
-    objet: remplir(modele.objet ?? '', valeurs).trim(),
-    texte: remplir(modele.corps, valeurs),
-    html: modele.corps.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
-      .map((p) => `<p>${remplir(echapper(p), echappees).replace(/\n/g, '<br>')}</p>`).join(''),
-  };
-};
+export const composer = composerCourriel;
 
 type Candidat = { id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number };
 

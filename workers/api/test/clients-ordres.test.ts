@@ -80,9 +80,12 @@ describe('remettre : le message composé au départ, et détourné hors producti
       destinataire: { nom: 'Zoé Essai', email: DETOURNEMENT },
       objet: "[Recette] Accusé d'essai pour Zoé",
       texte: "Texte d'essai — accusé de réception, Zoé.\n\nSecond paragraphe <d'essai>.",
-      html: "<p>Texte d&#39;essai — accusé de réception, Zoé.</p><p>Second paragraphe &lt;d&#39;essai&gt;.</p>",
+      html: expect.stringContaining('<!DOCTYPE html>'),
       pieces: [],
     });
+    // Le gabarit commun habille les paragraphes de Florent, échappés.
+    expect(corps.html).toContain(">Texte d&#39;essai — accusé de réception, Zoé.</p>");
+    expect(corps.html).toContain('>Second paragraphe &lt;d&#39;essai&gt;.</p>');
     expect(JSON.stringify(corps)).not.toContain('zoe.essai@example.org');
     expect(ordre(id)).toMatchObject({ etat: 'confie_a_make', tentatives: 1, confie_le: MAINTENANT, premiere_remise_le: MAINTENANT });
   });
@@ -101,7 +104,9 @@ describe('remettre : le message composé au départ, et détourné hors producti
   });
 
   it('une valeur insérée est échappée dans le HTML', () => {
-    expect(composer({ objet: 'O', corps: 'Bonjour {{prenom}}' }, { prenom: '<b>Zoé</b>' }).html).toBe('<p>Bonjour &lt;b&gt;Zoé&lt;/b&gt;</p>');
+    const { html } = composer({ objet: 'O', corps: 'Bonjour {{prenom}}' }, { prenom: '<b>Zoé</b>' });
+    expect(html).toContain('>Bonjour &lt;b&gt;Zoé&lt;/b&gt;</p>');
+    expect(html).not.toContain('<b>Zoé');
   });
 
   it('sans modèle : l’ordre reste prévu, une alerte modele_absent, une seule', async () => {
