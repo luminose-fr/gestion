@@ -70,10 +70,11 @@ describe('Récents (§2.2, simplifié le 29/11/2026)', () => {
 describe('Toutes les fiches (§2.3)', () => {
   const toutes = async (f: object) => json(await appeler('POST', '/api/clients/toutes', f));
 
-  it('par défaut, la dernière séance d’abord ; le total', async () => {
+  it('par défaut, par prénom de A à Z, sans accents (« Éve » avec les E) ; le total', async () => {
     const r = await toutes({});
     expect(r.total).toBe(5);
-    expect(r.fiches.slice(0, 3).map((f: { id: string }) => f.id)).toEqual(['a', 'c', 'd']);
+    expect(r.fiches.map((f: { id: string }) => f.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect((await toutes({ tri: 'derniere' })).fiches.slice(0, 3).map((f: { id: string }) => f.id)).toEqual(['a', 'c', 'd']);
   });
 
   it('statut, ville, provenance, et le tri inversé', async () => {
@@ -83,10 +84,6 @@ describe('Toutes les fiches (§2.3)', () => {
     expect((await toutes({ ville: 'Toulouse' })).fiches.map((f: any) => f.id)).toEqual(['a']);
     expect((await toutes({ provenance: 'Bouche à oreille' })).fiches.map((f: any) => f.id)).toEqual(['c']);
     expect((await toutes({ tri: 'nom', sens: 'desc' })).fiches[0].id).toBe('e');
-    // L'abécédaire : la première lettre du prénom, sans accent (« Éve » sous E), trié par prénom.
-    expect((await toutes({ lettre: 'e', tri: 'nom', sens: 'asc' })).fiches.map((f: any) => f.id)).toEqual(['e']);
-    expect((await toutes({ lettre: 'b' })).fiches.map((f: any) => f.id)).toEqual(['b']);
-    expect((await appeler('POST', '/api/clients/toutes', { lettre: 'É' })).status).toBe(400);
   });
 
   it('la recherche : sans accents, l’e-mail, les chiffres du téléphone, un 06 trouve un +33 6', async () => {

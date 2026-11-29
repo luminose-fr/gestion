@@ -180,7 +180,11 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
 // ─── Toutes les fiches ──────────────────────────────────────────────────────
 
 const STATUTS: Record<StatutFiche, string> = { en_cours: 'en cours', en_pause: 'en pause', jamais: 'jamais venue' };
-const LETTRES = 'abcdefghijklmnopqrstuvwxyz'.split('');
+/** La lettre d'une fiche : la première du prénom, sans accent ; « # » pour le reste. */
+const lettreDe = (prenom: string) => {
+  const l = prenom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase();
+  return /[A-Z]/.test(l) ? l : '#';
+};
 const CREEES: Record<string, string> = { '30j': 'ces 30 jours', '90j': 'ces 3 mois', an: 'cette année' };
 const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string }[] = [
   { id: 'nom', nom: 'Nom' },
@@ -195,7 +199,7 @@ const COLONNES: { id: TriFiches; nom: string; droite?: boolean; classe?: string 
 const filtresDeLAdresse = (): FiltresFiches => {
   const p = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
   const f: FiltresFiches = {};
-  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'lettre', 'tri', 'sens'] as const) {
+  for (const cle of ['statut', 'ville', 'provenance', 'creee', 'tri', 'sens'] as const) {
     const v = p.get(cle);
     if (v) (f as Record<string, string>)[cle] = v;
   }
@@ -258,8 +262,10 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
     setFiltres(suivant);
     versLAdresse(suivant);
   };
-  const tri = filtres.tri ?? 'derniere';
-  const sens = filtres.sens ?? (tri === 'derniere' ? 'desc' : 'asc');
+  const tri = filtres.tri ?? 'nom';
+  const sens = filtres.sens ?? (tri === 'derniere' || tri === 'seances' ? 'desc' : 'asc');
+  // Triée par prénom, la liste se range par lettre, comme Contacts (29/11/2026).
+  const parLettre = tri === 'nom' && !q;
   // Le second clic inverse ; un premier clic part dans le sens naturel de la colonne.
   const trier = (col: TriFiches) => poser(tri === col
     ? { tri: col, sens: sens === 'asc' ? 'desc' : 'asc' }
@@ -273,7 +279,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
       setPage(page + 1);
     } catch (e) { setLecture(lectureEchouee(e)); } finally { setSuiteEnCours(false); }
   };
-  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee || filtres.lettre);
+  const actifs = Boolean(q || filtres.statut || filtres.ville || filtres.provenance || filtres.creee);
   const ouvrir = (m: string) => () => setMenu(m);
   const fermer = () => setMenu(null);
 
@@ -301,21 +307,8 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
         )}
       </div>
 
-      {/* L'abécédaire (29/11/2026) : la première lettre du prénom ; une lettre trie par prénom, de A à Z. */}
-      <nav aria-label="Première lettre du prénom" className="flex flex-wrap gap-1">
-        {LETTRES.map((l) => {
-          const choisie = filtres.lettre === l;
-          return (
-            <Bouton key={l} taille="petit" intention={choisie ? undefined : 'souligne'} aria-pressed={choisie} className="min-w-8 justify-center"
-              onClick={() => poser(choisie ? { lettre: undefined } : { lettre: l, tri: 'nom', sens: 'asc' })}>
-              {l.toUpperCase()}
-            </Bouton>
-          );
-        })}
-      </nav>
-
       {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : (
-        <Carte className="overflow-x-auto">
+        <Carte className="overflow-x-auto md:overflow-visible">
           <table className="w-full whitespace-nowrap text-left">
             <thead>
               <tr>
@@ -336,8 +329,17 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
               {lecture.donnees.fiches.length === 0 && (
                 <tr><td colSpan={COLONNES.length} className="border-t border-bord px-4 py-4">Aucune fiche ne répond à ces filtres.</td></tr>
               )}
-              {lecture.donnees.fiches.map((f) => (
-                <tr key={f.id} className="border-t border-bord hover:bg-survole">
+              {lecture.donnees.fiches.map((f, i, toutes) => (
+                <React.Fragment key={f.id}>
+                {parLettre && (i === 0 || lettreDe(toutes[i - 1].prenom) !== lettreDe(f.prenom)) && (
+                  <tr>
+                    <th colSpan={COLONNES.length} scope="colgroup" id={`lettre-${lettreDe(f.prenom)}`}
+                      className={`sticky top-0 z-10 border-t border-bord bg-fond px-4 py-1 text-left ${CLASSES_ENTETE_COLONNE} text-texte`}>
+                      {lettreDe(f.prenom)}
+                    </th>
+                  </tr>
+                )}
+                <tr className="border-t border-bord hover:bg-survole">
                   <td className="p-0">
                     <a href={`#clients/${encodeURIComponent(f.id)}`} className={cx('block px-4 py-2.5 font-semibold text-texte hover:text-marque', FOCUS)}>{f.prenom} {f.nom}</a>
                   </td>
@@ -347,6 +349,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
                   <td className="px-4 py-2.5">{f.derniere ? jourCourt(f.derniere) : '—'}</td>
                   <td className="hidden px-4 py-2.5 sm:table-cell">{f.prochaine ? quandProche(f.prochaine) : '—'}</td>
                 </tr>
+                </React.Fragment>
               ))}
             </tbody>
           </table>

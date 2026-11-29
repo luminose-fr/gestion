@@ -71,7 +71,6 @@ const Toutes = z.strictObject({
   ville: z.string().max(80).optional(),
   provenance: z.string().max(80).optional(),
   creee: z.enum(['30j', '90j', 'an']).optional(),
-  lettre: z.string().regex(/^[a-z]$/).optional(),
   tri: z.enum(['nom', 'ville', 'provenance', 'seances', 'derniere', 'prochaine']).optional(),
   sens: z.enum(['asc', 'desc']).optional(),
   page: z.number().int().min(0).max(1000).optional(),

@@ -61,11 +61,13 @@ describe('Toutes les fiches (lot 06, §2.3)', () => {
     const toutes = vi.mocked(Clients.lireToutes);
     const { getByRole, getByLabelText } = render(<FichesView vue="toutes" />);
     await waitFor(() => expect(getByRole('button', { name: /^Nom/ })).toBeTruthy());
-    fireEvent.click(getByRole('button', { name: /^Nom/ }));
-    await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ tri: 'nom', sens: 'asc' })));
+    // Par défaut, par prénom de A à Z, rangé par lettre (29/11/2026) : « Émilie » sous E.
+    await waitFor(() => expect(getByRole('columnheader', { name: 'E' })).toBeTruthy());
     fireEvent.click(getByRole('button', { name: /^Nom/ }));
     await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ tri: 'nom', sens: 'desc' })));
-    expect(window.location.hash).toBe('#clients/toutes?tri=nom&sens=desc');
+    fireEvent.click(getByRole('button', { name: /^Nom/ }));
+    await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ tri: 'nom', sens: 'asc' })));
+    expect(window.location.hash).toBe('#clients/toutes?tri=nom&sens=asc');
     fireEvent.change(getByLabelText('Filtrer les fiches'), { target: { value: 'Émilie' } });
     await waitFor(() => expect(toutes).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Émilie' })));
     expect(window.location.hash).not.toContain('mili');

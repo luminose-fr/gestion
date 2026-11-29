@@ -97,8 +97,6 @@ export type Tri = keyof typeof TRIS;
 
 export type FiltresToutes = {
   q?: string; statut?: Statut; ville?: string; provenance?: string; creee?: '30j' | '90j' | 'an';
-  /** L'abécédaire (29/11/2026) : la première lettre du prénom, sans accent — « É » compte pour « e ». */
-  lettre?: string;
   tri?: Tri; sens?: 'asc' | 'desc'; page?: number;
 };
 
@@ -134,10 +132,9 @@ export const lireToutes = async (db: D1Database, f: FiltresToutes, maintenant: n
   if (f.ville) conditions.push(`c.ville = ${lier(f.ville)}`);
   if (f.provenance) conditions.push(`c.origine = ${lier(f.provenance)}`);
   if (f.creee) conditions.push(`c.created_at >= ?1 - ${CREEE[f.creee] * JOUR}`);
-  // `nom_recherche` commence par le prénom, sans accents ni casse (`nomRecherche`).
-  if (f.lettre) conditions.push(`c.nom_recherche LIKE ${lier(`${f.lettre}%`)}`);
-  const tri = TRIS[f.tri ?? 'derniere'];
-  const sens = (f.sens ?? (f.tri && f.tri !== 'derniere' ? 'asc' : 'desc')) === 'asc' ? 'ASC' : 'DESC';
+  // Par prénom, de A à Z, par défaut (29/11/2026) : `nom_recherche` commence par le prénom, sans accents.
+  const tri = TRIS[f.tri ?? 'nom'];
+  const sens = (f.sens ?? (f.tri === 'derniere' || f.tri === 'seances' ? 'desc' : 'asc')) === 'asc' ? 'ASC' : 'DESC';
   // Une recherche sans tri explicite : ce qui commence par la saisie d'abord.
   const pertinence = q && !f.tri ? `(c.nom_recherche LIKE ${lier(`${nomRecherche(q, '')}%`)}) DESC, ` : '';
   const page = f.page ?? 0;
