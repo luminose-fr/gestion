@@ -73,6 +73,15 @@ describe('NORMATIF — la recette', () => {
     expect(ecartsRecette(SOURCE)).toEqual([]);
   });
 
+  it('NORMATIF — règle 7 : gestion n’a ni journal d’invocation ni traces, en production comme en recette (S4, 30/11/2026)', () => {
+    const avecJournaux = SOURCE.replace('[observability.logs]\nenabled = true\ninvocation_logs = false\n', '');
+    expect(avecJournaux).not.toBe(SOURCE);
+    expect(ecartsRecette(avecJournaux)).toEqual([
+      'racine : invocation_logs doit valoir false (observability.logs) — ils gardent l’adresse IP',
+      'recette : invocation_logs doit valoir false (observability.logs) — ils gardent l’adresse IP',
+    ]);
+  });
+
   it('tant que les identifiants ne sont pas reportés, la cible est refusée — et dit pourquoi', () => {
     const ecarts = ecartsRecette(VIERGE);
     expect(ecarts).toHaveLength(2);

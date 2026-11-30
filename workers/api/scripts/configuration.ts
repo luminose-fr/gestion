@@ -273,6 +273,13 @@ export const ecartsRecette = (source: string): string[] => {
     if (!UUID.test(b.databaseId)) ecarts.push(`${binding} : database_id « ${b.databaseId} » n’est pas un identifiant (wrangler d1 create ${nom})`);
     if (idsProduction.has(b.databaseId)) ecarts.push(`${binding} : database_id est celui d’une base de la PRODUCTION`);
   }
+  // Règle 7, coupure des journaux de gestion (§14.6, point 8 ; phase S4, 30/11/2026) : un journal
+  // d'invocation garde l'adresse IP et la géolocalisation de qui appelle la console. Les journaux
+  // écrits par le code — des codes, jamais des valeurs — restent.
+  for (const [nom, o] of [['racine', prod.observabilite], ['recette', r.observabilite]] as const) {
+    if (o.journauxDInvocation) ecarts.push(`${nom} : invocation_logs doit valoir false (observability.logs) — ils gardent l’adresse IP`);
+    if (o.traces) ecarts.push(`${nom} : observability.traces doit rester désactivé — les traces portent les mêmes attributs`);
+  }
   return ecarts;
 };
 

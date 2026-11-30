@@ -4134,6 +4134,23 @@ Sur la fiche, « Effacer cette personne… » (`clients/effacement.ts`, migratio
 6. **Les durées dites à l'écran** : l'historique de D1 (Time Travel), 7 jours sur le plan
    gratuit ; les sauvegardes, 30 jours.
 
+#### 14.13.4 Les journaux, l'export, le stockage du navigateur
+
+Inspectés le 30/11/2026.
+
+1. **Le journal d'invocation de gestion est coupé** (§14.6, point 8), en production comme en
+   recette, et les traces avec lui : `[observability.logs] invocation_logs = false` et
+   `[observability.traces] enabled = false` à la racine de `workers/api/wrangler.toml`, dont la
+   recette hérite. `configuration.ts` refuse un déploiement de recette qui les rallumerait. Les
+   journaux écrits par le code restent : des codes d'incident, jamais une valeur.
+2. **Les familles de la base des clients** journalisent par un code (`clients-commun.ts`),
+   `/api/portes` compris depuis ce jour. Le gestionnaire général, qui écrit l'exception entière,
+   ne sert plus que l'éditorial.
+3. **L'export** (`/api/export`) ne lit que la base éditoriale ; un test suit ses imports (règle 1).
+4. **Le stockage du navigateur** ne porte rien de la base des clients : le thème, la barre repliée,
+   les durées des actions IA, les contenus éditoriaux en attente d'envoi, et l'heure d'un
+   rechargement. Aucune réponse des routes ne se met en cache (`Cache-Control: no-store`).
+
 ## 15. La console des clients — NORMATIF
 
 > **v0.1, proposition** — en attente de la relecture de Florent. Les routes du §15.3 sont

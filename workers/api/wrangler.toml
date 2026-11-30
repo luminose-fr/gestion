@@ -41,6 +41,17 @@ routes = [
 [observability]
 enabled = true
 
+# Règle 7 (SPEC §14.2) et §14.6, point 8 : les journaux écrits par le code restent — des codes,
+# jamais des valeurs —, mais pas le journal d'invocation, qui garde l'adresse IP et la
+# géolocalisation de qui appelle la console, ni les traces, qui portent les mêmes attributs.
+# Coupés le 30/11/2026 (phase S4). La recette en hérite ; configuration.ts le vérifie avant tout déploiement.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
 # Où l'on est (SPEC §14.8) : l'origine acceptée pour une écriture n'est que
 # celle de cet environnement, et la console n'affiche aucun bandeau.
 # La racine EST la production. Elle ne déclare pas la base des clients
