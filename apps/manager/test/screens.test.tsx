@@ -589,7 +589,9 @@ describe('espace Réglages', () => {
   it('une ligne par fournisseur ; une clé posée ne montre son champ qu’après « Modifier la clé »', () => {
     const { container, getAllByText, getByLabelText, queryByLabelText, getByText } = render(<SettingsSpace {...(props as any)} section="providers" />);
     const lignes = container.querySelectorAll('ul > li');
-    expect(lignes.length).toBe((props as any).providers.length);
+    // Plus une : le client OAuth de Google, dans la même liste (Connexions, 30/11/2026).
+    expect(lignes.length).toBe((props as any).providers.length + 1);
+    expect(container.textContent).toContain('Google Agenda');
     const posee = (props as any).providers.find((p: any) => p.configured);
     const libre = (props as any).providers.find((p: any) => !p.configured);
     expect(queryByLabelText(`Clé de ${posee.label}`)).toBeNull();

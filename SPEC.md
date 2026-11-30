@@ -1174,7 +1174,7 @@ troisième n'est qu'une URL de base posée sur le second — OpenRouter expose l
 fournisseur de plus n'a obligé à réimplémenter personne.
 
 `anthropic` (v2.33) appelle l'API Messages d'Anthropic en direct, avec une clé de la
-Console (`ANTHROPIC_API_KEY`, ou Réglages → Fournisseurs). Raison d'être : les crédits
+Console (`ANTHROPIC_API_KEY`, ou Réglages → Connexions). Raison d'être : les crédits
 API mensuels de l'offre Max ne se dépensent qu'avec une clé de l'organisation Console
 liée à l'abonnement. Ce qui le distingue, et que l'appelant ne voit pas :
 

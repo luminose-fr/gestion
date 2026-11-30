@@ -21,6 +21,7 @@ import { ReservationReglages } from './ReservationReglages';
 import { SecuriteReglages } from './SecuriteReglages';
 import { MessagesReglages } from './MessagesReglages';
 import { AgendaReglages } from './AgendaReglages';
+import { LigneClientGoogle } from './ClientGoogle';
 import * as Api from '../../services/apiService';
 import * as AiService from '../../services/aiService';
 import { ConfirmModal } from '../CommonModals';
@@ -957,7 +958,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                 const cle = providers.find(p => p.id === groupe.id);
                                 // Un adaptateur sans clé ET sans modèle n'est pas un choix
                                 // qu'on hésite à faire : c'est du bruit. Il reste dans
-                                // « Clés des fournisseurs », qui est sa place.
+                                // Console › Connexions, qui est sa place.
                                 if (!cle?.configured && groupe.models.length === 0) return null;
                                 return (
                                     <div key={groupe.id}>
@@ -1504,7 +1505,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                         )}
                                     </select>
                                     <p className="mt-1.5 text-micro text-second">
-                                        Par où passe l'appel. Sa clé se pose dans « Clés des fournisseurs ».
+                                        Par où passe l'appel. Sa clé se pose dans Console › Connexions.
                                     </p>
                                 </div>
 
@@ -1702,7 +1703,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                     );
                 })()}
 
-                {/* ─── CLÉS DES FOURNISSEURS ─── */}
+                {/* ─── CONNEXIONS : les clés des fournisseurs, et le client OAuth de Google ─── */}
                 {section === 'providers' && (
                     <div className="space-y-4 animate-fade-in">
                         <p className="text-sm leading-relaxed text-second max-w-3xl">
@@ -1799,6 +1800,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                         </li>
                                     );
                                 })}
+                                <LigneClientGoogle />
                             </ul>
                         )}
                     </div>

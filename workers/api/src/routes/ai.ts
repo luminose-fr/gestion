@@ -44,7 +44,7 @@ const resolve = async (providerId: string, env: Env): Promise<AIProvider> => {
   if (!apiKey) {
     throw new Refus(
       `Aucune clé configurée pour le fournisseur « ${providerId} ». ` +
-      `Renseignez-la dans Réglages → Fournisseurs.`,
+      `Renseignez-la dans Réglages → Connexions.`,
       409,
     );
   }
@@ -233,7 +233,7 @@ ai.post('/image', async (c) => {
   if (!apiKey) {
     throw new Refus(
       'Les illustrations passent par OpenRouter, et aucune clé n’est configurée pour lui. '
-      + 'Renseignez-la dans Réglages → Fournisseurs.',
+      + 'Renseignez-la dans Réglages → Connexions.',
       409,
     );
   }

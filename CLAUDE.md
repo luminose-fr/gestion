@@ -91,7 +91,7 @@ interdits à toute session :
   message dans `error`, **rien dans les journaux**. Le message doit passer par `error`
   et non par `detail`, parce que c'est `error` qu'affichent `aiService` et `apiService` ;
   servi en 500 avec `error: 'Erreur interne'`, le conseil le plus utile de l'application
-  (« Renseignez-la dans Réglages → Fournisseurs ») ne s'est jamais affiché. Un `throw`
+  (« Renseignez-la dans Réglages → Connexions ») ne s'est jamais affiché. Un `throw`
   nu reste réservé aux vraies pannes : 500, et la trace part dans les journaux — sans
   quoi l'indicateur qui devrait réveiller quelqu'un se déclenche pour tout, donc pour
   rien.

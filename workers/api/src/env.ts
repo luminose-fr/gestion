@@ -152,7 +152,7 @@ export type Env = {
   /**
    * Qonto, pour les factures brouillon des séances (décision du 29/11/2026).
    * La clé d'API (`identifiant:clé-secrète`) se pose de préférence dans
-   * Réglages → Fournisseurs, comme celles des modèles ; cette variable n'est
+   * Réglages → Connexions, comme celles des modèles ; cette variable n'est
    * que le repli d'un `wrangler secret put`.
    *
    * Hors production, gestion ne parle qu'au bac à sable de Qonto, qui exige en

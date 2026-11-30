@@ -37,7 +37,11 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'models',    groupe: 'Rédaction IA', label: 'Modèles',            sousTitre: 'Le catalogue, rangé par adaptateur',     icon: Cpu },
     { id: 'presets',   groupe: 'Rédaction IA', label: 'Modèle par usage',   sousTitre: 'Quel modèle sert quel travail',          icon: Crosshair },
     { id: 'mesures',   groupe: 'Rédaction IA', label: 'Coûts et durées',    sousTitre: 'Ce que chaque action consomme, et en combien de temps', icon: Gauge },
-    { id: 'providers', groupe: 'Rédaction IA', label: 'Clés des fournisseurs', sousTitre: 'Écriture seule — rien ne revient',     icon: KeyRound },
+    // « Connexions » (30/11/2026, demande de Florent) : les clés des fournisseurs
+    // ont quitté Rédaction IA quand Qonto les a rejointes, et le client OAuth de
+    // Google y est venu d'Agenda Google. L'identifiant reste `providers` : les
+    // adresses d'avant mènent toujours ici.
+    { id: 'providers', groupe: 'Console', label: 'Connexions', sousTitre: 'Les accès aux services tiers : IA, Qonto, Google. Écriture seule — rien ne revient', icon: KeyRound },
     { id: 'etat',      groupe: 'Console', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
     { id: 'securite',  groupe: 'Console', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
     { id: 'quotas',    groupe: 'Console', label: 'Hébergement', sousTitre: 'La consommation du jour, face au plan gratuit', icon: Cloud },

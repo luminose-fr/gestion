@@ -100,7 +100,7 @@ describe('refus explicites', () => {
    * Le message doit arriver dans `error`, PAS dans `detail` — c'est `error`
    * que `aiService` affiche. Servi en 500 avec `error: 'Erreur interne'`,
    * le message le plus utile de l'application (« Renseignez-la dans
-   * Réglages → Fournisseurs ») ne s'affichait jamais : Florent lisait
+   * Réglages → Connexions ») ne s'affichait jamais : Florent lisait
    * « Erreur interne » et n'avait aucun moyen de savoir quoi faire.
    *
    * Et pas un 5xx : une clé manquante n'est pas une panne. Confondre les deux
@@ -111,7 +111,7 @@ describe('refus explicites', () => {
     env.OPENAI_API_KEY = undefined;
     const res = await call('/api/ai/chat', { modelId: 'm-sans-cle', messages: [{ role: 'user', content: 'x' }] });
     expect(res.status).toBe(409);
-    expect((await json(res)).error).toContain('Réglages → Fournisseurs');
+    expect((await json(res)).error).toContain('Réglages → Connexions');
   });
 
   it('échoue clairement si la colonne provider ne correspond à aucun adaptateur', async () => {
@@ -403,7 +403,7 @@ describe('POST /api/ai/image', () => {
   it('dit où poser la clé OpenRouter quand elle manque', async () => {
     const res = await call('/api/ai/image', demande());
     expect(res.status).toBe(409);
-    expect((await json(res)).error).toContain('Réglages → Fournisseurs');
+    expect((await json(res)).error).toContain('Réglages → Connexions');
   });
 
   it('les trois modèles d’avant sont amorcés au catalogue, comme modèles d’image', async () => {

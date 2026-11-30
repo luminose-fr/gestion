@@ -5,7 +5,7 @@
  * qui disait quoi faire restait enterré dans `detail`, que personne ne lit.
  * Le cas du fournisseur a été réparé sur place ; le même défaut a survécu sur
  * la clé manquante, et il s'est vu au pire endroit — le message le plus utile
- * de toute l'application (« Renseignez-la dans Réglages → Fournisseurs »)
+ * de toute l'application (« Renseignez-la dans Réglages → Connexions »)
  * était le seul à ne jamais s'afficher.
  *
  * D'où ce type. Le statut et le message voyagent AVEC l'erreur, si bien que

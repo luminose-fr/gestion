@@ -2,7 +2,8 @@
  * Réglages → Agenda Google (SPEC §14.12).
  *
  * Trois temps, une fois : poser l'identifiant et le secret du client OAuth
- * (créé par Florent dans Google Cloud), partir chez Google autoriser gestion,
+ * (créé par Florent dans Google Cloud) — depuis le 30/11/2026 dans Console ›
+ * Connexions (`ClientGoogle.tsx`) —, partir chez Google autoriser gestion,
  * revenir ici relié. Le secret ne revient jamais : l'écran ne dit que « posé »,
  * et le compte connecté.
  *
@@ -10,7 +11,7 @@
  */
 import React, { useState } from 'react';
 import { CalendarCheck, Unlink } from 'lucide-react';
-import { Bouton, Carte, Champ, TitreSection } from '../ui';
+import { Bouton, Carte, TitreSection } from '../ui';
 import * as Clients from '../../services/clientsService';
 import { Avis, CLASSES_SELECT, EtatLecture, messageDe, useLecture } from '../Clients/commun';
 
@@ -77,29 +78,11 @@ const ChoixDesAgendas: React.FC = () => {
 
 export const AgendaReglages: React.FC = () => {
   const lecture = useLecture(() => Clients.lireAgenda(), []);
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
   const [refus, setRefus] = useState<string | null>(null);
-  const [enCours, setEnCours] = useState(false);
   const [issue] = useState(issueDeLAdresse);
 
   if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} />;
   const etat = lecture.donnees;
-
-  const poser = async () => {
-    setEnCours(true);
-    setRefus(null);
-    try {
-      await Clients.poserClientAgenda(clientId.trim(), clientSecret.trim());
-      setClientId('');
-      setClientSecret('');
-      await lecture.recharger();
-    } catch (e) {
-      setRefus(messageDe(e));
-    } finally {
-      setEnCours(false);
-    }
-  };
 
   const oublier = async () => {
     try { await Clients.oublierAgenda(); await lecture.recharger(); } catch (e) { setRefus(messageDe(e)); }
@@ -125,28 +108,17 @@ export const AgendaReglages: React.FC = () => {
           )}
           {etat.relie && <Bouton intention="secondaire" taille="petit" onClick={oublier}><Unlink /> Oublier l’autorisation</Bouton>}
         </div>
+        {refus && <Avis ton="erreur">{refus}</Avis>}
       </Carte>
 
       {etat.relie && <ChoixDesAgendas />}
 
-      <Carte densite="contenu" rythme>
-        <TitreSection
-          as="h3"
-          titre="Le client OAuth"
-          sousTitre={etat.clientPose
-            ? 'Posé. Le remplacer oublie l’autorisation : il faudra reconnecter l’agenda.'
-            : 'Créé dans Google Cloud (Identifiants → ID client OAuth → Application Web). Rien ne revient de ces champs une fois posés.'}
-        />
-        <Champ id="agenda-client-id" label="ID client" autoComplete="off" value={clientId} onChange={(e) => setClientId((e.target as HTMLInputElement).value)} />
-        <Champ id="agenda-client-secret" label="Code secret du client" type="password" autoComplete="off" value={clientSecret}
-          onChange={(e) => setClientSecret((e.target as HTMLInputElement).value)} />
-        {refus && <Avis ton="erreur">{refus}</Avis>}
-        <div className="flex justify-end">
-          <Bouton intention="principale" taille="petit" disabled={enCours || clientId.trim().length < 10 || clientSecret.trim().length < 10} onClick={poser}>
-            {enCours ? 'Enregistrement…' : 'Poser le client'}
-          </Bouton>
-        </div>
-      </Carte>
+      {!etat.clientPose && (
+        <Avis ton="neutre">
+          Avant de relier l’agenda, posez le client OAuth de Google dans{' '}
+          <a href="#reglages/providers" className="font-semibold underline">Console › Connexions</a>.
+        </Avis>
+      )}
     </div>
   );
 };

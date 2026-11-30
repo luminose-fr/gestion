@@ -353,7 +353,7 @@ describe('explorateur par adaptateur', () => {
     const appels = stubOpenRouter({ anthropic: ANTHROPIC });
     const res = await call('/api/models/catalogue/anthropic');
     expect(res.status).toBe(409);
-    expect((await json(res)).error).toContain('Réglages → Fournisseurs');
+    expect((await json(res)).error).toContain('Réglages → Connexions');
     expect(appels.some(a => a.url.includes('anthropic.com'))).toBe(false);
   });
 
