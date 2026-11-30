@@ -1,7 +1,7 @@
 ---
 type: fact
 statut: actif
-revu: 2026-08
+revu: 2026-11
 expose: public
 ---
 
@@ -11,7 +11,8 @@ Journées collectives récurrentes, portées par la dynamique de groupe. Encaiss
 (les stages en groupe passent par Stripe ; les séances individuelles par Stancer).
 
 Questionnaire de santé **obligatoire** — voir `../cadre-deontologique.md`.
-Précédé d'une **rencontre de 20 minutes offerte** — voir `rencontre.md`.
+Précédé d'un **entretien préalable de 20 minutes, offert** — c'est le nom que prend la
+rencontre pour une inscription en groupe avec breathwork ; voir `rencontre.md`.
 
 ## Indicateur avancé
 
