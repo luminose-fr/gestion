@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { resoudre } from '../scripts/configuration.ts';
 import { lireConfiguration, wrangler } from '../essai/cible.ts';
 import { planEffacement, type Retires } from '../src/clients/effacement.ts';
-import { dechiffrer, empreinteCle, enTexte, lireCle, litteral } from './commun.ts';
+import { cibleDuFichier, dechiffrer, empreinteCle, enTexte, lireCle, litteral } from './commun.ts';
 
 const args = process.argv.slice(2);
 const option = (nom: string) => { const i = args.indexOf(nom); return i >= 0 ? args[i + 1] : undefined; };
@@ -48,7 +48,7 @@ try {
   const rejouer = option('--rejouer');
   if (rejouer && rejouer !== 'recette' && rejouer !== 'production') throw new Error('--rejouer recette ou --rejouer production.');
 
-  const cle = lireCle(false);
+  const cle = lireCle(cibleDuFichier(fichier), false);
   console.log(`Clé ${empreinteCle(cle)}.`);
   const sql = dechiffrer(cle, readFileSync(fichier)).toString('utf8');
 

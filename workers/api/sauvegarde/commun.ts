@@ -3,7 +3,7 @@
  * `sauvegarder.ts` et `restaurer.ts` partagent : la clé, le format, le dossier.
  *
  * Le chiffrement : AES-256-GCM, la clé dans un fichier de la VM
- * (`~/.luminose-sauvegarde.cle`, droits 600), jamais dans le dépôt ni dans
+ * (`~/.luminose-sauvegarde-<cible>.cle`, droits 600, une par cible), jamais dans le dépôt ni dans
  * Cloudflare. Sans elle, une sauvegarde ne se lit pas : Florent en garde une
  * copie dans son gestionnaire de mots de passe. Le contenu est d'abord
  * compressé (gzip), puis chiffré.
@@ -20,7 +20,18 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 const MAGIE = Buffer.from('LUMSAUV1');
 
-export const FICHIER_CLE = process.env.LUMINOSE_SAUVEGARDE_CLE ?? join(homedir(), '.luminose-sauvegarde.cle');
+export type CibleSauvegarde = 'recette' | 'production';
+/**
+ * Une clé par cible (30/11/2026) : celle de la recette, qui ne garde que des
+ * données fictives, ne doit pas ouvrir les sauvegardes de la production.
+ */
+export const fichierCle = (cible: CibleSauvegarde) => join(homedir(), `.luminose-sauvegarde-${cible}.cle`);
+/** La cible d'une sauvegarde, lue dans son nom : `luminose-clients-<cible>-AAAAMMJJ-HHMM…`. */
+export const cibleDuFichier = (fichier: string): CibleSauvegarde => {
+  const m = /luminose-clients-(recette|production)-\d{8}-\d{4}/.exec(fichier);
+  if (!m) throw new Error('Le nom du fichier ne dit pas sa cible (luminose-clients-recette-… ou luminose-clients-production-…).');
+  return m[1] as CibleSauvegarde;
+};
 /** Sous ~/Shared/Sites, le seul dossier que la VM partage avec le Mac (~/Sites) : hors de tout dépôt, et dans les sauvegardes du Mac. */
 export const DOSSIER = process.env.LUMINOSE_SAUVEGARDES ?? join(homedir(), 'Shared', 'Sites', 'Sauvegardes', 'luminose-clients');
 /** Ce que l'écran d'effacement annonce (§14.13.3) : une sauvegarde vit trente jours. */
@@ -29,14 +40,15 @@ export const JOURS_GARDES = 30;
 /**
  * La clé, créée au premier usage. Elle n'est jamais affichée : seule son
  * empreinte l'est, pour reconnaître la bonne. Florent la copie lui-même
- * (`cat ~/.luminose-sauvegarde.cle`) dans son gestionnaire de mots de passe.
+ * (`cat ~/.luminose-sauvegarde-production.cle`) dans son gestionnaire de mots de passe.
  */
-export const lireCle = (creerSiAbsente: boolean): Buffer => {
+export const lireCle = (cible: CibleSauvegarde, creerSiAbsente: boolean): Buffer => {
+  const FICHIER_CLE = fichierCle(cible);
   if (!existsSync(FICHIER_CLE)) {
     if (!creerSiAbsente) throw new Error(`Aucune clé de sauvegarde (${FICHIER_CLE}). Sans elle, rien ne se déchiffre.`);
     writeFileSync(FICHIER_CLE, randomBytes(32).toString('base64') + '\n', { mode: 0o600 });
     chmodSync(FICHIER_CLE, 0o600);
-    console.log(`Clé de sauvegarde créée : ${FICHIER_CLE}. Copiez-la dans votre gestionnaire de mots de passe : sans elle, les sauvegardes sont illisibles.`);
+    console.log(`Clé de sauvegarde de la ${cible} créée : ${FICHIER_CLE}. Copiez-la dans votre gestionnaire de mots de passe : sans elle, les sauvegardes sont illisibles.`);
   }
   const cle = Buffer.from(readFileSync(FICHIER_CLE, 'utf8').trim(), 'base64');
   if (cle.length !== 32) throw new Error(`${FICHIER_CLE} ne contient pas une clé de 32 octets en base64.`);

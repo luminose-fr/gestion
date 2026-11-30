@@ -32,7 +32,7 @@ try {
   if (!base) throw new Error(`La ${cible} ne déclare pas de base des clients (CLIENTS) : rien à sauvegarder.`);
   verifierSurLeCompte({ nom: base.databaseName, id: base.databaseId });
 
-  const cle = lireCle(true);
+  const cle = lireCle(cible, true);
   const temp = mkdtempSync(join(tmpdir(), 'sauvegarde-clients-'));
   try {
     // Le schéma d'abord, les données ensuite : l'export d'un seul tenant range chaque table avec

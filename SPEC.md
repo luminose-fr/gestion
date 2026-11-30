@@ -4092,9 +4092,12 @@ Deux scripts, sur la VM (`workers/api/sauvegarde/`), `source ~/.cf-luminose` d'a
    dans `~/Shared/Sites/Sauvegardes/luminose-clients/` (le dossier partagé avec le Mac, hors de
    tout dépôt). Le texte en clair ne vit que dans un dossier temporaire. Les sauvegardes de plus
    de **30 jours** d'une cible sont retirées.
-2. **La clé** est un fichier de la VM, `~/.luminose-sauvegarde.cle` (droits 600), créé au premier
-   usage, jamais affiché : les scripts n'en montrent que l'empreinte. **Florent en garde une copie
-   dans son gestionnaire de mots de passe** : sans elle, aucune sauvegarde ne se lit.
+2. **Une clé par cible** : `~/.luminose-sauvegarde-recette.cle` et
+   `~/.luminose-sauvegarde-production.cle` sur la VM (droits 600), créées au premier usage, jamais
+   affichées : les scripts n'en montrent que l'empreinte. La clé de la recette n'ouvre pas les
+   sauvegardes de la production (30/11/2026). **Florent garde une copie de celle de la production
+   dans son gestionnaire de mots de passe** : sans elle, aucune de ces sauvegardes ne se lit. La
+   restauration lit la cible dans le nom du fichier.
 3. **Restaurer** : `npm run restauration -w workers/api -- <fichier> --rejouer <cible>` déchiffre,
    charge dans une base D1 **locale, neuve et jetable**, rejoue les effacements de la base vivante
    que la sauvegarde ne porte pas (les instructions mêmes du Worker, `planEffacement`), puis compare
