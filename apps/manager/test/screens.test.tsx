@@ -28,6 +28,7 @@ import { SETTINGS_SECTIONS } from '../components/Settings/sections';
 import { PERSONAS_NAV } from '../components/Settings/apercus';
 import { AI_ACTION_CATALOG } from '@luminose/editorial';
 import { LoginPage } from '../components/LoginPage';
+import { PontAppMac } from '../components/PontAppMac';
 import CalendarView from '../components/CalendarView';
 import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
@@ -1138,6 +1139,18 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
 describe('écrans autonomes', () => {
   it('LoginPage se monte', () => {
     expect(() => render(<LoginPage onLoginSuccess={noop} />)).not.toThrow();
+  });
+
+  // Retour anticipé : monté sans demande (l'erreur) et avec une demande (l'attente, puis la connexion).
+  it('PontAppMac se monte, sans demande et avec', async () => {
+    expect(() => render(<PontAppMac />)).not.toThrow();
+    cleanup();
+    window.history.replaceState(null, '', `/app-mac?defi=${'a'.repeat(43)}&etat=${'b'.repeat(22)}`);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+    const vue = render(<PontAppMac />);
+    await waitFor(() => expect(vue.container.querySelector('input')).not.toBeNull());
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
   });
 
   it('CalendarView se monte, y compris sans contenu', () => {

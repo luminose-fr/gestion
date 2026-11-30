@@ -135,6 +135,10 @@ npm run contexte -w packages/corpus
 
 Tout le reste — `install`, `build`, `deploy`, `wrangler` — appartient à la VM.
 
+**Une exception : l'app Mac** (`apps/mac/`, SPEC §17) se construit sur le Mac, par
+`apps/mac/construire.sh` et `swift test`. Une app Mac ne se construit que sur un Mac, et
+SwiftPM n'écrit rien dans `node_modules`.
+
 ## Déploiement
 
 `./scripts/deploy.sh` : tests et typecheck bloquants, puis corpus embarqué, puis migrations

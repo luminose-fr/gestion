@@ -1,4 +1,4 @@
-# SPEC v3.2 — gestion.luminose.fr
+# SPEC v3.5 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -209,6 +209,11 @@
 > route de vérification (`POST /v1/questionnaires/lien`) et la page d'essai de la recette, sur
 > une origine à elle (`essai-recette.luminose.fr`), arrivent au §14.5 ; le critère de sortie de
 > S2b s'en complète (§14.11).
+> **v3.5 (30/11/2026)** : l'app Mac (§17). Florent veut une vraie app macOS pour remplacer
+> Notion au quotidien, et des données hors ligne, celles des clients comprises. L'app se connecte
+> par un pont de la console (`/app-mac`, `POST /auth/app/code`, `POST /auth/app/echange`) ; sa
+> copie hors ligne est chiffrée et s'ouvre par Touch ID ; la règle 5 du §15.2 est levée pour
+> elle seule, à ces conditions.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4193,6 +4198,8 @@ sert qu'en local et en recette, sur des données fictives.
 5. **Rien de la base des clients n'est gardé par le navigateur** : ni `localStorage`, ni
    `sessionStorage`, ni IndexedDB, ni cache de service. Toutes les routes de ce chapitre
    répondent `Cache-Control: no-store`. Un test parcourt le code du front et le vérifie.
+   L'app Mac seule y fait exception, à ses conditions : copie chiffrée, ouverte par Touch ID,
+   effacée à la déconnexion (§17.3, v3.5).
 6. **L'agenda ne se modifie que par ses décisions** (§14.4). Poser, déplacer, remettre une séance
    à « prévue » passent par l'écriture unique ; un chevauchement est refusé, **y compris à
    Florent**. Lui seul passe outre la fenêtre et les horaires, pas l'agenda. Annuler écrit le
@@ -4552,6 +4559,80 @@ emporte ses entretiens. L'export général ne les porte pas (règle 3).
 | **E1** | La route, le retrait des identifiants, le prompt et sa fixture, la table, en local avec un enregistrement d'essai | Un entretien fictif de 20 minutes donne un résumé proposé ; les tests du §16.7 passent |
 | **E2** | La carte « Entretien » de la fiche, la ligne d'Aujourd'hui, en recette | Florent dépose un enregistrement d'essai et garde le résumé |
 | **E3** | En production, avec la base des clients (après S4) | — |
+
+## 17. L'app Mac (v3.5, 30/11/2026) — NORMATIF
+
+> Demandé par Florent le 30/11/2026 : « développer l'app macOS (et pas un raccourci vers
+> gestion.luminose.fr) pour remplacer mon Notion ». **Tranché par Florent le même jour** : pas
+> encore de compte Apple Developer, « ça viendra » ; **des données hors ligne, y compris celles
+> des clients** — « je veux que ça aille vite et si je n'ai aucun réseau, c'est bien d'avoir des
+> données hors ligne ». Ce second choix lève, pour l'app Mac seule et aux conditions du §17.3, la
+> règle 5 du §15.2 (« rien de la base des clients n'est gardé par le navigateur ») ; elle reste
+> entière pour la console web.
+
+### 17.1 Ce qu'elle est
+
+Une app SwiftUI native, `apps/mac/`, qui parle à la même API que la console, sans rien changer
+à ses routes métier. Elle porte la **pratique** — Aujourd'hui, Agenda, Clients, la séance et ses
+notes, Paiements, Stages — et ce que Notion porte encore pour Florent : les fiches et les
+séances. L'éditorial (Contenus, Corpus) et Réglages restent dans la console web, que l'app ouvre
+d'un clic. Elle se construit **sur le Mac**, avec Xcode (`apps/mac/construire.sh`) : c'est
+l'exception à la règle de la VM (CLAUDE.md), parce qu'une app Mac ne se construit que sur un Mac,
+et parce que SwiftPM n'écrit rien dans `node_modules`.
+
+### 17.2 La connexion : un pont par la console
+
+1. **L'app ne saisit ni mot de passe ni clé.** Elle ouvre `/app-mac?defi=…&etat=…` de son
+   environnement dans une feuille de Safari (`ASWebAuthenticationSession`, cookies partagés avec
+   Safari). La console y fait sa connexion habituelle, Touch ID compris, ou trouve sa session
+   déjà ouverte. Sans compte Apple Developer, c'est le seul chemin vers la clé d'accès : une clé
+   liée à `gestion.luminose.fr` ne répond en natif qu'à une app déclarée par ce domaine.
+2. **PKCE.** L'app tire un vérificateur aléatoire et n'envoie que son empreinte (SHA-256,
+   base64url : le « défi »). La page, connectée, demande `POST /auth/app/code { defi }` et rend
+   le code à `luminose-gestion://connexion?code=…&etat=…`. L'app vérifie `etat`, puis
+   `POST /auth/app/echange { code, verificateur }` rend `{ jeton, expireLe, deuxFacteurs }`.
+3. **Le code** est signé (clé de session, usage séparé par un préfixe), vit **deux minutes**,
+   ne sert **qu'une fois** (son empreinte entre dans `auth_revocations`), et ne vaut rien sans
+   le vérificateur. Un échec rend 401 sans dire pourquoi. Aucune table nouvelle.
+4. **Le jeton vaut ce que valait la session de la page**, pas plus : sans clé d'accès, `af` est
+   absent et les données des clients restent fermées (§14.13.1). Il dure 24 heures, comme toute
+   session ; l'app le présente en `X-Session-Token`, n'envoie pas d'`Origin` (client natif :
+   la vérification d'origine des écritures ne la concerne pas, et `Sec-Fetch-Site` est absent),
+   et le révoque par `POST /auth/logout` à la déconnexion.
+5. **Le jeton est gardé dans le trousseau du Mac**, jamais dans un fichier.
+
+### 17.3 Le hors-ligne
+
+1. **Ce qui est gardé** : ce que l'app a lu — Aujourd'hui, l'agenda de la période chargée, les
+   fiches et séances ouvertes —, pour s'ouvrir tout de suite et se lire sans réseau. Le réseau,
+   quand il est là, rafraîchit derrière ; l'écran dit l'heure de la dernière mise à jour.
+2. **Chiffré au repos** : un seul fichier par environnement, dans le conteneur de l'app
+   (`~/Library/Application Support/Luminose/`), chiffré en AES-256-GCM (CryptoKit). La clé est
+   tirée au premier lancement et rangée dans le trousseau ; elle ne quitte jamais le Mac.
+3. **Ouvert par Touch ID** : l'app demande Touch ID (ou le mot de passe du Mac) à l'ouverture et
+   après 15 minutes en arrière-plan, avant de déchiffrer quoi que ce soit.
+4. **Effacé à la déconnexion** : la copie, sa clé et le jeton partent ensemble. Une copie de
+   plus de **30 jours** sans rafraîchissement est effacée à l'ouverture.
+5. **Les écritures sans réseau** se mettent en file, dans la même copie chiffrée, et partent au
+   retour du réseau, dans l'ordre. Une note part avec la version lue (§15.2, règle 7) : si elle
+   a changé entre-temps, l'app montre les deux et Florent choisit ; rien ne s'écrase. **Poser ou
+   déplacer un rendez-vous exige le réseau** : l'agenda se décide sur le serveur (§14.4), et un
+   créneau pris hors ligne pourrait l'être aussi par le site.
+6. **Ce qui n'est jamais gardé** : les réponses d'un questionnaire et les enregistrements
+   d'entretien. Ils se lisent en ligne seulement.
+7. **Plus tard**, avec un compte Apple Developer : la clé de la copie passe dans le trousseau
+   protégé par la biométrie (Secure Enclave), et l'app se signe et se notarise pour s'installer
+   comme une autre.
+
+### 17.4 Phasage
+
+| # | Étape | Critère de sortie |
+| :--- | :--- | :--- |
+| **M1** | Le pont (§17.2), l'app qui se connecte et montre Aujourd'hui et l'Agenda en lecture, la copie chiffrée, en recette | Florent ouvre l'app, se connecte par Touch ID, voit sa journée de recette, puis la revoit Wi-Fi coupé |
+| **M2** | La séance : notes, réalisée, payée, poser le suivant ; la file hors ligne | Une note écrite Wi-Fi coupé part au retour du réseau |
+| **M3** | Clients : recherche, fiche, nouvelle fiche | L'entretien de 20 minutes se fait dans l'app |
+| **M4** | Paiements, Stages, la prochaine séance dans la barre des menus, les notifications | — |
+| **M5** | En production, avec la base des clients (après S4) ; Notion en lecture seule | — |
 
 ## Annexe A — Schéma D1
 

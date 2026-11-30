@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { PontAppMac } from './components/PontAppMac';
 import { ErreurEcran } from './components/ErreurEcran';
 import { surveillerLesMorceaux } from './lib/rechargement';
 import './index.css';
@@ -18,6 +19,7 @@ surveillerLesMorceaux();
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <ErreurEcran><App /></ErreurEcran>
+    {/* La page du pont de l'app Mac vit à part : elle n'a besoin de rien de la console (SPEC §17.2). */}
+    <ErreurEcran>{window.location.pathname === '/app-mac' ? <PontAppMac /> : <App />}</ErreurEcran>
   </React.StrictMode>
 );

@@ -1,0 +1,4 @@
+.build/
+construit/
+*.xcodeproj/xcuserdata/
+.swiftpm/

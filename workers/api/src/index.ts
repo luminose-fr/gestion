@@ -43,6 +43,7 @@ import { montage } from './routes/montage';
 import { veille } from './routes/veille';
 import { lancerVeille } from './veille';
 import { originesAcceptees } from './environnement';
+import { emettreCode, echangerCode } from './pont-app';
 import { environnement } from './routes/environnement';
 import { clients } from './routes/clients';
 import { portes } from './routes/portes';
@@ -229,6 +230,24 @@ app.post('/auth/logout', async (c) => {
   ]);
   c.header('Set-Cookie', cookieSession(c.req.url, '', 0));
   return c.json({ success: true });
+});
+
+// ── Le pont de l'app Mac (SPEC §17.2) ───────────────────────────────────
+// La page de la console, déjà connectée, demande un code pour l'app ; l'app
+// l'échange contre son propre jeton, qu'elle présente en `X-Session-Token`.
+const DemandeCode = z.object({ defi: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+app.use('/auth/app/code', requireSession);
+app.post('/auth/app/code', async (c) => {
+  const lu = DemandeCode.safeParse(await c.req.json().catch(() => null));
+  if (!lu.success) return c.json({ error: 'Demande de l’app illisible. Relancez la connexion depuis l’app.' }, 400);
+  return c.json({ code: await emettreCode(c.env, lu.data.defi, c.get('deuxFacteurs') === true, Date.now()) });
+});
+const DemandeEchange = z.object({ code: z.string().min(1).max(2000), verificateur: z.string().min(43).max(128) });
+app.post('/auth/app/echange', async (c) => {
+  const lu = DemandeEchange.safeParse(await c.req.json().catch(() => null));
+  const fait = lu.success ? await echangerCode(c.env, lu.data.code, lu.data.verificateur, Date.now()) : { ok: false as const };
+  if (!fait.ok) return c.json({ error: 'Connexion de l’app refusée. Relancez-la depuis l’app.' }, 401);
+  return c.json({ jeton: fait.jeton, expireLe: fait.expireLe, deuxFacteurs: fait.deuxFacteurs });
 });
 
 // ── Routes ───────────────────────────────────────────────────────────────
