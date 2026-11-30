@@ -4618,8 +4618,10 @@ et parce que SwiftPM n'écrit rien dans `node_modules`.
    a changé entre-temps, l'app montre les deux et Florent choisit ; rien ne s'écrase. **Poser ou
    déplacer un rendez-vous exige le réseau** : l'agenda se décide sur le serveur (§14.4), et un
    créneau pris hors ligne pourrait l'être aussi par le site.
-6. **Ce qui n'est jamais gardé** : les réponses d'un questionnaire et les enregistrements
-   d'entretien. Ils se lisent en ligne seulement.
+6. **Les questionnaires sont gardés, tous** : Florent, le 30/11/2026, « tout hors ligne ». Les
+   réponses entrent dans la même copie chiffrée que le reste, lues par la route qui leur est
+   propre (§15.2, règle 4), jamais par une liste. **Ce qui n'est jamais gardé** : les
+   enregistrements d'entretien, dont ni l'audio ni la transcription ne sont conservés (§16).
 7. **Plus tard**, avec un compte Apple Developer : la clé de la copie passe dans le trousseau
    protégé par la biométrie (Secure Enclave), et l'app se signe et se notarise pour s'installer
    comme une autre.
@@ -4629,7 +4631,7 @@ et parce que SwiftPM n'écrit rien dans `node_modules`.
 | # | Étape | Critère de sortie |
 | :--- | :--- | :--- |
 | **M1** | Le pont (§17.2), l'app qui se connecte et montre Aujourd'hui et l'Agenda en lecture, la copie chiffrée, en recette | Florent ouvre l'app, se connecte par Touch ID, voit sa journée de recette, puis la revoit Wi-Fi coupé |
-| **M2** | La séance : notes, réalisée, payée, poser le suivant ; la file hors ligne | Une note écrite Wi-Fi coupé part au retour du réseau |
+| **M2** | La séance : notes, réalisée, payée, poser le suivant ; les questionnaires ; la file hors ligne | Une note écrite Wi-Fi coupé part au retour du réseau |
 | **M3** | Clients : recherche, fiche, nouvelle fiche | L'entretien de 20 minutes se fait dans l'app |
 | **M4** | Paiements, Stages, la prochaine séance dans la barre des menus, les notifications | — |
 | **M5** | En production, avec la base des clients (après S4) ; Notion en lecture seule | — |
