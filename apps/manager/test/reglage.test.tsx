@@ -85,27 +85,40 @@ describe('un morceau périmé après un déploiement', () => {
 
 import * as ClientsMessages from '../services/clientsService';
 import { MessagesReglages } from '../components/Settings/MessagesReglages';
+import { MISE_EN_PAGE_DEFAUT } from '@luminose/pratique';
 import { waitFor } from '@testing-library/react';
 
 describe('Réglages › Messages', () => {
   const MESSAGE = { cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 2, objet: 'Rappel', corps: 'Bonjour ', modifieLe: 1 };
 
   it('un champ s’insère, l’aperçu le remplit, l’enregistrement part avec la version lue', async () => {
-    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE] });
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 0, modifieLe: null } });
     const ecrire = vi.spyOn(ClientsMessages, 'ecrireMessage').mockResolvedValue({ cle: 'seance_rappel', version: 3 });
-    const { getByText, getByLabelText, container } = render(<MessagesReglages />);
+    const { getByText, getAllByText, getByLabelText, container } = render(<MessagesReglages />);
     await waitFor(() => expect(getByText('Rappel avant le rendez-vous')).toBeTruthy());
     const zone = getByLabelText('Texte') as HTMLTextAreaElement;
     zone.setSelectionRange(zone.value.length, zone.value.length);
     fireEvent.click(getByText('Prénom'));
     expect(zone.value).toBe('Bonjour {{prenom}}');
-    fireEvent.click(getByText('Aperçu'));
+    fireEvent.click(getAllByText('Aperçu')[0]);
     // L'aperçu est l'e-mail lui-même, dans le gabarit Luminose.
-    const apercu = container.querySelector('iframe')?.getAttribute('srcdoc') ?? '';
+    const apercu = [...container.querySelectorAll('iframe')].pop()?.getAttribute('srcdoc') ?? '';
     expect(apercu).toContain('Bonjour Camille');
     expect(apercu).toContain('luminose-logo');
     expect(container.textContent).toContain('1 modification non enregistrée');
     fireEvent.click(getByText('Enregistrer'));
     await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance_rappel', 'Rappel', 'Bonjour {{prenom}}', 2));
+  });
+
+  it('la mise en page : visible d’emblée, modifiée, elle habille l’aperçu et s’enregistre avec sa version', async () => {
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 3, modifieLe: 1 } });
+    const ecrire = vi.spyOn(ClientsMessages, 'ecrireMiseEnPage').mockResolvedValue({ version: 4 });
+    const { getByText, getByLabelText, container } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('Mise en page commune')).toBeTruthy());
+    fireEvent.change(getByLabelText('Signature : titre'), { target: { value: 'Accompagnement' } });
+    expect(container.querySelector('iframe')?.getAttribute('srcdoc')).toContain('Accompagnement');
+    expect(container.textContent).toContain('1 modification non enregistrée');
+    fireEvent.click(getByText('Enregistrer'));
+    await waitFor(() => expect(ecrire).toHaveBeenCalledWith({ ...MISE_EN_PAGE_DEFAUT, signatureTitre: 'Accompagnement' }, 3));
   });
 });

@@ -3,7 +3,7 @@
  * console montre — la même fonction, donc les mêmes garanties.
  */
 import { describe, it, expect } from 'vitest';
-import { composerCourriel } from '../src/courriel.ts';
+import { composerCourriel, lireMiseEnPage, MISE_EN_PAGE_DEFAUT } from '../src/courriel.ts';
 
 const modele = {
   objet: 'Votre rendez-vous du {{quand}}',
@@ -51,5 +51,24 @@ describe('composerCourriel', () => {
 
   it('l’aperçu de la boîte de réception est la première phrase', () => {
     expect(composerCourriel(modele, valeurs).html).toMatch(/display:none[^>]*>Bonjour Camille,<\/div>/);
+  });
+
+  it('la mise en page réglée remplace la signature et l’accent ; une ligne vide disparaît', () => {
+    const { html } = composerCourriel(modele, valeurs, { ...MISE_EN_PAGE_DEFAUT, signatureTitre: 'Titre <réglé>', couleur: '#335B3E', mention: '' });
+    expect(html).toContain('Titre &lt;réglé&gt;');
+    expect(html).toContain('border-top:4px solid #335B3E');
+    expect(html).not.toContain('Psychopraticien');
+  });
+});
+
+describe('lireMiseEnPage', () => {
+  it('rien, ou du JSON abîmé : la mise en page par défaut', () => {
+    expect(lireMiseEnPage(null)).toEqual(MISE_EN_PAGE_DEFAUT);
+    expect(lireMiseEnPage('{pas du json')).toEqual(MISE_EN_PAGE_DEFAUT);
+  });
+
+  it('un champ invalide reprend sa valeur par défaut, les autres restent', () => {
+    const lue = lireMiseEnPage(JSON.stringify({ couleur: 'red', lienAdresse: 'javascript:x', signatureNom: 'Florent' }));
+    expect(lue).toEqual({ ...MISE_EN_PAGE_DEFAUT, signatureNom: 'Florent' });
   });
 });

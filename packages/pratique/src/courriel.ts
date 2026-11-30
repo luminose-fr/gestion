@@ -16,20 +16,70 @@
  * site, et une largeur de 560 px qui se resserre seule sur un téléphone.
  */
 
-/** Les couleurs du site (luminose.fr, `_sass`) : le violet du logo, ses fonds. */
+/** Les couleurs fixes du gabarit ; l'accent, lui, se règle (`MiseEnPage.couleur`). */
 const C = {
   page: '#F4EFF9',
   carte: '#FFFFFF',
   filet: '#E8DEF6',
   texte: '#231A2E',
   second: '#6B6180',
-  marque: '#613F7F',
 } as const;
+
+/**
+ * Ce que Florent règle de la mise en page (Réglages › Pratique › Messages ›
+ * Mise en page, demande du 30/11/2026 : « il faut un moyen de la consulter et
+ * de la modifier »). Des champs, pas du HTML : la structure d'un e-mail
+ * (tableaux, styles en ligne) est fragile, et une balise oubliée casserait tous
+ * les messages à la fois.
+ */
+export type MiseEnPage = {
+  /** Le violet du logo par défaut : liseré de la carte, liens, nom signé. */
+  couleur: string;
+  signatureNom: string;
+  signatureTitre: string;
+  /** Une ligne de plus sous la signature (adresse, téléphone) ; vide : rien. */
+  mention: string;
+  lienTexte: string;
+  lienAdresse: string;
+};
+
+export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
+  couleur: '#613F7F',
+  signatureNom: 'Florent Jaouali',
+  signatureTitre: 'Psychopraticien transpersonnel · Luminose',
+  mention: '',
+  lienTexte: 'luminose.fr',
+  lienAdresse: 'https://www.luminose.fr',
+};
+
+const COULEUR = /^#[0-9A-Fa-f]{6}$/;
+const ADRESSE = /^https:\/\/[^\s"'<>]+$/;
+
+/**
+ * La mise en page rangée (du JSON, versionné avec les modèles), relue sans
+ * confiance : un champ absent ou invalide reprend sa valeur par défaut. Un
+ * e-mail doit partir même si le réglage a été abîmé.
+ */
+export const lireMiseEnPage = (json: string | null | undefined): MiseEnPage => {
+  let brut: Record<string, unknown> = {};
+  try { brut = json ? JSON.parse(json) : {}; } catch { brut = {}; }
+  const texte = (k: keyof MiseEnPage, max: number) =>
+    typeof brut[k] === 'string' && (brut[k] as string).length <= max ? (brut[k] as string).trim() : MISE_EN_PAGE_DEFAUT[k];
+  const couleur = texte('couleur', 7);
+  const lienAdresse = texte('lienAdresse', 300);
+  return {
+    couleur: COULEUR.test(couleur) ? couleur : MISE_EN_PAGE_DEFAUT.couleur,
+    signatureNom: texte('signatureNom', 120),
+    signatureTitre: texte('signatureTitre', 200),
+    mention: texte('mention', 300),
+    lienTexte: texte('lienTexte', 120),
+    lienAdresse: lienAdresse === '' || ADRESSE.test(lienAdresse) ? lienAdresse : MISE_EN_PAGE_DEFAUT.lienAdresse,
+  };
+};
 
 const POLICE = "Figtree, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 const POLICE_TITRE = "Fraunces, Georgia, 'Times New Roman', serif";
 const LOGO = 'https://www.luminose.fr/images/luminose-logo-hz@2x.png';
-const SITE = 'https://www.luminose.fr';
 
 const echapper = (t: string) =>
   t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -42,9 +92,9 @@ const remplir = (gabarit: string, valeurs: Record<string, string>) =>
  * par un champ, au milieu d'une phrase : sans cela, certains clients le
  * laisseraient inerte. La ponctuation finale reste hors du lien.
  */
-const lier = (html: string) =>
+const lier = (html: string, couleur: string) =>
   html.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)»]/g, (url) =>
-    `<a href="${url}" style="color:${C.marque};text-decoration:underline;word-break:break-all">${url}</a>`);
+    `<a href="${url}" style="color:${couleur};text-decoration:underline;word-break:break-all">${url}</a>`);
 
 /** Les paragraphes : un par bloc séparé d'une ligne vide, comme Florent les écrit. */
 const paragraphes = (corps: string) => corps.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -55,16 +105,26 @@ const paragraphes = (corps: string) => corps.split(/\n\s*\n/).map((p) => p.trim(
  * tel quel (c'est la version que lisent les clients sans HTML). Un champ
  * inconnu reste visible (`{{nom}}`) plutôt que de disparaître en silence.
  */
-export const composerCourriel = (modele: { objet: string | null; corps: string }, valeurs: Record<string, string>) => {
+export const composerCourriel = (
+  modele: { objet: string | null; corps: string }, valeurs: Record<string, string>, miseEnPage: MiseEnPage = MISE_EN_PAGE_DEFAUT,
+) => {
+  const m = lireMiseEnPage(JSON.stringify(miseEnPage));
   const echappees = Object.fromEntries(Object.entries(valeurs).map(([k, v]) => [k, echapper(v)]));
   const objet = remplir(modele.objet ?? '', valeurs).trim();
-  const blocs = paragraphes(modele.corps).map((p) => lier(remplir(echapper(p), echappees).replace(/\n/g, '<br>')));
+  const blocs = paragraphes(modele.corps).map((p) => lier(remplir(echapper(p), echappees).replace(/\n/g, '<br>'), m.couleur));
   // L'aperçu de la boîte de réception : la première phrase, pas le texte de remplacement du logo.
   const entree = remplir(paragraphes(modele.corps)[0] ?? '', valeurs).replace(/\s+/g, ' ').slice(0, 140);
-  return { objet, texte: remplir(modele.corps, valeurs), html: habiller(objet, entree, blocs) };
+  return { objet, texte: remplir(modele.corps, valeurs), html: habiller(objet, entree, blocs, m) };
 };
 
-const habiller = (objet: string, entree: string, blocs: string[]) => {
+const habiller = (objet: string, entree: string, blocs: string[], m: MiseEnPage) => {
+  const site = m.lienAdresse || MISE_EN_PAGE_DEFAUT.lienAdresse;
+  const pied = [
+    m.signatureNom && `<span style="font-family:${POLICE_TITRE};font-size:15px;color:${m.couleur}">${echapper(m.signatureNom)}</span>`,
+    m.signatureTitre && echapper(m.signatureTitre),
+    m.mention && echapper(m.mention),
+    m.lienTexte && m.lienAdresse && `<a href="${echapper(m.lienAdresse)}" style="color:${C.second};text-decoration:underline">${echapper(m.lienTexte)}</a>`,
+  ].filter(Boolean).join('<br>\n');
   const p = `margin:0 0 16px 0;font-family:${POLICE};font-size:16px;line-height:1.6;color:${C.texte}`;
   const corps = blocs.map((b) => `<p style="${p}">${b}</p>`).join('\n');
   return `<!DOCTYPE html>
@@ -82,15 +142,13 @@ const habiller = (objet: string, entree: string, blocs: string[]) => {
 <tr><td align="center" style="padding:32px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
 <tr><td align="center" style="padding:0 0 24px 0">
-<a href="${SITE}" style="text-decoration:none"><img src="${LOGO}" width="180" height="60" alt="Luminose" style="display:block;border:0;width:180px;height:60px;font-family:${POLICE_TITRE};font-size:24px;color:${C.marque}"></a>
+<a href="${echapper(site)}" style="text-decoration:none"><img src="${LOGO}" width="180" height="60" alt="Luminose" style="display:block;border:0;width:180px;height:60px;font-family:${POLICE_TITRE};font-size:24px;color:${m.couleur}"></a>
 </td></tr>
-<tr><td style="background-color:${C.carte};border:1px solid ${C.filet};border-top:4px solid ${C.marque};border-radius:12px;padding:32px 32px 16px 32px">
+<tr><td style="background-color:${C.carte};border:1px solid ${C.filet};border-top:4px solid ${m.couleur};border-radius:12px;padding:32px 32px 16px 32px">
 ${corps}
 </td></tr>
 <tr><td align="center" style="padding:24px 16px 0 16px;font-family:${POLICE};font-size:13px;line-height:1.6;color:${C.second}">
-<span style="font-family:${POLICE_TITRE};font-size:15px;color:${C.marque}">Florent Jaouali</span><br>
-Psychopraticien transpersonnel · Luminose<br>
-<a href="${SITE}" style="color:${C.second};text-decoration:underline">luminose.fr</a>
+${pied}
 </td></tr>
 </table>
 </td></tr>

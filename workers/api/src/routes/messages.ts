@@ -5,13 +5,38 @@
  */
 import { z } from 'zod';
 import { baseClients } from '../clients/base';
-import { CLES_MESSAGES, ecrireMessage, lireMessages } from '../clients/messages';
+import { CLES_MESSAGES, ecrireMessage, ecrireMiseEnPage, lireMessages } from '../clients/messages';
 import { Refus } from '../refus';
 import { famille, corps, valider } from './clients-commun';
 
 export const messages = famille();
 
-messages.get('/', async (c) => c.json({ messages: await lireMessages(baseClients(c.env)) }));
+messages.get('/', async (c) => c.json(await lireMessages(baseClients(c.env))));
+
+const PERIMEE = 'Ce message a été modifié entre-temps : rechargez la page pour voir la version enregistrée.';
+
+/**
+ * La mise en page commune. Déclarée avant `/:cle` : sinon `mise-en-page` y
+ * serait lu comme une clé de message, et refusé.
+ */
+const MiseEnPage = z.strictObject({
+  miseEnPage: z.strictObject({
+    couleur: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'La couleur s’écrit #RRVVBB.'),
+    signatureNom: z.string().trim().max(120),
+    signatureTitre: z.string().trim().max(200),
+    mention: z.string().trim().max(300),
+    lienTexte: z.string().trim().max(120),
+    lienAdresse: z.union([z.literal(''), z.string().trim().max(300).regex(/^https:\/\/[^\s"'<>]+$/, 'L’adresse du lien commence par https://.')]),
+  }),
+  version: z.number().int().min(0),
+});
+
+messages.put('/mise-en-page', async (c) => {
+  const { miseEnPage, version } = await corps(c, MiseEnPage);
+  const nouvelle = await ecrireMiseEnPage(baseClients(c.env), miseEnPage, version, Date.now());
+  if (nouvelle === null) throw new Refus(PERIMEE, 409);
+  return c.json({ version: nouvelle });
+});
 
 const Ecriture = z.strictObject({
   objet: z.string().trim().min(1).max(200),
@@ -23,6 +48,6 @@ messages.put('/:cle', async (c) => {
   const { cle } = valider(z.strictObject({ cle: z.enum(CLES_MESSAGES) }), { cle: c.req.param('cle') });
   const { objet, corps: texte, version } = await corps(c, Ecriture);
   const nouvelle = await ecrireMessage(baseClients(c.env), cle, objet, texte, version, Date.now());
-  if (nouvelle === null) throw new Refus('Ce message a été modifié entre-temps : rechargez la page pour voir la version enregistrée.', 409);
+  if (nouvelle === null) throw new Refus(PERIMEE, 409);
   return c.json({ cle, version: nouvelle });
 });

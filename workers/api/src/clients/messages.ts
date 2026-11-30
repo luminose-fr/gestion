@@ -8,6 +8,7 @@
  * que d'effacer en silence. Un modèle ne porte personne : aucune donnée de
  * client ici.
  */
+import { lireMiseEnPage, type MiseEnPage } from '@luminose/pratique';
 import { newId } from '../db';
 
 /** Les messages que gestion sait envoyer, dans l'ordre où ils arrivent dans une relation. */
@@ -37,19 +38,30 @@ export const MESSAGES = [
 export type CleMessage = (typeof MESSAGES)[number]['cle'];
 export const CLES_MESSAGES = MESSAGES.map((m) => m.cle) as [CleMessage, ...CleMessage[]];
 
+/**
+ * La mise en page commune (le gabarit qui habille tous les messages) se range
+ * avec eux, sous cette clé : même table, mêmes versions, même refus d'une
+ * version périmée. Son corps est du JSON (`MiseEnPage`), relu sans confiance.
+ */
+export const CLE_MISE_EN_PAGE = 'mise_en_page';
+
 type Ligne = { cle: string; version: number; objet: string | null; corps: string; updated_at: number };
 
-/** La version courante de chaque message, en une instruction. Un message jamais écrit rend `null`. */
+/** La version courante de chaque message et de la mise en page, en une instruction. Un message jamais écrit rend `null`. */
 export const lireMessages = async (db: D1Database) => {
   const { results } = await db.prepare(`
     SELECT m.cle, m.version, m.objet, m.corps, m.updated_at FROM messages_modeles m
     WHERE m.canal = 'email' AND m.deleted_at IS NULL
       AND m.version = (SELECT MAX(x.version) FROM messages_modeles x WHERE x.cle = m.cle AND x.canal = 'email' AND x.deleted_at IS NULL)`).all<Ligne>();
   const parCle = new Map(results.map((l) => [l.cle, l]));
-  return MESSAGES.map((m) => {
-    const l = parCle.get(m.cle);
-    return { ...m, variables: [...m.variables], version: l ? Number(l.version) : 0, objet: l?.objet ?? '', corps: l?.corps ?? '', modifieLe: l ? Number(l.updated_at) : null };
-  });
+  const page = parCle.get(CLE_MISE_EN_PAGE);
+  return {
+    messages: MESSAGES.map((m) => {
+      const l = parCle.get(m.cle);
+      return { ...m, variables: [...m.variables], version: l ? Number(l.version) : 0, objet: l?.objet ?? '', corps: l?.corps ?? '', modifieLe: l ? Number(l.updated_at) : null };
+    }),
+    miseEnPage: { valeurs: lireMiseEnPage(page?.corps), version: page ? Number(page.version) : 0, modifieLe: page ? Number(page.updated_at) : null },
+  };
 };
 
 /**
@@ -57,7 +69,7 @@ export const lireMessages = async (db: D1Database) => {
  * écrit). Une instruction : l'insertion ne se fait que sous cette condition.
  */
 export const ecrireMessage = async (
-  db: D1Database, cle: CleMessage, objet: string, corps: string, versionLue: number, maintenant: number,
+  db: D1Database, cle: CleMessage | typeof CLE_MISE_EN_PAGE, objet: string | null, corps: string, versionLue: number, maintenant: number,
 ): Promise<number | null> => {
   const r = await db.prepare(`
     INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
@@ -66,3 +78,7 @@ export const ecrireMessage = async (
     .bind(newId(), cle, versionLue, objet, corps, maintenant).run();
   return r.meta.changes === 1 ? versionLue + 1 : null;
 };
+
+/** Une nouvelle version de la mise en page, aux mêmes conditions qu'un message. */
+export const ecrireMiseEnPage = (db: D1Database, valeurs: MiseEnPage, versionLue: number, maintenant: number) =>
+  ecrireMessage(db, CLE_MISE_EN_PAGE, null, JSON.stringify(valeurs), versionLue, maintenant);

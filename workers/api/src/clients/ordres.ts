@@ -7,13 +7,14 @@
  * moment, et ne se range nulle part.
  */
 import { messageEmail, type MessageEmail, type SorteOrdre } from '@luminose/contrat';
-import { composerCourriel } from '@luminose/pratique';
+import { composerCourriel, lireMiseEnPage } from '@luminose/pratique';
 import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
 import { ouvrirAlerte, alerteBorne } from './alertes';
 import { lireIdentite, destinataireDepuis } from './sensible';
 import { messageDeSeance } from './messages-seances';
+import { CLE_MISE_EN_PAGE } from './messages';
 
 export type NouvelOrdre = {
   sorte: SorteOrdre;
@@ -150,11 +151,14 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     }
 
     // Revérifier que l'ordre a encore lieu d'être, et composer le message — en un aller-retour.
-    const [modeleLu, identiteLue] = await db.batch([
+    const [modeleLu, identiteLue, miseEnPageLue] = await db.batch([
       db.prepare(`
         SELECT objet, corps FROM messages_modeles
         WHERE cle = ?1 AND canal = 'email' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(o.modele_cle ?? ''),
       lireIdentite(db, o.objet_type === 'questionnaire' ? o.objet_id : ''),
+      db.prepare(`
+        SELECT corps FROM messages_modeles
+        WHERE cle = ?1 AND canal = 'email' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(CLE_MISE_EN_PAGE),
     ]);
     // Une séance (confirmation, rappel, annulation) : relue au départ — toujours dans l'état
     // attendu, à la même révision — et ses valeurs composées depuis la séance et la fiche.
@@ -181,7 +185,8 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       continue;
     }
     const modele = modeleLu.results?.[0] as { objet: string | null; corps: string } | undefined;
-    const compose = modele ? composer(modele, { prenom: vu.destinataire.prenom, ...valeurs }) : null;
+    const miseEnPage = lireMiseEnPage((miseEnPageLue.results?.[0] as { corps?: string } | undefined)?.corps);
+    const compose = modele ? composer(modele, { prenom: vu.destinataire.prenom, ...valeurs }, miseEnPage) : null;
     const message: MessageEmail | null = compose && compose.objet ? {
       ordre: o.id,
       type: 'message.email',

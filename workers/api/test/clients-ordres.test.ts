@@ -103,6 +103,15 @@ describe('remettre : le message composé au départ, et détourné hors producti
     expect(appels[0].corps.objet).not.toMatch(/Recette/);
   });
 
+  it('la mise en page réglée habille le message remis', async () => {
+    executer(base, `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
+      VALUES ('p1', 'mise_en_page', 'email', 1, NULL, '{"couleur":"#335B3E","signatureNom":"Florent","signatureTitre":"Titre réglé","mention":"","lienTexte":"luminose.fr","lienAdresse":"https://www.luminose.fr"}', 0, 0)`);
+    await unOrdre();
+    await relever();
+    expect(appels[0].corps.html).toContain('Titre réglé');
+    expect(appels[0].corps.html).toContain('border-top:4px solid #335B3E');
+  });
+
   it('une valeur insérée est échappée dans le HTML', () => {
     const { html } = composer({ objet: 'O', corps: 'Bonjour {{prenom}}' }, { prenom: '<b>Zoé</b>' });
     expect(html).toContain('>Bonjour &lt;b&gt;Zoé&lt;/b&gt;</p>');

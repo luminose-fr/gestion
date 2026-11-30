@@ -782,6 +782,22 @@ describe('Les réglages de la réservation', () => {
     expect((await appeler('PUT', '/api/messages/inconnu', { objet: 'x', corps: 'y', version: 0 })).status).toBe(400);
   });
 
+  it('la mise en page commune : celle par défaut d’abord ; une écriture versionnée ; une couleur ou une adresse fausse → 400', async () => {
+    const avant = (await json(await appeler('GET', '/api/messages'))).miseEnPage;
+    expect(avant.version).toBe(0);
+    expect(avant.valeurs.signatureNom).toBe('Florent Jaouali');
+    const page = { ...avant.valeurs, signatureTitre: 'Accompagnement · Luminose', couleur: '#335B3E' };
+    const ecrire = (miseEnPage: unknown, version: number) => appeler('PUT', '/api/messages/mise-en-page', { miseEnPage, version });
+    expect((await json(await ecrire(page, 0))).version).toBe(1);
+    expect((await ecrire(page, 0)).status).toBe(409);
+    expect((await ecrire({ ...page, couleur: 'violet' }, 1)).status).toBe(400);
+    expect((await ecrire({ ...page, lienAdresse: 'javascript:alert(1)' }, 1)).status).toBe(400);
+    const apres = (await json(await appeler('GET', '/api/messages')));
+    expect(apres.miseEnPage).toMatchObject({ version: 1, valeurs: { signatureTitre: 'Accompagnement · Luminose', couleur: '#335B3E' } });
+    // La mise en page n'est pas un message : les quatre restent quatre.
+    expect(apres.messages).toHaveLength(4);
+  });
+
   it('renomme un type, et range les types en un lot (retours du 28/11, §2.6)', async () => {
     expect((await appeler('PATCH', `/api/reservation/types/${TYPES.seance}`, { libelle: 'Séance individuelle' })).status).toBe(200);
     expect((await appeler('PATCH', `/api/reservation/types/${TYPES.seance}`, { libelle: '  ' })).status).toBe(400);

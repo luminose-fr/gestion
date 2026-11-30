@@ -13,4 +13,5 @@ export { creneauxLibres, verifierCreneau } from './creneaux.ts';
 export type { TypeDeSeance, Plage, Horaires, Occupation, DemandeDeCreneaux, VerdictDeCreneau } from './creneaux.ts';
 export { quiPrevenir } from './attente.ts';
 export type { CreneauLibere, SeanceEnAttente, ReglagesAttente } from './attente.ts';
-export { composerCourriel } from './courriel.ts';
+export { composerCourriel, lireMiseEnPage, MISE_EN_PAGE_DEFAUT } from './courriel.ts';
+export type { MiseEnPage } from './courriel.ts';
