@@ -1247,7 +1247,7 @@ function App() {
 
   if (checkingAuth) {
     return (
-      <div className="h-screen flex items-center justify-center bg-fond">
+      <div className="h-dvh flex items-center justify-center bg-fond">
         <Patience titre="Vérification de la session" />
       </div>
     );
@@ -1322,7 +1322,9 @@ function App() {
 
   return (
     <SlotsBandeauContext.Provider value={slotsBandeau}>
-    <div className="flex flex-col h-screen">
+    {/* `h-dvh`, pas `h-screen` : sur l'iPhone, 100vh vaut la hauteur barre de Safari repliée : la page dépassait sous la barre, et la
+        navigation du bas finissait dessous (retours du 30/11/2026). La hauteur dynamique suit la barre. */}
+    <div className="flex flex-col h-dvh">
     {/* Au-dessus de tout, barre latérale comprise : il ne s'efface jamais (SPEC §14.8). */}
     <BandeauEnvironnement nom={nomEnvironnement} />
     <div className="flex flex-1 min-h-0 bg-fond text-second font-sans transition-colors duration-200 overflow-hidden border-t border-bord">
