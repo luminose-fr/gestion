@@ -7,6 +7,7 @@
  *   POST    /v1/questionnaires/lien      → PortePublique.lienQuestionnaire
  *   GET     /v1/reservation/creneaux     → PortePublique.creneaux   (phase R1)
  *   POST    /v1/reservation              → PortePublique.reserver   (phase R1)
+ *   POST    /v1/newsletter               → PortePublique.newsletter (§14.12)
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
  *   POST    /service/v1/confirmations    → PorteService.confirmation
  *
@@ -25,13 +26,13 @@
 import type { Env } from './env.ts';
 import { introuvable, journaliser, panne } from './reponses.ts';
 import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
-import { porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX } from './publique.ts';
+import { porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER } from './publique.ts';
 import { porterService } from './service.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
 
 export type { Env } from './env.ts';
 
-const PUBLIQUES = { '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION } as const;
+const PUBLIQUES = { '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER } as const;
 
 export default {
   async fetch(requete: Request, env: Env): Promise<Response> {

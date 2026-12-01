@@ -22,6 +22,7 @@ import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
 import { confirmation } from './service';
 import { creneaux, reserver } from './reservation';
+import { inscrireNewsletter } from './newsletter';
 
 /** Les codes qu'une entrée lève. Le texte d'une erreur levée par S2a n'en sort pas. */
 export type CodePanne = 'porte.panne' | 'porte.non_reliee' | 'porte.non_configuree' | 'porte.suite';
@@ -80,6 +81,15 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
       const { reponse, suite } = await reserver(this.env, envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
       return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** L'adresse part chez Make dans la réponse ; gestion n'en garde rien (newsletter.ts). */
+  async newsletter(envoi: unknown): Promise<Reponse> {
+    try {
+      return await inscrireNewsletter(this.env, envoi);
     } catch (erreur) {
       return panne(erreur);
     }

@@ -144,6 +144,13 @@ export type Env = {
    * les envoie par Brevo. Absente, les SMS restent `prevu` et rien ne casse.
    */
   MAKE_WEBHOOK_MESSAGE_SMS?: string;
+  /**
+   * L'adresse du webhook Make qui inscrit une adresse à la lettre d'information
+   * dans Brevo (`POST /v1/newsletter`, SPEC §14.12 point 2). FACULTATIVE :
+   * absente, la porte répond `ferme` à une inscription, et rien d'autre ne
+   * change.
+   */
+  MAKE_WEBHOOK_CONTACT_BREVO?: string;
 
   /**
    * Hors production, l'adresse vers laquelle tout e-mail est détourné

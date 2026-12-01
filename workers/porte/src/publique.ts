@@ -14,7 +14,7 @@
 import {
   invalide, refuser, valider, champPiegeRempli, reponseSansDonnee, reponseReserver, reponseCreneaux,
   questionnaire as schemaQuestionnaire, lienQuestionnaire as schemaLien, reservation as schemaReservation,
-  lectureCreneaux, type PortePublique, type Reponse,
+  lectureCreneaux, inscriptionNewsletter, type PortePublique, type Reponse,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
 import { entetesPublics, origineAdmise, origineARendre, originesAdmises } from './cors.ts';
@@ -27,7 +27,7 @@ export const DELAI_MS = 10_000;
 
 export type RoutePublique = {
   /** La clé de la limite de fréquence ; jamais le nom d'une table. */
-  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation';
+  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter';
   limiteur: (env: Env) => Limiteur | undefined;
   piege: boolean;
   schema: Parameters<typeof valider>[0];
@@ -76,6 +76,20 @@ export const CRENEAUX: RoutePublique = {
   schema: lectureCreneaux,
   appeler: (g, lecture) => g.creneaux(lecture),
   reponse: reponseCreneaux,
+};
+
+/**
+ * `POST /v1/newsletter` (SPEC §14.12, point 2) : l'inscription à la lettre
+ * d'information, qui remplace le formulaire de Brevo et son reCAPTCHA. La
+ * limite de fréquence et le champ piège en tiennent lieu.
+ */
+export const NEWSLETTER: RoutePublique = {
+  nom: 'newsletter',
+  limiteur: (env) => env.LIMITE_NEWSLETTER,
+  piege: true,
+  schema: inscriptionNewsletter,
+  appeler: (g, envoi) => g.newsletter(envoi),
+  reponse: reponseSansDonnee,
 };
 
 export const porterPublique = async (requete: Request, env: Env, route: RoutePublique): Promise<Response> => {

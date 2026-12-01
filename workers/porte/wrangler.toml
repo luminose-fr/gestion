@@ -130,3 +130,10 @@ simple = { limit = 60, period = 60 }
 name = "LIMITE_RESERVATIONS"
 namespace_id = "2614"
 simple = { limit = 10, period = 60 }
+
+# L'inscription à la lettre d'information (§14.12, point 2) : un humain n'en fait
+# qu'une ; c'est cette limite, avec le champ piège, qui remplace reCAPTCHA.
+[[env.recette.ratelimits]]
+name = "LIMITE_NEWSLETTER"
+namespace_id = "2615"
+simple = { limit = 5, period = 60 }

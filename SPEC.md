@@ -1,4 +1,4 @@
-# SPEC v3.7 — gestion.luminose.fr
+# SPEC v3.8 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -220,6 +220,8 @@
 > **v3.7 (01/12/2026)** : les SMS, le rappel à heure fixe et les alertes de Florent (§14.6.3,
 > §14.6.4). Florent, le 01/12 : les SMS passent par **Brevo** (via Make), et non AllMySMS ; il
 > retient quatre alertes pour lui-même ; l'écran Messages, il le refera lui-même.
+> **v3.8 (01/12/2026)** : la lettre d'information passe par la porte publique
+> (`POST /v1/newsletter`, §14.5) et reCAPTCHA quitte le site — demande de Florent.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -3554,6 +3556,20 @@ consomme pas ; c'est l'état de l'objet — créneau pris, séance payée — qu
 Il voyage après le `#` de l'adresse, et dans le corps des requêtes : jamais dans une adresse
 appelée, jamais dans un journal.
 
+**S'inscrire à la lettre d'information** (v3.8, 01/12/2026). `POST /v1/newsletter`
+`{ "email": "…", "site_web": "" }` rend `{ "ok": true }` dès que Make a reçu l'adresse ; `invalide`
+(`email`, ou sans champ nommé si le piège est rempli), `ferme` (porte coupée, ou webhook
+`MAKE_WEBHOOK_CONTACT_BREVO` absent), `trop_de_demandes` (5 par minute et par adresse,
+`LIMITE_NEWSLETTER`). Elle remplace le formulaire de Brevo et son reCAPTCHA : la limite de
+fréquence et le champ piège en tiennent lieu. **Gestion n'en garde rien** : une personne inscrite à
+la lettre n'est pas une personne accompagnée ; ni fiche, ni commande, ni ordre — la base des
+clients n'est lue que pour l'interrupteur. L'adresse part tout de suite au webhook Make
+(`contact.brevo`, avec `MAKE_SECRET`), qui l'inscrit dans Brevo : la liste et les attributs
+(`ABONNE_VIA_SITE_WEB`, `OPT_IN`) sont fixés dans le scénario — « Testeurs » en recette,
+« Actualités de Luminose » en production. Si Make ne la prend pas, c'est une panne : la page le
+dit, la personne réessaie. **Hors production, l'adresse est détournée** vers `DETOURNEMENT_EMAIL`,
+comme les e-mails (§14.6) : une recette ne fait jamais d'une vraie adresse un contact Brevo.
+
 **Vérifier un lien de questionnaire** (v3.2, §14.6.1, point 1). `POST /v1/questionnaires/lien`
 `{ "reference": "…" }` rend `{ "ok": true }`, ou le refus `lien_invalide` ; `ferme` porte
 coupée ; `invalide` (`reference`) pour une forme fausse ou trop longue. Rien d'autre n'est rendu :
@@ -4097,9 +4113,8 @@ l'arriéré. Le scénario Make « Recette gestion : notification.florent -> iPho
 le webhook du secret `MAKE_WEBHOOK_NOTIFICATION_FLORENT` (posé en recette seulement), l'envoie à
 l'iPhone de Florent par l'application Make — comme le scénario du questionnaire de santé — puis
 confirme l'ordre à la porte de service. Le titre porte `[Recette]` hors production.
-2. **La newsletter sans reCAPTCHA** : faire passer l'inscription à la newsletter Brevo du site par
-   la porte publique, qui a déjà sa limite de fréquence et son champ piège, et retirer reCAPTCHA
-   de la page (une origine de service de moins, aussi pour la recette).
+2. ~~**La newsletter sans reCAPTCHA**~~ — **fait le 01/12/2026** (v3.8, §14.5, « S'inscrire à la
+   lettre ») : l'inscription passe par la porte publique, et reCAPTCHA quitte la page.
 3. **Le résumé de l'entretien de 20 minutes** : déposer le fichier audio sur une séance d'une
    fiche ; gestion le fait transcrire, en tire un résumé, et le range dans les notes de la séance.
    Aujourd'hui, Florent le fait à la main (Whisper Transcription, puis Claude). **À trancher

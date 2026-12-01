@@ -7,13 +7,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   questionnaire, confirmation, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
-  lienQuestionnaire, reponseSansDonnee,
+  lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter, contactBrevo,
   dateAvecDecalage, dateSansHeure, cle,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
-const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire } as const;
+const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));
@@ -151,5 +151,20 @@ describe('vérifier un lien de questionnaire (SPEC §14.5)', () => {
     expect(reponseSansDonnee.safeParse({ ok: true }).success).toBe(true);
     expect(reponseSansDonnee.safeParse({ ok: false, motif: 'lien_invalide' }).success).toBe(true);
     expect(reponseSansDonnee.safeParse({ ok: true, prenom: REPERE }).success).toBe(false);
+  });
+});
+
+describe('la lettre d’information (SPEC §14.5)', () => {
+  it('une adresse, et rien d’autre que le champ piège', () => {
+    expect(valider(inscriptionNewsletter, { email: 'camille.durand@example.org' }).valide).toBe(true);
+    expect(valider(inscriptionNewsletter, { email: 'pas-une-adresse' })).toEqual({ valide: false, refus: { ok: false, motif: 'invalide', champs: ['email'] } });
+    expect(valider(inscriptionNewsletter, { email: 'camille.durand@example.org', prenom: 'Camille' })).toEqual({
+      valide: false, refus: { ok: false, motif: 'invalide', champs: ['champ_inconnu'] },
+    });
+  });
+
+  it('le champ piège rempli se voit', () => {
+    expect(champPiegeRempli({ email: 'camille.durand@example.org', site_web: 'https://example.org' })).toBe(true);
+    expect(champPiegeRempli(exemple('newsletter.json'))).toBe(false);
   });
 });

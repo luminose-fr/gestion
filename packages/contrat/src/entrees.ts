@@ -31,6 +31,11 @@ export interface PortePublique {
   creneaux(lecture: unknown): Promise<Reponse>;
   /** `POST /v1/reservation` (contrat §3.1) : `{ ok: true, reference, debut, fin }`, ou un refus. */
   reserver(envoi: unknown): Promise<Reponse>;
+  /**
+   * `POST /v1/newsletter` (SPEC §14.5) : `{ ok: true }` dès que Make a reçu
+   * l'adresse, ou un refus. Gestion n'en garde rien.
+   */
+  newsletter(envoi: unknown): Promise<Reponse>;
 }
 
 export interface PorteService {

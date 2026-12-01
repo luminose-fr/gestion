@@ -36,4 +36,6 @@ export type Env = {
   LIMITE_CRENEAUX?: Limiteur;
   /** Phase R1 : 10 réservations par minute et par adresse. */
   LIMITE_RESERVATIONS?: Limiteur;
+  /** 5 inscriptions à la lettre par minute et par adresse : un humain n'en fait qu'une. */
+  LIMITE_NEWSLETTER?: Limiteur;
 };
