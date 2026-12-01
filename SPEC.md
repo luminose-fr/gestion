@@ -3827,9 +3827,11 @@ du dépôt). Ce qui s'en déduit pour la base et l'envoi :
   motif `message_coupe`, sans alerte) ; `adapte` prend son texte **s'il en a un pour ce
   canal**, sinon on passe au niveau suivant ; à la fin, le texte commun. La lecture tient dans
   la même instruction groupée qu'avant : le compte des requêtes d'un passage ne bouge pas.
-- **Les « formats » de stage** sont les types d'évènement de la console (Breathwork
-  holotropique, Méditation, Hypnose) : la maquette nommait Stage, Journée, Atelier, qui
-  n'existent pas dans la base. À reprendre si Florent veut d'autres catégories.
+- **Les stages n'ont qu'une colonne**, « Stages », quel que soit leur type (Florent,
+  01/12/2026) : le texte commun d'un message de stage vaut pour tous, et se coupe pour tous
+  (`messages_etats`, cible `commun` — permis pour les messages de stage seulement) ; un stage
+  précis peut avoir son texte, depuis son onglet Messages. La maquette prévoyait une colonne
+  par format ; la résolution lit encore `format:<type>`, qu'aucun écran n'écrit.
 - **La règle des valeurs vides** (`retirerLignesVides`, `@luminose/pratique`) : une ligne qui
   porte un champ connu et vide disparaît tout entière. Dans un SMS, sauf si elle emportait
   tout. Les champs nouveaux : `jour`, `visio`, `montant`, `lien_paiement` (vide tant que le

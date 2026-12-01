@@ -110,7 +110,8 @@ messages.put('/:cle', async (c) => {
 messages.put('/:cle/etat', async (c) => {
   const { cle } = valider(z.strictObject({ cle: z.enum(CLES_MESSAGES) }), { cle: c.req.param('cle') });
   const e = await corps(c, z.strictObject({ cible, etat: z.enum(['commun', 'adapte', 'off']) }));
-  if (e.cible === 'commun') throw new Refus('Le texte commun n’a pas d’état : coupez le message type par type.', 400);
+  // Les rendez-vous se coupent type par type ; les stages, qui n'ont qu'une colonne, se coupent sur le texte commun.
+  if (e.cible === 'commun' && messageDe(cle)!.groupe !== 'stage') throw new Refus('Le texte commun n’a pas d’état : coupez le message type par type.', 400);
   await changerEtat(baseClients(c.env), cle, e.cible, e.etat, Date.now());
   return c.json({ cle, cible: e.cible, etat: e.etat });
 });

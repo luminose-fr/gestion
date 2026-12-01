@@ -83,6 +83,15 @@ describe('les messages d’une inscription', () => {
     expect(remis.map((m) => m.objet)).toEqual(['[Recette] Du format', "[Recette] De l'évènement"]);
   });
 
+  it('la colonne « Stages » coupée : rien ne part, sauf pour un stage qui a son texte', async () => {
+    executer(base, `INSERT INTO messages_etats (cle, cible, etat, created_at, updated_at) VALUES ('inscription_annulation', 'commun', 'off', 0, 0)`);
+    await changerStatutInscription(base, 'i3', 'annulee', MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis).toHaveLength(0);
+    expect(base.query("SELECT motif FROM ordres WHERE objet_id = 'i3'")[0].motif).toBe('message_coupe');
+    expect((await messagesDeLEvenement(base, 'ev2'))!.automatiques.find((a) => a.cle === 'inscription_annulation')!.source).toBe('off');
+  });
+
   it('« Écrire aux inscrits » : une version, un e-mail par inscrit vivant ; le journal et le brouillon du stage suivant', async () => {
     const fait = await ecrireAuxInscrits(base, 'ev1', 'Infos pratiques', 'Bonjour {{prenom}},\n\nRendez-vous {{dates}}.', 0, MAINTENANT);
     expect(fait).toEqual({ version: 1, inscrits: 2 });

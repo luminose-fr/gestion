@@ -134,7 +134,7 @@ export const messagesDeLEvenement = async (db: D1Database, evenementId: string) 
       SELECT e.cle, e.cible, e.etat,
         EXISTS (SELECT 1 FROM messages_modeles m WHERE m.cle = e.cle AND m.cible = e.cible AND m.deleted_at IS NULL) AS a_texte
       FROM messages_etats e
-      WHERE e.cible = 'evenement:' || ?1 OR e.cible = (SELECT 'format:' || type FROM evenements WHERE id = ?1)`).bind(evenementId),
+      WHERE e.cible = 'evenement:' || ?1 OR e.cible = 'commun' OR e.cible = (SELECT 'format:' || type FROM evenements WHERE id = ?1)`).bind(evenementId),
     db.prepare(`
       SELECT o.id, o.modele_cle, o.etat, o.motif, o.created_at, o.premiere_remise_le, o.termine_le,
         i.id AS inscription_id, c.id AS client_id,
@@ -158,7 +158,8 @@ export const messagesDeLEvenement = async (db: D1Database, evenementId: string) 
   const source = (cle: string) => {
     const propre = lignes.find((l) => l.cle === cle && l.cible === `evenement:${e.id}`);
     const format = lignes.find((l) => l.cle === cle && l.cible === `format:${e.type}`);
-    if (propre?.etat === 'off' || (!propre?.etat && format?.etat === 'off')) return 'off';
+    const commun = lignes.find((l) => l.cle === cle && l.cible === 'commun');
+    if (propre?.etat === 'off' || (propre?.etat !== 'adapte' && (format?.etat === 'off' || commun?.etat === 'off'))) return 'off';
     if (propre?.etat === 'adapte' && Number(propre.a_texte) === 1) return 'evenement';
     if (format?.etat === 'adapte' && Number(format.a_texte) === 1) return 'format';
     return 'commun';
