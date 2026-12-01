@@ -1,4 +1,4 @@
-# SPEC v3.8 — gestion.luminose.fr
+# SPEC v3.9 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -224,6 +224,10 @@
 > retient quatre alertes pour lui-même ; l'écran Messages, il le refera lui-même.
 > **v3.8 (01/12/2026)** : la lettre d'information passe par la porte publique
 > (`POST /v1/newsletter`, §14.5) et reCAPTCHA quitte le site — demande de Florent.
+> **v3.9 (01/12/2026)** : les messages par type (§14.6.5, lot 07 de Florent) — un texte
+> commun, des textes adaptés à un type de rendez-vous, à un type de stage ou à un stage ; le
+> rappel de paiement ; le déplacement et « Prévenir la personne » ; les messages des stages et
+> « Écrire aux inscrits ». Réglages › Messages est refait d'après ses maquettes.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -3801,6 +3805,61 @@ ne porte pas. Une alerte se périme en deux heures. **Aucune donnée de santé**
 questionnaire, seulement qu'il est arrivé et de qui. L'annulation n'a pas encore d'évènement :
 aujourd'hui, seule la console annule, et Florent sait ce qu'il fait ; son réglage attend le
 chemin par lequel une personne annulera elle-même.
+
+#### 14.6.5 Les messages par type — v3.9, lot 07 de Florent (01/12/2026)
+
+Florent a repensé lui-même Réglages › Messages (`docs/refonte/07-messages-par-type.md`, hors
+du dépôt). Ce qui s'en déduit pour la base et l'envoi :
+
+- **Un texte commun, des textes adaptés.** `messages_modeles` porte une **cible** : `commun`,
+  `type:<type de séance>`, `format:<type d'évènement>`, `evenement:<évènement>` ; chaque
+  (message, canal, cible) a ses versions (migration 0013). `messages_etats` dit, pour un
+  message et une cible, `commun`, `adapte` ou `off` ; sans ligne : `commun`. Écrire le texte
+  d'une cible la rend `adapte` dans le même lot. « Supprimer ce texte adapté » remet l'état à
+  `commun` : les versions restent. Modifier le texte commun ne touche pas un texte adapté.
+- **Résolution au départ**, de la cible la plus précise à la plus générale — pour une séance,
+  son type ; pour une inscription, son évènement puis son type d'évènement ; pour un accusé de
+  réception, le type de la séance du questionnaire — : `off` arrête tout (l'ordre s'annule,
+  motif `message_coupe`, sans alerte) ; `adapte` prend son texte **s'il en a un pour ce
+  canal**, sinon on passe au niveau suivant ; à la fin, le texte commun. La lecture tient dans
+  la même instruction groupée qu'avant : le compte des requêtes d'un passage ne bouge pas.
+- **Les « formats » de stage** sont les types d'évènement de la console (Breathwork
+  holotropique, Méditation, Hypnose) : la maquette nommait Stage, Journée, Atelier, qui
+  n'existent pas dans la base. À reprendre si Florent veut d'autres catégories.
+- **La règle des valeurs vides** (`retirerLignesVides`, `@luminose/pratique`) : une ligne qui
+  porte un champ connu et vide disparaît tout entière. Dans un SMS, sauf si elle emportait
+  tout. Les champs nouveaux : `jour`, `visio`, `montant`, `lien_paiement` (vide tant que le
+  paiement en ligne n'existe pas), `coordonnees_bancaires` et `mon_telephone` (repris de la
+  mise en page, jamais écrits dans un texte), `reglement_sur_place` (vide hors sur place) ;
+  pour un stage, `evenement`, `dates`, `lieu`, `montant`, `reste_a_payer`. Les champs propres
+  à un type (« Prénom de l'enfant ») attendent les questions de la réservation : aucun type
+  n'en pose encore.
+- **La mise en page** gagne `finSms` (ajoutée à chaque SMS ; vide par défaut), `telephone` et
+  `coordonneesBancaires`.
+- **Le rappel de paiement** (`seance_paiement_rappel`, e-mail) : inscrit à J-n,
+  `rappel_paiement_avant_h` (168), à `rappel_heure`, pour une séance prévue et payante qui
+  n'est ni payée, ni en attente d'espèces, ni offerte. **La condition se réévalue au départ** :
+  une séance réglée entre-temps (état, ou paiement réussi) annule l'ordre (`deja_reglee`).
+  Coupé d'office pour les types offerts (migration 0013).
+- **Le déplacement et l'annulation** portent la case « Prévenir la personne (e-mail et SMS) »,
+  cochée par défaut, rangée sur le mouvement (`seances_mouvements.prevenir`). Après un
+  déplacement, la nouvelle révision reçoit `seance_deplacement` (e-mail et SMS) au lieu d'une
+  seconde confirmation — rien si la case était décochée — et ses rappels, toujours.
+  L'annulation part désormais aussi par SMS, si son texte existe (aucun n'est posé).
+- **Les stages** : `inscription_confirmation` quand un paiement est encaissé ;
+  `inscription_paiement_attente` quand Florent inscrit quelqu'un « par virement » (la place est
+  retenue `retenue_virement_h`) ; `inscription_annulation` quand une inscription passe à
+  annulée. Clé : `<message>:<inscription>`, une fois chacun. Au départ, l'inscription doit être
+  dans l'état attendu, et le stage à venir (sauf l'annulation).
+- **« Écrire aux inscrits »** : les infos pratiques, rangées comme une version de
+  `evenement_infos` sur la cible de l'évènement, puis un ordre par inscrit vivant (retenu,
+  payé, confirmé), clé `evenement_infos:<inscription>:<version>`. Le brouillon part du dernier
+  envoi du stage, sinon du dernier stage du même type. L'onglet Messages du stage montre la
+  source de chaque texte, le nombre d'envois et le journal (quand, quoi, à qui, état) — jamais
+  le texte envoyé.
+- **Pas encore** : « Créneau libéré » (liste d'attente), le questionnaire de santé d'un stage
+  (aucun lien de questionnaire n'existe pour une inscription), « M'envoyer un essai », le
+  journal des envois sur la fiche d'une personne.
 
 ### 14.7 Le temps
 

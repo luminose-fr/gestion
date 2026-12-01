@@ -18,7 +18,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { composerCourriel, composerSms, segmentsSms, COULEURS_ACCENT, type MiseEnPage } from '@luminose/pratique';
-import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, Secondaire, TitreCarte, FOCUS, CLASSES_TITRE_ZONE } from '../charte';
+import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, Secondaire, TitreCarte, FOCUS, CLASSES_TITRE_ZONE, CLASSES_LIBELLE, GRAISSE_MOYENNE } from '../charte';
 import { BarreEnregistrer, Positions } from '../charte/reglage';
 import { Tag } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
@@ -207,9 +207,9 @@ const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' }> = ({ d, groupe 
       <table className={cx('w-full border-collapse font-charte', groupe === 'rdv' ? 'min-w-[860px]' : 'min-w-[640px]')}>
         <thead>
           <tr className="border-t border-bord">
-            <th scope="col" className="px-5 py-2 text-left text-etiquette font-medium text-second">Message</th>
+            <th scope="col" className={`px-5 py-2 text-left text-etiquette text-second ${GRAISSE_MOYENNE}`}>Message</th>
             {colonnes.map((c) => (
-              <th key={c.cible} scope="col" className={cx('px-1 py-2 text-center align-bottom text-etiquette font-medium leading-tight text-second', groupe === 'rdv' ? 'w-[76px]' : 'w-[110px]')}>{c.libelle}</th>
+              <th key={c.cible} scope="col" className={cx('px-1 py-2 text-center align-bottom text-etiquette leading-tight text-second', GRAISSE_MOYENNE, groupe === 'rdv' ? 'w-[76px]' : 'w-[110px]')}>{c.libelle}</th>
             ))}
           </tr>
         </thead>
@@ -513,13 +513,13 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
           )}
           {canal === 'email' && (
             <div className="flex flex-col gap-1">
-              <span id={`${idObjet}-label`} className="text-secondaire font-medium text-second">Objet</span>
+              <span id={`${idObjet}-label`} className={CLASSES_LIBELLE}>Objet</span>
               <EditeurATags key={`${choisi}|objet`} id={idObjet} labelledBy={`${idObjet}-label`} uneLigne valeur={courant.objet} libelles={d.champs}
                 onChange={(objet) => poser({ ...courant, objet })} modifie={!!enService && courant.objet !== enService.objet} />
             </div>
           )}
           <div className="flex flex-col gap-1">
-            <span id={`${idCorps}-label`} className="text-secondaire font-medium text-second">{canal === 'sms' ? 'Texte du SMS' : 'Texte'}</span>
+            <span id={`${idCorps}-label`} className={CLASSES_LIBELLE}>{canal === 'sms' ? 'Texte du SMS' : 'Texte'}</span>
             <EditeurATags key={`${choisi}|${canal}`} ref={editeur} id={idCorps} labelledBy={`${idCorps}-label`} valeur={courant.corps} libelles={d.champs}
               onChange={(corps) => poser({ ...courant, corps })} className={canal === 'sms' ? '!min-h-24' : undefined}
               modifie={!!enService && courant.corps !== enService.corps} />
@@ -679,7 +679,7 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
             <TitreCarte id="mep-entete">En-tête</TitreCarte>
             <Secondaire>Le logo de Luminose, en haut de chaque e-mail : il ne se change pas d’ici.</Secondaire>
             <div className="flex flex-col gap-1.5">
-              <span id="mep-couleur" className="text-secondaire font-medium text-second">Couleur d’accent</span>
+              <span id="mep-couleur" className={CLASSES_LIBELLE}>Couleur d’accent</span>
               <div role="radiogroup" aria-labelledby="mep-couleur" className="flex flex-wrap items-center gap-2">
                 {COULEURS_ACCENT.map((c) => {
                   const on = c.valeur.toUpperCase() === page.couleur.toUpperCase();

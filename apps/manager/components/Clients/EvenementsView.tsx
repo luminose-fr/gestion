@@ -25,6 +25,7 @@ import {
   messageDe, nomComplet, useAdresse, useGardeSaisie, useLecture,
 } from './commun';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
+import { MessagesDuStage } from './MessagesDuStage';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -287,7 +288,10 @@ const LigneLecture: React.FC<{ nom: string; valeur: React.ReactNode }> = ({ nom,
 
 export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
   const lecture = useLecture(() => Clients.lireEvenement(id), [id]);
-  const [vue, setVue] = useState<'inscrits' | 'stage'>('inscrits');
+  const [vue, setVue] = useState<'inscrits' | 'stage' | 'messages'>('inscrits');
+  const [ecrire, setEcrire] = useState(false);
+  // Lot 07 : une inscription par virement retient la place et envoie « Paiement en attente ».
+  const [parVirement, setParVirement] = useState(false);
   const [edition, setEdition] = useState(false);
   const [inscrireOuvert, setInscrireOuvert] = useState(false);
   const [personne, setPersonne] = useState<FicheChoisie | null>(null);
@@ -314,8 +318,9 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
     if (!personne) return;
     setRefusInscription(null);
     try {
-      await Clients.inscrire(id, personne.id);
+      await Clients.inscrire(id, personne.id, parVirement);
       setPersonne(null);
+      setParVirement(false);
       setInscrireOuvert(false);
       await lecture.recharger();
     } catch (err) {
@@ -334,10 +339,16 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
     <div className="mx-auto flex max-w-[1150px] flex-col gap-4 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
       <Bandeau fil={{ libelle: 'Stages', href: '#stages' }} titre={e.nom}
         onglets={<OngletsBarre libelle="Vues du stage" actif={vue} onChange={(v) => { setVue(v); setEdition(false); }}
-          onglets={[{ id: 'inscrits', libelle: 'Inscrits', compte: actives.length }, { id: 'stage', libelle: 'Le stage' }]} />}
+          onglets={[{ id: 'inscrits', libelle: 'Inscrits', compte: actives.length }, { id: 'stage', libelle: 'Le stage' }, { id: 'messages', libelle: 'Messages' }]} />}
         actions={vue === 'inscrits'
           ? <Bouton onClick={() => setInscrireOuvert(true)} disabled={complet} aria-describedby={complet ? 'inscrire-complet' : undefined}>Inscrire une personne</Bouton>
-          : !edition && <Bouton intention="borde" onClick={() => setEdition(true)}>Modifier</Bouton>} />
+          : vue === 'messages' ? <Bouton onClick={() => setEcrire(true)}>Écrire aux inscrits</Bouton>
+            : !edition && <Bouton intention="borde" onClick={() => setEdition(true)}>Modifier</Bouton>} />
+
+      {vue === 'messages' && (
+        <MessagesDuStage evenementId={id} libelleType={libelleType(e.type)} inscrits={actives.length}
+          ecrire={ecrire} onFermerEcrire={() => setEcrire(false)} />
+      )}
 
       {vue === 'inscrits' && (
         <>
@@ -453,6 +464,15 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
         </>}>
         <div className="flex flex-col gap-3">
           <ChoixFiche id="inscrire-personne" label="Personne" valeur={personne} onChange={setPersonne} autoFocus />
+          {(e.prixCentimes ?? 0) > 0 && (
+            <label className="flex min-h-11 items-start gap-3 pt-2 md:min-h-10">
+              <input type="checkbox" className="mt-0.5 size-[18px] accent-[var(--marque)]" checked={parVirement} onChange={(ev) => setParVirement(ev.target.checked)} />
+              <span className="flex flex-col">
+                Paiement par virement
+                <Secondaire>La place est retenue en attendant le virement, et la personne reçoit les coordonnées bancaires (« Paiement en attente »).</Secondaire>
+              </span>
+            </label>
+          )}
           {refusInscription && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refusInscription}</p>}
         </div>
       </Fenetre>

@@ -345,6 +345,14 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | `components/Clients/FichesView.tsx` | `min-h-[52px]` d'une ligne, `pl-[42px]` et `top-[15px]` de la loupe | la ligne de Récents (52 px, comme sur l'iPhone) et la recherche de 48 px de la maquette `Clients` |
 | `components/charte/index.tsx` | `CLASSES_LIBELLE`, `CLASSES_TITRE_ZONE`, `CLASSES_CHIFFRE`, `GRAISSE_MOYENNE` en 500 | la charte de la refonte pose le libellé d'un champ et les titres en 500 (`Champ` le fait déjà) ; hors de la charte, on emploie ces classes nommées, on ne réécrit pas `font-medium` |
 
+### Les exceptions du lot 07 (01/12/2026, docs/refonte/07-messages-par-type.md)
+
+| Où | Ce qui reste | Pourquoi |
+| :--- | :--- | :--- |
+| `components/Settings/MessagesReglages.tsx`, le tableau | `min-w-[860px]` et `min-w-[640px]`, colonnes `w-[76px]` et `w-[110px]` | une colonne par type de rendez-vous (sept) ou de stage : la maquette `ReglagesMessages` les fixe, et la carte défile de côté plutôt que d'écraser les libellés |
+| `components/Settings/MessagesReglages.tsx`, la mise en page | pastilles de couleur `size-[30px]` | les couleurs d'accent de l'e-mail (maquette `ReglagesMiseEnPage`) : une couleur d'e-mail, pas une couleur d'interface |
+| `components/Settings/EditeurATags.tsx` | le tag du champ `rounded-[5px]`, `leading-[20px]` ; le texte `leading-[1.65]` | le tag de la charte (`.tag`, lot 06) posé dans une ligne de texte, et l'interligne de l'éditeur de la maquette `ReglagesMessage` |
+
 ## Comment on saura que c'est fini
 
 Ces commandes, lancées à la racine, doivent rendre **zéro ligne**. Un écran refait (lot 3 et suivants)

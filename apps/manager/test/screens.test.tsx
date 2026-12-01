@@ -3170,3 +3170,33 @@ describe('la console des clients — tranche C2b', () => {
     await waitFor(() => expect(espace.container.textContent).toContain('Inscrits'));
   });
 });
+
+/**
+ * Lot 07 : l'onglet Messages d'un stage a un retour anticipé (la lecture) :
+ * monté pendant le chargement, puis chargé, fenêtre « Écrire aux inscrits »
+ * ouverte — ses hooks précèdent le retour.
+ */
+import { MessagesDuStage } from '../components/Clients/MessagesDuStage';
+
+describe('Un stage › Messages (lot 07)', () => {
+  afterEach(() => { vi.restoreAllMocks(); cleanup(); });
+
+  it('en chargement, puis chargé : ce qui part seul, le journal, le brouillon des infos pratiques', async () => {
+    vi.spyOn(ClientsService, 'lireMessagesEvenement').mockReturnValue(new Promise(() => {}) as any);
+    expect(() => render(<MessagesDuStage evenementId="ev1" libelleType="Breathwork holotropique" inscrits={2} ecrire={false} onFermerEcrire={() => {}} />)).not.toThrow();
+    cleanup();
+    vi.spyOn(ClientsService, 'lireMessagesEvenement').mockResolvedValue({
+      automatiques: [{ cle: 'inscription_confirmation', source: 'evenement', envois: 3 }, { cle: 'inscription_annulation', source: 'commun', envois: 0 }],
+      envois: [{ id: 'o1', cle: 'inscription_confirmation', etat: 'echec', motif: 'sans_destinataire', quand: 1, personne: { inscriptionId: 'i1', clientId: 'c1', prenom: 'Paul', nom: 'Mercier' } }],
+      infos: { objet: 'Infos pratiques', corps: 'Bonjour {{prenom}}', depuisUnAutre: true, version: 0 },
+    });
+    const envoyer = vi.spyOn(ClientsService, 'ecrireAuxInscrits').mockResolvedValue({ version: 1, inscrits: 2 });
+    const { container, getByText } = render(<MessagesDuStage evenementId="ev1" libelleType="Breathwork holotropique" inscrits={2} ecrire onFermerEcrire={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain('Texte adapté à ce stage'));
+    expect(container.textContent).toContain('3 envoyés');
+    expect(container.textContent).toContain('Pas d’adresse');
+    expect(document.body.textContent).toContain('Repris du dernier envoi');
+    fireEvent.click(getByText('Envoyer à 2 inscrits'));
+    await waitFor(() => expect(envoyer).toHaveBeenCalledWith('ev1', 'Infos pratiques', 'Bonjour {{prenom}}', 0));
+  });
+});

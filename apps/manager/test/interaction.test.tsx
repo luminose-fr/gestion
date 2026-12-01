@@ -313,6 +313,6 @@ describe('la console des clients — évènements', () => {
     fireEvent.click(vue.getByText('Ève Dupont'));
     fireEvent.click(vue.getByText('Inscrire'));
     await waitFor(() => expect(vue.container.textContent).toContain('Cette journée est complète.'));
-    expect(inscrire).toHaveBeenCalledWith('ev-1', 'fiche-2');
+    expect(inscrire).toHaveBeenCalledWith('ev-1', 'fiche-2', false);
   });
 });
