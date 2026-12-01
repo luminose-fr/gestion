@@ -49,7 +49,7 @@ import { environnement } from './routes/environnement';
 import { clients } from './routes/clients';
 import { portes } from './routes/portes';
 import { DECLENCHEURS } from './declencheurs';
-import { passer } from './clients/passage';
+import { passer, passageAChange } from './clients/passage';
 // Les entrées nommées de la porte (SPEC §14.3) : sans adresse, atteintes par la seule liaison de service.
 export { PortePublique, PorteService } from './clients/portes/entrees';
 export { Changements } from './changements';
@@ -368,8 +368,8 @@ export default {
   fetch: (requete: Request, env: Env, ctx?: ExecutionContext) =>
     new URL(requete.url).pathname === CHEMIN_ABONNEMENT ? abonnement(requete, env) : app.fetch(requete, env, ctx),
   scheduled: (evenement: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    // Le passage peut clore, relancer, libérer une place : l'app relit la pratique.
-    if (evenement.cron === DECLENCHEURS.passage) ctx.waitUntil(passer(env, Date.now()).then(() => signaler(env, ctx, FAMILLES_DU_SITE)));
+    // Le passage peut compléter une fiche, remettre un message : l'app relit la pratique, s'il a changé quelque chose.
+    if (evenement.cron === DECLENCHEURS.passage) ctx.waitUntil(passer(env, Date.now()).then((bilan) => { if (passageAChange(bilan)) signaler(env, ctx, FAMILLES_DU_SITE); }));
     else ctx.waitUntil(lancerVeille(env).then(() => undefined));
   },
 };

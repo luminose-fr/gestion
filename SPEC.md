@@ -4725,7 +4725,9 @@ sur Safari.
    `clients`, `contents`…). Il ne porte ni personne, ni séance, ni contenu.
 2. **Ce qui le fait avancer** : toute écriture réussie de l'API (méthode autre que GET, statut
    < 400), quelle qu'en soit la source — console, app, serveur MCP ; les entrées du site (une
-   réservation, un questionnaire, une confirmation) ; le passage planifié. Ces trois dernières
+   réservation, un questionnaire, une confirmation) ; le passage planifié, **s'il a changé ce que la
+   console montre** (`passageAChange` : fiche complétée, agenda repris, message remis, en échec
+   ou annulé — pas une purge). Ces trois dernières
    avancent les familles de la pratique (`seances`, `clients`, `evenements`, `inscriptions`,
    `portes`). Le signal part après la réponse (`waitUntil`) et son échec ne fait rien échouer :
    un signal perdu ne coûte qu'une relecture.

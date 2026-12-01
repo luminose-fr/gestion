@@ -22,6 +22,16 @@ const FICHES_PAR_PASSAGE = 5;
 
 export type BilanPassage = { ordres: Bilan | null; fiches: number; purgees: number; agendas: number } | null;
 
+/**
+ * Vrai si le passage a changé ce que la console montre : une fiche complétée,
+ * un agenda repris, un message remis, en échec ou annulé. Une purge de vieilles
+ * commandes ne se voit nulle part. Sans cela, l'app Mac relirait toute la
+ * pratique toutes les cinq minutes pour rien (SPEC §17.5).
+ */
+export const passageAChange = (bilan: BilanPassage): boolean =>
+  !!bilan && (bilan.fiches > 0 || bilan.agendas > 0
+    || (bilan.ordres !== null && (bilan.ordres.remis > 0 || bilan.ordres.enEchec > 0 || bilan.ordres.annules > 0)));
+
 export const passer = async (env: Env, maintenant: number): Promise<BilanPassage> => {
   if (!clientsReliee(env)) return null;
   const db = baseClients(env);

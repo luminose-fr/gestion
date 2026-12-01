@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { familleDe } from '../src/changements';
+import { passageAChange } from '../src/clients/passage';
 import { makeEnv } from './helpers/d1';
 
 const ORIGINE = 'https://gestion.luminose.fr';
@@ -96,5 +97,16 @@ describe('l’abonnement', () => {
 
   it('sans la liaison, le dit', async () => {
     expect((await abonner({ Upgrade: 'websocket', 'X-Session-Token': jeton })).status).toBe(409);
+  });
+});
+
+describe('le passage planifié', () => {
+  const ordres = (n: Partial<{ remis: number; enEchec: number; annules: number }>) => ({ examines: 1, remis: 0, enEchec: 0, annules: 0, ...n }) as never;
+  it('ne signale que s’il a changé ce que la console montre', () => {
+    expect(passageAChange(null)).toBe(false);
+    expect(passageAChange({ ordres: null, fiches: 0, purgees: 3, agendas: 0 })).toBe(false);
+    expect(passageAChange({ ordres: ordres({}), fiches: 0, purgees: 0, agendas: 0 })).toBe(false);
+    expect(passageAChange({ ordres: ordres({ remis: 1 }), fiches: 0, purgees: 0, agendas: 0 })).toBe(true);
+    expect(passageAChange({ ordres: null, fiches: 1, purgees: 0, agendas: 0 })).toBe(true);
   });
 });
