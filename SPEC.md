@@ -4587,7 +4587,13 @@ sur Safari.
    chemin de code propre à l'app, hormis sa page de connexion (§17.2).
 2. **Elle se construit sur le Mac** (`LuminoseApp/construire.sh`), à côté de ce dépôt dont elle
    embarque `apps/manager/dist`. L'interface, elle, se construit sur la VM (`--interface`).
-3. **La recette seule** jusqu'à l'étape M5 (§17.4).
+3. **La recette seule** jusqu'à l'étape M4 (§17.4).
+4. **Elle se met à jour seule**, sur chaque Mac où elle est installée (Florent, 01/12/2026 :
+   « je vais mettre à jour l'app alors qu'elle sera installée sur mes 2 Macs »). `publier.sh`
+   construit, signe et met en ligne une version sur Cloudflare Pages (`luminose-app.pages.dev`,
+   gratuit) ; l'app regarde au lancement puis toutes les six heures, vérifie la signature
+   (clé privée sur le Mac qui publie, `~/.tauri/luminose-maj.key`), et la version prend effet au
+   lancement suivant. La première installation se fait par `curl`, sans quarantaine.
 
 ### 17.2 La connexion : un pont par Safari
 
