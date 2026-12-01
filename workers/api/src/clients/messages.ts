@@ -122,11 +122,14 @@ export const CLE_MISE_EN_PAGE = 'mise_en_page';
 /** `commun`, `type:<id>`, `format:<type d'évènement>`, `evenement:<id>`. */
 export const CIBLE = /^(commun|type:[\w-]{1,64}|format:[\w-]{1,64}|evenement:[\w-]{1,64})$/;
 
-/** Les types d'évènement, tels que la console les propose (Stages › Le stage › Type). */
+/**
+ * Les types de stage qui ont leurs colonnes dans Réglages › Messages : le
+ * breathwork et la méditation, les seuls que Florent anime en groupe
+ * (01/12/2026). Un stage d'un autre type reçoit le texte commun.
+ */
 export const FORMATS = [
-  { valeur: 'respiration-holotropique', libelle: 'Breathwork holotropique' },
+  { valeur: 'respiration-holotropique', libelle: 'Breathwork' },
   { valeur: 'meditation', libelle: 'Méditation' },
-  { valeur: 'hypnose', libelle: 'Hypnose' },
 ] as const;
 
 type Ligne = { cle: string; canal: Canal; cible: string; version: number; objet: string | null; corps: string; updated_at: number };
