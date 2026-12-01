@@ -13,8 +13,8 @@
  * version périmée (enregistrée ailleurs entre-temps) est refusée.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { composerCourriel, MISE_EN_PAGE_DEFAUT, type MiseEnPage } from '@luminose/pratique';
-import { Bouton, Carte, Champ, Etiquette, Secondaire, TitreCarte, ZoneTexte } from '../charte';
+import { composerCourriel, composerSms, segmentsSms, MISE_EN_PAGE_DEFAUT, type MiseEnPage } from '@luminose/pratique';
+import { Bouton, Carte, Champ, Choix, Etiquette, Secondaire, TitreCarte, ZoneTexte } from '../charte';
 import { BarreEnregistrer } from '../charte/reglage';
 import * as Clients from '../../services/clientsService';
 import { useGardeQuitter } from '../../lib/garde';
@@ -146,8 +146,86 @@ const CarteMessage: React.FC<{
   );
 };
 
+/**
+ * Les SMS (SPEC §14.6.3), ajoutés tels quels sous les e-mails (demande de
+ * Florent du 01/12/2026 : voir les champs avant de penser l'écran). Sans
+ * objet ; un texte vide coupe le SMS de ce moment. Le compte dit combien de
+ * SMS la version d'exemple coûterait, et si un signe la fait passer en Unicode.
+ */
+const CarteSms: React.FC<{
+  m: Clients.MessageSmsModele; saisie: string; onChange: (corps: string) => void;
+}> = ({ m, saisie, onChange }) => {
+  const zone = useRef<HTMLTextAreaElement>(null);
+  const modifie = saisie !== m.corps;
+  const exemple = composerSms(saisie, EXEMPLES);
+  const compte = segmentsSms(exemple);
+  const inserer = (nom: string) => {
+    const t = zone.current;
+    const jeton = `{{${nom}}}`;
+    const debut = t?.selectionStart ?? saisie.length;
+    const fin = t?.selectionEnd ?? debut;
+    onChange(saisie.slice(0, debut) + jeton + saisie.slice(fin));
+    requestAnimationFrame(() => { t?.focus(); t?.setSelectionRange(debut + jeton.length, debut + jeton.length); });
+  };
+  return (
+    <Carte as="section" aria-labelledby={`sms-${m.cle}`} className={`flex flex-col gap-3 px-5 py-4 ${modifie ? '!border-marque' : ''}`}>
+      <div>
+        <TitreCarte id={`sms-${m.cle}`}>SMS · {m.libelle}</TitreCarte>
+        <Secondaire>{m.quand} Expéditeur : « Luminose ». {saisie.trim() ? '' : 'Texte vide : ce SMS ne part pas.'}</Secondaire>
+      </div>
+      <ZoneTexte ref={zone} id={`sms-${m.cle}-corps`} label="Texte du SMS" rows={3} value={saisie} onChange={(e) => onChange(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Etiquette as="span" className="mr-1">Insérer</Etiquette>
+        {m.variables.map((v) => (
+          <Bouton key={v} taille="petit" intention="borde" onClick={() => inserer(v)} title={`{{${v}}}`}>{CHAMPS[v]?.libelle ?? v}</Bouton>
+        ))}
+      </div>
+      {saisie.trim() && (
+        <div className="flex flex-col gap-1">
+          <p className="whitespace-pre-wrap rounded-carte border border-bord px-3 py-2">{exemple}</p>
+          <Secondaire>
+            Avec les valeurs d’exemple : {compte.caracteres} caractères, {compte.segments} SMS
+            {compte.unicode ? ' — un signe hors de l’alphabet SMS (ê, ô, œ, apostrophe courbe…) fait passer tout le texte à 70 caractères par SMS.' : '.'}
+          </Secondaire>
+        </div>
+      )}
+    </Carte>
+  );
+};
+
+/** Les alertes de Florent (§14.6.4) : un réglage par évènement, un masque (1 e-mail, 2 iPhone). */
+const ALERTES = [
+  { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site' },
+  { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
+  { cle: 'alerte_echec', libelle: 'Un e-mail ou un SMS qui n’a pas pu partir' },
+  { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
+] as const;
+const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et iPhone'], [1, 'E-mail'], [2, 'iPhone'], [0, 'Rien']];
+
+const CarteAlertes: React.FC<{ lues: Record<string, number>; saisie: Record<string, number>; onChange: (cle: string, v: number) => void }> = ({ lues, saisie, onChange }) => {
+  const modifie = ALERTES.some((a) => saisie[a.cle] !== lues[a.cle]);
+  return (
+    <Carte as="section" aria-labelledby="mes-alertes" className={`flex flex-col gap-3 px-5 py-4 ${modifie ? '!border-marque' : ''}`}>
+      <div>
+        <TitreCarte id="mes-alertes">Mes alertes</TitreCarte>
+        <Secondaire>Ce que vous recevez vous-même : par e-mail sur florent@luminose.fr, par notification sur l’iPhone. Jamais de donnée de santé.</Secondaire>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {ALERTES.map((a) => (
+          <Choix key={a.cle} id={`reglage-${a.cle}`} label={a.libelle} value={saisie[a.cle] ?? 3}
+            onChange={(e) => onChange(a.cle, Number(e.target.value))}
+            className={saisie[a.cle] !== lues[a.cle] ? '[&_select]:!border-marque' : undefined}>
+            {CANAUX_ALERTE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Choix>
+        ))}
+      </div>
+    </Carte>
+  );
+};
+
 export const MessagesReglages: React.FC = () => {
   const lecture = useLecture(() => Clients.lireMessages(), []);
+  const reservation = useLecture(() => Clients.lireReservation(), []);
   const lus = (): Saisie => (lecture.phase === 'prete' ? Object.fromEntries(lecture.donnees.messages.map((m) => [m.cle, { objet: m.objet, corps: m.corps }])) : {});
   const [saisie, setSaisie] = useState<Saisie>({});
   const [refus, setRefus] = useState<string | null>(null);
@@ -157,11 +235,20 @@ export const MessagesReglages: React.FC = () => {
   // un effet passe après le premier rendu, et écraserait une frappe déjà faite.
   const [pageSaisie, setPage] = useState<MiseEnPage | null>(null);
   const page = pageSaisie ?? pageLue?.valeurs ?? MISE_EN_PAGE_DEFAUT;
-  useEffect(() => { setSaisie(lus()); }, [lecture.phase === 'prete' ? lecture.donnees : null]);
+  const smsLus = (): Record<string, string> => (lecture.phase === 'prete' ? Object.fromEntries((lecture.donnees.sms ?? []).map((m) => [m.cle, m.corps])) : {});
+  const [smsSaisie, setSms] = useState<Record<string, string>>({});
+  const alertesLues: Record<string, number> = reservation.phase === 'prete'
+    ? Object.fromEntries(ALERTES.map((a) => [a.cle, Number(reservation.donnees.reglages[a.cle] ?? 3)])) : {};
+  const [alertesSaisie, setAlertes] = useState<Record<string, number> | null>(null);
+  const alertes = alertesSaisie ?? alertesLues;
+  useEffect(() => { setSaisie(lus()); setSms(smsLus()); }, [lecture.phase === 'prete' ? lecture.donnees : null]);
   const messages = lecture.phase === 'prete' ? lecture.donnees.messages : [];
+  const sms = lecture.phase === 'prete' ? lecture.donnees.sms ?? [] : [];
   const changes = messages.filter((m) => saisie[m.cle] && (saisie[m.cle].objet !== m.objet || saisie[m.cle].corps !== m.corps));
+  const changesSms = sms.filter((m) => smsSaisie[m.cle] !== undefined && smsSaisie[m.cle] !== m.corps);
+  const changesAlertes = ALERTES.filter((a) => a.cle in alertesLues && alertes[a.cle] !== alertesLues[a.cle]);
   const pageModifiee = pageLue !== null && !memePage(page, pageLue.valeurs);
-  useGardeQuitter(changes.length > 0 || pageModifiee);
+  useGardeQuitter(changes.length > 0 || changesSms.length > 0 || changesAlertes.length > 0 || pageModifiee);
 
   if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} />;
 
@@ -175,6 +262,12 @@ export const MessagesReglages: React.FC = () => {
         const s = saisie[m.cle];
         if (!s.objet.trim() || !s.corps.trim()) throw new Error(`« ${m.libelle} » : l’objet et le texte sont obligatoires.`);
         await Clients.ecrireMessage(m.cle, s.objet, s.corps, m.version);
+      }
+      for (const m of changesSms) await Clients.ecrireSms(m.cle, smsSaisie[m.cle], m.version);
+      if (changesAlertes.length) {
+        await Clients.modifierReglages(Object.fromEntries(changesAlertes.map((a) => [a.cle, alertes[a.cle]])));
+        await reservation.recharger();
+        setAlertes(null);
       }
       await lecture.recharger();
       setPage(null);
@@ -192,8 +285,14 @@ export const MessagesReglages: React.FC = () => {
         <CarteMessage key={m.cle} m={m} saisie={saisie[m.cle]} miseEnPage={page} onChange={(s) => { setRefus(null); setSaisie((x) => ({ ...x, [m.cle]: s })); }} />
       ))}
       <Secondaire>Chaque enregistrement garde la version d’avant. Chaque texte part dans la mise en page commune, tout en haut, en paragraphes séparés par une ligne vide.</Secondaire>
-      <BarreEnregistrer modifications={changes.length + (pageModifiee ? 1 : 0)} enCours={enCours} refus={refus}
-        onAnnuler={() => { setSaisie(lus()); setPage(null); setRefus(null); }} onEnregistrer={() => void enregistrer()} />
+      {sms.map((m) => smsSaisie[m.cle] !== undefined && (
+        <CarteSms key={`sms-${m.cle}`} m={m} saisie={smsSaisie[m.cle]} onChange={(corps) => { setRefus(null); setSms((x) => ({ ...x, [m.cle]: corps })); }} />
+      ))}
+      {reservation.phase === 'prete' && (
+        <CarteAlertes lues={alertesLues} saisie={alertes} onChange={(cle, v) => { setRefus(null); setAlertes({ ...alertes, [cle]: v }); }} />
+      )}
+      <BarreEnregistrer modifications={changes.length + changesSms.length + changesAlertes.length + (pageModifiee ? 1 : 0)} enCours={enCours} refus={refus}
+        onAnnuler={() => { setSaisie(lus()); setSms(smsLus()); setAlertes(null); setPage(null); setRefus(null); }} onEnregistrer={() => void enregistrer()} />
     </div>
   );
 };

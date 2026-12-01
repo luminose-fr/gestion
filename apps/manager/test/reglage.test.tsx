@@ -6,7 +6,7 @@
  * demande confirmation avant de quitter un écran modifié.
  */
 import React, { useState } from 'react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import { BarreEnregistrer, Compteur, ListeValeurs } from '../components/charte/reglage';
 import { peutQuitter, useGardeQuitter } from '../lib/garde';
@@ -89,6 +89,9 @@ import { MISE_EN_PAGE_DEFAUT } from '@luminose/pratique';
 import { waitFor } from '@testing-library/react';
 
 describe('Réglages › Messages', () => {
+  beforeEach(() => {
+    vi.spyOn(ClientsMessages, 'lireReservation').mockResolvedValue({ types: [], semaine: [], dates: [], reglages: { alerte_reservation: 3, alerte_questionnaire: 3, alerte_echec: 3, alerte_annulation: 3 } } as any);
+  });
   const MESSAGE = { cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 2, objet: 'Rappel', corps: 'Bonjour ', modifieLe: 1 };
 
   it('un champ s’insère, l’aperçu le remplit, l’enregistrement part avec la version lue', async () => {
@@ -120,5 +123,26 @@ describe('Réglages › Messages', () => {
     expect(container.textContent).toContain('1 modification non enregistrée');
     fireEvent.click(getByText('Enregistrer'));
     await waitFor(() => expect(ecrire).toHaveBeenCalledWith({ ...MISE_EN_PAGE_DEFAUT, signatureTitre: 'Accompagnement' }, 3));
+  });
+
+  it('les SMS et mes alertes : le compte des SMS, l’enregistrement de chacun avec sa version', async () => {
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({
+      messages: [], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 0, modifieLe: null },
+      sms: [{ cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 1, corps: 'Bonjour {{prenom}}', modifieLe: 1 }],
+    });
+    const ecrireSms = vi.spyOn(ClientsMessages, 'ecrireSms').mockResolvedValue({ cle: 'seance_rappel', version: 2 });
+    const reglages = vi.spyOn(ClientsMessages, 'modifierReglages').mockResolvedValue({ reglages: 1 });
+    const { getByText, getByLabelText, container } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('SMS · Rappel avant le rendez-vous')).toBeTruthy());
+    expect(container.textContent).toContain('Bonjour Camille');
+    expect(container.textContent).toContain('15 caractères, 1 SMS.');
+    fireEvent.change(getByLabelText('Texte du SMS'), { target: { value: 'À bientôt {{prenom}}' } });
+    expect(container.textContent).toContain('70 caractères par SMS');
+    await waitFor(() => expect(getByLabelText('Un questionnaire de santé reçu')).toBeTruthy());
+    fireEvent.change(getByLabelText('Un questionnaire de santé reçu'), { target: { value: '2' } });
+    expect(container.textContent).toContain('2 modifications non enregistrées');
+    fireEvent.click(getByText('Enregistrer'));
+    await waitFor(() => expect(ecrireSms).toHaveBeenCalledWith('seance_rappel', 'À bientôt {{prenom}}', 1));
+    await waitFor(() => expect(reglages).toHaveBeenCalledWith({ alerte_questionnaire: 2 }));
   });
 });
