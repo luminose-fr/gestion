@@ -25,3 +25,13 @@ import Testing
     #expect(s.libelle == "Séance de suivi")
   }
 }
+
+@Suite struct EchangeTests {
+  /// La réponse exacte de POST /auth/app/echange (workers/api/src/index.ts).
+  @Test func lEchangeSeDecodeTelQueLeServeurLeRend() throws {
+    let json = #"{"jeton":"abc.def","expireLe":1796100000000,"deuxFacteurs":true}"#
+    let e = try JSONDecoder().decode(Echange.self, from: Data(json.utf8))
+    #expect(e.jeton == "abc.def")
+    #expect(e.deuxFacteurs)
+  }
+}

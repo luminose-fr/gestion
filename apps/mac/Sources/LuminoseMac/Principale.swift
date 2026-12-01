@@ -46,7 +46,6 @@ private struct Pied: View {
         Text(session.environnement.nom).font(.caption).foregroundStyle(.secondary)
         Spacer()
         Menu {
-          Button("Verrouiller") { session.verrouiller() }
           Button("Se déconnecter et effacer la copie", role: .destructive) { Task { await session.deconnecter() } }
         } label: { Image(systemName: "person.crop.circle") }
           .menuStyle(.borderlessButton).fixedSize()

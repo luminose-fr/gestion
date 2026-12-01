@@ -73,7 +73,9 @@ struct Periode: Codable, Sendable {
 
 struct Echange: Codable, Sendable {
   var jeton: String
-  var expireLe: String?
+  /// En millisecondes depuis 1970 : le serveur rend l'échéance du jeton telle qu'il la signe.
+  /// Lue d'abord comme une date ISO, elle faisait échouer toute connexion (01/12/2026).
+  var expireLe: Double?
   var deuxFacteurs: Bool
 }
 

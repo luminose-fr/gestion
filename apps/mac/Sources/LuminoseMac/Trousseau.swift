@@ -6,7 +6,7 @@ import Security
 ///
 /// Sans compte Apple Developer, l'app n'a pas le droit au trousseau protégé par
 /// la biométrie : les éléments vont dans le trousseau de session, attachés à la
-/// signature de l'app, et Touch ID se demande avant de les lire (Verrou).
+/// signature de l'app, lisibles seulement Mac déverrouillé.
 enum Trousseau {
   private static let service = "fr.luminose.gestion.mac"
 

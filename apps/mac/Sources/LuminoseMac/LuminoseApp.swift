@@ -4,22 +4,12 @@ import SwiftUI
 @main
 struct LuminoseApp: App {
   @State private var session = Session()
-  @Environment(\.scenePhase) private var phase
 
   var body: some Scene {
     WindowGroup("Luminose") {
       Racine()
         .environment(session)
         .frame(minWidth: 760, minHeight: 520)
-        .onChange(of: phase) { _, nouvelle in
-          if nouvelle == .active { session.revientAuPremierPlan() } else { session.passeEnArrierePlan() }
-        }
-    }
-    .commands {
-      CommandGroup(after: .appInfo) {
-        Button("Verrouiller") { session.verrouiller() }
-          .keyboardShortcut("l", modifiers: [.command, .control])
-      }
     }
   }
 }
@@ -39,7 +29,7 @@ struct Racine: View {
   var body: some View {
     Group {
       switch session.etat {
-      case .verrouillee: VerrouVue()
+      case .ouverture: ProgressView().task { await session.ouvrir() }
       case .aConnecter: ConnexionVue()
       case .ouverte: Principale()
       }

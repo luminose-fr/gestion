@@ -212,7 +212,7 @@
 > **v3.5 (30/11/2026)** : l'app Mac (§17). Florent veut une vraie app macOS pour remplacer
 > Notion au quotidien, et des données hors ligne, celles des clients comprises. L'app se connecte
 > par un pont de la console (`/app-mac`, `POST /auth/app/code`, `POST /auth/app/echange`) ; sa
-> copie hors ligne est chiffrée et s'ouvre par Touch ID ; la règle 5 du §15.2 est levée pour
+> copie hors ligne est chiffrée et ne s'ouvre que Mac déverrouillé ; la règle 5 du §15.2 est levée pour
 > elle seule, à ces conditions.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
@@ -4198,7 +4198,7 @@ sert qu'en local et en recette, sur des données fictives.
 5. **Rien de la base des clients n'est gardé par le navigateur** : ni `localStorage`, ni
    `sessionStorage`, ni IndexedDB, ni cache de service. Toutes les routes de ce chapitre
    répondent `Cache-Control: no-store`. Un test parcourt le code du front et le vérifie.
-   L'app Mac seule y fait exception, à ses conditions : copie chiffrée, ouverte par Touch ID,
+   L'app Mac seule y fait exception, à ses conditions : copie chiffrée, lisible Mac déverrouillé,
    effacée à la déconnexion (§17.3, v3.5).
 6. **L'agenda ne se modifie que par ses décisions** (§14.4). Poser, déplacer, remettre une séance
    à « prévue » passent par l'écriture unique ; un chevauchement est refusé, **y compris à
@@ -4609,8 +4609,11 @@ et parce que SwiftPM n'écrit rien dans `node_modules`.
 2. **Chiffré au repos** : un seul fichier par environnement, dans le conteneur de l'app
    (`~/Library/Application Support/Luminose/`), chiffré en AES-256-GCM (CryptoKit). La clé est
    tirée au premier lancement et rangée dans le trousseau ; elle ne quitte jamais le Mac.
-3. **Ouvert par Touch ID** : l'app demande Touch ID (ou le mot de passe du Mac) à l'ouverture et
-   après 15 minutes en arrière-plan, avant de déchiffrer quoi que ce soit.
+3. **Ouvert avec la session du Mac** : Florent, le 01/12/2026, « pas de Touch ID pour
+   l'instant, c'est de toute façon nécessaire pour débloquer mon ordinateur ». L'app ne demande
+   rien à l'ouverture ; la clé de la copie et le jeton ne se lisent que Mac déverrouillé
+   (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). Le Touch ID de la connexion, lui, reste
+   celui de la console (§17.2) : sans lui, pas de données des clients.
 4. **Effacé à la déconnexion** : la copie, sa clé et le jeton partent ensemble. Une copie de
    plus de **30 jours** sans rafraîchissement est effacée à l'ouverture.
 5. **Les écritures sans réseau** se mettent en file, dans la même copie chiffrée, et partent au
@@ -4622,15 +4625,15 @@ et parce que SwiftPM n'écrit rien dans `node_modules`.
    réponses entrent dans la même copie chiffrée que le reste, lues par la route qui leur est
    propre (§15.2, règle 4), jamais par une liste. **Ce qui n'est jamais gardé** : les
    enregistrements d'entretien, dont ni l'audio ni la transcription ne sont conservés (§16).
-7. **Plus tard**, avec un compte Apple Developer : la clé de la copie passe dans le trousseau
-   protégé par la biométrie (Secure Enclave), et l'app se signe et se notarise pour s'installer
+7. **Plus tard**, avec un compte Apple Developer : la clé de la copie peut passer dans le
+   trousseau protégé par la biométrie (Secure Enclave), si Florent le veut, et l'app se signe et se notarise pour s'installer
    comme une autre.
 
 ### 17.4 Phasage
 
 | # | Étape | Critère de sortie |
 | :--- | :--- | :--- |
-| **M1** | Le pont (§17.2), l'app qui se connecte et montre Aujourd'hui et l'Agenda en lecture, la copie chiffrée, en recette | Florent ouvre l'app, se connecte par Touch ID, voit sa journée de recette, puis la revoit Wi-Fi coupé |
+| **M1** | Le pont (§17.2), l'app qui se connecte et montre Aujourd'hui et l'Agenda en lecture, la copie chiffrée, en recette | Florent ouvre l'app, se connecte par la console, voit sa journée de recette, puis la revoit Wi-Fi coupé |
 | **M2** | La séance : notes, réalisée, payée, poser le suivant ; les questionnaires ; la file hors ligne | Une note écrite Wi-Fi coupé part au retour du réseau |
 | **M3** | Clients : recherche, fiche, nouvelle fiche | L'entretien de 20 minutes se fait dans l'app |
 | **M4** | Paiements, Stages, la prochaine séance dans la barre des menus, les notifications | — |

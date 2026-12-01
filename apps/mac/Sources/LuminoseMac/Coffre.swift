@@ -36,7 +36,7 @@ actor Coffre {
     return dossier.appendingPathComponent("copie-\(environnement.rawValue).chiffree")
   }
 
-  /// Ouvre la copie : à appeler seulement après Touch ID (Verrou).
+  /// Ouvre la copie, Mac déverrouillé.
   func ouvrir(maintenant: Date = .now) {
     let cle: SymmetricKey
     if let brute = Trousseau.lire(compteCle) {

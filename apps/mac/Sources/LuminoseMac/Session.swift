@@ -1,26 +1,23 @@
 import Foundation
-import LocalAuthentication
 import Observation
 
-/// L'état de l'app : verrouillée, à connecter, ou ouverte (SPEC §17.2, §17.3).
+/// L'état de l'app : au lancement, à connecter, ou ouverte (SPEC §17.2, §17.3).
 @MainActor @Observable
 final class Session {
   enum Etat: Equatable {
-    case verrouillee
+    /// Le lancement : le temps de lire le trousseau et la copie.
+    case ouverture
     case aConnecter
     case ouverte
   }
 
-  private(set) var etat: Etat = .verrouillee
+  private(set) var etat: Etat = .ouverture
   private(set) var environnement = Environnement.courant
   private(set) var api: Api?
   private(set) var deuxFacteurs = false
   var erreur: String?
 
   private var coffre: Coffre
-  /// Au-delà de quinze minutes en arrière-plan, Touch ID se redemande (§17.3, point 3).
-  private var miseEnArrierePlan: Date?
-  static let delaiVerrou: TimeInterval = 15 * 60
 
   init() {
     coffre = Coffre(environnement: Environnement.courant)
@@ -28,19 +25,13 @@ final class Session {
 
   private var compteJeton: String { "jeton-\(environnement.rawValue)" }
 
-  // MARK: Touch ID
+  // MARK: Ouverture
 
-  func deverrouiller() async {
+  /// Florent, le 01/12/2026 : pas de Touch ID propre à l'app, le Mac s'ouvre déjà
+  /// avec lui. La copie s'ouvre avec la session du Mac : sa clé est au trousseau,
+  /// lisible seulement Mac déverrouillé (SPEC §17.3, point 3).
+  func ouvrir() async {
     erreur = nil
-    let contexte = LAContext()
-    contexte.localizedCancelTitle = "Annuler"
-    do {
-      // Touch ID, ou le mot de passe du Mac s'il n'y a pas de capteur.
-      try await contexte.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "ouvrir vos données Luminose")
-    } catch {
-      erreur = "L’app reste verrouillée."
-      return
-    }
     await coffre.ouvrir()
     if let brut = Trousseau.lire(compteJeton), let jeton = String(data: brut, encoding: .utf8) {
       api = Api(environnement: environnement, jeton: jeton, coffre: coffre)
@@ -49,20 +40,6 @@ final class Session {
     } else {
       etat = .aConnecter
     }
-  }
-
-  func passeEnArrierePlan() { miseEnArrierePlan = .now }
-
-  func revientAuPremierPlan() {
-    if let depuis = miseEnArrierePlan, Date.now.timeIntervalSince(depuis) > Self.delaiVerrou, etat != .verrouillee {
-      verrouiller()
-    }
-    miseEnArrierePlan = nil
-  }
-
-  func verrouiller() {
-    api = nil
-    etat = .verrouillee
   }
 
   // MARK: Connexion par le pont
@@ -118,6 +95,7 @@ final class Session {
     Environnement.courant = nouveau
     environnement = nouveau
     coffre = Coffre(environnement: nouveau)
-    verrouiller()
+    api = nil
+    etat = .ouverture
   }
 }
