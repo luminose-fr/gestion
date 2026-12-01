@@ -4740,7 +4740,13 @@ sur Safari.
    Un écran de la pratique ouvert se relit (`useLecture`), **sauf si une saisie attend**
    (`aDesModifications`) ; un contenu ou une série relancent la synchronisation incrémentale.
    Dans un navigateur, l'évènement ne se produit jamais.
-5. **Facultatif** : sans la liaison `CHANGEMENTS` (la production, jusqu'à M4), rien n'est signalé,
+5. **Tout d'avance** (Florent, 01/12/2026 : « plus logique que ça charge tout au premier
+   démarrage et synchronise au fil de l'eau ce qui bouge ») : au premier message de chaque
+   lancement, l'app relit d'elle-même les écrans de la pratique, toutes les adresses déjà vues
+   (gardées chiffrées dans la copie), et le détail des séances et des fiches qu'ils nomment, quatre
+   appels à la fois au plus. Quand une famille bouge, elle relit ce qu'elle en avait **avant**
+   de prévenir la page. Les recherches de personnes, en POST (§15.2, règle 3), restent en ligne.
+6. **Facultatif** : sans la liaison `CHANGEMENTS` (la production, jusqu'à M4), rien n'est signalé,
    l'abonnement répond 409, et l'app relit au réseau comme avant.
 
 ## Annexe A — Schéma D1
