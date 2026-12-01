@@ -1,6 +1,0 @@
-{
-  "identifier": "defaut",
-  "description": "La console n'appelle aucune commande Tauri : tout passe par le protocole luminose://.",
-  "windows": ["principale"],
-  "permissions": ["core:default"]
-}

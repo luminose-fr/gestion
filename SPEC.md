@@ -4575,7 +4575,8 @@ emporte ses entretiens. L'export général ne les porte pas (règle 3).
 
 ### 17.1 Ce qu'elle est
 
-**La console elle-même**, `apps/manager`, embarquée par Tauri 2 (`apps/mac/`) : mêmes écrans,
+**La console elle-même**, `apps/manager`, embarquée par Tauri 2, dans un dépôt à part
+(`~/Sites/LuminoseApp`, à la demande de Florent le 01/12/2026) : mêmes écrans,
 même code, aucun écart possible avec le web. Tauri plutôt qu'Electron : le moteur de Safari, déjà
 sur le Mac — l'app pèse 14 Mo au lieu de 150, démarre plus vite, et la console est déjà éprouvée
 sur Safari.
@@ -4584,8 +4585,8 @@ sur Safari.
    embarquée (rien à télécharger à l'ouverture), et l'API (`/api`, `/auth`, `/v1`), relayée vers
    le serveur. La console appelle `/api/...` en relatif, comme sur le web : elle n'a pas de
    chemin de code propre à l'app, hormis sa page de connexion (§17.2).
-2. **Elle se construit sur le Mac** (`apps/mac/construire.sh`) : c'est l'exception à la règle de
-   la VM (CLAUDE.md). L'interface, elle, se construit sur la VM (`--interface`).
+2. **Elle se construit sur le Mac** (`LuminoseApp/construire.sh`), à côté de ce dépôt dont elle
+   embarque `apps/manager/dist`. L'interface, elle, se construit sur la VM (`--interface`).
 3. **La recette seule** jusqu'à l'étape M5 (§17.4).
 
 ### 17.2 La connexion : un pont par Safari

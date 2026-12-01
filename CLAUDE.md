@@ -135,9 +135,8 @@ npm run contexte -w packages/corpus
 
 Tout le reste — `install`, `build`, `deploy`, `wrangler` — appartient à la VM.
 
-**Une exception : l'app Mac** (`apps/mac/`, SPEC §17) se construit sur le Mac, par
-`apps/mac/construire.sh` et `cargo test`. Une app Mac ne se construit que sur un Mac, et
-Cargo n'écrit rien dans `node_modules`. L'interface qu'elle embarque se construit, elle, sur la VM.
+**L'app Mac** (SPEC §17) vit dans son propre dépôt, `~/Sites/LuminoseApp`, et se construit
+sur le Mac. Elle embarque `apps/manager/dist`, qui se construit, lui, sur la VM.
 
 ## Déploiement
 
