@@ -290,21 +290,83 @@ export const appliquerResultatStancer = async (env: Env, db: D1Database, ordreId
   return { seancePayee: null };
 };
 
+/** Le code d'un échec de facture : jamais le texte, qui peut reprendre ce que Qonto a reçu. */
+const codeDeFacture = (e: unknown) => e instanceof Refus ? `refus_${REFUS_FACTURE.findIndex((m) => e.message.startsWith(m))}`
+  : e instanceof Error && /^qonto_[a-z_0-9]+$/.test(e.message) ? e.message : 'panne';
+
 /**
  * La facture brouillon d'une séance payée en ligne, comme Make la faisait
- * quand Stancer confirmait un paiement. Au mieux : sans clé Qonto, ou si
- * Qonto refuse, rien ne casse — le bouton de la séance reste là.
+ * quand Stancer confirmait un paiement.
+ *
+ * **Une séance payée à l'avance se facture une fois passée, à sa date**
+ * (proposition du 02/12/2026, en attente de Florent) : Qonto refuse une
+ * prestation datée dans le futur. Le paiement, lui, est enregistré tout de
+ * suite ; la facture attend dans un ordre `facture.qonto.creer` (objet : la
+ * séance), échu à la fin de la séance, que le passage planifié traite
+ * (`facturerLesSeancesPassees`). Une séance déjà passée se facture aussitôt.
+ *
+ * Au mieux : sans clé Qonto, ou si Qonto refuse, rien ne casse — le bouton de
+ * la séance reste là.
  */
 export const facturerApresPaiement = async (env: Env, db: D1Database, seanceId: string) => {
-  try {
-    await creerFactureDeSeance(env, db, seanceId, Date.now());
-  } catch (e) {
-    // Un code, jamais le texte : celui d'un refus de Qonto peut reprendre ce qu'il a reçu.
-    // Une panne de qonto.ts porte déjà un code (`qonto_client_cree_401`…).
-    const code = e instanceof Refus ? `refus_${REFUS_FACTURE.findIndex((m) => e.message.startsWith(m))}`
-      : e instanceof Error && /^qonto_[a-z_0-9]+$/.test(e.message) ? e.message : 'panne';
-    console.warn(`incident: facture_apres_paiement ${code}`);
+  const maintenant = Date.now();
+  const s = await db.prepare('SELECT debut, duree_min FROM seances WHERE id = ?1').bind(seanceId).first<{ debut: number; duree_min: number }>();
+  if (!s) return;
+  const fin = Number(s.debut) + Number(s.duree_min) * 60_000;
+  if (fin > maintenant) {
+    await inscrireOrdre(db, {
+      sorte: 'facture.qonto.creer', modeleCle: null, objetType: 'seance', objetId: seanceId,
+      prevuLe: fin, cleUnicite: `facture:seance:${seanceId}`,
+    }, maintenant).run();
+    return;
   }
+  try {
+    await creerFactureDeSeance(env, db, seanceId, maintenant);
+  } catch (e) {
+    console.warn(`incident: facture_apres_paiement ${codeDeFacture(e)}`);
+  }
+};
+
+/**
+ * Le passage planifié : les factures de séances payées à l'avance, une fois la
+ * séance passée. Deux par passage — un appel à Qonto en coûte trois. Faite, ou
+ * déjà faite (le bouton de Florent a pu passer avant) : l'ordre est `fait`. Un
+ * refus de Qonto ne se représente pas : `echec`, avec son code, et l'alerte
+ * d'un message en échec — Florent la crée à la main. Une panne se représente
+ * au passage suivant, cinq fois au plus.
+ */
+export const facturerLesSeancesPassees = async (env: Env, maintenant: number, limite = 2): Promise<number> => {
+  const db = baseClients(env);
+  const { results } = await db.prepare(`
+    SELECT id, objet_id, tentatives FROM ordres
+    WHERE sorte = 'facture.qonto.creer' AND objet_type = 'seance' AND etat = 'prevu' AND prevu_le <= ?1
+    ORDER BY prevu_le LIMIT ?2`).bind(maintenant, limite).all();
+  let faites = 0;
+  for (const o of results as { id: string; objet_id: string; tentatives: number }[]) {
+    const prise = await db.prepare(`UPDATE ordres SET tentatives = tentatives + 1, confie_le = ?2, updated_at = ?2
+      WHERE id = ?1 AND etat = 'prevu' AND tentatives = ?3`).bind(o.id, maintenant, o.tentatives).run();
+    if (prise.meta.changes !== 1) continue;
+    const clore = (etat: 'fait' | 'echec', motif: string | null, resultat: string | null) => db.prepare(`
+      UPDATE ordres SET etat = ?2, motif = ?3, resultat = ?4, termine_le = ?5, updated_at = ?5 WHERE id = ?1 AND etat = 'prevu'`)
+      .bind(o.id, etat, motif, resultat, maintenant);
+    try {
+      const f = await creerFactureDeSeance(env, db, o.objet_id, maintenant);
+      await clore('fait', null, JSON.stringify({ identifiant_externe: f.id })).run();
+      faites += 1;
+    } catch (e) {
+      const code = codeDeFacture(e);
+      if (e instanceof Refus && e.message.startsWith(MESSAGE_DEJA_FACTUREE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
+      console.warn(`incident: facture_apres_seance ${code}`);
+      if (e instanceof Refus || o.tentatives + 1 >= 5) {
+        await db.batch([
+          clore('echec', code.slice(0, 64), null),
+          ouvrirAlerte(db, { sorte: 'message_echec', objetType: 'ordre', objetId: o.id }, maintenant,
+            "EXISTS (SELECT 1 FROM ordres WHERE id = ?4 AND etat = 'echec')"),
+        ]);
+      }
+    }
+  }
+  return faites;
 };
 
 // ─── Le filet ───────────────────────────────────────────────────────────────

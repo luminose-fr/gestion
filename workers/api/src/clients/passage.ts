@@ -17,7 +17,7 @@ import { purgerLesCommandes } from './commandes';
 import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
 import { reprendreLesAgendas } from './agenda-seances';
-import { remettreOrdresStancer, relancerLesVerifications } from './stancer';
+import { remettreOrdresStancer, relancerLesVerifications, facturerLesSeancesPassees } from './stancer';
 import { rendreLesPlaces } from './portes/inscription';
 
 /** Combien de fiches un passage reprend au plus : un lot chacune. */
@@ -78,7 +78,7 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
   try {
     await relancerLesVerifications(env, maintenant);
     const r = await remettreOrdresStancer(env, maintenant);
-    bilan.paiements = r.remis + r.annules + r.enEchec;
+    bilan.paiements = r.remis + r.annules + r.enEchec + await facturerLesSeancesPassees(env, maintenant);
   } catch {
     console.error('incident: passage_paiements');
   }

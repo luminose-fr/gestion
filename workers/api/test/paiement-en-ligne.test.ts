@@ -14,7 +14,7 @@ import { signerJeton } from '../src/clients/jetons';
 import { signerCommeStripe, signatureStripeValide, modeDeLaCle, connexionStripe } from '../src/stripe';
 import { lienDePaiement } from '../src/clients/paiements';
 import { rendreLesPlaces } from '../src/clients/portes/inscription';
-import { relancerLesVerifications } from '../src/clients/stancer';
+import { relancerLesVerifications, facturerLesSeancesPassees } from '../src/clients/stancer';
 import { messageDeSeance } from '../src/clients/messages-seances';
 
 const SITE = 'https://recette.luminose.fr';
@@ -378,6 +378,28 @@ describe('au retour de Stancer — POST /v1/paiement-seance/etat', () => {
     expect(base.query('SELECT statut, verifie_le FROM paiements')[0]).toEqual({ statut: 'reussi', verifie_le: MAINTENANT });
     expect(compter(base, 'ordres', "sorte = 'notification.florent'")).toBe(1);
     expect((await envoyer('/v1/paiement-seance/etat', { jeton })).corps).toEqual({ ok: true, paiement: 'recu', montant_centimes: 8000 });
+  });
+
+  it('une séance payée à l’avance se facture une fois passée : l’ordre attend la fin de la séance', async () => {
+    await envoyer('/v1/paiement-seance/etat', { jeton });
+    await confirmer({ ordre: remisA(WEBHOOK_VERIFIER)[0].ordre, issue: 'fait', resultat: { statut_externe: 'captured', montant_centimes: 8000 } });
+    const [ordre] = base.query("SELECT etat, prevu_le, cle_unicite FROM ordres WHERE sorte = 'facture.qonto.creer'");
+    expect(ordre).toEqual({ etat: 'prevu', prevu_le: LUNDI_9H30 + 90 * MINUTE, cle_unicite: 'facture:seance:s1' });
+    // Pas encore : rien n'est tenté.
+    expect(await facturerLesSeancesPassees(env, MAINTENANT)).toBe(0);
+    expect(base.query("SELECT tentatives FROM ordres WHERE sorte = 'facture.qonto.creer'")[0].tentatives).toBe(0);
+    // Passée, sans clé Qonto : un refus, qui ne se représente pas — Florent la fait à la main.
+    await facturerLesSeancesPassees(env, LUNDI_9H30 + 2 * HEURE);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE sorte = 'facture.qonto.creer'")[0]).toEqual({ etat: 'echec', motif: 'refus_6' });
+    expect(compter(base, 'alertes', "sorte = 'message_echec'")).toBe(1);
+  });
+
+  it('déjà facturée par le bouton de Florent : l’ordre est fait, sans appeler Qonto', async () => {
+    base.query(`INSERT INTO ordres (id, sorte, objet_type, objet_id, prevu_le, etat, cle_unicite, tentatives, created_at, updated_at)
+      VALUES ('f1', 'facture.qonto.creer', 'seance', 's1', ${LUNDI_9H30}, 'prevu', 'facture:seance:s1', 0, 0, 0)`);
+    base.query("UPDATE seances SET facture_qonto_id = 'qonto-1', etat_paiement = 'payee' WHERE id = 's1'");
+    await facturerLesSeancesPassees(env, LUNDI_9H30 + 2 * HEURE);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE id = 'f1'")[0]).toEqual({ etat: 'fait', motif: 'deja_facturee' });
   });
 
   it('un statut d’attente ne tranche rien ; un refus marque la tentative échouée', async () => {
