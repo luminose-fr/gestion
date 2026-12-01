@@ -1,11 +1,14 @@
 /**
- * Les modèles des e-mails et des SMS automatiques — `/api/messages` (Réglages › Pratique
- * › Messages, retours du 28/11/2026). Lire la version courante de chacun ;
- * en écrire une nouvelle, sous la condition de la version lue.
+ * Les messages qui partent seuls — `/api/messages` (Réglages › Messages ; lot 07
+ * de la refonte, 01/12/2026). Lire les textes et leurs états ; écrire une
+ * version d'un texte commun ou adapté, sous la condition de la version lue ;
+ * changer l'état d'un message pour un type ; relire les versions.
  */
 import { z } from 'zod';
 import { baseClients } from '../clients/base';
-import { CLES_MESSAGES, MESSAGES_SMS, ecrireMessage, ecrireMiseEnPage, lireMessages } from '../clients/messages';
+import {
+  CIBLE, CLES_MESSAGES, changerEtat, ecrireMessage, ecrireMiseEnPage, lireMessages, lireVersions, messageDe,
+} from '../clients/messages';
 import { Refus } from '../refus';
 import { famille, corps, valider } from './clients-commun';
 
@@ -14,6 +17,39 @@ export const messages = famille();
 messages.get('/', async (c) => c.json(await lireMessages(baseClients(c.env))));
 
 const PERIMEE = 'Ce message a été modifié entre-temps : rechargez la page pour voir la version enregistrée.';
+
+const cible = z.string().regex(CIBLE, 'Cible inconnue.');
+const canal = z.enum(['email', 'sms']);
+
+/**
+ * Les textes et les états propres à une cible — un évènement, que la lecture
+ * générale ne porte pas (onglet Messages d'un stage). Une lecture groupée.
+ */
+messages.get('/cible/:cible', async (c) => {
+  const { cible: v } = valider(z.strictObject({ cible }), { cible: c.req.param('cible') });
+  const db = baseClients(c.env);
+  const [textes, etats] = await db.batch([
+    db.prepare(`
+      SELECT m.cle, m.canal, m.version, m.objet, m.corps, m.updated_at FROM messages_modeles m
+      WHERE m.cible = ?1 AND m.deleted_at IS NULL
+        AND m.version = (SELECT MAX(x.version) FROM messages_modeles x WHERE x.cle = m.cle AND x.canal = m.canal AND x.cible = ?1 AND x.deleted_at IS NULL)`).bind(v),
+    db.prepare('SELECT cle, etat FROM messages_etats WHERE cible = ?1').bind(v),
+  ]);
+  return c.json({
+    textes: (textes.results as Record<string, unknown>[]).map((t) => ({
+      cle: t.cle, canal: t.canal, cible: v, version: Number(t.version), objet: t.objet ?? '', corps: t.corps, modifieLe: Number(t.updated_at),
+    })),
+    etats: (etats.results as { cle: string; etat: string }[]).map((e) => ({ ...e, cible: v })),
+  });
+});
+
+/** Les versions d'un texte : « Versions », en haut de l'éditeur. */
+messages.get('/:cle/versions', async (c) => {
+  const q = valider(z.strictObject({ cle: z.enum(CLES_MESSAGES), canal, cible }), {
+    cle: c.req.param('cle'), canal: c.req.query('canal') ?? 'email', cible: c.req.query('cible') ?? 'commun',
+  });
+  return c.json({ versions: await lireVersions(baseClients(c.env), q.cle, q.canal, q.cible) });
+});
 
 /**
  * La mise en page commune. Déclarée avant `/:cle` : sinon `mise-en-page` y
@@ -27,6 +63,9 @@ const MiseEnPage = z.strictObject({
     mention: z.string().trim().max(300),
     lienTexte: z.string().trim().max(120),
     lienAdresse: z.union([z.literal(''), z.string().trim().max(300).regex(/^https:\/\/[^\s"'<>]+$/, 'L’adresse du lien commence par https://.')]),
+    finSms: z.string().trim().max(120),
+    telephone: z.string().trim().max(40),
+    coordonneesBancaires: z.string().trim().max(300),
   }),
   version: z.number().int().min(0),
 });
@@ -39,33 +78,39 @@ messages.put('/mise-en-page', async (c) => {
 });
 
 /**
- * Le texte d'un SMS (§14.6.3). Vide : le SMS de ce moment ne part plus. Quatre
- * SMS au plus, comme le contrat ; le compte exact (GSM ou Unicode) est à
- * l'écran (`segmentsSms`). Déclarée avant `/:cle`, pour la même raison.
+ * Un texte : commun ou adapté (`cible`), par canal. Un e-mail a un objet et un
+ * texte ; un SMS n'a pas d'objet, et un texte vide coupe le SMS de ce moment
+ * (§14.6.3). Écrire un texte adapté rend le type `adapte`.
  */
-const EcritureSms = z.strictObject({
-  corps: z.string().trim().max(600),
-  version: z.number().int().min(0),
-});
-
-messages.put('/sms/:cle', async (c) => {
-  const { cle } = valider(z.strictObject({ cle: z.enum(MESSAGES_SMS) }), { cle: c.req.param('cle') });
-  const { corps: texte, version } = await corps(c, EcritureSms);
-  const nouvelle = await ecrireMessage(baseClients(c.env), cle, null, texte, version, Date.now(), 'sms');
-  if (nouvelle === null) throw new Refus(PERIMEE, 409);
-  return c.json({ cle, canal: 'sms', version: nouvelle });
-});
-
 const Ecriture = z.strictObject({
-  objet: z.string().trim().min(1).max(200),
-  corps: z.string().trim().min(1).max(10_000),
+  canal: canal.default('email'),
+  cible: cible.default('commun'),
+  objet: z.string().trim().max(200).nullable().optional(),
+  corps: z.string().trim().max(10_000),
   version: z.number().int().min(0),
 });
 
 messages.put('/:cle', async (c) => {
   const { cle } = valider(z.strictObject({ cle: z.enum(CLES_MESSAGES) }), { cle: c.req.param('cle') });
-  const { objet, corps: texte, version } = await corps(c, Ecriture);
-  const nouvelle = await ecrireMessage(baseClients(c.env), cle, objet, texte, version, Date.now());
+  const e = await corps(c, Ecriture);
+  const m = messageDe(cle)!;
+  if (!(m.canaux as readonly string[]).includes(e.canal)) throw new Refus('Ce message ne part pas par SMS.', 400);
+  if (e.canal === 'email' && (!e.objet || !e.corps)) throw new Refus('L’objet et le texte sont obligatoires.', 400);
+  if (e.canal === 'sms' && e.corps.length > 600) throw new Refus('Un SMS tient en 600 caractères au plus.', 400);
+  const nouvelle = await ecrireMessage(baseClients(c.env), cle, e.canal === 'sms' ? null : e.objet!, e.corps, e.version, Date.now(), e.canal, e.cible);
   if (nouvelle === null) throw new Refus(PERIMEE, 409);
-  return c.json({ cle, version: nouvelle });
+  return c.json({ cle, canal: e.canal, cible: e.cible, version: nouvelle });
+});
+
+/**
+ * L'état d'un message pour un type, un type de stage ou un évènement :
+ * `commun` (dont « Supprimer ce texte adapté »), `adapte`, `off`. Le texte
+ * commun n'a pas d'état.
+ */
+messages.put('/:cle/etat', async (c) => {
+  const { cle } = valider(z.strictObject({ cle: z.enum(CLES_MESSAGES) }), { cle: c.req.param('cle') });
+  const e = await corps(c, z.strictObject({ cible, etat: z.enum(['commun', 'adapte', 'off']) }));
+  if (e.cible === 'commun') throw new Refus('Le texte commun n’a pas d’état : coupez le message type par type.', 400);
+  await changerEtat(baseClients(c.env), cle, e.cible, e.etat, Date.now());
+  return c.json({ cle, cible: e.cible, etat: e.etat });
 });

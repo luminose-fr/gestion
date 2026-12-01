@@ -96,8 +96,8 @@ describe('les messages d’une séance', () => {
   it('annulée : l’annulation ; une séance reprise de Notion : rien', async () => {
     seance('s1', { statut: 'annulee' });
     seance('s2', { origine: 'import', debut: LUNDI_9H30 + 24 * HEURE, occupe_jusqua: LUNDI_9H30 + 25 * HEURE });
-    // L'annulation ne part que par e-mail.
-    expect(await inscrireMessagesSeance(base, 's1', MAINTENANT)).toBe(1);
+    // L'annulation, par e-mail et par SMS (lot 07) ; sans texte, le SMS s'annulera au départ.
+    expect(await inscrireMessagesSeance(base, 's1', MAINTENANT)).toBe(2);
     expect(await inscrireMessagesSeance(base, 's2', MAINTENANT)).toBe(0);
     await releverLesOrdres(env, MAINTENANT);
     expect(remis.map((m) => m.objet)).toEqual(['[Recette] Annulé']);
@@ -180,5 +180,104 @@ describe('les SMS d’une séance (§14.6.3)', () => {
     await releverLesOrdres(env, MAINTENANT);
     expect(sms()).toEqual([]);
     expect(base.query("SELECT objet_id FROM alertes WHERE sorte = 'borne_atteinte'")).toEqual([{ objet_id: 'sms_max_jour' }]);
+  });
+});
+
+describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
+  const ecrireTexte = (cle: string, cible: string, objet: string, corps: string, version = 0) => executer(base,
+    `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+     VALUES ('${crypto.randomUUID()}', '${cle}', 'email', '${cible}', ${version + 1}, '${objet}', '${corps}', 1, 1)`);
+  const etat = (cle: string, cible: string, e: string) => executer(base,
+    `INSERT INTO messages_etats (cle, cible, etat, created_at, updated_at) VALUES ('${cle}', '${cible}', '${e}', 0, 0)
+     ON CONFLICT (cle, cible) DO UPDATE SET etat = excluded.etat`);
+
+  it('recette 1 — un texte adapté à Séance enfant ne bouge pas quand le texte commun change', async () => {
+    const enfant = '66375c3a-ae15-4b90-9ecc-6bb721d7e863';
+    ecrireTexte('seance_confirmation', `type:${enfant}`, 'Pour votre enfant', 'Bonjour {{prenom}}, pour votre enfant.');
+    etat('seance_confirmation', `type:${enfant}`, 'adapte');
+    // Le texte commun change après coup : une nouvelle version, plus récente.
+    ecrireTexte('seance_confirmation', 'commun', 'Commun modifié', 'Bonjour {{prenom}}.', 1);
+    seance('s1', { type_seance_id: enfant });
+    seance('s2', { debut: LUNDI_9H30 + 24 * HEURE, occupe_jusqua: LUNDI_9H30 + 25 * HEURE });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    await inscrireMessagesSeance(base, 's2', MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis.map((m) => m.objet).sort()).toEqual(['[Recette] Commun modifié', '[Recette] Pour votre enfant']);
+  });
+
+  it('un message coupé pour un type ne part pas : annulé, sans alerte', async () => {
+    etat('seance_confirmation', `type:${TYPES.seance}`, 'off');
+    seance('s1');
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis).toHaveLength(0);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE modele_cle = 'seance_confirmation' AND sorte = 'message.email'")[0])
+      .toEqual({ etat: 'annule', motif: 'message_coupe' });
+    expect(base.query("SELECT 1 FROM alertes WHERE sorte = 'modele_absent'")).toHaveLength(0);
+  });
+
+  it('recette 2 — le rappel de paiement : inscrit à J-7, 8 h, pour une séance payante ; au départ, rien si elle est payée ou en attente d’espèces', async () => {
+    seance('s1', { montant_centimes: 8000 });
+    seance('s2', { montant_centimes: 8000, debut: LUNDI_9H30 + 24 * HEURE, occupe_jusqua: LUNDI_9H30 + 25 * HEURE });
+    seance('s3', { montant_centimes: 8000, debut: LUNDI_9H30 + 48 * HEURE, occupe_jusqua: LUNDI_9H30 + 49 * HEURE });
+    seance('s4', { montant_centimes: 0, debut: LUNDI_9H30 + 72 * HEURE, occupe_jusqua: LUNDI_9H30 + 73 * HEURE });
+    for (const s of ['s1', 's2', 's3', 's4']) await inscrireMessagesSeance(base, s, MAINTENANT);
+    const prevus = base.query("SELECT objet_id, prevu_le FROM ordres WHERE modele_cle = 'seance_paiement_rappel' ORDER BY objet_id");
+    expect(prevus.map((o: any) => [o.objet_id, isoDeParis(o.prevu_le)])).toEqual([
+      ['s1', '2027-01-04T08:00:00+01:00'], ['s2', '2027-01-05T08:00:00+01:00'], ['s3', '2027-01-06T08:00:00+01:00'],
+    ]);
+    // Entre-temps : s2 est payée, s3 sera réglée en espèces.
+    executer(base, "UPDATE seances SET etat_paiement = 'payee' WHERE id = 's2'; UPDATE seances SET etat_paiement = 'attente_especes' WHERE id = 's3'");
+    const plusTard = Date.UTC(2027, 0, 6, 9, 0);
+    executer(base, `UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'seance_paiement_rappel'`);
+    await releverLesOrdres(env, plusTard);
+    expect(remis).toHaveLength(1);
+    expect(remis[0].texte).toContain('Montant : 80 €');
+    // Sur place : la phrase des espèces ; pas de lien de paiement, sa ligne a disparu.
+    expect(remis[0].texte).toContain('régler en espèces');
+    expect(remis[0].texte).not.toContain('Par carte');
+    expect(base.query("SELECT objet_id, motif FROM ordres WHERE modele_cle = 'seance_paiement_rappel' AND etat = 'annule' ORDER BY objet_id"))
+      .toEqual([{ objet_id: 's2', motif: 'deja_reglee' }, { objet_id: 's3', motif: 'deja_reglee' }]);
+    // Une seule fois : un second passage ne le renvoie pas.
+    await releverLesOrdres(env, plusTard + 5 * 60_000);
+    expect(remis).toHaveLength(1);
+  });
+
+  it('recette 3 — séance à distance : la ligne « Règlement sur place » est absente', async () => {
+    seance('s1', { montant_centimes: 8000, mode: 'visio', visio_url: 'https://meet.google.com/abc-defg-hij' });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    executer(base, `UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'seance_paiement_rappel'`);
+    await releverLesOrdres(env, Date.UTC(2027, 0, 4, 9, 0));
+    expect(remis).toHaveLength(1);
+    expect(remis[0].texte).not.toContain('espèces');
+    expect(remis[0].texte).not.toContain('{{');
+  });
+
+  it('recette 5 — déplacée avec « Prévenir » : le message de déplacement, pas une seconde confirmation ; décochée : rien, mais les rappels suivent', async () => {
+    const { deplacerSeance } = await import('../src/clients/decisions');
+    seance('s1');
+    seance('s2', { debut: LUNDI_9H30 + 48 * HEURE, occupe_jusqua: LUNDI_9H30 + 49 * HEURE });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    await inscrireMessagesSeance(base, 's2', MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT);
+    remis = [];
+    expect((await deplacerSeance(base, { seanceId: 's1', nouveauDebut: LUNDI_9H30 + 24 * HEURE, revisionAttendue: 0 }, 'florent', MAINTENANT + HEURE)).faite).toBe(true);
+    expect((await deplacerSeance(base, { seanceId: 's2', nouveauDebut: LUNDI_9H30 + 72 * HEURE, revisionAttendue: 0, prevenir: false }, 'florent', MAINTENANT + HEURE)).faite).toBe(true);
+    await inscrireMessagesSeance(base, 's1', MAINTENANT + HEURE);
+    await inscrireMessagesSeance(base, 's2', MAINTENANT + HEURE);
+    const revision1 = base.query("SELECT objet_id, modele_cle, sorte FROM ordres WHERE cle_unicite LIKE '%:1' ORDER BY objet_id, modele_cle, sorte");
+    expect(revision1.map((o: any) => `${o.objet_id} ${o.modele_cle} ${o.sorte}`)).toEqual([
+      's1 seance_deplacement message.email', 's1 seance_deplacement message.sms', 's1 seance_rappel message.email', 's1 seance_rappel message.sms',
+      's2 seance_rappel message.email', 's2 seance_rappel message.sms',
+    ]);
+    await releverLesOrdres(env, MAINTENANT + HEURE);
+    expect(remis.map((m) => m.objet)).toEqual([`[Recette] Votre rendez-vous est déplacé au ${quand(LUNDI_9H30 + 24 * HEURE)}`]);
+  });
+
+  it('annulée sans « Prévenir » : aucune annulation', async () => {
+    const { annulerSeance } = await import('../src/clients/decisions');
+    seance('s1');
+    expect((await annulerSeance(base, 's1', 'florent', MAINTENANT, false)).faite).toBe(true);
+    expect(await inscrireMessagesSeance(base, 's1', MAINTENANT)).toBe(0);
   });
 });

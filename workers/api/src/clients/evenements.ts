@@ -8,6 +8,7 @@
 import { placesOccupees, conditionPlaces } from './decisions';
 import { newId } from '../db';
 import { inscrireOrdre } from './ordres';
+import { inscrireMessageInscription } from './messages-inscriptions';
 import { questionnaireInscriptionSql } from './sensible';
 
 type Brut = Record<string, unknown>;
@@ -123,11 +124,20 @@ export const etatEvenement = (db: D1Database, id: string) =>
 export const inscriptionExiste = async (db: D1Database, id: string): Promise<boolean> =>
   (await db.prepare('SELECT 1 AS un FROM inscriptions WHERE id = ?1').bind(id).first()) !== null;
 
-/** Annulée ou déconseillée : une simple mise à jour, qui libère la place s'il y en avait une. */
+/**
+ * Annulée ou déconseillée : une simple mise à jour, qui libère la place s'il y
+ * en avait une. Annulée, la personne en est prévenue (lot 07) : l'ordre ne
+ * s'inscrit que si l'inscription l'est désormais, dans le même lot.
+ */
 export const changerStatutInscription = async (
   db: D1Database, id: string, statut: 'annulee' | 'deconseillee', maintenant: number,
 ): Promise<boolean> => {
-  const r = await db.prepare('UPDATE inscriptions SET statut = ?2, updated_at = ?3 WHERE id = ?1').bind(id, statut, maintenant).run();
+  const [r] = await db.batch([
+    db.prepare('UPDATE inscriptions SET statut = ?2, updated_at = ?3 WHERE id = ?1').bind(id, statut, maintenant),
+    ...(statut === 'annulee'
+      ? [inscrireMessageInscription(db, 'inscription_annulation', id, maintenant, "EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'annulee')")]
+      : []),
+  ]);
   return r.meta.changes === 1;
 };
 
@@ -167,6 +177,9 @@ export const encaisserInscription = async (
       sorte: 'facture.qonto.creer', modeleCle: null, objetType: 'paiement', objetId: paiementId,
       prevuLe: maintenant, cleUnicite: `facture:${paiementId}`,
     }, maintenant, 'EXISTS (SELECT 1 FROM paiements WHERE id = ?5)'),
+    // Le paiement reçu confirme l'inscription à la personne (lot 07).
+    inscrireMessageInscription(db, 'inscription_confirmation', inscriptionId, maintenant,
+      `EXISTS (SELECT 1 FROM paiements WHERE id = '${paiementId}')`),
   ]);
   return paiement.meta.changes === 1;
 };

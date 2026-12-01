@@ -111,7 +111,7 @@ describe('réserver — POST /v1/reservation', () => {
     // Sans agenda relié : la confirmation et le rappel, inscrits tout de suite, à la révision 0 ;
     // et la notification de Florent (clients/notifications.ts).
     expect(base.query("SELECT cle_unicite FROM ordres WHERE sorte = 'message.email' ORDER BY prevu_le").map((o) => o.cle_unicite))
-      .toEqual([`seance_confirmation:${seance.id}:0`, `seance_rappel:${seance.id}:0`]);
+      .toEqual([`seance_confirmation:${seance.id}:0`, `seance_paiement_rappel:${seance.id}:0`, `seance_rappel:${seance.id}:0`]);
     expect(base.query("SELECT cle_unicite FROM ordres WHERE sorte = 'notification.florent'").map((o) => o.cle_unicite))
       .toEqual([`reservation:${seance.id}`]);
   });

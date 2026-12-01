@@ -41,6 +41,19 @@ export type MiseEnPage = {
   mention: string;
   lienTexte: string;
   lienAdresse: string;
+  /**
+   * Ajoutée à la fin de chaque SMS (lot 07, 01/12/2026) : un SMS envoyé au nom
+   * de « Luminose » ne permet pas de répondre, il faut y laisser un numéro.
+   * Vide : rien n'est ajouté.
+   */
+  finSms: string;
+  /** Le champ « Mon téléphone » des textes. */
+  telephone: string;
+  /**
+   * Saisies une fois, ici, et jamais dans un texte : le champ « Coordonnées
+   * bancaires » les reprend partout où il est posé.
+   */
+  coordonneesBancaires: string;
 };
 
 export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
@@ -50,6 +63,9 @@ export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
   mention: '',
   lienTexte: 'luminose.fr',
   lienAdresse: 'https://www.luminose.fr',
+  finSms: '',
+  telephone: '',
+  coordonneesBancaires: '',
 };
 
 const COULEUR = /^#[0-9A-Fa-f]{6}$/;
@@ -74,6 +90,9 @@ export const lireMiseEnPage = (json: string | null | undefined): MiseEnPage => {
     mention: texte('mention', 300),
     lienTexte: texte('lienTexte', 120),
     lienAdresse: lienAdresse === '' || ADRESSE.test(lienAdresse) ? lienAdresse : MISE_EN_PAGE_DEFAUT.lienAdresse,
+    finSms: texte('finSms', 120),
+    telephone: texte('telephone', 40),
+    coordonneesBancaires: texte('coordonneesBancaires', 300),
   };
 };
 
@@ -86,6 +105,18 @@ const echapper = (t: string) =>
 
 const remplir = (gabarit: string, valeurs: Record<string, string>) =>
   gabarit.replace(/\{\{(\w+)\}\}/g, (tel, nom: string) => (nom in valeurs ? valeurs[nom] : tel));
+
+/**
+ * La règle des valeurs vides (lot 07) : une ligne qui porte un champ connu et
+ * vide disparaît tout entière — « Par virement : {{coordonnees_bancaires}} »
+ * sans coordonnées, « {{reglement_sur_place}} » pour une séance à distance.
+ * C'est ce qui évite d'écrire un texte de plus pour retirer une phrase. Un
+ * champ inconnu, lui, reste visible : il signale une faute de frappe.
+ */
+export const retirerLignesVides = (gabarit: string, valeurs: Record<string, string>) =>
+  gabarit.split('\n')
+    .filter((l) => ![...l.matchAll(/\{\{(\w+)\}\}/g)].some(([, nom]) => nom in valeurs && !valeurs[nom].trim()))
+    .join('\n');
 
 /**
  * Une adresse dans le texte devient un lien. Le lien du questionnaire arrive
@@ -109,6 +140,9 @@ export const composerCourriel = (
   modele: { objet: string | null; corps: string }, valeurs: Record<string, string>, miseEnPage: MiseEnPage = MISE_EN_PAGE_DEFAUT,
 ) => {
   const m = lireMiseEnPage(JSON.stringify(miseEnPage));
+  // Ce que la mise en page sait, tout message peut l'insérer.
+  valeurs = { coordonnees_bancaires: m.coordonneesBancaires, mon_telephone: m.telephone, ...valeurs };
+  modele = { objet: modele.objet, corps: retirerLignesVides(modele.corps, valeurs) };
   const echappees = Object.fromEntries(Object.entries(valeurs).map(([k, v]) => [k, echapper(v)]));
   const objet = remplir(modele.objet ?? '', valeurs).trim();
   const blocs = paragraphes(modele.corps).map((p) => lier(remplir(echapper(p), echappees).replace(/\n/g, '<br>'), m.couleur));

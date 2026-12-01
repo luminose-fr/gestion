@@ -12,9 +12,10 @@ import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
 import { ouvrirAlerte, alerteBorne } from './alertes';
-import { lireIdentite, destinataireDepuis } from './sensible';
+import { lireIdentite, destinataireDepuis, CIBLE_DU_QUESTIONNAIRE } from './sensible';
 import { messageDeSeance, type Canal } from './messages-seances';
-import { CLE_MISE_EN_PAGE } from './messages';
+import { messageDInscription } from './messages-inscriptions';
+import { CLE_INFOS, CLE_MISE_EN_PAGE, lireTexteInstruction, resoudreTexte } from './messages';
 import { inscrireAlerteEchec } from './notifications';
 
 export type NouvelOrdre = {
@@ -173,29 +174,32 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       continue;
     }
     // Une confirmation par SMS restée en attente (webhook posé plus tard) ne part plus.
-    if (canal === 'sms' && o.etat === 'prevu' && o.modele_cle === 'seance_confirmation'
+    if (canal === 'sms' && o.etat === 'prevu' && (o.modele_cle === 'seance_confirmation' || o.modele_cle === 'seance_deplacement')
       && maintenant - Number(o.prevu_le) > PEREMPTION_CONFIRMATION_SMS_MS) {
       await db.batch(clore(db, o, 'annule', 'perime', maintenant));
       bilan.annules += 1;
       continue;
     }
 
-    // Revérifier que l'ordre a encore lieu d'être, et composer le message — en un aller-retour.
-    const [modeleLu, identiteLue, miseEnPageLue] = await db.batch([
-      db.prepare(`
-        SELECT objet, corps FROM messages_modeles
-        WHERE cle = ?1 AND canal = ?2 AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(o.modele_cle ?? '', canal),
+    // Revérifier que l'ordre a encore lieu d'être, et composer le message. Le texte est
+    // celui de la cible la plus précise qui en a un (lot 07) : le type de la séance,
+    // l'évènement ou son type pour une inscription, sinon le texte commun.
+    const [texteLu, identiteLue, miseEnPageLue] = await db.batch([
+      lireTexteInstruction(db, o.modele_cle ?? '', canal, o.objet_type, o.objet_id, CIBLE_DU_QUESTIONNAIRE),
       lireIdentite(db, o.objet_type === 'questionnaire' ? o.objet_id : ''),
       db.prepare(`
         SELECT corps FROM messages_modeles
-        WHERE cle = ?1 AND canal = 'email' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(CLE_MISE_EN_PAGE),
+        WHERE cle = ?1 AND canal = 'email' AND cible = 'commun' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(CLE_MISE_EN_PAGE),
     ]);
-    // Une séance (confirmation, rappel, annulation) : relue au départ — toujours dans l'état
-    // attendu, à la même révision — et ses valeurs composées depuis la séance et la fiche.
+    // Une séance (confirmation, rappels, déplacement, annulation) ou une inscription : relue
+    // au départ — toujours dans l'état attendu — et ses valeurs composées depuis la fiche.
     let valeurs: Record<string, string> = {};
     let vu: { destinataire: { prenom: string; nom: string; email: string | null; telephone?: string | null } | null } | null;
-    if (o.objet_type === 'seance') {
-      const m = await messageDeSeance(env, db, o.cle_unicite, maintenant);
+    let retenu = resoudreTexte(texteLu.results as { cible: string; etat: string | null; objet: string | null; corps: string | null }[]);
+    if (o.objet_type === 'seance' || o.objet_type === 'inscription') {
+      const m = o.objet_type === 'seance'
+        ? await messageDeSeance(env, db, o.cle_unicite, maintenant)
+        : await messageDInscription(db, o.cle_unicite, maintenant);
       if ('annuler' in m) {
         await db.batch(clore(db, o, 'annule', m.annuler, maintenant));
         bilan.annules += 1;
@@ -203,12 +207,22 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       }
       vu = { destinataire: m.destinataire };
       valeurs = m.valeurs;
+      // Les infos pratiques d'un stage : le texte de la version envoyée, pas un modèle.
+      const infos = (m as { texteInfos?: { objet: string | null; corps: string } }).texteInfos;
+      if (o.modele_cle === CLE_INFOS && infos) retenu = { off: false, objet: infos.objet, corps: infos.corps, cible: 'evenement' };
     } else {
       vu = destinataireDepuis(identiteLue.results?.[0] as { identite?: unknown } | undefined);
     }
-    const modele = modeleLu.results?.[0] as { objet: string | null; corps: string } | undefined;
+    // Coupé pour ce type, ce stage ou ce type de stage : rien ne part, sans alerte.
+    if (retenu?.off) {
+      await db.batch(clore(db, o, o.etat === 'prevu' ? 'annule' : 'echec', 'message_coupe', maintenant));
+      if (o.etat === 'prevu') bilan.annules += 1; else bilan.enEchec += 1;
+      continue;
+    }
+    const modele = retenu && !retenu.off ? retenu : undefined;
+    const miseEnPage = lireMiseEnPage((miseEnPageLue.results?.[0] as { corps?: string } | undefined)?.corps);
     const telephone = canal === 'sms' ? telephoneInternational(vu?.destinataire?.telephone) : null;
-    // Sans modèle, un SMS n'a pas été voulu : il s'annule. Un e-mail, lui, attend son texte.
+    // Sans texte, un SMS n'a pas été voulu : il s'annule. Un e-mail, lui, attend son texte.
     const sansModeleSms = canal === 'sms' && !modele?.corps.trim();
     if (!vu || !vu.destinataire || (canal === 'email' ? !vu.destinataire.email : !telephone) || sansModeleSms) {
       // L'objet a disparu (effacé), ou il n'y a personne à qui écrire. Un ordre
@@ -219,9 +233,10 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       continue;
     }
     const nom = `${vu.destinataire.prenom} ${vu.destinataire.nom}`.trim();
+    const tout = { coordonnees_bancaires: miseEnPage.coordonneesBancaires, mon_telephone: miseEnPage.telephone, prenom: vu.destinataire.prenom, ...valeurs };
     let message: MessageEmail | MessageSms | null = null;
     if (canal === 'sms') {
-      const texte = composerSms(modele!.corps, { prenom: vu.destinataire.prenom, ...valeurs });
+      const texte = composerSms(modele!.corps, tout, miseEnPage.finSms);
       const sms: MessageSms = {
         ordre: o.id, type: 'message.sms',
         destinataire: { nom, telephone: configuration.detournement ?? telephone! },
@@ -229,8 +244,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       };
       message = messageSms.safeParse(sms).success ? sms : null;
     } else {
-      const miseEnPage = lireMiseEnPage((miseEnPageLue.results?.[0] as { corps?: string } | undefined)?.corps);
-      const compose = modele ? composer(modele, { prenom: vu.destinataire.prenom, ...valeurs }, miseEnPage) : null;
+      const compose = modele ? composer(modele, tout, miseEnPage) : null;
       const email: MessageEmail | null = compose && compose.objet ? {
         ordre: o.id,
         type: 'message.email',
@@ -243,7 +257,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       message = email && messageEmail.safeParse(email).success ? email : null;
     }
     if (!message) {
-      // Sans modèle utilisable, l'ordre attend : le texte viendra (lot F).
+      // Sans modèle utilisable, l'ordre attend : le texte viendra.
       await ouvrirAlerte(db, { sorte: 'modele_absent', objetType: 'modele', objetId: o.modele_cle ?? '' }, maintenant).run();
       continue;
     }

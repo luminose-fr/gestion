@@ -343,13 +343,14 @@ seances.post('/', async (c) => {
 
 // ─── Déplacer, annuler, remettre à « prévue » ───────────────────────────────
 
-const Deplacement = z.strictObject({ debut: instantIso, revision: z.number().int().nonnegative() });
+/** `prevenir` : la case « Prévenir la personne (e-mail et SMS) », cochée par défaut (lot 07). */
+const Deplacement = z.strictObject({ debut: instantIso, revision: z.number().int().nonnegative(), prevenir: z.boolean().optional() });
 
 seances.post('/:id/deplacer', async (c) => {
   const db = baseClients(c.env);
   const id = c.req.param('id');
-  const { debut, revision } = await corps(c, Deplacement);
-  const issue = await deplacerSeance(db, { seanceId: id, nouveauDebut: debut, revisionAttendue: revision }, 'florent', Date.now());
+  const { debut, revision, prevenir } = await corps(c, Deplacement);
+  const issue = await deplacerSeance(db, { seanceId: id, nouveauDebut: debut, revisionAttendue: revision, prevenir }, 'florent', Date.now());
   if (issue.faite) { apresChangement(c.env, () => c.executionCtx, id); return c.json({ id }); }
   // Rien d'écrit : dire pourquoi, sans rien décider sur cette lecture.
   const etat = await etatSeance(db, id);
@@ -362,7 +363,10 @@ seances.post('/:id/deplacer', async (c) => {
 seances.post('/:id/annuler', async (c) => {
   const db = baseClients(c.env);
   const id = c.req.param('id');
-  const issue = await annulerSeance(db, id, 'florent', Date.now());
+  // Un corps facultatif : l'ancienne console annulait sans rien envoyer.
+  const brut = await c.req.json().catch(() => ({}));
+  const { prevenir } = valider(z.strictObject({ prevenir: z.boolean().optional() }), brut ?? {});
+  const issue = await annulerSeance(db, id, 'florent', Date.now(), prevenir !== false);
   if (!issue.faite && !(await etatSeance(db, id))) throw new Refus(SEANCE_INTROUVABLE, 404);
   if (issue.faite) apresChangement(c.env, () => c.executionCtx, id);
   // Annuler une séance qui n'est plus prévue est sans effet : `fait` le dit.

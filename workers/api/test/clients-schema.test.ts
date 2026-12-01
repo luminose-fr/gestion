@@ -22,7 +22,9 @@ const TABLES_S2A = ['commandes', 'ordres', 'alertes', 'messages_modeles'];
 const TABLES_16 = ['seances_resumes'];
 // Phase S4 (0011) : la trace des effacements — des identifiants, aucune personne.
 const TABLES_S4 = ['effacements'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4];
+// Lot 07 (0013) : l'état d'un message pour un type — commun, adapté, coupé.
+const TABLES_07 = ['messages_etats'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });
@@ -152,7 +154,7 @@ describe('les données de départ', () => {
   it('les réglages, en heures et en nombres ; aucun texte encore', () => {
     const reglages = Object.fromEntries(base.query('SELECT cle, valeur FROM reglages').map((r) => [r.cle, r.valeur]));
     expect(reglages).toEqual({
-      rappel_email_avant_h: 72, rappel_sms_avant_h: 48, retenue_carte_h: 1, retenue_virement_h: 168,
+      rappel_email_avant_h: 72, rappel_sms_avant_h: 48, rappel_paiement_avant_h: 168, retenue_carte_h: 1, retenue_virement_h: 168,
       liste_attente_creneau_min_h: 48, liste_attente_seance_min_h: 48, liste_attente_personnes_max: 8,
       // Phase S2a (0003_portes.sql).
       porte_publique_ouverte: 1, commandes_questionnaire_max_jour: 30, emails_max_jour: 50,
@@ -285,10 +287,19 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
     }
   });
 
-  it('les modèles naissent vides — sauf les deux SMS de séance —, versionnés par clé et canal', async () => {
-    expect(base.query("SELECT cle, canal FROM messages_modeles ORDER BY cle")).toEqual([
-      { cle: 'seance_confirmation', canal: 'sms' }, { cle: 'seance_rappel', canal: 'sms' },
+  it('les modèles naissent avec les textes de départ (0012, 0013), versionnés par clé, canal et cible', async () => {
+    expect(base.query("SELECT cle, canal, cible FROM messages_modeles ORDER BY cle, canal")).toEqual([
+      { cle: 'inscription_annulation', canal: 'email', cible: 'commun' },
+      { cle: 'inscription_confirmation', canal: 'email', cible: 'commun' },
+      { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
+      { cle: 'seance_confirmation', canal: 'sms', cible: 'commun' },
+      { cle: 'seance_deplacement', canal: 'email', cible: 'commun' },
+      { cle: 'seance_deplacement', canal: 'sms', cible: 'commun' },
+      { cle: 'seance_paiement_rappel', canal: 'email', cible: 'commun' },
+      { cle: 'seance_rappel', canal: 'sms', cible: 'commun' },
     ]);
+    // Le rappel de paiement est coupé pour les rendez-vous offerts.
+    expect(base.query("SELECT cible FROM messages_etats WHERE cle = 'seance_paiement_rappel' AND etat = 'off'")).toHaveLength(3);
     const modele = (version: number, canal = 'email') => base.prepare(
       `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
        VALUES (?, 'questionnaire_accuse', ?, ?, 'Objet', 'Corps', 0, 0)`).bind(crypto.randomUUID(), canal, version).run();

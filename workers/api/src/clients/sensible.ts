@@ -165,6 +165,14 @@ export const lireIdentite = (db: D1Database, id: string) =>
   db.prepare('SELECT identite FROM questionnaires WHERE id = ?1').bind(id);
 
 /**
+ * La cible d'un accusé de réception (lot 07) : le type de la séance du
+ * questionnaire, pour qu'un texte adapté à ce type s'applique. Un fragment SQL
+ * dont `?4` est l'identifiant du questionnaire ; il ne lit que le lien vers la
+ * séance, jamais une réponse.
+ */
+export const CIBLE_DU_QUESTIONNAIRE = `SELECT 'type:' || s.type_seance_id FROM questionnaires q JOIN seances s ON s.id = q.seance_id WHERE q.id = ?4`;
+
+/**
  * Le destinataire d'un accusé de réception, depuis la ligne lue : l'identité
  * envoyée avec le questionnaire — pas la fiche, qui peut ne pas exister (« à
  * rapprocher »). `null` : le questionnaire n'existe plus (effacé) ;

@@ -1,42 +1,116 @@
 /**
- * Les modèles des e-mails qui partent seuls (retours du 28/11/2026 ; Réglages
- * › Pratique › Messages) : ce que la console en lit, et ce qu'elle y écrit.
+ * Les messages qui partent seuls (Réglages › Messages ; lot 07 de la refonte,
+ * 01/12/2026) : ce que la console en lit, ce qu'elle y écrit, et le texte que
+ * l'envoi retient.
  *
- * Un modèle ne s'écrase jamais : une modification crée une version, et la
- * remise à Make lit la plus récente (`ordres.ts`). L'écriture porte la version
- * lue : si quelqu'un a enregistré entre-temps, elle est refusée (409) plutôt
- * que d'effacer en silence. Un modèle ne porte personne : aucune donnée de
- * client ici.
+ * **Un texte commun, des textes adaptés.** Chaque message a un texte commun.
+ * Pour chaque type de rendez-vous — ou chaque type de stage, ou un évènement —
+ * il est dans l'un de trois états : `commun` (il reçoit le texte commun),
+ * `adapte` (il reçoit le sien), `off` (rien ne part). Modifier le texte commun
+ * ne touche pas les textes adaptés.
+ *
+ * Un texte ne s'écrase jamais : une modification crée une version, et l'envoi
+ * lit la plus récente. L'écriture porte la version lue : si quelqu'un a
+ * enregistré entre-temps, elle est refusée (409) plutôt que d'effacer en
+ * silence. Un texte ne porte personne : aucune donnée de client ici.
  */
 import { lireMiseEnPage, type MiseEnPage } from '@luminose/pratique';
 import { newId } from '../db';
 
-/** Les messages que gestion sait envoyer, dans l'ordre où ils arrivent dans une relation. */
+export type Canal = 'email' | 'sms';
+export type Groupe = 'rdv' | 'stage';
+export type Etat = 'commun' | 'adapte' | 'off';
+
+/**
+ * Les champs qu'un texte peut porter. Leur libellé est celui de l'écran ; la
+ * clé est ce qui s'écrit dans le texte (`{{quand}}`).
+ */
+export const CHAMPS = {
+  prenom: 'Prénom',
+  seance: 'Type de rendez-vous',
+  jour: 'Jour',
+  quand: 'Jour et heure',
+  lieu: 'Lieu',
+  visio: 'Lien de visio',
+  montant: 'Montant',
+  lien_paiement: 'Lien de paiement',
+  coordonnees_bancaires: 'Coordonnées bancaires',
+  reglement_sur_place: 'Règlement sur place',
+  mon_telephone: 'Mon téléphone',
+  questionnaire: 'Lien du questionnaire',
+  enregistrement: 'Phrase sur l’enregistrement',
+  evenement: 'Nom de l’évènement',
+  dates: 'Dates',
+  reste_a_payer: 'Reste à payer',
+} as const;
+export type Champ = keyof typeof CHAMPS;
+
+const RDV: Champ[] = ['prenom', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
+const STAGE: Champ[] = ['prenom', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'coordonnees_bancaires', 'mon_telephone'];
+
+/**
+ * Les messages, dans l'ordre où ils arrivent dans une relation. Volontairement
+ * courte (Florent, 01/12/2026) : pas de message « lien de paiement » à part,
+ * il est dans la confirmation ; pas de rappel du questionnaire.
+ */
 export const MESSAGES = [
   {
-    cle: 'seance_confirmation', libelle: 'Confirmation d’un rendez-vous',
-    quand: 'Dès qu’un rendez-vous est réservé sur le site ou posé dans la console, une fois l’agenda écrit.',
-    variables: ['prenom', 'seance', 'quand', 'lieu', 'questionnaire', 'enregistrement'],
+    cle: 'seance_confirmation', groupe: 'rdv', libelle: 'Confirmation', canaux: ['email', 'sms'],
+    quand: 'à la réservation, sur le site ou dans la console, une fois l’agenda écrit',
+    variables: [...RDV, 'questionnaire', 'enregistrement'],
   },
   {
-    cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous',
-    quand: 'Au délai réglé dans Règles, avant la séance.',
-    variables: ['prenom', 'seance', 'quand', 'lieu', 'questionnaire'],
+    cle: 'seance_paiement_rappel', groupe: 'rdv', libelle: 'Rappel de paiement', canaux: ['email'],
+    quand: 'avant la séance, seulement si elle n’est ni payée, ni en attente d’un règlement en espèces',
+    variables: RDV,
   },
   {
-    cle: 'seance_annulation', libelle: 'Annulation d’un rendez-vous',
-    quand: 'Quand un rendez-vous est annulé.',
-    variables: ['prenom', 'seance', 'quand', 'lieu'],
+    cle: 'seance_rappel', groupe: 'rdv', libelle: 'Rappel', canaux: ['email', 'sms'],
+    quand: 'avant la séance, au délai réglé dans Règles',
+    variables: [...RDV, 'questionnaire'],
   },
   {
-    cle: 'questionnaire_accuse', libelle: 'Accusé de réception du questionnaire',
-    quand: 'Quand le site reçoit un questionnaire de santé.',
-    variables: ['prenom'],
+    cle: 'questionnaire_accuse', groupe: 'rdv', libelle: 'Questionnaire reçu', canaux: ['email'],
+    quand: 'à la réception du questionnaire de santé, sans les réponses',
+    variables: ['prenom', 'mon_telephone'],
   },
-] as const;
+  {
+    cle: 'seance_deplacement', groupe: 'rdv', libelle: 'Déplacement', canaux: ['email', 'sms'],
+    quand: 'quand vous changez le jour ou l’heure, si « Prévenir la personne » est cochée',
+    variables: RDV,
+  },
+  {
+    cle: 'seance_annulation', groupe: 'rdv', libelle: 'Annulation', canaux: ['email', 'sms'],
+    quand: 'quand vous annulez le rendez-vous, si « Prévenir la personne » est cochée',
+    variables: RDV,
+  },
+  {
+    cle: 'inscription_confirmation', groupe: 'stage', libelle: 'Confirmation d’inscription', canaux: ['email'],
+    quand: 'quand le paiement est reçu',
+    variables: STAGE,
+  },
+  {
+    cle: 'inscription_paiement_attente', groupe: 'stage', libelle: 'Paiement en attente', canaux: ['email'],
+    quand: 'inscription par virement : les coordonnées bancaires, la place retenue',
+    variables: STAGE,
+  },
+  {
+    cle: 'inscription_annulation', groupe: 'stage', libelle: 'Annulation', canaux: ['email'],
+    quand: 'quand l’inscription est annulée',
+    variables: STAGE,
+  },
+] as const satisfies readonly { cle: string; groupe: Groupe; libelle: string; canaux: readonly Canal[]; quand: string; variables: readonly Champ[] }[];
 
 export type CleMessage = (typeof MESSAGES)[number]['cle'];
 export const CLES_MESSAGES = MESSAGES.map((m) => m.cle) as [CleMessage, ...CleMessage[]];
+export const messageDe = (cle: string) => MESSAGES.find((m) => m.cle === cle);
+
+/**
+ * Les infos pratiques d'un stage (« Écrire aux inscrits ») : écrites à la main,
+ * une semaine avant (décision du 25/11), rangées comme un texte de
+ * l'évènement. Ce n'est pas un message qui part seul : il n'est pas dans la liste.
+ */
+export const CLE_INFOS = 'evenement_infos';
 
 /**
  * La mise en page commune (le gabarit qui habille tous les messages) se range
@@ -45,61 +119,147 @@ export const CLES_MESSAGES = MESSAGES.map((m) => m.cle) as [CleMessage, ...CleMe
  */
 export const CLE_MISE_EN_PAGE = 'mise_en_page';
 
-type Ligne = { cle: string; version: number; objet: string | null; corps: string; updated_at: number };
+/** `commun`, `type:<id>`, `format:<type d'évènement>`, `evenement:<id>`. */
+export const CIBLE = /^(commun|type:[\w-]{1,64}|format:[\w-]{1,64}|evenement:[\w-]{1,64})$/;
 
-/**
- * Les messages qui peuvent aussi partir par SMS (§14.6.3). Un SMS sans texte ne
- * part pas : c'est ainsi qu'on coupe un canal, sans réglage de plus.
- */
-export const MESSAGES_SMS = ['seance_confirmation', 'seance_rappel', 'seance_annulation'] as const satisfies readonly CleMessage[];
-export type CleSms = (typeof MESSAGES_SMS)[number];
+/** Les types d'évènement, tels que la console les propose (Stages › Le stage › Type). */
+export const FORMATS = [
+  { valeur: 'respiration-holotropique', libelle: 'Breathwork holotropique' },
+  { valeur: 'meditation', libelle: 'Méditation' },
+  { valeur: 'hypnose', libelle: 'Hypnose' },
+] as const;
 
-/**
- * La version courante de chaque message — e-mail et SMS — et de la mise en
- * page, en une instruction. Un message jamais écrit rend une version 0.
- */
+type Ligne = { cle: string; canal: Canal; cible: string; version: number; objet: string | null; corps: string; updated_at: number };
+
+/** La version courante de chaque (message, canal, cible), et ce qui l'entoure. Une lecture groupée de quatre instructions. */
 export const lireMessages = async (db: D1Database) => {
-  const { results } = await db.prepare(`
-    SELECT m.cle, m.canal, m.version, m.objet, m.corps, m.updated_at FROM messages_modeles m
-    WHERE m.deleted_at IS NULL
-      AND m.version = (SELECT MAX(x.version) FROM messages_modeles x WHERE x.cle = m.cle AND x.canal = m.canal AND x.deleted_at IS NULL)`).all<Ligne & { canal: string }>();
-  const parCle = new Map(results.filter((l) => l.canal === 'email').map((l) => [l.cle, l]));
-  const sms = new Map(results.filter((l) => l.canal === 'sms').map((l) => [l.cle, l]));
-  const page = parCle.get(CLE_MISE_EN_PAGE);
+  const [textes, etats, types, reglages] = await db.batch([
+    db.prepare(`
+      SELECT m.cle, m.canal, m.cible, m.version, m.objet, m.corps, m.updated_at FROM messages_modeles m
+      WHERE m.deleted_at IS NULL AND m.cle <> ?1 AND m.cible NOT LIKE 'evenement:%'
+        AND m.version = (SELECT MAX(x.version) FROM messages_modeles x
+          WHERE x.cle = m.cle AND x.canal = m.canal AND x.cible = m.cible AND x.deleted_at IS NULL)`).bind(CLE_INFOS),
+    db.prepare("SELECT cle, cible, etat FROM messages_etats WHERE cible NOT LIKE 'evenement:%'"),
+    db.prepare(`SELECT id, libelle, lieu, montant_centimes, etat_paiement_defaut, questionnaire_requis
+      FROM types_seance WHERE deleted_at IS NULL AND actif = 1 ORDER BY ordre, cle`),
+    db.prepare(`SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h')`),
+  ]);
+  const lignes = textes.results as Ligne[];
+  const page = lignes.find((l) => l.cle === CLE_MISE_EN_PAGE && l.canal === 'email' && l.cible === 'commun');
   return {
-    messages: MESSAGES.map((m) => {
-      const l = parCle.get(m.cle);
-      return { ...m, variables: [...m.variables], version: l ? Number(l.version) : 0, objet: l?.objet ?? '', corps: l?.corps ?? '', modifieLe: l ? Number(l.updated_at) : null };
-    }),
-    // Les SMS : le lien du questionnaire n'y est pas proposé (il en ferait deux), ni le lieu.
-    sms: MESSAGES_SMS.map((cle) => {
-      const l = sms.get(cle);
-      const m = MESSAGES.find((x) => x.cle === cle)!;
-      return {
-        cle, libelle: m.libelle, quand: m.quand, variables: m.variables.filter((v) => v !== 'questionnaire' && v !== 'lieu' && v !== 'enregistrement'),
-        version: l ? Number(l.version) : 0, corps: l?.corps ?? '', modifieLe: l ? Number(l.updated_at) : null,
-      };
-    }),
+    messages: MESSAGES.map((m) => ({ ...m, canaux: [...m.canaux], variables: [...m.variables] })),
+    champs: CHAMPS,
+    textes: lignes.filter((l) => l.cle !== CLE_MISE_EN_PAGE).map((l) => ({
+      cle: l.cle, canal: l.canal, cible: l.cible, version: Number(l.version), objet: l.objet ?? '', corps: l.corps, modifieLe: Number(l.updated_at),
+    })),
+    etats: (etats.results as { cle: string; cible: string; etat: Etat }[]),
+    types: (types.results as Record<string, unknown>[]).map((t) => ({
+      id: String(t.id), libelle: String(t.libelle), lieu: String(t.lieu), montantCentimes: Number(t.montant_centimes),
+      offert: Number(t.montant_centimes) === 0 || t.etat_paiement_defaut === 'offerte', questionnaire: Number(t.questionnaire_requis) === 1,
+    })),
+    formats: FORMATS.map((f) => ({ ...f })),
+    reglages: Object.fromEntries((reglages.results as { cle: string; valeur: number }[]).map((r) => [r.cle, Number(r.valeur)])),
     miseEnPage: { valeurs: lireMiseEnPage(page?.corps), version: page ? Number(page.version) : 0, modifieLe: page ? Number(page.updated_at) : null },
   };
 };
 
+/** Les versions d'un texte, de la plus récente à la plus ancienne. Une instruction. */
+export const lireVersions = async (db: D1Database, cle: string, canal: Canal, cible: string) => {
+  const { results } = await db.prepare(`
+    SELECT version, objet, corps, updated_at FROM messages_modeles
+    WHERE cle = ?1 AND canal = ?2 AND cible = ?3 AND deleted_at IS NULL ORDER BY version DESC LIMIT 50`)
+    .bind(cle, canal, cible).all<{ version: number; objet: string | null; corps: string; updated_at: number }>();
+  return results.map((r) => ({ version: Number(r.version), objet: r.objet ?? '', corps: r.corps, modifieLe: Number(r.updated_at) }));
+};
+
+const changerEtatInstruction = (db: D1Database, cle: string, cible: string, etat: Etat, maintenant: number, condition = '1') =>
+  db.prepare(`
+    INSERT INTO messages_etats (cle, cible, etat, created_at, updated_at) SELECT ?1, ?2, ?3, ?4, ?4 WHERE ${condition}
+    ON CONFLICT (cle, cible) DO UPDATE SET etat = excluded.etat, updated_at = excluded.updated_at`).bind(cle, cible, etat, maintenant);
+
 /**
  * Une nouvelle version, si la version lue est toujours la dernière (0 : jamais
- * écrit). Une instruction : l'insertion ne se fait que sous cette condition.
+ * écrit). Écrire le texte d'un type le rend `adapte` pour ce type, dans le
+ * même lot, et seulement si l'écriture a eu lieu : un texte adapté écrit mais
+ * pas suivi ne servirait à rien.
  */
 export const ecrireMessage = async (
-  db: D1Database, cle: CleMessage | typeof CLE_MISE_EN_PAGE, objet: string | null, corps: string, versionLue: number, maintenant: number,
-  canal: 'email' | 'sms' = 'email',
+  db: D1Database, cle: string, objet: string | null, corps: string, versionLue: number, maintenant: number,
+  canal: Canal = 'email', cible = 'commun',
 ): Promise<number | null> => {
-  const r = await db.prepare(`
-    INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
-    SELECT ?1, ?2, ?7, ?3 + 1, ?4, ?5, ?6, ?6
-    WHERE COALESCE((SELECT MAX(version) FROM messages_modeles WHERE cle = ?2 AND canal = ?7), 0) = ?3`)
-    .bind(newId(), cle, versionLue, objet, corps, maintenant, canal).run();
+  const id = newId();
+  const [r] = await db.batch([
+    db.prepare(`
+      INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+      SELECT ?1, ?2, ?7, ?8, ?3 + 1, ?4, ?5, ?6, ?6
+      WHERE COALESCE((SELECT MAX(version) FROM messages_modeles WHERE cle = ?2 AND canal = ?7 AND cible = ?8), 0) = ?3`)
+      .bind(id, cle, versionLue, objet, corps, maintenant, canal, cible),
+    ...(cible === 'commun' || cle === CLE_INFOS || cle === CLE_MISE_EN_PAGE ? [] : [changerEtatInstruction(db, cle, cible, 'adapte', maintenant,
+      `EXISTS (SELECT 1 FROM messages_modeles WHERE id = '${id}')`)]),
+  ]);
   return r.meta.changes === 1 ? versionLue + 1 : null;
+};
+
+/**
+ * L'état d'un message pour une cible. `commun` sur un texte adapté le
+ * « supprime » : le type reçoit de nouveau le texte commun, et l'ancien texte
+ * reste dans les versions.
+ */
+export const changerEtat = async (db: D1Database, cle: string, cible: string, etat: Etat, maintenant: number) => {
+  await changerEtatInstruction(db, cle, cible, etat, maintenant).run();
 };
 
 /** Une nouvelle version de la mise en page, aux mêmes conditions qu'un message. */
 export const ecrireMiseEnPage = (db: D1Database, valeurs: MiseEnPage, versionLue: number, maintenant: number) =>
   ecrireMessage(db, CLE_MISE_EN_PAGE, null, JSON.stringify(valeurs), versionLue, maintenant);
+
+// ─── Le texte qui part ──────────────────────────────────────────────────────
+
+/**
+ * Les cibles d'un objet, de la plus précise à la plus générale, en SQL : une
+ * séance, son type ; une inscription, son évènement puis son type d'évènement.
+ * `?3` porte le type d'objet, `?4` son identifiant. Le cas du questionnaire
+ * (l'accusé de réception) vient de `sensible.ts` : c'est là, et seulement là,
+ * que se nomme sa table.
+ */
+const ciblesSql = (cibleQuestionnaire: string) => `(
+    SELECT 1 AS rang, CASE ?3
+      WHEN 'seance' THEN (SELECT 'type:' || type_seance_id FROM seances WHERE id = ?4)
+      WHEN 'questionnaire' THEN (${cibleQuestionnaire})
+      WHEN 'inscription' THEN (SELECT 'evenement:' || evenement_id FROM inscriptions WHERE id = ?4)
+    END AS cible
+    UNION ALL SELECT 2, CASE ?3
+      WHEN 'inscription' THEN (SELECT 'format:' || e.type FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id WHERE i.id = ?4)
+    END
+    UNION ALL SELECT 3, 'commun'
+  )`;
+
+/**
+ * L'instruction qui lit, pour un message, un canal et un objet, l'état et le
+ * dernier texte de chacune de ses cibles. `resoudreTexte` en fait le choix.
+ */
+export const lireTexteInstruction = (db: D1Database, cle: string, canal: Canal, objetType: string, objetId: string, cibleQuestionnaire: string) =>
+  db.prepare(`
+    SELECT c.rang, c.cible, (SELECT etat FROM messages_etats e WHERE e.cle = ?1 AND e.cible = c.cible) AS etat, m.objet, m.corps
+    FROM ${ciblesSql(cibleQuestionnaire)} c LEFT JOIN messages_modeles m ON m.cle = ?1 AND m.canal = ?2 AND m.cible = c.cible AND m.deleted_at IS NULL
+      AND m.version = (SELECT MAX(x.version) FROM messages_modeles x WHERE x.cle = ?1 AND x.canal = ?2 AND x.cible = c.cible AND x.deleted_at IS NULL)
+    WHERE c.cible IS NOT NULL ORDER BY c.rang`).bind(cle, canal, objetType, objetId);
+
+export type TexteRetenu = { off: true } | { off: false; objet: string | null; corps: string; cible: string } | null;
+
+/**
+ * La résolution au départ (lot 07, §2) : de la cible la plus précise à la plus
+ * générale, `off` arrête tout ; `adapte` prend son texte s'il en a un pour ce
+ * canal (un type adapté par e-mail seulement garde le SMS commun) ; `commun`
+ * passe au niveau suivant. `null` : aucun texte.
+ */
+export const resoudreTexte = (lignes: { cible: string; etat: string | null; objet: string | null; corps: string | null }[]): TexteRetenu => {
+  for (const l of lignes) {
+    if (l.etat === 'off') return { off: true };
+    if (l.cible === 'commun' || l.etat === 'adapte') {
+      if (l.corps?.trim()) return { off: false, objet: l.objet, corps: l.corps, cible: l.cible };
+      if (l.cible === 'commun') return null;
+    }
+  }
+  return null;
+};

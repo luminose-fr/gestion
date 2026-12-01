@@ -767,19 +767,43 @@ describe('Les réglages de la réservation', () => {
     expect((await appeler('PATCH', `/api/reservation/types/${TYPES.seance}`, { fenetreFinH: 100 })).status).toBe(400);
   });
 
-  it('les messages : quatre, vides d’abord ; une écriture crée une version ; une version périmée → 409', async () => {
-    const avant = (await json(await appeler('GET', '/api/messages'))).messages as { cle: string; version: number; corps: string; variables: string[] }[];
-    expect(avant.map((m) => m.cle)).toEqual(['seance_confirmation', 'seance_rappel', 'seance_annulation', 'questionnaire_accuse']);
-    expect(avant.every((m) => m.version === 0 && m.corps === '')).toBe(true);
+  it('les messages : la liste du lot 07 ; une écriture crée une version ; une version périmée → 409', async () => {
+    const lu = await json(await appeler('GET', '/api/messages'));
+    const avant = lu.messages as { cle: string; variables: string[]; canaux: string[] }[];
+    expect(avant.map((m) => m.cle)).toEqual(['seance_confirmation', 'seance_paiement_rappel', 'seance_rappel', 'questionnaire_accuse',
+      'seance_deplacement', 'seance_annulation', 'inscription_confirmation', 'inscription_paiement_attente', 'inscription_annulation']);
+    expect((lu.textes as { cle: string; canal: string }[]).some((t) => t.cle === 'seance_rappel' && t.canal === 'email')).toBe(false);
     expect(avant[0].variables).toContain('quand');
     const ecrire = (version: number, corps: string) => appeler('PUT', '/api/messages/seance_rappel', { objet: 'Rappel — {{quand}}', corps, version });
     expect((await json(await ecrire(0, 'Bonjour {{prenom}}'))).version).toBe(1);
     expect((await json(await ecrire(1, 'Bonjour {{prenom}}, à bientôt'))).version).toBe(2);
     expect((await ecrire(1, 'écrasement')).status).toBe(409);
-    const rappel = ((await json(await appeler('GET', '/api/messages'))).messages as { cle: string; version: number; corps: string }[]).find((m) => m.cle === 'seance_rappel');
+    const rappel = ((await json(await appeler('GET', '/api/messages'))).textes as { cle: string; canal: string; cible: string; version: number; corps: string }[])
+      .find((t) => t.cle === 'seance_rappel' && t.canal === 'email' && t.cible === 'commun');
     expect([rappel?.version, rappel?.corps]).toEqual([2, 'Bonjour {{prenom}}, à bientôt']);
     expect(Number(base.query("SELECT COUNT(*) AS n FROM messages_modeles WHERE cle = 'seance_rappel' AND canal = 'email'")[0].n)).toBe(2);
     expect((await appeler('PUT', '/api/messages/inconnu', { objet: 'x', corps: 'y', version: 0 })).status).toBe(400);
+    // Un SMS pour un message qui n'en a pas : refusé.
+    expect((await appeler('PUT', '/api/messages/seance_paiement_rappel', { canal: 'sms', corps: 'y', version: 0 })).status).toBe(400);
+  });
+
+  it('un texte adapté à un type : il a ses versions, le type devient « adapté » ; le supprimer le remet au texte commun (lot 07)', async () => {
+    const cible = `type:${TYPES.seance}`;
+    const ecrire = (version: number, corps: string) => appeler('PUT', '/api/messages/seance_rappel', { cible, objet: 'Rappel', corps, version });
+    expect((await json(await ecrire(0, 'Adapté'))).version).toBe(1);
+    let lu = await json(await appeler('GET', '/api/messages'));
+    expect((lu.etats as { cle: string; cible: string; etat: string }[]).find((e) => e.cle === 'seance_rappel' && e.cible === cible)?.etat).toBe('adapte');
+    // Le texte commun change : le texte adapté ne bouge pas.
+    await appeler('PUT', '/api/messages/seance_rappel', { objet: 'Rappel', corps: 'Commun', version: 0 });
+    lu = await json(await appeler('GET', '/api/messages'));
+    expect((lu.textes as { cible: string; corps: string; cle: string; canal: string }[]).filter((t) => t.cle === 'seance_rappel' && t.canal === 'email').map((t) => [t.cible, t.corps]).sort())
+      .toEqual([['commun', 'Commun'], [cible, 'Adapté']]);
+    expect((await appeler('PUT', '/api/messages/seance_rappel/etat', { cible, etat: 'commun' })).status).toBe(200);
+    expect((await appeler('PUT', '/api/messages/seance_rappel/etat', { cible: 'commun', etat: 'off' })).status).toBe(400);
+    const versions = await json(await appeler('GET', `/api/messages/seance_rappel/versions?cible=${encodeURIComponent(cible)}`));
+    expect(versions.versions.map((v: { corps: string }) => v.corps)).toEqual(['Adapté']);
+    lu = await json(await appeler('GET', '/api/messages'));
+    expect((lu.etats as { cle: string; cible: string; etat: string }[]).find((e) => e.cle === 'seance_rappel' && e.cible === cible)?.etat).toBe('commun');
   });
 
   it('la mise en page commune : celle par défaut d’abord ; une écriture versionnée ; une couleur ou une adresse fausse → 400', async () => {
@@ -794,8 +818,9 @@ describe('Les réglages de la réservation', () => {
     expect((await ecrire({ ...page, lienAdresse: 'javascript:alert(1)' }, 1)).status).toBe(400);
     const apres = (await json(await appeler('GET', '/api/messages')));
     expect(apres.miseEnPage).toMatchObject({ version: 1, valeurs: { signatureTitre: 'Accompagnement · Luminose', couleur: '#335B3E' } });
-    // La mise en page n'est pas un message : les quatre restent quatre.
-    expect(apres.messages).toHaveLength(4);
+    // La mise en page n'est pas un message : elle n'est pas dans la liste.
+    expect(apres.messages).toHaveLength(9);
+    expect((apres.textes as { cle: string }[]).some((t) => t.cle === 'mise_en_page')).toBe(false);
   });
 
   it('renomme un type, et range les types en un lot (retours du 28/11, §2.6)', async () => {

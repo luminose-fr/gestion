@@ -72,3 +72,18 @@ describe('lireMiseEnPage', () => {
     expect(lue).toEqual({ ...MISE_EN_PAGE_DEFAUT, signatureNom: 'Florent' });
   });
 });
+
+describe('la règle des valeurs vides (lot 07)', () => {
+  it('une ligne qui porte un champ vide disparaît tout entière ; un champ inconnu reste visible', async () => {
+    const { retirerLignesVides } = await import('../src/courriel.ts');
+    const gabarit = 'Montant : {{montant}}.\nPar carte : {{lien_paiement}}\nPar virement : {{coordonnees_bancaires}}\n{{reglement_sur_place}}\n{{inconnu}}';
+    expect(retirerLignesVides(gabarit, { montant: '80 €', lien_paiement: '', coordonnees_bancaires: 'IBAN', reglement_sur_place: '' }))
+      .toBe('Montant : {{montant}}.\nPar virement : {{coordonnees_bancaires}}\n{{inconnu}}');
+  });
+
+  it('dans un e-mail : les coordonnées bancaires et le téléphone viennent de la mise en page', () => {
+    const m = { ...MISE_EN_PAGE_DEFAUT, coordonneesBancaires: 'IBAN FR76 · BIC X', telephone: '06 39 98 00 00' };
+    const c = composerCourriel({ objet: 'Objet', corps: 'Bonjour,\n\nVirement : {{coordonnees_bancaires}}\nEspèces : {{reglement_sur_place}}\nAppelez le {{mon_telephone}}' }, { reglement_sur_place: '' }, m);
+    expect(c.texte).toBe('Bonjour,\n\nVirement : IBAN FR76 · BIC X\nAppelez le 06 39 98 00 00');
+  });
+});

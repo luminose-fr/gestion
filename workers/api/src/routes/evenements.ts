@@ -18,6 +18,7 @@ import {
   listeEvenements, lireEvenement, creerEvenement, modifierEvenement, etatEvenement, inscriptionExiste,
   changerStatutInscription, encaisserInscription,
 } from '../clients/evenements';
+import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits } from '../clients/messages-inscriptions';
 import { famille, corps, estUnicite, identifiant, instantIso, texte, iso } from './clients-commun';
 
 export const evenements = famille();
@@ -138,19 +139,57 @@ evenements.delete('/:id', async (c) => {
   throw new Refus(MESSAGE_INSCRITS, 409);
 });
 
+// ─── L'onglet Messages d'un stage (lot 07) ──────────────────────────────────
+
+evenements.get('/:id/messages', async (c) => {
+  const lu = await messagesDeLEvenement(baseClients(c.env), c.req.param('id'));
+  if (!lu) throw new Refus(EVENEMENT_INTROUVABLE, 404);
+  return c.json(lu);
+});
+
+/**
+ * « Écrire aux inscrits » : les infos pratiques relues, envoyées à chaque
+ * inscrit vivant. La version lue protège d'un double envoi : un second clic
+ * trouve la version déjà avancée.
+ */
+evenements.post('/:id/messages/inscrits', async (c) => {
+  const db = baseClients(c.env);
+  const id = c.req.param('id');
+  const e = await corps(c, z.strictObject({
+    objet: z.string().trim().min(1).max(200), corps: z.string().trim().min(1).max(10_000), version: z.number().int().min(0),
+  }));
+  const etat = await etatEvenement(db, id);
+  if (!etat || etat.deleted_at !== null) throw new Refus(EVENEMENT_INTROUVABLE, 404);
+  const fait = await ecrireAuxInscrits(db, id, e.objet, e.corps, e.version, Date.now());
+  if (!fait) throw new Refus('Un message a été envoyé entre-temps : rechargez la page.', 409);
+  return c.json(fait);
+});
+
 /** 32 caractères tirés au hasard : la référence d'une inscription ne signifie rien. */
 const reference = () => crypto.randomUUID().replace(/-/g, '');
 
 evenements.post('/:id/inscriptions', async (c) => {
   const db = baseClients(c.env);
   const evenementId = c.req.param('id');
-  const { clientId } = await corps(c, z.strictObject({ clientId: identifiant }));
+  // `virement` (lot 07) : la place est retenue en attendant le virement, et la
+  // personne reçoit « Paiement en attente », avec les coordonnées bancaires.
+  const { clientId, virement } = await corps(c, z.strictObject({ clientId: identifiant, virement: z.boolean().optional() }));
   const id = newId();
+  const maintenant = Date.now();
   try {
+    const retenue = virement
+      ? Number((await db.prepare("SELECT valeur FROM reglages WHERE cle = 'retenue_virement_h'").first<{ valeur: number }>())?.valeur ?? 168)
+      : 0;
     const issue = await prendrePlace(db, {
-      id, evenementId, clientId, statut: 'confirmee', reference: reference(), origine: 'console',
-    }, Date.now());
-    if (issue.faite) return c.json({ id }, 201);
+      id, evenementId, clientId, reference: reference(), origine: 'console',
+      ...(virement
+        ? { statut: 'retenue' as const, modePaiement: 'virement' as const, retenueJusqua: maintenant + retenue * 3_600_000 }
+        : { statut: 'confirmee' as const }),
+    }, maintenant);
+    if (issue.faite) {
+      if (virement) await inscrireMessageInscription(db, 'inscription_paiement_attente', id, maintenant).run();
+      return c.json({ id }, 201);
+    }
   } catch (err) {
     if (estUnicite(err, DOUBLON)) throw new Refus(MESSAGE_DEJA_INSCRITE, 409);
     throw err;

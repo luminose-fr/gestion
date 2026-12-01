@@ -153,15 +153,19 @@ const siDeplacable = (x: string) => `
   ${x}.id = ?1 AND ${x}.statut = 'prevue' AND ${x}.revision = ?3
   AND ${libre('?2', `?2 + (${x}.duree_min + ${marge(`${x}.type_seance_id`)}) * ${MINUTE}`, `${x}.id`)}`;
 
-export type Deplacement = { seanceId: string; nouveauDebut: number; revisionAttendue: number };
+export type Deplacement = {
+  seanceId: string; nouveauDebut: number; revisionAttendue: number;
+  /** « Prévenir la personne » (lot 07) : décochée, aucun message ne part ; les rappels se reprogramment quand même. */
+  prevenir?: boolean;
+};
 
 export const lotDeplacement = (db: D1Database, d: Deplacement, auteur: Auteur, maintenant: number): Lot => ({
   instructions: [
     // Avant la décision, sous le même prédicat : il garde l'ancien début.
     db.prepare(`
-      INSERT INTO seances_mouvements (id, seance_id, nature, par, ancien_debut, nouveau_debut, revision, created_at, updated_at)
-      SELECT ?5, s.id, 'deplacee', ?6, s.debut, ?2, s.revision + 1, ?4, ?4 FROM seances s WHERE ${siDeplacable('s')}`)
-      .bind(d.seanceId, d.nouveauDebut, d.revisionAttendue, maintenant, newId(), auteur),
+      INSERT INTO seances_mouvements (id, seance_id, nature, par, ancien_debut, nouveau_debut, revision, prevenir, created_at, updated_at)
+      SELECT ?5, s.id, 'deplacee', ?6, s.debut, ?2, s.revision + 1, ?7, ?4, ?4 FROM seances s WHERE ${siDeplacable('s')}`)
+      .bind(d.seanceId, d.nouveauDebut, d.revisionAttendue, maintenant, newId(), auteur, d.prevenir === false ? 0 : 1),
     // Le rendez-vous de l'agenda Google est à réécrire à la nouvelle heure.
     db.prepare(`
       UPDATE seances SET
@@ -219,12 +223,12 @@ export const retablirSeance = (db: D1Database, seanceId: string, auteur: Auteur,
  */
 const siAnnulable = (x: string) => `${x}.id = ?1 AND ${x}.statut = 'prevue'`;
 
-export const lotAnnulation = (db: D1Database, seanceId: string, auteur: Auteur, maintenant: number): Lot => ({
+export const lotAnnulation = (db: D1Database, seanceId: string, auteur: Auteur, maintenant: number, prevenir = true): Lot => ({
   instructions: [
     db.prepare(`
-      INSERT INTO seances_mouvements (id, seance_id, nature, par, ancien_debut, nouveau_debut, revision, created_at, updated_at)
-      SELECT ?3, s.id, 'annulee', ?4, s.debut, NULL, s.revision, ?2, ?2 FROM seances s WHERE ${siAnnulable('s')}`)
-      .bind(seanceId, maintenant, newId(), auteur),
+      INSERT INTO seances_mouvements (id, seance_id, nature, par, ancien_debut, nouveau_debut, revision, prevenir, created_at, updated_at)
+      SELECT ?3, s.id, 'annulee', ?4, s.debut, NULL, s.revision, ?5, ?2, ?2 FROM seances s WHERE ${siAnnulable('s')}`)
+      .bind(seanceId, maintenant, newId(), auteur, prevenir ? 1 : 0),
     db.prepare(`UPDATE seances SET statut = 'annulee', agenda_etat = 'a_ecrire', updated_at = ?2 WHERE ${siAnnulable('seances')}`)
       .bind(seanceId, maintenant),
   ],
@@ -233,8 +237,8 @@ export const lotAnnulation = (db: D1Database, seanceId: string, auteur: Auteur, 
   refus: 'creneau_pris',
 });
 
-export const annulerSeance = (db: D1Database, seanceId: string, auteur: Auteur, maintenant: number): Promise<Issue> =>
-  jouer(db, lotAnnulation(db, seanceId, auteur, maintenant));
+export const annulerSeance = (db: D1Database, seanceId: string, auteur: Auteur, maintenant: number, prevenir = true): Promise<Issue> =>
+  jouer(db, lotAnnulation(db, seanceId, auteur, maintenant, prevenir));
 
 // ─── Changer ce qu'une séance occupe, sur place ─────────────────────────────
 

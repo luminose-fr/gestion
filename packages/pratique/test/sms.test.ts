@@ -48,3 +48,11 @@ describe('instantDuRappel', () => {
     expect(isoDeParis(instantDuRappel(instantDeParis('2027-03-01', '10:00'), 3, 8))).toBe('2027-02-26T08:00:00+01:00');
   });
 });
+
+describe('composerSms : lot 07', () => {
+  it('la fin commune s’ajoute ; une ligne à champ vide disparaît, sauf si elle emportait tout', () => {
+    expect(composerSms('Bonjour {{prenom}}, à lundi.', { prenom: 'Zoé' }, 'Florent, Luminose 06 39 98 00 00')).toBe('Bonjour Zoé, à lundi. Florent, Luminose 06 39 98 00 00');
+    expect(composerSms('Bonjour {{prenom}}.\nLien : {{visio}}', { prenom: 'Zoé', visio: '' })).toBe('Bonjour Zoé.');
+    expect(composerSms('Rendez-vous {{quand}} {{lieu}}.', { quand: 'lundi', lieu: '' })).toBe('Rendez-vous lundi.');
+  });
+});

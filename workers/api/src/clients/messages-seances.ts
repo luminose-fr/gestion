@@ -23,7 +23,7 @@ import { secretDesPortes, signerJeton } from './jetons';
 
 const HEURE = 3_600_000;
 
-export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation';
+export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation' | 'seance_paiement_rappel' | 'seance_deplacement';
 export type Canal = 'email' | 'sms';
 
 /** Un SMS porte le préfixe `sms:` : la clé d'unicité vaut pour toutes les sortes. */
@@ -32,31 +32,40 @@ const cle = (modele: ModeleSeance, seanceId: string, revision: number, canal: Ca
 
 /** Lire la clé d'un ordre de séance : le canal, le modèle, la séance, la révision. `null` : ce n'en est pas un. */
 export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeance; seanceId: string; revision: number } | null => {
-  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation):(.+):(\d+)$/.exec(cleUnicite);
+  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation|seance_paiement_rappel|seance_deplacement):(.+):(\d+)$/.exec(cleUnicite);
   return m ? { canal: m[1] ? 'sms' : 'email', modele: m[2] as ModeleSeance, seanceId: m[3], revision: Number(m[4]) } : null;
 };
 
 /**
- * Inscrire les messages qui reviennent à la séance dans son état présent :
- * prévue, la confirmation et le rappel — par e-mail et par SMS — s'il reste le
- * temps de le faire partir ; annulée, l'annulation (par e-mail seulement). Deux
- * allers-retours au plus.
+ * Inscrire les messages qui reviennent à la séance dans son état présent. Un
+ * aller-retour de lecture, un d'écriture.
  *
- * Le rappel part **à heure fixe** (décision de Florent, 30/11/2026) : J-n à
- * `rappel_heure`, heure de Paris (`instantDuRappel`). Le délai réglé en heures
- * se lit en jours entiers.
+ * - **Prévue** : la confirmation — ou, après un déplacement, le message de
+ *   déplacement si « Prévenir la personne » était cochée, rien sinon —, puis
+ *   les rappels et le rappel de paiement, s'il reste le temps de les faire
+ *   partir. Un déplacement avance la révision : les rappels de l'ancienne date
+ *   tombent d'eux-mêmes à la remise, ceux de la nouvelle s'inscrivent ici.
+ * - **Annulée** : l'annulation, sauf si la case était décochée.
  *
- * Un SMS s'inscrit sans regarder s'il y a un numéro ni un modèle : c'est au
+ * Les rappels partent **à heure fixe** (décision de Florent, 30/11/2026) : J-n
+ * à `rappel_heure`, heure de Paris (`instantDuRappel`). Le délai réglé en
+ * heures se lit en jours entiers. Le rappel de paiement (lot 07) suit la même
+ * règle, à `rappel_paiement_avant_h` ; il ne s'inscrit que pour une séance
+ * payante, et c'est au départ qu'on vérifie qu'elle n'est toujours pas réglée.
+ *
+ * Un SMS s'inscrit sans regarder s'il y a un numéro ni un texte : c'est au
  * départ qu'on le sait, et qu'il s'annule sinon (§14.6).
  */
 export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, maintenant: number): Promise<number> => {
-  const [lu, reglage] = await db.batch([
-    db.prepare('SELECT id, statut, revision, debut, origine FROM seances WHERE id = ?1').bind(seanceId),
-    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure')"),
+  const [lu, reglage, mouvement] = await db.batch([
+    db.prepare('SELECT id, statut, revision, debut, origine, montant_centimes, etat_paiement FROM seances WHERE id = ?1').bind(seanceId),
+    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h')"),
+    db.prepare('SELECT nature, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
   ]);
-  const s = lu.results?.[0] as { id: string; statut: string; revision: number; debut: number; origine: string } | undefined;
+  const s = lu.results?.[0] as { id: string; statut: string; revision: number; debut: number; origine: string; montant_centimes: number; etat_paiement: string } | undefined;
   if (!s || s.origine === 'import') return 0;
   const r = Object.fromEntries((reglage.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
+  const m = mouvement.results?.[0] as { nature: string; revision: number; prevenir: number } | undefined;
   const objet = { objetType: 'seance', objetId: s.id };
   const revision = Number(s.revision);
   const instructions: D1PreparedStatement[] = [];
@@ -64,28 +73,47 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
     sorte: canal === 'sms' ? 'message.sms' : 'message.email', modeleCle: modele, ...objet, prevuLe,
     cleUnicite: cle(modele, s.id, revision, canal),
   }, maintenant));
+  const aHeureFixe = (avantH: number) => instantDuRappel(Number(s.debut), Math.max(1, Math.round(avantH / 24)), r.rappel_heure ?? 8);
+  // Un rappel qui partirait moins d'une heure après la confirmation ne rappelle rien.
+  const utile = (instant: number) => instant > maintenant + HEURE && instant < Number(s.debut);
 
   if (s.statut === 'prevue') {
+    const deplacee = m?.nature === 'deplacee' && Number(m.revision) === revision;
     for (const canal of ['email', 'sms'] as const) {
-      inscrire(canal, 'seance_confirmation', maintenant);
+      if (!deplacee) inscrire(canal, 'seance_confirmation', maintenant);
+      else if (Number(m!.prevenir) === 1) inscrire(canal, 'seance_deplacement', maintenant);
       const avantH = r[`rappel_${canal}_avant_h`] ?? (canal === 'email' ? 72 : 48);
-      if (avantH <= 0) continue;
-      const rappel = instantDuRappel(Number(s.debut), Math.max(1, Math.round(avantH / 24)), r.rappel_heure ?? 8);
-      // Un rappel qui partirait moins d'une heure après la confirmation ne rappelle rien.
-      if (rappel > maintenant + HEURE && rappel < Number(s.debut)) inscrire(canal, 'seance_rappel', rappel);
+      if (avantH > 0 && utile(aHeureFixe(avantH))) inscrire(canal, 'seance_rappel', aHeureFixe(avantH));
     }
-  } else if (s.statut === 'annulee' && Number(s.debut) > maintenant) {
-    inscrire('email', 'seance_annulation', maintenant);
+    const paiementH = r.rappel_paiement_avant_h ?? 168;
+    if (paiementH > 0 && Number(s.montant_centimes) > 0 && !REGLEE.includes(s.etat_paiement) && utile(aHeureFixe(paiementH))) {
+      inscrire('email', 'seance_paiement_rappel', aHeureFixe(paiementH));
+    }
+  } else if (s.statut === 'annulee' && Number(s.debut) > maintenant && !(m?.nature === 'annulee' && Number(m.prevenir) === 0)) {
+    for (const canal of ['email', 'sms'] as const) inscrire(canal, 'seance_annulation', maintenant);
   }
   if (!instructions.length) return 0;
   const res = await db.batch(instructions);
   return res.reduce((n, x) => n + (x.meta.changes ?? 0), 0);
 };
 
+/** Une séance dans l'un de ces états n'attend pas de paiement : pas de rappel. */
+const REGLEE = ['payee', 'attente_especes', 'offerte', 'annulee'];
+
 // ─── Composer, au départ ────────────────────────────────────────────────────
 
 const ADRESSE = 'au 2 avenue de Verdun, Le Moulin de Barrelles, 31290 Villefranche-de-Lauragais';
 const ENREGISTREMENT = 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.';
+
+const REGLEMENT_SUR_PLACE = 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.';
+
+/** « 80 € », « 62,50 € ». */
+export const euros = (centimes: number) =>
+  `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
+
+/** « lundi 4 janvier », à Paris. */
+export const jour = (instant: number) =>
+  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
 
 /** « lundi 4 janvier à 9 h 30 », à Paris. */
 export const quand = (instant: number) => {
@@ -108,6 +136,8 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   if (!c) return { annuler: 'objet_absent' };
   const s = await db.prepare(`
     SELECT s.id, s.statut, s.revision, s.debut, s.mode, s.visio_url, s.identite_recue, s.questionnaire_id, s.liens_version,
+      s.montant_centimes, s.etat_paiement,
+      EXISTS (SELECT 1 FROM paiements p WHERE p.seance_id = s.id AND p.statut = 'reussi') AS paiement_reussi,
       t.libelle AS type, t.nature, t.questionnaire_requis, c.prenom, c.nom, c.email, c.telephone
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
     WHERE s.id = ?1`).bind(c.seanceId).first<Record<string, string | number | null>>();
@@ -117,6 +147,9 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   // Une confirmation ou un rappel d'une séance déjà commencée n'apprend plus rien : le jour
   // où un webhook est posé, il ne doit pas déverser l'arriéré.
   if (c.modele !== 'seance_annulation' && Number(s.debut) <= maintenant) return { annuler: 'seance_passee' };
+  // Le rappel de paiement : la condition se réévalue au moment d'envoyer (lot 07, §6).
+  if (c.modele === 'seance_paiement_rappel'
+    && (REGLEE.includes(String(s.etat_paiement)) || Number(s.paiement_reussi) === 1 || Number(s.montant_centimes) <= 0)) return { annuler: 'deja_reglee' };
 
   let recue: { prenom?: string; nom?: string; email?: string; telephone?: string } = {};
   try { recue = JSON.parse(String(s.identite_recue ?? '{}')); } catch { /* sans identité reçue */ }
@@ -141,8 +174,14 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
     valeurs: {
       prenom,
       seance: String(s.type ?? 'Séance'),
+      jour: jour(debut),
       quand: quand(debut),
       lieu,
+      visio: s.mode === 'visio' && s.visio_url ? String(s.visio_url) : '',
+      montant: Number(s.montant_centimes) > 0 ? euros(Number(s.montant_centimes)) : '',
+      // Le paiement en ligne n'existe pas encore : vide, sa ligne disparaît.
+      lien_paiement: '',
+      reglement_sur_place: s.mode === 'sur_place' || s.mode === null ? REGLEMENT_SUR_PLACE : '',
       questionnaire,
       enregistrement: c.modele === 'seance_confirmation' && s.nature === 'rencontre' ? ENREGISTREMENT : '',
     },

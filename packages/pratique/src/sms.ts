@@ -10,6 +10,8 @@
  * l'écran qui les éditera.
  */
 
+import { retirerLignesVides } from './courriel.ts';
+
 /**
  * L'alphabet GSM 03.38 de base, et son extension (comptée double : elle passe
  * par un caractère d'échappement).
@@ -50,9 +52,14 @@ export const telephoneInternational = (saisi: string | null | undefined): string
  * Le texte d'un SMS, composé AU DÉPART depuis le modèle et les valeurs du
  * moment. Un champ inconnu reste visible (`{{nom}}`), comme dans un e-mail ; un
  * champ vide ne laisse ni double espace ni ligne blanche.
+ *
+ * La règle des valeurs vides vaut ici aussi — la ligne d'un champ vide
+ * disparaît —, sauf si elle emportait tout : un SMS tient souvent en une
+ * ligne, et un champ vide ne doit pas le faire disparaître. La fin commune
+ * (`MiseEnPage.finSms`) s'ajoute à la suite.
  */
-export const composerSms = (corps: string, valeurs: Record<string, string>): string =>
-  corps
+export const composerSms = (corps: string, valeurs: Record<string, string>, fin = ''): string =>
+  [retirerLignesVides(corps, valeurs).trim() || corps, fin.trim()].filter(Boolean).join(' ')
     .replace(/\{\{(\w+)\}\}/g, (tel, nom: string) => (nom in valeurs ? valeurs[nom] : tel))
     .split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n')
     .replace(/\n{3,}/g, '\n\n')
