@@ -1609,7 +1609,8 @@ qui lui sont propres (`workers/api/src/routes/ia-mcp.ts`), et jamais `/api/ai/ch
   §5.5) et les familles qui s'en servent ; la consommation des 24 dernières heures et les
   plafonds ;
 - `POST /api/ai/mcp` — une demande à un modèle nommé par son identifiant, son code d'API ou
-  son nom exact (un nom partagé par deux lignes se refuse, avec les identifiants) : 200 000
+  son nom exact (un nom partagé par deux lignes se refuse, avec les identifiants), ou, hors
+  du catalogue, par un code OpenRouter `éditeur/modèle`, appelé chez OpenRouter : 200 000
   caractères au plus, consigne comprise. Aucune feuille de salle ; la mesure (`mesures_ia`,
   §2.6) se signe `MCP` par le Worker, jamais par la requête. Au-delà de
   `MCP_IA_APPELS_MAX_JOUR` appels (100) ou de `MCP_IA_COUT_MAX_JOUR_USD` dollars déclarés (5)
