@@ -7,7 +7,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, waitFor, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { PlanningView, FermerJours } from '../components/Clients/PlanningView';
+import { PlanningView, FermerJours, retenirAgenda, agendaRetenu } from '../components/Clients/PlanningView';
+import { EspaceSeances } from '../components/Clients/Espaces';
 import * as Clients from '../services/clientsService';
 import { routesChargees, SEANCE } from './helpers/clients';
 
@@ -69,5 +70,30 @@ describe('l’Agenda — semaine, mois, semaine', () => {
       expect(window.location.hash).toBe('#agenda/semaine/2027-02-01');
       rerender(<PlanningView vue="semaine" date="2027-02-01" />);
     }
+  });
+});
+
+describe('l’Agenda — revenir d’une séance', () => {
+  it('« Agenda » tout court rend la semaine regardée, pas la semaine en cours', async () => {
+    routesChargees();
+    window.location.hash = '#agenda/semaine/2027-03-08';
+    render(<EspaceSeances />);
+    // Florent ouvre une séance, puis revient par le fil « Agenda ».
+    cleanup();
+    window.location.hash = '#agenda';
+    const { container } = render(<EspaceSeances />);
+    expect(window.location.hash).toBe('#agenda/semaine/2027-03-08');
+    expect(container.textContent).toContain('Du 8 mars au 14 mars');
+  });
+
+  it('au bout de trois heures, « Agenda » redevient la semaine en cours', () => {
+    routesChargees();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      retenirAgenda('semaine', '2027-03-08');
+      expect(agendaRetenu()).toEqual({ vue: 'semaine', date: '2027-03-08' });
+      vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000 + 1);
+      expect(agendaRetenu()).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 });

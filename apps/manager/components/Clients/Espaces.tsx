@@ -25,7 +25,7 @@ import { FichesView } from './FichesView';
 import { NouvelleFicheView } from './NouvelleFicheView';
 import { FicheView } from './FicheView';
 import { SeanceView } from './SeanceView';
-import { PlanningView } from './PlanningView';
+import { agendaRetenu, PlanningView } from './PlanningView';
 import { QuestionnaireView } from './QuestionnaireView';
 import { RattacherView } from './RattacherView';
 import { useAdresse } from './commun';
@@ -47,6 +47,16 @@ export const EspaceSeances: React.FC = () => {
   if (premier === 'poser') return <PlanningView vue="semaine" poser />;
   // L'écran Calendly, retiré le 28/11/2026 : son ancienne adresse mène à la semaine.
   if (premier === 'calendly') return <PlanningView vue="semaine" />;
+  if (!premier) {
+    // `#agenda` tout court — le fil d'une séance, la barre latérale — rend la
+    // semaine que Florent regardait, pas la semaine en cours (Florent, 01/12).
+    const retenu = agendaRetenu();
+    if (retenu) {
+      // L'adresse dit la semaine affichée, sans entrée d'historique en plus.
+      window.history.replaceState(null, '', `#agenda/${retenu.vue}/${retenu.date}`);
+      return <PlanningView vue={retenu.vue} date={retenu.date} />;
+    }
+  }
   if (!premier || (VUES as readonly string[]).includes(premier)) {
     return <PlanningView vue={(premier as (typeof VUES)[number]) ?? 'semaine'} date={second} />;
   }

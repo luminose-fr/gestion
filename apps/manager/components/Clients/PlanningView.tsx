@@ -222,6 +222,23 @@ export const FermerJours: React.FC<{ onFermer: () => void; onFait: () => void }>
   );
 };
 
+// ─── La période retenue ─────────────────────────────────────────────────────
+
+/**
+ * La période affichée en dernier, pour que revenir à l'Agenda depuis une
+ * séance rende la même semaine (Florent, 01/12/2026). En mémoire seulement :
+ * un rechargement repart d'aujourd'hui. Elle s'oublie au bout de trois heures,
+ * parce que la console (et l'app Mac) reste ouverte des jours entiers : le
+ * lendemain, « Agenda » doit redevenir la semaine en cours.
+ */
+const OUBLI_MS = 3 * 60 * 60 * 1000;
+let retenu: { vue: VuePlanning; date: string; a: number } | null = null;
+
+export const retenirAgenda = (vue: VuePlanning, date: string) => { retenu = { vue, date, a: Date.now() }; };
+
+export const agendaRetenu = (): { vue: VuePlanning; date: string } | null =>
+  retenu && Date.now() - retenu.a < OUBLI_MS ? { vue: retenu.vue, date: retenu.date } : null;
+
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
 /**
@@ -238,6 +255,7 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
   const reference = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : aujourdhui();
   const lundi = lundiDe(reference);
   const premier = `${reference.slice(0, 7)}-01`;
+  useEffect(() => { retenirAgenda(vue, vue === 'mois' ? premier : lundi); }, [vue, premier, lundi]);
   const bornes = useMemo(() => (vue === 'mois' ? grilleDuMois(premier) : { debut: lundi, fin: plusJours(lundi, 6) }), [vue, premier, lundi]);
   const lecture = useLecture(
     () => Promise.all([Clients.seancesDeLaPeriode(bornes.debut, bornes.fin), Clients.disponibilites(bornes.debut, bornes.fin)])
