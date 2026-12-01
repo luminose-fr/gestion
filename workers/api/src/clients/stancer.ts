@@ -128,13 +128,16 @@ const composerCreation = async (env: Env, db: D1Database, o: Candidat): Promise<
   if (!lien) return 'page_absente';
   const retour = new URL(lien);
   retour.searchParams.set('retour', 'stancer');
+  // Le scénario insère le nom et la description tels quels dans du JSON : un guillemet
+  // double ou une barre oblique inverse y casseraient la requête vers Stancer.
+  const sur = (t: string) => t.replace(/["\\]/g, '').replace(/\s+/g, ' ').trim();
   return {
     ordre: o.id,
     type: 'paiement.stancer.creer',
-    client: { stancer_id: stancerId, nom: nom.slice(0, 170), email, reference: String(s.client_id ?? o.objet_id).slice(0, 64) },
+    client: { stancer_id: stancerId, nom: sur(nom).slice(0, 170), email, reference: String(s.client_id ?? o.objet_id).slice(0, 64) },
     montant_centimes: Number(s.montant_centimes),
     devise: 'eur',
-    description: `Séance du ${jourLong(Number(s.debut))} — ${nom}`.slice(0, 200),
+    description: sur(`Séance du ${jourLong(Number(s.debut))} — ${nom}`).slice(0, 200),
     commande: o.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 36),
     retour_url: retour.toString(),
   };

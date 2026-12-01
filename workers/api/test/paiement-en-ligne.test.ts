@@ -306,6 +306,14 @@ describe('payer une séance — POST /v1/paiement-seance', () => {
     expect(appels.find((a) => a.url === WEBHOOK_CREER)!.entetes['x-make-apikey']).toBe('secret-make');
   });
 
+  it('un guillemet dans le nom ne part pas chez Make : le scénario l’insère tel quel dans du JSON', async () => {
+    base.query(`UPDATE clients SET nom = 'Martin "Mimi"' WHERE id = 'c1'`);
+    await envoyer('/v1/paiement-seance', { jeton });
+    const [remis] = remisA(WEBHOOK_CREER);
+    expect(remis.client.nom).toBe('Émilie Martin Mimi');
+    expect(remis.description).not.toContain('"');
+  });
+
   it('Make rend le paiement créé : la tentative est rangée, la page reçoit l’adresse de Stancer', async () => {
     await envoyer('/v1/paiement-seance', { jeton });
     const ordre = remisA(WEBHOOK_CREER)[0].ordre;
