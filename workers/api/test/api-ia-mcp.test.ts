@@ -134,7 +134,8 @@ describe('NORMATIF — le jeton du serveur MCP et les modèles', () => {
     await modele('m5', { provider: 'openai' });
     const cas: [string, number, RegExp][] = [
       ['meme-code', 409, /2 modèles.*id m3.*id m4|2 modèles.*id m4.*id m3/],
-      ['fantome', 404, /Aucun modèle « fantome ».*ia_modeles_lister/],
+      ['fantome', 404, /« fantome » n'est ni au catalogue de la console, ni un code OpenRouter/],
+      ['Gemini 4 argon', 404, /ni un code OpenRouter/],
       ['img', 409, /modèle d'image/],
       ['m5', 409, /Aucune clé configurée pour le fournisseur « openai »/],
     ];
@@ -145,6 +146,30 @@ describe('NORMATIF — le jeton du serveur MCP et les modèles', () => {
     }
     // L'identifiant exact l'emporte sur l'ambiguïté.
     expect((await mcp('/api/ai/mcp', 'POST', demande({ modele: 'm3' }))).status).toBe(200);
+    expect(sortants).toHaveLength(1);
+  });
+
+  it('hors du catalogue, un code OpenRouter part tel quel, avec la clé d’OpenRouter, mesuré et plafonné pareil', async () => {
+    const res = await mcp('/api/ai/mcp', 'POST', demande({ modele: 'google/gemini-4-argon' }));
+    expect(res.status).toBe(200);
+    expect((await json(res)).modele).toEqual({ id: null, name: 'google/gemini-4-argon', provider: 'openrouter', apiCode: 'google/gemini-4-argon', horsCatalogue: true });
+    expect(sortants[0].url).toContain('openrouter.ai');
+    expect(sortants[0].corps.model).toBe('google/gemini-4-argon');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await mesuresMcp()).toEqual([expect.objectContaining({ action: 'MCP', model_id: null, model_label: 'google/gemini-4-argon', provider: 'openrouter', ok: 1 })]);
+
+    // Sans clé OpenRouter, le même refus que pour un modèle du catalogue.
+    await (env.DB as any).prepare("DELETE FROM app_settings WHERE key = 'provider_key:openrouter'").run();
+    const sansCle = await mcp('/api/ai/mcp', 'POST', demande({ modele: 'google/gemini-4-argon' }));
+    expect(sansCle.status).toBe(409);
+    expect(sortants).toHaveLength(1);
+  });
+
+  it('le plafond compte aussi les appels hors catalogue', async () => {
+    env.MCP_IA_APPELS_MAX_JOUR = '1';
+    expect((await mcp('/api/ai/mcp', 'POST', demande({ modele: 'mistralai/mistral-large' }))).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await mcp('/api/ai/mcp', 'POST', demande({ modele: 'mistralai/mistral-large' }))).status).toBe(429);
     expect(sortants).toHaveLength(1);
   });
 

@@ -96,14 +96,16 @@ const demander = outil({
     'Envoie une demande à UN modèle précis du catalogue de la console, et rend sa réponse telle quelle — pour un deuxième avis, ' +
     'une relecture par un autre modèle, une comparaison de styles. La clé du fournisseur reste dans la console : ce serveur ne la ' +
     'voit pas.\n\n' +
-    'modele : l’identifiant, le code d’API ou le nom exact, tel que ia_modeles_lister les donne. prompt : la demande, OU messages ' +
+    'modele : l’identifiant, le code d’API ou le nom exact d’un modèle du catalogue (ia_modeles_lister) — ou, hors du catalogue, ' +
+    'n’importe quel code OpenRouter, éditeur/modèle (google/gemini-3-pro, openai/gpt-5.2…, liste sur openrouter.ai/models), qui part ' +
+    'chez OpenRouter avec la clé de la console. Un nom en clair (« Gemini 4 argon ») se traduit d’abord en code. prompt : la demande, OU messages ' +
     'pour une conversation à plusieurs tours (le dernier est de l’utilisateur). consigne : le prompt système, facultatif. Le modèle ' +
     'ne reçoit RIEN d’autre — ni le corpus, ni la conversation en cours : tout ce qu’il doit lire est dans la demande.\n\n' +
     'Chaque appel dépense des crédits chez le fournisseur. 200 000 caractères au plus par demande ; la console plafonne le nombre ' +
     'd’appels et la dépense sur 24 heures, et l’appel se mesure dans Réglages → Mesures, à la ligne MCP. ' +
     'Exige la case « Interroger les modèles » du consentement.',
   schema: z.object({
-    modele: z.string().trim().min(1).max(200).describe('Identifiant, code d’API ou nom exact (ia_modeles_lister).'),
+    modele: z.string().trim().min(1).max(200).describe('Identifiant, code d’API ou nom exact au catalogue (ia_modeles_lister), ou code OpenRouter éditeur/modèle.'),
     prompt: z.string().max(BORNES.total).optional().describe('La demande, en un message.'),
     messages: z.array(MESSAGE).min(1).max(BORNES.messages).optional()
       .describe('À la place de prompt : une conversation, dans l’ordre, terminée par un message user.'),
@@ -123,7 +125,7 @@ const demander = outil({
     }
 
     const r = await appelerConsole<{
-      text: string; modele: { id: string; name: string; provider: string; apiCode: string }; usage: Usage; dureeMs: number;
+      text: string; modele: { id: string | null; name: string; provider: string; apiCode: string; horsCatalogue?: boolean }; usage: Usage; dureeMs: number;
       jour: Jour; plafonds: Plafonds;
     }>(env, '/api/ai/mcp', {
       methode: 'POST',
@@ -141,7 +143,7 @@ const demander = outil({
       ? `${r.text.slice(0, MAX_REPONSE)}\n\n[… coupé à ${entier(MAX_REPONSE)} caractères sur ${entier(r.text.length)}]`
       : r.text;
     return texte([
-      `Réponse de « ${r.modele.name} » (${r.modele.provider}, ${r.modele.apiCode}) — ${decompte}.`,
+      `Réponse de « ${r.modele.name} » (${r.modele.provider}${r.modele.horsCatalogue ? ', hors du catalogue' : `, ${r.modele.apiCode}`}) — ${decompte}.`,
       consommation(r.jour, r.plafonds),
       '',
       '---',

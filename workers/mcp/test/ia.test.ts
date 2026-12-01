@@ -108,6 +108,17 @@ describe('NORMATIF — ia_demander', () => {
     expect(versConsole()).toHaveLength(1);
   });
 
+  it('un code OpenRouter hors du catalogue part tel quel, et la réponse le dit', async () => {
+    const env = creerEnv();
+    const appels = simulerFetch((a: Appel) => (a.url.startsWith(CONSOLE) ? Response.json({
+      text: 'Bonjour.', modele: { id: null, name: 'google/gemini-4-argon', provider: 'openrouter', apiCode: 'google/gemini-4-argon', horsCatalogue: true },
+      usage: { entree: 5, sortie: 2, coutUsd: 0.0001 }, dureeMs: 900, jour: { appels: 1, coutUsd: 0.0001, sansPrix: 0 }, plafonds: PLAFONDS,
+    }) : undefined));
+    const t = texteDe((await appelerOutil(env, 'ia_demander', { modele: 'google/gemini-4-argon', prompt: 'Bonjour ?' }, IA)).corps);
+    expect(JSON.parse(appels[0].corps).modele).toBe('google/gemini-4-argon');
+    expect(t).toMatch(/^Réponse de « google\/gemini-4-argon » \(openrouter, hors du catalogue\)/);
+  });
+
   it('une réponse trop longue est coupée, et le dit', async () => {
     const env = creerEnv();
     simulerConsole({ texte: 'a'.repeat(60_000) });

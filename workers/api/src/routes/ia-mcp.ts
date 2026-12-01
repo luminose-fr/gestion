@@ -125,27 +125,45 @@ iaMcp.get('/modeles', async (c) => {
 });
 
 /**
+ * Un code de modèle OpenRouter : `éditeur/modèle`, une variante facultative
+ * après `:` (`openai/gpt-5-mini`, `google/gemini-3-pro:free`). Rien d'autre ne
+ * passe hors du catalogue : un nom en clair (« Gemini 4 argon ») n'est pas un
+ * code, et le deviner, ce serait choisir à la place de l'appelant ce qu'il paie.
+ */
+export const CODE_OPENROUTER = /^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*(:[a-z0-9._-]+)?$/;
+
+/** Ce qu'il faut pour appeler et mesurer : une ligne du catalogue, ou un code OpenRouter nu. */
+type ModeleAppele = { id: string | null; name: string; apiCode: string; provider: string; sortie: string; horsCatalogue: boolean };
+
+/**
  * Le modèle que l'appelant nomme : son identifiant, son code d'API ou son nom
- * exact. L'identifiant l'emporte ; un code ou un nom partagé par deux lignes
- * — le même modèle par deux adaptateurs — se refuse avec les identifiants,
- * plutôt que de choisir à la place de l'appelant qui paiera.
+ * exact au catalogue. L'identifiant l'emporte ; un code ou un nom partagé par
+ * deux lignes — le même modèle par deux adaptateurs — se refuse avec les
+ * identifiants, plutôt que de choisir à la place de l'appelant qui paiera.
+ *
+ * Hors du catalogue (décision du 02/12/2026, Florent : nommer n'importe quel
+ * modèle), un code OpenRouter part tel quel chez OpenRouter, avec sa clé :
+ * mêmes plafonds, même mesure. C'est OpenRouter qui dit si le code existe.
  *
  * 1 requête.
  */
-const trouverModele = async (env: Env, nom: string) => {
+const trouverModele = async (env: Env, nom: string): Promise<ModeleAppele> => {
   const { results } = await env.DB.prepare(
     'SELECT * FROM ai_models WHERE deleted_at IS NULL AND (id = ?1 OR api_code = ?1 OR LOWER(name) = LOWER(?1))',
   ).bind(nom).all();
-  const lignes = results.map(rowToModel);
+  const lignes = results.map(rowToModel).map((m) => ({ ...m, sortie: m.sortie ?? 'texte', horsCatalogue: false }));
   const exact = lignes.find((m) => m.id === nom);
   if (exact) return exact;
   if (lignes.length === 1) return lignes[0];
-  if (lignes.length === 0) {
-    throw new Refus(`Aucun modèle « ${nom} » au catalogue de la console. ia_modeles_lister donne les modèles réglés ; ` +
-      'un modèle absent s’ajoute dans Réglages → Modèles IA.', 404);
+  if (lignes.length > 1) {
+    throw new Refus(`« ${nom} » désigne ${lignes.length} modèles du catalogue : ` +
+      `${lignes.map((m) => `${m.name} par ${m.provider} (id ${m.id})`).join(', ')}. Le nommer par son identifiant.`, 409);
   }
-  throw new Refus(`« ${nom} » désigne ${lignes.length} modèles du catalogue : ` +
-    `${lignes.map((m) => `${m.name} par ${m.provider} (id ${m.id})`).join(', ')}. Le nommer par son identifiant.`, 409);
+  if (CODE_OPENROUTER.test(nom)) {
+    return { id: null, name: nom, apiCode: nom, provider: 'openrouter', sortie: 'texte', horsCatalogue: true };
+  }
+  throw new Refus(`« ${nom} » n'est ni au catalogue de la console, ni un code OpenRouter (éditeur/modèle, ` +
+    'par exemple google/gemini-3-pro — la liste : https://openrouter.ai/models). ia_modeles_lister donne les modèles réglés.', 404);
 };
 
 /**
@@ -173,7 +191,7 @@ iaMcp.post('/', async (c) => {
   }
   const provider = await resolve(model.provider, c.env);
 
-  const mesure = { input: { action: ACTION_MCP }, model, feuilleCar: 0 };
+  const mesure = { input: { action: ACTION_MCP }, model: { id: model.id, name: model.name, provider: model.provider }, feuilleCar: 0 };
   const depart = Date.now();
   let result;
   try {
@@ -189,7 +207,7 @@ iaMcp.post('/', async (c) => {
 
   return c.json({
     text: result.text,
-    modele: { id: model.id, name: model.name, provider: model.provider, apiCode: model.apiCode },
+    modele: { id: model.id, name: model.name, provider: model.provider, apiCode: model.apiCode, horsCatalogue: model.horsCatalogue },
     usage: result.usage,
     dureeMs,
     // Celui-ci compris : la mesure n'est pas encore écrite quand on répond.

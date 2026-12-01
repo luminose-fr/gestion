@@ -107,7 +107,8 @@ export const consigner = (
   c: Context<{ Bindings: Env }>,
   m: {
     input: Pick<ChatRequestInput, 'action' | 'format'>;
-    model: { id: string; name: string; provider: string };
+    /** `id` nul : un code OpenRouter appelé hors du catalogue (ia-mcp.ts). */
+    model: { id: string | null; name: string; provider: string };
     feuilleCar: number;
     dureeMs: number;
     /** `null` pour un échec : le fournisseur n'a rien déclaré. */
