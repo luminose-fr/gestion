@@ -10,6 +10,7 @@
  * tout appel, et gardé en mémoire seulement — rien dans le stockage du
  * navigateur (§15.2, règle 5, par analogie). Un test lit ce code et le vérifie.
  */
+import { SCRIPT_PAIEMENT, SECTION_PAIEMENT } from './paiement.ts';
 
 /** Le script de la page. `__PORTE__` est remplacé par l'origine de la porte, encodée en JSON. */
 export const SCRIPT = String.raw`
@@ -97,8 +98,15 @@ const STYLE = `
   pre { background: #f3f4f6; padding: .75rem; border-radius: 6px; white-space: pre-wrap; }
 `;
 
-/** La page, pour une porte donnée. L'origine est encodée en JSON : jamais du HTML ni du JS brut. */
-export const pageDEssai = (originePorte: string): string => `<!doctype html>
+/** Une valeur dans un script : encodée en JSON, `<` neutralisé — jamais du HTML ni du JS brut. */
+const enJs = (v: unknown) => JSON.stringify(v ?? null).replace(/</g, '\\u003c');
+
+/**
+ * La page, pour une porte donnée. L'origine est encodée en JSON : jamais du HTML ni du JS brut.
+ * `cleStripe` : la clé PUBLIQUE de test de Stripe (§14.6.6) ; absente, le parcours du stage
+ * s'arrête avant la carte.
+ */
+export const pageDEssai = (originePorte: string, cleStripe?: string): string => `<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -106,6 +114,7 @@ export const pageDEssai = (originePorte: string): string => `<!doctype html>
 <meta name="robots" content="noindex, nofollow">
 <title>Page d’essai — recette</title>
 <style>${STYLE}</style>
+${cleStripe ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
 </head>
 <body>
 <p class="bandeau">Page d’essai — recette. Données fictives seulement.</p>
@@ -138,7 +147,9 @@ export const pageDEssai = (originePorte: string): string => `<!doctype html>
 
 <h2>Réponse brute</h2>
 <pre id="brut">—</pre>
-<script>${SCRIPT.replace('__PORTE__', JSON.stringify(originePorte).replace(/</g, '\\u003c'))}</script>
+${SECTION_PAIEMENT}
+<script>${SCRIPT_PAIEMENT.replace('__PORTE__', enJs(originePorte)).replace('__STRIPE__', enJs(cleStripe ?? null))}</script>
+<script>${SCRIPT.replace('__PORTE__', enJs(originePorte))}</script>
 </body>
 </html>
 `;
@@ -148,16 +159,18 @@ export const pageDEssai = (originePorte: string): string => `<!doctype html>
  * page ne peut rien envoyer ailleurs, ni être encadrée, ni soumettre un
  * formulaire classique.
  */
-export const entetesDeLaPage = (originePorte: string): Record<string, string> => ({
+export const entetesDeLaPage = (originePorte: string, stripe = false): Record<string, string> => ({
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': [
     "default-src 'none'",
-    "script-src 'unsafe-inline'",
+    // Stripe.js et ses cadres, pour le parcours du stage (§14.6.6) — et rien d'autre.
+    `script-src 'unsafe-inline'${stripe ? ' https://js.stripe.com' : ''}`,
     "style-src 'unsafe-inline'",
-    `connect-src ${originePorte}`,
+    `connect-src ${originePorte}${stripe ? ' https://api.stripe.com' : ''}`,
+    ...(stripe ? ['frame-src https://js.stripe.com https://hooks.stripe.com', 'img-src https://*.stripe.com'] : []),
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",

@@ -29,7 +29,7 @@ import type { Env } from '../env';
 import { baseClients } from './base';
 import { inscrireOrdre, EN_TETE_SECRET_MAKE } from './ordres';
 import { ouvrirAlerte } from './alertes';
-import { confirmerPaiement, marquerEchoue, seancePayable } from './paiements';
+import { confirmerPaiement, marquerEchoue, seancePayable, lienDePaiement } from './paiements';
 import { creerFactureDeSeance } from './factures';
 
 const MINUTE = 60_000;
@@ -100,7 +100,7 @@ const jourLong = (instant: number) =>
 /** Ce que Make reçoit pour créer un paiement, composé AU DÉPART depuis la séance du moment ; ou le motif d'annuler. */
 const composerCreation = async (env: Env, db: D1Database, o: Candidat): Promise<PaiementStancerCreer | string> => {
   const s = await db.prepare(`
-    SELECT s.statut, s.etat_paiement, s.montant_centimes, s.debut, s.identite_recue, s.client_id,
+    SELECT s.statut, s.etat_paiement, s.montant_centimes, s.debut, s.identite_recue, s.client_id, s.liens_version,
       c.prenom, c.nom, c.email, c.stancer_customer_id,
       EXISTS (SELECT 1 FROM paiements p WHERE p.seance_id = s.id AND p.statut = 'reussi') AS deja
     FROM seances s LEFT JOIN clients c ON c.id = s.client_id WHERE s.id = ?1`).bind(o.objet_id).first<Record<string, string | number | null>>();
@@ -122,7 +122,11 @@ const composerCreation = async (env: Env, db: D1Database, o: Candidat): Promise<
   }
   const page = env.PAGE_PAIEMENT?.trim();
   if (!page || !/^https:\/\//.test(page)) return 'page_absente';
-  const retour = new URL(page.replace(/#.*$/, ''));
+  // Le retour porte le jeton après le « # » : la page le relit sans rien garder dans le
+  // navigateur (contrat §3.4). Le jeton n'ouvre que le paiement de cette séance.
+  const lien = await lienDePaiement(env, o.objet_id, Number(s.liens_version), Date.now());
+  if (!lien) return 'page_absente';
+  const retour = new URL(lien);
   retour.searchParams.set('retour', 'stancer');
   return {
     ordre: o.id,

@@ -301,8 +301,8 @@ describe('payer une séance — POST /v1/paiement-seance', () => {
     expect(remis).toMatchObject({
       type: 'paiement.stancer.creer', montant_centimes: 8000, devise: 'eur',
       client: { stancer_id: null, nom: 'Émilie Martin', email: 'florent@example.org', reference: 'c1' },
-      retour_url: 'https://essai-recette.luminose.fr/?retour=stancer',
     });
+    expect(remis.retour_url).toMatch(/^https:\/\/essai-recette\.luminose\.fr\/\?retour=stancer#paiement=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     expect(appels.find((a) => a.url === WEBHOOK_CREER)!.entetes['x-make-apikey']).toBe('secret-make');
   });
 

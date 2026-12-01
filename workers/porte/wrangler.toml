@@ -72,6 +72,9 @@ ORIGINE_SITE = "https://recette.luminose.fr"
 ORIGINE_ESSAI = "https://essai-recette.luminose.fr"
 # Ce que la page d'essai appelle.
 ORIGINE_PORTE = "https://api-recette.luminose.fr"
+# La clé PUBLIQUE de test de Stripe (§14.6.6), pour le parcours du stage de la page
+# d'essai — celle que le site porte déjà. Publique par nature : ce n'est pas un secret.
+STRIPE_CLE_PUBLIQUE = "pk_test_jaaVMCX9nPpVoDs4KdUHKOZH00zzHDOBPo"
 
 [env.recette.triggers]
 crons = []

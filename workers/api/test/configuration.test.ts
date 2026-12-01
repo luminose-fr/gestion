@@ -169,6 +169,7 @@ describe('NORMATIF — la porte (workers/porte/wrangler.toml, SPEC §14.3, §14.
     expect(r.crons).toEqual([]);
     expect(r.vars).toEqual({
       ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://recette.luminose.fr', ORIGINE_ESSAI: 'https://essai-recette.luminose.fr', ORIGINE_PORTE: 'https://api-recette.luminose.fr',
+      STRIPE_CLE_PUBLIQUE: 'pk_test_jaaVMCX9nPpVoDs4KdUHKOZH00zzHDOBPo',
     });
     expect(r.liaisons).toEqual(['services', 'ratelimits']);
     expect(r.services).toEqual([

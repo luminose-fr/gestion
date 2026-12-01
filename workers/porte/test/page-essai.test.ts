@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import porte, { type Env } from '../src/index';
 import { SCRIPT, pageDEssai } from '../src/essai/page';
+import { SCRIPT_PAIEMENT } from '../src/essai/paiement';
 
 const SITE = 'https://essai-recette.luminose.fr';
 const PORTE = 'https://api-recette.luminose.fr';
@@ -71,5 +72,38 @@ describe('son code', () => {
 
   it('l’origine de la porte est encodée, pas injectée telle quelle', () => {
     expect(pageDEssai('https://x.example.org"</script><script>alert(1)')).not.toContain('</script><script>alert(1)');
+  });
+});
+
+describe('les parcours de paiement (§14.6.6)', () => {
+  it('sans clé publique : ni Stripe.js, ni Stripe dans la CSP', async () => {
+    const r = await appeler(`${SITE}/`);
+    expect(r.headers.get('Content-Security-Policy')).not.toContain('stripe');
+    expect(await r.text()).not.toContain('js.stripe.com');
+  });
+
+  it('avec une clé publique de test : Stripe.js, et la CSP ouvre Stripe — rien d’autre', async () => {
+    const r = await appeler(`${SITE}/`, 'GET', env({ STRIPE_CLE_PUBLIQUE: 'pk_test_Abc' }));
+    const csp = r.headers.get('Content-Security-Policy')!;
+    expect(csp).toContain("script-src 'unsafe-inline' https://js.stripe.com");
+    expect(csp).toContain(`connect-src ${PORTE} https://api.stripe.com`);
+    expect(csp).toContain('frame-src https://js.stripe.com https://hooks.stripe.com');
+    expect(await r.text()).toContain('"pk_test_Abc"');
+  });
+
+  it('une clé qui n’est pas une clé publique de test n’est jamais servie', async () => {
+    const r = await appeler(`${SITE}/`, 'GET', env({ STRIPE_CLE_PUBLIQUE: 'sk_test_Secret' }));
+    expect(await r.text()).not.toContain('sk_test_Secret');
+  });
+
+  it('le script ne touche pas au stockage, et retire le jeton avant tout appel', () => {
+    for (const interdit of ['localStorage', 'sessionStorage', 'document.cookie', 'indexedDB']) expect(SCRIPT_PAIEMENT).not.toContain(interdit);
+    expect(SCRIPT_PAIEMENT.indexOf('history.replaceState')).toBeGreaterThan(-1);
+    expect(SCRIPT_PAIEMENT.search(/\bfetch\s*\(/)).toBeGreaterThan(SCRIPT_PAIEMENT.indexOf('history.replaceState'));
+  });
+
+  it('le script du paiement passe avant celui du questionnaire, qui retire tout « # »', () => {
+    const html = pageDEssai(PORTE);
+    expect(html.indexOf('#paiement=')).toBeLessThan(html.indexOf('#r='));
   });
 });

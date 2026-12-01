@@ -52,7 +52,8 @@ export default {
 
     if (env.ORIGINE_ESSAI && host === new URL(env.ORIGINE_ESSAI).host) {
       if (env.ENVIRONNEMENT === 'recette' && env.ORIGINE_PORTE && requete.method === 'GET' && pathname === '/') {
-        return new Response(pageDEssai(env.ORIGINE_PORTE), { status: 200, headers: entetesDeLaPage(env.ORIGINE_PORTE) });
+        const cle = /^pk_test_[A-Za-z0-9]+$/.test(env.STRIPE_CLE_PUBLIQUE ?? '') ? env.STRIPE_CLE_PUBLIQUE : undefined;
+        return new Response(pageDEssai(env.ORIGINE_PORTE, cle), { status: 200, headers: entetesDeLaPage(env.ORIGINE_PORTE, !!cle) });
       }
       return introuvable();
     }

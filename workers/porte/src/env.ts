@@ -24,6 +24,12 @@ export type Env = {
   ORIGINE_ESSAI?: string;
   /** L'origine de la porte elle-même, que la page d'essai appelle (recette seulement). */
   ORIGINE_PORTE?: string;
+  /**
+   * Recette seulement : la clé PUBLIQUE de test de Stripe, pour le parcours du stage
+   * de la page d'essai (§14.6.6). Publique par nature — Stripe.js la lit dans le
+   * navigateur ; seule une clé `pk_test_` est servie.
+   */
+  STRIPE_CLE_PUBLIQUE?: string;
 
   GESTION_PUBLIQUE?: PortePublique;
   GESTION_SERVICE?: PorteService;
