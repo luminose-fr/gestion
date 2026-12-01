@@ -6,7 +6,8 @@
  *
  *   - `reservation:<séance>` — une réservation faite sur le site ;
  *   - `questionnaire:<questionnaire>` — un questionnaire de santé reçu ;
- *   - `echec:<ordre>` — un e-mail ou un SMS qui n'est pas parti.
+ *   - `echec:<ordre>` — un e-mail ou un SMS qui n'est pas parti ;
+ *   - `paiement:<paiement>` — un paiement en ligne abouti (§14.6.6).
  *
  * Le masque `alerte_<évènement>` (1 e-mail, 2 iPhone, 3 les deux, 0 rien) se lit
  * **au départ** : un réglage changé vaut pour les alertes encore en attente.
@@ -41,7 +42,7 @@ const DELAI_REMISE_MS = 10_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
-export type Evenement = 'reservation' | 'questionnaire' | 'echec';
+export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement';
 
 /** Ce que Make reçoit (contrat §4.1) : un titre, un texte court, les canaux voulus. */
 export type NotificationFlorent = {
@@ -49,7 +50,7 @@ export type NotificationFlorent = {
   canaux: { email: boolean; iphone: boolean };
 };
 
-const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre' };
+const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement' };
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
   inscrireOrdre(db, {
@@ -68,6 +69,13 @@ export const inscrireAlerteQuestionnaire = (db: D1Database, questionnaireId: str
 /** L'alerte d'un message en échec, seulement s'il l'est bien (`?5` : l'ordre). */
 export const inscrireAlerteEchec = (db: D1Database, ordreId: string, maintenant: number) =>
   inscrireAlerte(db, 'echec', ordreId, maintenant, "EXISTS (SELECT 1 FROM ordres WHERE id = ?5 AND etat = 'echec')");
+
+/**
+ * L'alerte d'un paiement en ligne abouti (§14.6.6) ; `condition` : celle du lot
+ * qui le confirme — l'alerte n'existe que si le passage à `reussi` a eu lieu.
+ */
+export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maintenant: number, condition?: string) =>
+  inscrireAlerte(db, 'paiement', paiementId, maintenant, condition);
 
 type Configuration = { webhook: string; secret: string; recette: boolean };
 
@@ -113,6 +121,30 @@ const composerQuestionnaire = async (db: D1Database, questionnaireId: string, re
   };
 };
 
+/**
+ * Un paiement en ligne abouti : qui, pour quoi, combien. Payé après que la
+ * place a été rendue, le titre le dit : Florent rembourse ou réinscrit.
+ */
+const composerPaiement = async (db: D1Database, paiementId: string, recette: boolean) => {
+  const p = await db.prepare(`
+    SELECT p.statut, p.montant_centimes, p.prestataire, s.debut, i.statut AS inscription_statut, e.nom AS evenement,
+      COALESCE(cs.prenom, ci.prenom, json_extract(s.identite_recue, '$.prenom'), json_extract(i.identite_recue, '$.prenom')) AS prenom,
+      COALESCE(cs.nom, ci.nom, json_extract(s.identite_recue, '$.nom'), json_extract(i.identite_recue, '$.nom')) AS nom
+    FROM paiements p
+    LEFT JOIN seances s ON s.id = p.seance_id LEFT JOIN clients cs ON cs.id = s.client_id
+    LEFT JOIN inscriptions i ON i.id = p.inscription_id LEFT JOIN clients ci ON ci.id = i.client_id
+    LEFT JOIN evenements e ON e.id = i.evenement_id
+    WHERE p.id = ?1`).bind(paiementId).first<Record<string, string | number | null>>();
+  if (!p || p.statut !== 'reussi') return null;
+  const montant = `${(Number(p.montant_centimes) / 100).toLocaleString('fr-FR', { minimumFractionDigits: Number(p.montant_centimes) % 100 ? 2 : 0 })} €`;
+  const pourQuoi = p.evenement ? `« ${p.evenement} »` : p.debut !== null ? `la séance du ${quand(Number(p.debut))}` : 'un paiement';
+  const tardif = p.evenement !== null && !['payee', 'confirmee'].includes(String(p.inscription_statut));
+  return {
+    titre: `${recette ? '[Recette] ' : ''}${tardif ? 'Paiement arrivé après la place rendue' : 'Paiement reçu'}`,
+    texte: `${qui(p.prenom, p.nom) || 'Quelqu’un'} a payé ${montant} pour ${pourQuoi}.${tardif ? ' La place n’est plus gardée : à rembourser ou à réinscrire.' : ''}`,
+  };
+};
+
 const LIBELLES: Record<string, string> = {
   seance_confirmation: 'de confirmation', seance_rappel: 'de rappel', seance_annulation: 'd’annulation',
   questionnaire_accuse: 'd’accusé de réception',
@@ -137,7 +169,7 @@ const composerEchec = async (db: D1Database, ordreId: string, recette: boolean) 
 
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
-  return e === 'reservation' || e === 'questionnaire' || e === 'echec' ? e : null;
+  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number; prevu_le: number };
@@ -190,7 +222,8 @@ export const releverLesNotifications = async (
     else {
       message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, configuration.recette)
         : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, configuration.recette)
-          : await composerEchec(db, o.objet_id, configuration.recette);
+          : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, configuration.recette)
+            : await composerEchec(db, o.objet_id, configuration.recette);
       if (!message) motif = 'objet_change';
     }
     if (!message) {

@@ -15,6 +15,9 @@ import {
   invalide, refuser, valider, champPiegeRempli, reponseSansDonnee, reponseReserver, reponseCreneaux,
   questionnaire as schemaQuestionnaire, lienQuestionnaire as schemaLien, reservation as schemaReservation,
   lectureCreneaux, inscriptionNewsletter, type PortePublique, type Reponse,
+  inscription as schemaInscription, etatInscription as schemaEtatInscription, paiementSeance as schemaPaiementSeance,
+  etatPaiementSeance as schemaEtatPaiementSeance, reponseInscription, reponseEtatInscription, reponsePaiementSeance,
+  reponseEtatPaiementSeance,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
 import { entetesPublics, origineAdmise, origineARendre, originesAdmises } from './cors.ts';
@@ -27,7 +30,7 @@ export const DELAI_MS = 10_000;
 
 export type RoutePublique = {
   /** La clé de la limite de fréquence ; jamais le nom d'une table. */
-  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter';
+  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement';
   limiteur: (env: Env) => Limiteur | undefined;
   piege: boolean;
   schema: Parameters<typeof valider>[0];
@@ -90,6 +93,46 @@ export const NEWSLETTER: RoutePublique = {
   schema: inscriptionNewsletter,
   appeler: (g, envoi) => g.newsletter(envoi),
   reponse: reponseSansDonnee,
+};
+
+/** `POST /v1/inscriptions` (contrat §3.3, SPEC §14.6.6) : la réponse porte le secret de Stripe, jamais un montant reçu. */
+export const INSCRIPTION: RoutePublique = {
+  nom: 'inscription',
+  limiteur: (env) => env.LIMITE_INSCRIPTIONS,
+  piege: true,
+  schema: schemaInscription,
+  appeler: (g, envoi) => g.inscrire(envoi),
+  reponse: reponseInscription,
+};
+
+/** `POST /v1/inscriptions/etat`. La même limite que les autres lectures d'un paiement. */
+export const ETAT_INSCRIPTION: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: false,
+  schema: schemaEtatInscription,
+  appeler: (g, envoi) => g.etatInscription(envoi),
+  reponse: reponseEtatInscription,
+};
+
+/** `POST /v1/paiement-seance` (contrat §3.4). */
+export const PAIEMENT_SEANCE: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: false,
+  schema: schemaPaiementSeance,
+  appeler: (g, envoi) => g.paiementSeance(envoi),
+  reponse: reponsePaiementSeance,
+};
+
+/** `POST /v1/paiement-seance/etat`. */
+export const ETAT_PAIEMENT_SEANCE: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: false,
+  schema: schemaEtatPaiementSeance,
+  appeler: (g, envoi) => g.etatPaiementSeance(envoi),
+  reponse: reponseEtatPaiementSeance,
 };
 
 export const porterPublique = async (requete: Request, env: Env, route: RoutePublique): Promise<Response> => {

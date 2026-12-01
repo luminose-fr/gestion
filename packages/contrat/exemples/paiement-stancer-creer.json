@@ -1,0 +1,10 @@
+{
+  "ordre": "c81f2a9b7d",
+  "type": "paiement.stancer.creer",
+  "client": { "stancer_id": null, "nom": "Émilie Martin", "email": "emilie.martin@example.org", "reference": "a1b2c3d4" },
+  "montant_centimes": 8000,
+  "devise": "eur",
+  "description": "Séance du jeudi 3 décembre 2026 — Émilie Martin",
+  "commande": "c81f2a9b7d",
+  "retour_url": "https://www.luminose.fr/payer-seance.html?retour=stancer"
+}

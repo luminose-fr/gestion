@@ -137,3 +137,15 @@ simple = { limit = 10, period = 60 }
 name = "LIMITE_NEWSLETTER"
 namespace_id = "2615"
 simple = { limit = 5, period = 60 }
+
+# Le paiement en ligne (§14.6.6) : s'inscrire à un stage ; ouvrir un paiement et
+# en demander l'état — la page redemande toutes les quelques secondes.
+[[env.recette.ratelimits]]
+name = "LIMITE_INSCRIPTIONS"
+namespace_id = "2616"
+simple = { limit = 10, period = 60 }
+
+[[env.recette.ratelimits]]
+name = "LIMITE_PAIEMENTS"
+namespace_id = "2617"
+simple = { limit = 60, period = 60 }

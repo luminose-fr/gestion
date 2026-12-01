@@ -240,6 +240,7 @@ const ALERTES = [
   { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site' },
   { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
   { cle: 'alerte_echec', libelle: 'Un e-mail ou un SMS qui n’a pas pu partir' },
+  { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
 ] as const;
 const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et iPhone'], [1, 'E-mail'], [2, 'iPhone'], [0, 'Rien']];

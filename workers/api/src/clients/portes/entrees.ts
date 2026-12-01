@@ -20,7 +20,9 @@ import type {
 } from '@luminose/contrat';
 import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
-import { confirmation } from './service';
+import { confirmation, annonceStripe } from './service';
+import { inscrire, etatInscription } from './inscription';
+import { ouvrirPaiementSeance, etatPaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
 import { inscrireNewsletter } from './newsletter';
 import { signaler, FAMILLES_DU_SITE } from '../../changements';
@@ -95,12 +97,66 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
       return panne(erreur);
     }
   }
+
+  /** Une inscription à un stage (§14.6.6) : l'alerte d'une fiche ambiguë, ou l'annulation d'un paiement inutile, après la réponse. */
+  async inscrire(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await inscrire(this.env, envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  async etatInscription(envoi: unknown): Promise<Reponse> {
+    try {
+      const reponse = await etatInscription(this.env, envoi, Date.now());
+      signaler(this.env, this.ctx, FAMILLES_DU_SITE);
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Le paiement d'une séance (§14.6.6) : l'ordre de Stancer part chez Make après la réponse. */
+  async paiementSeance(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await ouvrirPaiementSeance(this.env, envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  async etatPaiementSeance(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await etatPaiementSeance(this.env, envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
 }
 
 export class PorteService extends WorkerEntrypoint<Env> implements ContratService {
   async confirmation(autorisation: string | null, envoi: unknown): Promise<Reponse | AutorisationRefusee> {
     try {
-      const reponse = await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now());
+      const reponse = await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now(),
+        (travail) => this.ctx.waitUntil(travail));
+      signaler(this.env, this.ctx, FAMILLES_DU_SITE);
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Une annonce de Stripe : la signature se vérifie ici, dans gestion, jamais dans la porte (§14.3). */
+  async stripe(signature: string | null, corps: string): Promise<Reponse | AutorisationRefusee> {
+    try {
+      const reponse = await annonceStripe(this.env, typeof signature === 'string' ? signature : null, typeof corps === 'string' ? corps : '', Date.now());
       signaler(this.env, this.ctx, FAMILLES_DU_SITE);
       return reponse;
     } catch (erreur) {

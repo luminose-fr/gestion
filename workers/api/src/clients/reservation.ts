@@ -19,6 +19,8 @@ export const REGLAGES_CONNUS = [
   'rappel_heure', 'sms_max_jour', 'alerte_reservation', 'alerte_annulation', 'alerte_questionnaire', 'alerte_echec',
   // Lot 07 : le rappel de paiement, J-n à l'heure des rappels.
   'rappel_paiement_avant_h',
+  // Le paiement en ligne (§14.6.6) : la borne des inscriptions du site, l'alerte d'un paiement reçu.
+  'commandes_inscription_max_jour', 'alerte_paiement',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

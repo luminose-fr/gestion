@@ -137,6 +137,8 @@ export const annulerSeance = (seanceId: string, prevenir = true) =>
 export const remettreAPrevue = (seanceId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/prevoir`, 'POST');
 export const modifierSeance = (seanceId: string, champs: ModificationSeance) =>
   appel<{ id: string }>(`/seances/${id(seanceId)}`, 'PATCH', champs);
+/** Le lien de paiement d'une séance (§14.6.6) : à copier dans un message. Rien n'est rangé. */
+export const lienPaiementSeance = (seanceId: string) => appel<{ lien: string }>(`/seances/${id(seanceId)}/lien-paiement`, 'POST');
 /** La facture brouillon dans Qonto (le bac à sable hors production). Une fois par séance. */
 export const creerFactureSeance = (seanceId: string) =>
   appel<{ id: string; numero: string | null; bacASable: boolean }>(`/seances/${id(seanceId)}/facture`, 'POST');

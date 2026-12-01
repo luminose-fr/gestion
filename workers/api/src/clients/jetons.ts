@@ -20,8 +20,11 @@
  */
 import type { Env } from '../env';
 
-/** Ce qu'un lien peut ouvrir. Dans la phase S2a : remplir le questionnaire d'une séance. */
-export type UsageJeton = 'questionnaire';
+/**
+ * Ce qu'un lien peut ouvrir : remplir le questionnaire d'une séance (S2a), payer
+ * une séance (§14.6.6). Un jeton de l'un n'ouvre jamais l'autre.
+ */
+export type UsageJeton = 'questionnaire' | 'paiement';
 
 export type ContenuJeton = {
   usage: UsageJeton;
@@ -108,7 +111,7 @@ export const verifierJeton = async (
   if (typeof c !== 'object' || c === null) return null;
   if (c.u !== usageAttendu || typeof c.o !== 'string' || typeof c.e !== 'number' || typeof c.v !== 'number') return null;
   if (!(c.e > maintenant)) return null;
-  return { usage: c.u, objet: c.o, echeance: c.e, version: c.v };
+  return { usage: usageAttendu, objet: c.o, echeance: c.e, version: c.v };
 };
 
 /** Une empreinte HMAC (sous-clé `empreintes`), en hexadécimal. Panne sans secret. */

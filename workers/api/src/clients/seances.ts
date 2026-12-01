@@ -45,8 +45,13 @@ export const lireSeance = async (db: D1Database, id: string): Promise<{ seance: 
       SELECT ${COLONNES}, s.provenance, s.questionnaire_id, t.nature AS type_nature, t.questionnaire_requis,
         c.origine AS client_origine, c.mot_cle_google_ads, ${etatQuestionnaireSql('s')} AS questionnaire,
         s.facture_qonto_id, s.facture_qonto_numero, s.facture_creee_le,
-        (SELECT p.facture_qonto_id FROM paiements p WHERE p.seance_id = s.id AND p.facture_qonto_id IS NOT NULL LIMIT 1) AS facture_paiement
+        (SELECT p.facture_qonto_id FROM paiements p WHERE p.seance_id = s.id AND p.facture_qonto_id IS NOT NULL LIMIT 1) AS facture_paiement,
+        en_ligne.prestataire AS en_ligne_prestataire, en_ligne.statut AS en_ligne_statut,
+        COALESCE(en_ligne.reussi_le, en_ligne.updated_at) AS en_ligne_le
       FROM seances s
+      LEFT JOIN paiements en_ligne ON en_ligne.id = (
+        SELECT q.id FROM paiements q WHERE q.seance_id = s.id AND q.prestataire IN ('stancer', 'stripe')
+        ORDER BY (q.statut = 'reussi') DESC, q.created_at DESC LIMIT 1)
       LEFT JOIN clients c ON c.id = s.client_id
       LEFT JOIN types_seance t ON t.id = s.type_seance_id
       WHERE s.id = ?1`).bind(id),

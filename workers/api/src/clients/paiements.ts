@@ -1,0 +1,128 @@
+/**
+ * Le paiement en ligne, ce que Stripe et Stancer partagent (SPEC §14.6.6) :
+ * le lien de paiement d'une séance, et la confirmation d'un paiement.
+ *
+ * **Un paiement confirmé** (§14.4, règle 6) est le passage d'une tentative
+ * attendue de `cree` à `reussi` — jamais une insertion — et il n'a lieu que
+ * si le prestataire, la référence, le montant, la devise et l'environnement
+ * (réel ou test) sont ceux de la tentative. La seconde annonce n'écrit rien.
+ * Tout ce qui en dépend — la séance payée, l'inscription payée, la
+ * confirmation à la personne, la facture, l'alerte de Florent — part dans le
+ * même lot, sous la condition que CE passage-là vient d'avoir lieu.
+ *
+ * **Un paiement arrivé après que la place a été rendue** est enregistré et
+ * signalé (`paiement_tardif`) ; il ne reprend pas la place.
+ */
+import type { Env } from '../env';
+import { signerJeton, secretDesPortes } from './jetons';
+import { inscrireOrdre } from './ordres';
+import { ouvrirAlerte } from './alertes';
+import { inscrireMessageInscription } from './messages-inscriptions';
+import { inscrireAlertePaiement } from './notifications';
+
+const JOUR = 24 * 3_600_000;
+/** Un lien de paiement vaut deux mois : il se recalcule à chaque message qui le porte. */
+export const DUREE_LIEN_PAIEMENT_MS = 60 * JOUR;
+/**
+ * Le délai de grâce d'une retenue par carte : la personne qui a validé son
+ * paiement à la dernière minute ne perd pas sa place pour le temps que met
+ * Stripe à l'annoncer. La tâche qui rend les places attend autant.
+ */
+export const GRACE_RETENUE_MS = 10 * 60_000;
+
+/** Une séance attend-elle un paiement ? Ni annulée, ni réglée, ni offerte, et un montant. */
+export const seancePayable = (s: { statut?: unknown; etat_paiement?: unknown; montant_centimes?: unknown }) =>
+  s.statut !== 'annulee' && (s.etat_paiement === 'a_payer' || s.etat_paiement === 'attente_especes') && Number(s.montant_centimes) > 0;
+
+/**
+ * Le lien de paiement d'une séance : `<PAGE_PAIEMENT>#paiement=<jeton>`, ou
+ * `null` si cet environnement n'en fabrique pas (page ou secret absents). Le
+ * jeton n'ouvre que le paiement de cette séance, à cette version des liens.
+ */
+export const lienDePaiement = async (
+  env: Pick<Env, 'PAGE_PAIEMENT' | 'PORTES_SECRET'>, seanceId: string, liensVersion: number, maintenant: number,
+): Promise<string | null> => {
+  const page = env.PAGE_PAIEMENT?.trim();
+  if (!page || !/^https?:\/\//.test(page) || !secretDesPortes(env)) return null;
+  const jeton = await signerJeton(env, { usage: 'paiement', objet: seanceId, echeance: maintenant + DUREE_LIEN_PAIEMENT_MS, version: liensVersion });
+  return `${page.replace(/#.*$/, '')}#paiement=${jeton}`;
+};
+
+/** Ce qu'un prestataire annonce d'un paiement abouti. */
+export type Annonce = {
+  prestataire: 'stripe' | 'stancer';
+  reference: string;
+  montantCentimes: number;
+  /** En capitales : `EUR`. */
+  devise: string;
+  test: boolean;
+};
+
+export type IssueConfirmation = 'confirme' | 'deja' | 'ecart' | 'inconnu';
+
+type Tentative = { id: string; seance_id: string | null; inscription_id: string | null; statut: string };
+
+/**
+ * Confirmer un paiement abouti. Requêtes : une lecture, un lot ; une de plus
+ * pour l'alerte d'un écart.
+ *
+ * - `confirme` : le passage a eu lieu, et ce qui en dépend avec lui ;
+ * - `deja` : il avait déjà eu lieu — rien n'est écrit ;
+ * - `ecart` : la tentative existe mais l'annonce n'est pas la sienne (montant,
+ *   devise, environnement) — rien n'est payé, Florent regarde ;
+ * - `inconnu` : aucune tentative de cette référence — rien n'est écrit.
+ */
+export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: number): Promise<IssueConfirmation> => {
+  const t = await db.prepare('SELECT id, seance_id, inscription_id, statut FROM paiements WHERE prestataire = ?1 AND reference = ?2')
+    .bind(a.prestataire, a.reference).first<Tentative>();
+  if (!t) return 'inconnu';
+  if (t.statut === 'reussi') return 'deja';
+
+  // La condition qui lie chaque écriture au passage de CETTE tentative, à CET instant.
+  // L'identifiant est le nôtre (un UUID tiré par gestion) : il s'écrit tel quel.
+  const passe = `EXISTS (SELECT 1 FROM paiements WHERE id = '${t.id}' AND statut = 'reussi' AND reussi_le = ${Math.trunc(maintenant)})`;
+  const instructions: D1PreparedStatement[] = [
+    db.prepare(`
+      UPDATE paiements SET statut = 'reussi', reussi_le = ?2, updated_at = ?2
+      WHERE id = ?1 AND statut = 'cree' AND montant_centimes = ?3 AND devise = ?4 AND test = ?5`)
+      .bind(t.id, maintenant, a.montantCentimes, a.devise.toUpperCase(), a.test ? 1 : 0),
+  ];
+  if (t.seance_id) {
+    // Une séance que Florent a entre-temps offerte ou annulée garde son état : le
+    // paiement est là, la console le montre, Florent tranche.
+    instructions.push(db.prepare(`
+      UPDATE seances SET etat_paiement = 'payee', updated_at = ?2
+      WHERE id = ?1 AND etat_paiement IN ('a_payer', 'attente_especes') AND ${passe}`).bind(t.seance_id, maintenant));
+  }
+  if (t.inscription_id) {
+    instructions.push(
+      // La place tient tant que la retenue n'est pas rendue, délai de grâce compris.
+      db.prepare(`
+        UPDATE inscriptions SET statut = 'payee', updated_at = ?2
+        WHERE id = ?1 AND statut = 'retenue' AND (mode_paiement = 'virement' OR retenue_jusqua > ?2 - ${GRACE_RETENUE_MS})
+          AND ${passe}`).bind(t.inscription_id, maintenant),
+      inscrireMessageInscription(db, 'inscription_confirmation', t.inscription_id, maintenant,
+        `${passe} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut IN ('payee', 'confirmee'))`),
+      ouvrirAlerte(db, { sorte: 'paiement_tardif', objetType: 'paiement', objetId: t.id }, maintenant,
+        `${passe} AND NOT EXISTS (SELECT 1 FROM inscriptions WHERE id = '${t.inscription_id}' AND statut IN ('payee', 'confirmee'))`),
+      // La facture brouillon d'un stage attend son scénario, comme celle d'un encaissement à la main.
+      inscrireOrdre(db, {
+        sorte: 'facture.qonto.creer', modeleCle: null, objetType: 'paiement', objetId: t.id,
+        prevuLe: maintenant, cleUnicite: `facture:${t.id}`,
+      }, maintenant, passe),
+    );
+  }
+  instructions.push(inscrireAlertePaiement(db, t.id, maintenant, passe));
+
+  const [passage] = await db.batch(instructions);
+  if (passage.meta.changes === 1) return 'confirme';
+  const apres = await db.prepare('SELECT statut FROM paiements WHERE id = ?1').bind(t.id).first<{ statut: string }>();
+  if (apres?.statut === 'reussi') return 'deja';
+  await ouvrirAlerte(db, { sorte: 'paiement_ecart', objetType: 'paiement', objetId: t.id }, maintenant).run();
+  return 'ecart';
+};
+
+/** Une tentative manquée : `cree` → `echoue`. Une tentative réussie ne recule jamais. */
+export const marquerEchoue = (db: D1Database, prestataire: 'stripe' | 'stancer', reference: string, maintenant: number) =>
+  db.prepare(`UPDATE paiements SET statut = 'echoue', updated_at = ?3 WHERE prestataire = ?1 AND reference = ?2 AND statut = 'cree'`)
+    .bind(prestataire, reference, maintenant);

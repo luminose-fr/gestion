@@ -102,6 +102,8 @@ export type SeanceDetaillee = Seance & {
   questionnaireId?: string | null;
   /** La facture Qonto : `en_cours` quand Qonto n'a pas encore répondu. */
   facture?: { etat: 'creee' | 'en_cours'; numero: string | null; creeeLe: string | null } | null;
+  /** Le paiement en ligne (§14.6.6) : la dernière tentative, réussie d'abord. */
+  paiementEnLigne?: { prestataire: 'stancer' | 'stripe'; statut: 'cree' | 'reussi' | 'echoue' | 'rembourse'; le: string | null } | null;
 };
 
 /**

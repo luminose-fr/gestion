@@ -8,8 +8,13 @@
  *   GET     /v1/reservation/creneaux     → PortePublique.creneaux   (phase R1)
  *   POST    /v1/reservation              → PortePublique.reserver   (phase R1)
  *   POST    /v1/newsletter               → PortePublique.newsletter (§14.12)
+ *   POST    /v1/inscriptions             → PortePublique.inscrire        (§14.6.6)
+ *   POST    /v1/inscriptions/etat        → PortePublique.etatInscription
+ *   POST    /v1/paiement-seance          → PortePublique.paiementSeance
+ *   POST    /v1/paiement-seance/etat     → PortePublique.etatPaiementSeance
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
  *   POST    /service/v1/confirmations    → PorteService.confirmation
+ *   POST    /service/v1/stripe           → PorteService.stripe (annonce signée, corps brut)
  *
  * Toute autre adresse ou méthode : 404, corps vide.
  *
@@ -26,13 +31,20 @@
 import type { Env } from './env.ts';
 import { introuvable, journaliser, panne } from './reponses.ts';
 import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
-import { porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER } from './publique.ts';
-import { porterService } from './service.ts';
+import {
+  porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, PAIEMENT_SEANCE,
+  ETAT_PAIEMENT_SEANCE,
+} from './publique.ts';
+import { porterService, porterStripe } from './service.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
 
 export type { Env } from './env.ts';
 
-const PUBLIQUES = { '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER } as const;
+const PUBLIQUES = {
+  '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER,
+  '/v1/inscriptions': INSCRIPTION, '/v1/inscriptions/etat': ETAT_INSCRIPTION,
+  '/v1/paiement-seance': PAIEMENT_SEANCE, '/v1/paiement-seance/etat': ETAT_PAIEMENT_SEANCE,
+} as const;
 
 export default {
   async fetch(requete: Request, env: Env): Promise<Response> {
@@ -55,6 +67,7 @@ export default {
       return preliminaire(origineARendre(requete, originesAdmises(env)));
     }
     if (requete.method === 'POST' && pathname === '/service/v1/confirmations') return porterService(requete, env);
+    if (requete.method === 'POST' && pathname === '/service/v1/stripe') return porterStripe(requete, env);
     return introuvable();
   },
 };

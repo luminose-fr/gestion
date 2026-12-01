@@ -164,6 +164,8 @@ describe('les données de départ', () => {
       // Les SMS et les alertes de Florent (0012_sms_et_alertes.sql).
       rappel_heure: 8, sms_max_jour: 30,
       alerte_reservation: 3, alerte_annulation: 3, alerte_questionnaire: 3, alerte_echec: 3,
+      // Le paiement en ligne (0014_paiement_en_ligne.sql).
+      commandes_inscription_max_jour: 30, alerte_paiement: 3,
     });
     expect(compter(base, 'textes_versions')).toBe(0);
     expect(compter(base, 'horaires_dates')).toBe(0);

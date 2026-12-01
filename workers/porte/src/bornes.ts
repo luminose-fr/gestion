@@ -45,6 +45,38 @@ export const lireCorps = async (requete: Request, max = TAILLE_MAX): Promise<Lec
   }
 };
 
+/**
+ * Lit le corps EN TEXTE, au plus `max` octets, sans le décoder en JSON : celui
+ * d'une annonce signée, que gestion vérifie octet pour octet. `null` : pas de
+ * corps, ou pas de l'UTF-8.
+ */
+export const lireTexte = async (requete: Request, max = TAILLE_MAX): Promise<string | 'trop_gros' | null> => {
+  const annonce = Number(requete.headers.get('Content-Length'));
+  if (Number.isFinite(annonce) && annonce > max) return 'trop_gros';
+  if (!requete.body) return null;
+  const lecteur = requete.body.getReader();
+  const morceaux: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await lecteur.cancel().catch(() => {});
+      return 'trop_gros';
+    }
+    morceaux.push(value);
+  }
+  const octets = new Uint8Array(total);
+  let position = 0;
+  for (const m of morceaux) { octets.set(m, position); position += m.byteLength; }
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(octets);
+  } catch {
+    return null;
+  }
+};
+
 /** Une promesse bornée dans le temps : au-delà, une panne. */
 export const avecDelai = <T>(promesse: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resoudre, rejeter) => {

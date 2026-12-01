@@ -38,4 +38,11 @@ export type Env = {
   LIMITE_RESERVATIONS?: Limiteur;
   /** 5 inscriptions à la lettre par minute et par adresse : un humain n'en fait qu'une. */
   LIMITE_NEWSLETTER?: Limiteur;
+  /** §14.6.6 : 10 inscriptions à un stage par minute et par adresse. */
+  LIMITE_INSCRIPTIONS?: Limiteur;
+  /**
+   * §14.6.6 : 60 appels par minute et par adresse pour ouvrir un paiement et en
+   * demander l'état — la page redemande toutes les quelques secondes.
+   */
+  LIMITE_PAIEMENTS?: Limiteur;
 };

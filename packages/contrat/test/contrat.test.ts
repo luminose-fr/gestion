@@ -9,11 +9,13 @@ import {
   questionnaire, confirmation, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
   lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter, contactBrevo,
   dateAvecDecalage, dateSansHeure, cle,
+  inscription, paiementSeance, paiementStancerCreer, paiementStancerVerifier, reponseInscription, reponsePaiementSeance,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
-const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo } as const;
+const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo,
+  inscription, 'paiement-seance': paiementSeance, 'paiement-stancer-creer': paiementStancerCreer, 'paiement-stancer-verifier': paiementStancerVerifier } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));
@@ -166,5 +168,36 @@ describe('la lettre d’information (SPEC §14.5)', () => {
   it('le champ piège rempli se voit', () => {
     expect(champPiegeRempli({ email: 'camille.durand@example.org', site_web: 'https://example.org' })).toBe(true);
     expect(champPiegeRempli(exemple('newsletter.json'))).toBe(false);
+  });
+});
+
+describe('payer (SPEC §14.6.6) : le montant ne vient jamais du navigateur', () => {
+  const insc = () => exemple('inscription-stage.json');
+
+  it('une inscription qui porte un montant est refusée, sans recopier sa valeur', () => {
+    const v = valider(inscription, { ...insc(), montant_centimes: 1 });
+    expect(v.valide).toBe(false);
+    expect(JSON.stringify(v)).not.toContain('"1"');
+  });
+
+  it('dans ce lot, la carte seulement, et pas de questionnaire joint', () => {
+    expect(inscription.safeParse({ ...insc(), paiement: 'virement' }).success).toBe(false);
+    expect(inscription.safeParse({ ...insc(), questionnaire: { version: 'suivi' } }).success).toBe(false);
+  });
+
+  it('la réponse d’une inscription : un secret de Stripe bien formé, une échéance, un montant', () => {
+    const ok = { ok: true, inscription: 'r7m2xQ9pL4kT8vZ2', montant_centimes: 16000, retenue_jusqua: '2026-12-01T15:10:00+01:00',
+      paiement: { mode: 'carte', secret_stripe: 'pi_3Abc_secret_Xyz' } };
+    expect(reponseInscription.safeParse(ok).success).toBe(true);
+    expect(reponseInscription.safeParse({ ...ok, paiement: { mode: 'carte', secret_stripe: 'sk_test_x' } }).success).toBe(false);
+    expect(reponseInscription.safeParse({ ...ok, nom: 'Martin' }).success).toBe(false);
+  });
+
+  it('la page de paiement d’une séance : une adresse https, rien d’autre', () => {
+    const ok = { ok: true, libelle: 'Séance du 3 décembre 2026', montant_centimes: 8000, adresse_requise: false, paiement: 'pret',
+      url_paiement: 'https://payment.stancer.com/test_x/pi_1' };
+    expect(reponsePaiementSeance.safeParse(ok).success).toBe(true);
+    expect(reponsePaiementSeance.safeParse({ ...ok, url_paiement: 'http://x.example.org' }).success).toBe(false);
+    expect(reponsePaiementSeance.safeParse({ ...ok, prenom: 'Émilie' }).success).toBe(false);
   });
 });

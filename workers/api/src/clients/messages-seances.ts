@@ -16,6 +16,7 @@
  * §3.1, point 3) : c'est l'appelant qui choisit le moment. Une séance reprise de
  * Notion n'en reçoit aucun.
  */
+import { lienDePaiement, seancePayable } from './paiements';
 import type { Env } from '../env';
 import { instantDuRappel } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
@@ -179,8 +180,10 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
       lieu,
       visio: s.mode === 'visio' && s.visio_url ? String(s.visio_url) : '',
       montant: Number(s.montant_centimes) > 0 ? euros(Number(s.montant_centimes)) : '',
-      // Le paiement en ligne n'existe pas encore : vide, sa ligne disparaît.
-      lien_paiement: '',
+      // Le lien de paiement (§14.6.6) : seulement par e-mail, pour une séance qui attend un
+      // paiement et dans un environnement qui en fabrique. Sinon vide : sa ligne disparaît.
+      lien_paiement: c.canal === 'email' && c.modele !== 'seance_annulation' && seancePayable(s) && Number(s.paiement_reussi) !== 1
+        ? (await lienDePaiement(env, String(s.id), Number(s.liens_version), maintenant)) ?? '' : '',
       reglement_sur_place: s.mode === 'sur_place' || s.mode === null ? REGLEMENT_SUR_PLACE : '',
       questionnaire,
       enregistrement: c.modele === 'seance_confirmation' && s.nature === 'rencontre' ? ENREGISTREMENT : '',

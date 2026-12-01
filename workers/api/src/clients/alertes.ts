@@ -19,7 +19,11 @@ export type SorteAlerte =
   | 'message_echec'
   | 'confirmation_contraire'
   | 'borne_atteinte'
-  | 'modele_absent';
+  | 'modele_absent'
+  /** Un paiement abouti après que la place a été rendue (0014). */
+  | 'paiement_tardif'
+  /** Un montant, une devise ou un environnement qui ne sont pas ceux de la tentative (0014). */
+  | 'paiement_ecart';
 
 export type ObjetAlerte = { sorte: SorteAlerte; objetType: string; objetId: string };
 

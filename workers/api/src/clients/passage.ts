@@ -1,7 +1,8 @@
 /**
  * Le passage planifié des portes (SPEC §14.6, §14.7) : relever les ordres,
  * reprendre les fiches à compléter, purger les reçus, réécrire dans l'agenda
- * les séances dont l'écriture a échoué — chacun dans une limite,
+ * les séances dont l'écriture a échoué, rendre les places gardées par carte et
+ * échues, relire les paiements en attente (§14.6.6) — chacun dans une limite,
  * le reste au passage suivant.
  *
  * Sans `CLIENTS` — la production jusqu'à la phase S4 —, il ne fait rien et ne
@@ -16,11 +17,13 @@ import { purgerLesCommandes } from './commandes';
 import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
 import { reprendreLesAgendas } from './agenda-seances';
+import { remettreOrdresStancer, relancerLesVerifications } from './stancer';
+import { rendreLesPlaces } from './portes/inscription';
 
 /** Combien de fiches un passage reprend au plus : un lot chacune. */
 const FICHES_PAR_PASSAGE = 5;
 
-export type BilanPassage = { ordres: Bilan | null; fiches: number; purgees: number; agendas: number } | null;
+export type BilanPassage = { ordres: Bilan | null; fiches: number; purgees: number; agendas: number; places?: number; paiements?: number } | null;
 
 /**
  * Vrai si le passage a changé ce que la console montre : une fiche complétée,
@@ -29,13 +32,13 @@ export type BilanPassage = { ordres: Bilan | null; fiches: number; purgees: numb
  * pratique toutes les cinq minutes pour rien (SPEC §17.5).
  */
 export const passageAChange = (bilan: BilanPassage): boolean =>
-  !!bilan && (bilan.fiches > 0 || bilan.agendas > 0
+  !!bilan && (bilan.fiches > 0 || bilan.agendas > 0 || (bilan.places ?? 0) > 0 || (bilan.paiements ?? 0) > 0
     || (bilan.ordres !== null && (bilan.ordres.remis > 0 || bilan.ordres.enEchec > 0 || bilan.ordres.annules > 0)));
 
 export const passer = async (env: Env, maintenant: number): Promise<BilanPassage> => {
   if (!clientsReliee(env)) return null;
   const db = baseClients(env);
-  const bilan = { ordres: null as Bilan | null, fiches: 0, purgees: 0, agendas: 0 };
+  const bilan = { ordres: null as Bilan | null, fiches: 0, purgees: 0, agendas: 0, places: 0, paiements: 0 };
 
   try {
     bilan.ordres = await releverLesOrdres(env, maintenant);
@@ -64,6 +67,20 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     bilan.agendas = await reprendreLesAgendas(env);
   } catch {
     console.error('incident: passage_agendas');
+  }
+  // Le paiement en ligne (§14.6.6) : les places gardées par carte et échues sont rendues ;
+  // les paiements Stancer restés en attente sont relus ; les ordres de paiement, représentés.
+  try {
+    bilan.places = await rendreLesPlaces(env, maintenant);
+  } catch {
+    console.error('incident: passage_places');
+  }
+  try {
+    await relancerLesVerifications(env, maintenant);
+    const r = await remettreOrdresStancer(env, maintenant);
+    bilan.paiements = r.remis + r.annules + r.enEchec;
+  } catch {
+    console.error('incident: passage_paiements');
   }
   return bilan;
 };

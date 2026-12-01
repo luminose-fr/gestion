@@ -56,7 +56,7 @@ describe('NORMATIF — la recette', () => {
     expect(r.routes).toEqual(['gestion-recette.luminose.fr/api/*', 'gestion-recette.luminose.fr/auth/*']);
     expect(r.crons).toEqual([DECLENCHEURS.passage]);
     expect(r.workersDev).toBe(false);
-    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr' });
+    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr', PAGE_PAIEMENT: 'https://essai-recette.luminose.fr/' });
   });
 
   it('a ses deux bases, chacune avec ses migrations ; pas de R2, et Workers AI pour le résumé des séances (§16)', () => {
@@ -181,6 +181,8 @@ describe('NORMATIF — la porte (workers/porte/wrangler.toml, SPEC §14.3, §14.
       { name: 'LIMITE_CRENEAUX', namespaceId: '2613', limit: 60, period: 60 },
       { name: 'LIMITE_RESERVATIONS', namespaceId: '2614', limit: 10, period: 60 },
       { name: 'LIMITE_NEWSLETTER', namespaceId: '2615', limit: 5, period: 60 },
+      { name: 'LIMITE_INSCRIPTIONS', namespaceId: '2616', limit: 10, period: 60 },
+      { name: 'LIMITE_PAIEMENTS', namespaceId: '2617', limit: 60, period: 60 },
     ]);
     // Les codes de la porte, sans journal d'invocation ni traces (§14.3, règle 7).
     expect(r.observabilite).toEqual({ enabled: true, headSamplingRate: 1, journauxDInvocation: false, traces: false });

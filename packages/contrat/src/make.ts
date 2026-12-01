@@ -31,7 +31,16 @@ export const confirmation = z
   .strictObject({
     ordre: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
     issue: z.enum(['fait', 'echec']),
-    resultat: z.strictObject({ identifiant_externe: z.string().max(200).optional() }).optional(),
+    // Ce que l'ordre a produit dehors. Pour Stancer (SPEC §14.6.6) : l'identifiant du
+    // paiement, son adresse, le client, son statut brut et son montant — c'est gestion
+    // qui en déduit l'état, Make ne choisit rien (règle 9).
+    resultat: z.strictObject({
+      identifiant_externe: z.string().max(200).optional(),
+      url_paiement: z.url({ protocol: /^https$/ }).max(500).optional(),
+      client_externe: z.string().max(200).optional(),
+      statut_externe: code.optional(),
+      montant_centimes: z.number().int().min(0).optional(),
+    }).optional(),
     motif: code.optional(),
   })
   .superRefine((c, ctx) => {

@@ -19,6 +19,7 @@ import { secretDesPortes } from '../jetons';
 import { decisionCommande, empreinteDe } from '../commandes';
 import { ouvrirAlerte } from '../alertes';
 import { newId } from '../../db';
+import { appliquerResultatStancer, facturerApresPaiement } from '../stancer';
 
 const REFUSEE: AutorisationRefusee = { autorisation: 'refusee' };
 const encodeur = new TextEncoder();
@@ -61,6 +62,8 @@ export const confirmation = async (
   autorisation: string | null,
   envoi: unknown,
   maintenant: number,
+  /** Ce qui peut attendre après la réponse (`waitUntil`) : la facture d'une séance payée. */
+  differer: (travail: Promise<void>) => void = () => {},
 ): Promise<Reponse | AutorisationRefusee> => {
   if (!(await autoriseParMake(env, autorisation))) return REFUSEE;
   const v = valider(schemaConfirmation, envoi);
@@ -71,7 +74,8 @@ export const confirmation = async (
   if (!clientsReliee(env)) throw new Error('incident: base_non_reliee');
   const db = baseClients(env);
 
-  const resultat = c.resultat?.identifiant_externe !== undefined ? JSON.stringify({ identifiant_externe: c.resultat.identifiant_externe }) : null;
+  // Des identifiants, une adresse de paiement, un statut, un montant : jamais un texte (§14.6).
+  const resultat = c.resultat && Object.keys(c.resultat).length ? JSON.stringify(c.resultat) : null;
   const objet = { objetType: 'ordre', objetId: c.ordre };
   const [passage] = await db.batch([
     db.prepare(`
@@ -85,7 +89,12 @@ export const confirmation = async (
     ouvrirAlerte(db, { sorte: 'message_echec', ...objet }, maintenant,
       "EXISTS (SELECT 1 FROM ordres WHERE id = ?4 AND etat = 'echec' AND termine_le = ?5)"),
   ]);
-  if (passage.meta.changes === 1) return OK;
+  if (passage.meta.changes === 1) {
+    // Un ordre de paiement Stancer : ce que Make a rendu se range, ou confirme le paiement (§14.6.6).
+    const { seancePayee } = await appliquerResultatStancer(env, db, c.ordre, maintenant);
+    if (seancePayee) differer(facturerApresPaiement(env, db, seancePayee));
+    return OK;
+  }
 
   const ordre = await db.prepare('SELECT etat FROM ordres WHERE id = ?1').bind(c.ordre).first<{ etat: string }>();
   if (ordre?.etat === c.issue) return OK;
@@ -95,3 +104,5 @@ export const confirmation = async (
   }
   return invalide(['ordre']);
 };
+
+export { annonceStripe } from './inscription';

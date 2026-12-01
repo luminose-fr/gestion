@@ -187,6 +187,37 @@ export type Env = {
   QONTO_JETON_STAGING?: string;
   /** Le compte à indiquer, s'il n'est pas le principal de l'organisation. Facultatif. */
   QONTO_IBAN?: string;
+
+  /**
+   * Stripe, pour le paiement d'un stage (SPEC §14.6.6) : la clé secrète et le
+   * secret de signature du webhook. Ils se posent de préférence dans Réglages →
+   * Connexions (`stripe`, `stripe_webhook`) ; ces variables n'en sont que le
+   * repli. Hors production, une clé de test et elle seule (stripe.ts).
+   *
+   * FACULTATIFS : sans clé, l'inscription par carte est une panne pour la page
+   * (le site affiche le téléphone de Florent) et rien d'autre ne casse.
+   */
+  STRIPE_CLE?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+
+  /**
+   * La page de paiement du site (SPEC §14.6.6) : celle du lien de paiement
+   * d'une séance (`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où Stancer et
+   * Stripe ramènent la personne. En recette, la page d'essai ; en production,
+   * celle du site. ABSENTE : aucun lien de paiement ne se fabrique — le bouton
+   * de la séance le dit, et `{{lien_paiement}}` reste vide.
+   */
+  PAGE_PAIEMENT?: string;
+
+  /**
+   * Les webhooks Make des ordres `paiement.stancer.creer` et
+   * `paiement.stancer.verifier` (contrat §4.1) : Make crée le paiement chez
+   * Stancer, ou en relit l'état, et confirme à la porte de service avec le
+   * résultat. FACULTATIFS : absents, l'ordre reste `prevu` et la page de
+   * paiement attend (`en_preparation`).
+   */
+  MAKE_WEBHOOK_PAIEMENT_STANCER_CREER?: string;
+  MAKE_WEBHOOK_PAIEMENT_STANCER_VERIFIER?: string;
 };
 
 /** Qui appelle : la console, par son jeton de session, ou le serveur MCP, par le sien. */

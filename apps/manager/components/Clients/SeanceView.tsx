@@ -76,6 +76,49 @@ const CarteFacture: React.FC<{ s: SeanceDetaillee; enCours: boolean; agir: (acti
   );
 };
 
+const EN_LIGNE: Record<string, { libelle: string; ton?: 'succes' | 'alerte' }> = {
+  reussi: { libelle: 'Payée en ligne', ton: 'succes' },
+  cree: { libelle: 'Paiement en ligne commencé' },
+  echoue: { libelle: 'Paiement en ligne manqué', ton: 'alerte' },
+  rembourse: { libelle: 'Paiement en ligne remboursé' },
+};
+
+/**
+ * Le paiement en ligne (SPEC §14.6.6) : le lien à copier dans un message —
+ * il ne paie que cette séance, à son montant du moment — et ce que la dernière
+ * tentative est devenue. La séance ne passe « payée » que lorsque gestion a fait
+ * vérifier le paiement chez Stancer.
+ */
+const CartePaiementEnLigne: React.FC<{ s: SeanceDetaillee; enCours: boolean; agir: (action: () => Promise<unknown>) => Promise<boolean> }> = ({ s, enCours, agir }) => {
+  const [copie, setCopie] = useState<string | null>(null);
+  const payable = s.montantCentimes > 0 && (s.etatPaiement === 'a_payer' || s.etatPaiement === 'attente_especes') && s.statut !== 'annulee';
+  const copier = () => void agir(async () => {
+    const { lien } = await Clients.lienPaiementSeance(s.id);
+    // Le presse-papiers peut être refusé (onglet en arrière-plan) : le lien s'affiche alors à sélectionner.
+    try { await navigator.clipboard.writeText(lien); setCopie('copie'); } catch { setCopie(lien); }
+  });
+  const p = s.paiementEnLigne;
+  return (
+    <Carte className="flex flex-col gap-2 px-4 py-3">
+      <TitreCarte>Paiement en ligne</TitreCarte>
+      {p && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Pastille ton={EN_LIGNE[p.statut]?.ton}>{EN_LIGNE[p.statut]?.libelle ?? p.statut}</Pastille>
+          <Secondaire>{p.prestataire === 'stancer' ? 'Stancer' : 'Stripe'}{p.le ? `, le ${jourEnLettres(p.le)}` : ''}</Secondaire>
+        </div>
+      )}
+      {payable && (
+        <>
+          <Secondaire>Un lien à envoyer à la personne : il ne paie que cette séance, {montantEnClair(s.montantCentimes)}, et vaut deux mois.</Secondaire>
+          <Bouton taille="petit" intention="borde" className="self-start" disabled={enCours} onClick={copier}>Copier le lien de paiement</Bouton>
+          {copie === 'copie' && <Secondaire>Lien copié.</Secondaire>}
+          {copie && copie !== 'copie' && <Champ id="seance-lien-paiement" label="Lien de paiement" value={copie} readOnly onFocus={(e) => e.currentTarget.select()} />}
+        </>
+      )}
+    </Carte>
+  );
+};
+
 const PAR: Record<string, string> = { florent: 'par Florent', personne: 'par la personne', import: 'à l’import' };
 
 type EtatNotes = 'a-jour' | 'en-attente' | 'enregistrement' | 'echec' | 'conflit';
@@ -499,6 +542,10 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
           </Carte>
 
           {s.precedente && <DerniereFois id={s.precedente.id} debut={s.precedente.debut} />}
+
+          {(s.paiementEnLigne || (s.montantCentimes > 0 && (s.etatPaiement === 'a_payer' || s.etatPaiement === 'attente_especes') && s.statut !== 'annulee')) && (
+            <CartePaiementEnLigne s={s} enCours={enCours} agir={agir} />
+          )}
 
           {(s.facture || (s.personne.clientId && s.montantCentimes > 0 && s.etatPaiement !== 'offerte' && s.etatPaiement !== 'annulee'
             && (s.etatPaiement === 'payee' || s.statut === 'realisee' || s.statut === 'absent'))) && (

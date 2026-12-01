@@ -1,0 +1,8 @@
+{
+  "cle": "insc-7f3a9c21e4b84d0a",
+  "evenement": "934c243a-5e1b-4b0f-9a77-1f2d3c4b5a69",
+  "identite": { "prenom": "Émilie", "nom": "Martin", "email": "emilie.martin@example.org", "telephone": "06 12 34 56 78" },
+  "questionnaire": null,
+  "paiement": "carte",
+  "site_web": ""
+}

@@ -22,6 +22,7 @@ import { seancesDeLaPeriode, lireSeance, etatSeance, gabaritType, seancePourUnLi
 import { secretDesPortes, signerJeton } from '../clients/jetons';
 import { lireNotesSeance, ecrireNotesSeance, questionnairesARattacher, identifiantsDeLaSeance, proposerResume, lireResumesSeance, garderResume, ecarterResume } from '../clients/sensible';
 import { creerFactureDeSeance } from '../clients/factures';
+import { lienDePaiement, seancePayable } from '../clients/paiements';
 import { masquer, remettre, resumer, transcrire, MOTEUR } from '../clients/enregistrement';
 
 import { famille, corps, valider, dateSimple, identifiant, instantIso, iso, resumeEnSortie } from './clients-commun';
@@ -272,6 +273,10 @@ seances.get('/:id', async (c) => {
     questionnaire: (lue.seance.questionnaire as string | null) ?? (Number(lue.seance.questionnaire_requis) === 1 ? 'pas_recu' : null),
     questionnaireId: lue.seance.questionnaire_id ?? null,
     facture: factureEnSortie(lue.seance),
+    // Le paiement en ligne (§14.6.6) : la dernière tentative, réussie d'abord. Ni carte, ni lien.
+    paiementEnLigne: lue.seance.en_ligne_statut
+      ? { prestataire: lue.seance.en_ligne_prestataire, statut: lue.seance.en_ligne_statut, le: iso((lue.seance.en_ligne_le ?? null) as number | null) }
+      : null,
     precedente: lue.precedente ? { id: lue.precedente.id, debut: iso(lue.precedente.debut as number) } : null,
     mouvements: lue.mouvements.map((m) => ({
       id: m.id, nature: m.nature, par: m.par, ancienDebut: iso(m.ancien_debut as number | null),
@@ -449,6 +454,30 @@ seances.post('/:id/lien-questionnaire', async (c) => {
   if (!seance) throw new Refus(SEANCE_INTROUVABLE, 404);
   const jeton = await signerJeton(c.env, { usage: 'questionnaire', objet: id, echeance: seance.debut, version: seance.liens_version });
   return c.json({ lien: `${origine}/#r=${jeton}` });
+});
+
+export const MESSAGE_PAGE_PAIEMENT_ABSENTE = 'La page de paiement n’est pas configurée dans cet environnement (PAGE_PAIEMENT).';
+export const MESSAGE_RIEN_A_PAYER = 'Cette séance n’attend pas de paiement : réglée, offerte, annulée ou sans montant.';
+
+/**
+ * Le lien de paiement d'une séance (SPEC §14.6.6) : `<PAGE_PAIEMENT>#paiement=<jeton>`,
+ * à copier dans un message. Comme le lien de questionnaire, il n'est rangé nulle
+ * part ; le jeton vaut deux mois et ne paie que cette séance, à son montant du
+ * moment. Une instruction.
+ */
+seances.post('/:id/lien-paiement', async (c) => {
+  const db = baseClients(c.env);
+  if (!secretDesPortes(c.env)) throw new Refus(MESSAGE_SECRET_ABSENT, 409);
+  const id = c.req.param('id');
+  const s = await db.prepare(`
+    SELECT statut, etat_paiement, montant_centimes, liens_version,
+      EXISTS (SELECT 1 FROM paiements p WHERE p.seance_id = seances.id AND p.statut = 'reussi') AS paye
+    FROM seances WHERE id = ?1`).bind(id).first<{ statut: string; etat_paiement: string; montant_centimes: number; liens_version: number; paye: number }>();
+  if (!s) throw new Refus(SEANCE_INTROUVABLE, 404);
+  if (!seancePayable(s) || Number(s.paye) === 1) throw new Refus(MESSAGE_RIEN_A_PAYER, 409);
+  const lien = await lienDePaiement(c.env, id, Number(s.liens_version), Date.now());
+  if (!lien) throw new Refus(MESSAGE_PAGE_PAIEMENT_ABSENTE, 409);
+  return c.json({ lien });
 });
 
 /** Révoquer les liens d'une séance : le geste qu'aura l'écran de séance (C2). Une instruction. */
