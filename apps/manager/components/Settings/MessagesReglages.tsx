@@ -61,10 +61,14 @@ const useVue = () => {
 
 type Cible = { cible: string; libelle: string; type?: Clients.TypeMessage };
 
-/** Les colonnes d'un message : les types de rendez-vous, ou les types de stage. */
+/**
+ * Les colonnes d'un message : les types de rendez-vous ; pour les stages, une
+ * seule colonne, le texte commun, quel que soit le type de stage (Florent,
+ * 01/12/2026) — un stage précis peut avoir le sien, depuis son onglet Messages.
+ */
 const ciblesDe = (d: Donnees, m: Message): Cible[] => m.groupe === 'rdv'
   ? d.types.map((t) => ({ cible: `type:${t.id}`, libelle: t.libelle, type: t }))
-  : d.formats.map((f) => ({ cible: `format:${f.valeur}`, libelle: f.libelle }));
+  : [{ cible: 'commun', libelle: 'Stages' }];
 
 const texteLu = (textes: Clients.TexteMessage[], cle: string, cible: string, canal: Canal) =>
   textes.find((t) => t.cle === cle && t.cible === cible && t.canal === canal);
@@ -177,6 +181,7 @@ const Coche: React.FC = () => (
 );
 
 const MOTS: Record<Clients.EtatMessage, string> = { commun: 'texte commun', adapte: 'texte adapté à ce type', off: 'ne part pas' };
+const STAGE = 'stage';
 
 const Case: React.FC<{ etat: Clients.EtatMessage; titre: string; href: string }> = ({ etat, titre, href }) => (
   <td className="p-0 text-center">
@@ -197,14 +202,14 @@ const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' }> = ({ d, groupe 
   const titre = groupe === 'rdv' ? 'Rendez-vous' : 'Stages et journées';
   const aide = groupe === 'rdv'
     ? `${colonnes.length} types · une case ouvre le texte de ce type`
-    : 'par type de stage · un stage peut aussi avoir son texte, depuis son onglet Messages';
+    : 'un texte pour tous les stages · un stage peut avoir le sien, depuis son onglet Messages';
   return (
     <Carte as="section" aria-labelledby={`messages-${groupe}`} className="overflow-x-auto">
       <div className="flex flex-wrap items-baseline gap-2 px-5 pb-2.5 pt-3.5">
         <TitreCarte id={`messages-${groupe}`} className="flex-1">{titre}</TitreCarte>
         <Secondaire>{aide}</Secondaire>
       </div>
-      <table className={cx('w-full border-collapse font-charte', groupe === 'rdv' ? 'min-w-[860px]' : 'min-w-[640px]')}>
+      <table className={cx('w-full border-collapse font-charte', groupe === 'rdv' && 'min-w-[860px]')}>
         <thead>
           <tr className="border-t border-bord">
             <th scope="col" className={`px-5 py-2 text-left text-etiquette text-second ${GRAISSE_MOYENNE}`}>Message</th>
@@ -337,9 +342,12 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
   const [nouveaux, setNouveaux] = useState<string[]>([]);
   const etat = (cible: string) => (nouveaux.includes(cible) ? 'adapte' : etatDe({ etats, textes }, m.cle, cible));
 
-  const adaptes = colonnes.filter((c) => etat(c.cible) === 'adapte');
-  const communs = colonnes.filter((c) => etat(c.cible) === 'commun');
+  // Les types qu'on peut adapter : aucun pour les stages, dont la seule colonne est le texte commun.
+  const types = colonnes.filter((c) => c.cible !== 'commun');
+  const adaptes = types.filter((c) => etat(c.cible) === 'adapte');
+  const communs = types.filter((c) => etat(c.cible) === 'commun');
   const coupes = colonnes.filter((c) => etat(c.cible) === 'off');
+  const pourStages = m.groupe === STAGE;
   const evenementAdapte = evenement !== null && etat(evenement) === 'adapte';
 
   const depart = (): string => {
@@ -444,11 +452,13 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
   };
 
   const cartes: { cible: string; pour: string }[] = [
-    { cible: 'commun', pour: communs.length ? `reçu par ${listeEnFrancais(communs.map((c) => c.libelle))}` : 'reçu par aucun type pour l’instant' },
+    { cible: 'commun', pour: pourStages
+      ? (etat('commun') === 'off' ? 'ne part pour aucun stage' : 'reçu par tous les stages qui n’ont pas leur texte')
+      : communs.length ? `reçu par ${listeEnFrancais(communs.map((c) => c.libelle))}` : 'reçu par aucun type pour l’instant' },
     ...adaptes.map((c) => ({ cible: c.cible, pour: `reçu par ${c.libelle} seulement` })),
     ...(evenementAdapte ? [{ cible: evenement!, pour: 'reçu par les inscrits de ce stage seulement' }] : []),
   ];
-  const venu = cibleVenue && cibleVenue !== evenement ? colonnes.find((c) => c.cible === cibleVenue) : undefined;
+  const venu = cibleVenue && cibleVenue !== evenement ? types.find((c) => c.cible === cibleVenue) : undefined;
   const variables = canal === 'sms' ? m.variables.filter((v) => !['questionnaire', 'lieu', 'enregistrement'].includes(v)) : m.variables;
   const idObjet = `message-${m.cle}-objet`;
   const idCorps = `message-${m.cle}-corps`;
@@ -485,7 +495,9 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
             : !evenement && communs.length > 0 && <Bouton intention="borde" className="!h-auto min-h-16" onClick={() => setFenetre('adapter')}>Adapter pour un autre type</Bouton>}
         </div>
         <Secondaire>
-          {coupes.length ? `Ne part pas pour ${listeEnFrancais(coupes.map((c) => c.libelle))}. ` : `Part pour tous les ${m.groupe === 'rdv' ? 'types' : 'types de stage'}. `}
+          {pourStages
+            ? (etat('commun') === 'off' ? 'Ne part pour aucun stage. ' : 'Part pour tous les stages. ')
+            : coupes.length ? `Ne part pas pour ${listeEnFrancais(coupes.map((c) => c.libelle))}. ` : 'Part pour tous les types. '}
           <button type="button" className={LIEN} onClick={() => setFenetre('coupes')}>Modifier</button>
         </Secondaire>
       </section>

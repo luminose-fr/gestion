@@ -800,6 +800,8 @@ describe('Les réglages de la réservation', () => {
       .toEqual([['commun', 'Commun'], [cible, 'Adapté']]);
     expect((await appeler('PUT', '/api/messages/seance_rappel/etat', { cible, etat: 'commun' })).status).toBe(200);
     expect((await appeler('PUT', '/api/messages/seance_rappel/etat', { cible: 'commun', etat: 'off' })).status).toBe(400);
+    // Les stages n'ont qu'une colonne : leur texte commun se coupe pour tous.
+    expect((await appeler('PUT', '/api/messages/inscription_annulation/etat', { cible: 'commun', etat: 'off' })).status).toBe(200);
     const versions = await json(await appeler('GET', `/api/messages/seance_rappel/versions?cible=${encodeURIComponent(cible)}`));
     expect(versions.versions.map((v: { corps: string }) => v.corps)).toEqual(['Adapté']);
     lu = await json(await appeler('GET', '/api/messages'));

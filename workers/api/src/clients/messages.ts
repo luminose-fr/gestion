@@ -123,14 +123,12 @@ export const CLE_MISE_EN_PAGE = 'mise_en_page';
 export const CIBLE = /^(commun|type:[\w-]{1,64}|format:[\w-]{1,64}|evenement:[\w-]{1,64})$/;
 
 /**
- * Les types de stage qui ont leurs colonnes dans Réglages › Messages : le
- * breathwork et la méditation, les seuls que Florent anime en groupe
- * (01/12/2026). Un stage d'un autre type reçoit le texte commun.
+ * Les stages n'ont qu'une colonne dans Réglages › Messages, le texte commun,
+ * quel que soit leur type (Florent, 01/12/2026) : aucun type de stage n'a son
+ * texte. Un stage précis peut avoir le sien. La résolution sait encore lire un
+ * texte de type de stage (`format:`), si l'on y revenait.
  */
-export const FORMATS = [
-  { valeur: 'respiration-holotropique', libelle: 'Breathwork' },
-  { valeur: 'meditation', libelle: 'Méditation' },
-] as const;
+export const FORMATS: readonly { valeur: string; libelle: string }[] = [];
 
 type Ligne = { cle: string; canal: Canal; cible: string; version: number; objet: string | null; corps: string; updated_at: number };
 
