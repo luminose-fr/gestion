@@ -30,7 +30,18 @@ import { baseClients } from './base';
 import { inscrireOrdre, EN_TETE_SECRET_MAKE } from './ordres';
 import { ouvrirAlerte } from './alertes';
 import { confirmerPaiement, marquerEchoue, seancePayable, lienDePaiement } from './paiements';
-import { creerFactureDeSeance } from './factures';
+import {
+  creerFactureDeSeance, MESSAGE_SEANCE_INTROUVABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, MESSAGE_NON_FACTURABLE,
+  MESSAGE_DEJA_FACTUREE, MESSAGE_FACTURE_EN_COURS,
+} from './factures';
+import { Refus } from '../refus';
+import { MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_REFUSEE } from '../qonto';
+
+/** Les refus connus de la facture, par leur début : leur rang se journalise, jamais leur texte. -1 : un refus de Qonto. */
+const REFUS_FACTURE = [
+  MESSAGE_SEANCE_INTROUVABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, MESSAGE_NON_FACTURABLE, MESSAGE_DEJA_FACTUREE,
+  MESSAGE_FACTURE_EN_COURS, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_REFUSEE, 'Qonto refuse la fiche', 'Qonto refuse la facture', 'Qonto n’indique aucun compte',
+];
 
 const MINUTE = 60_000;
 const DELAI_REMISE_MS = 10_000;
@@ -287,8 +298,12 @@ export const appliquerResultatStancer = async (env: Env, db: D1Database, ordreId
 export const facturerApresPaiement = async (env: Env, db: D1Database, seanceId: string) => {
   try {
     await creerFactureDeSeance(env, db, seanceId, Date.now());
-  } catch {
-    console.warn('incident: facture_apres_paiement');
+  } catch (e) {
+    // Un code, jamais le texte : celui d'un refus de Qonto peut reprendre ce qu'il a reçu.
+    // Une panne de qonto.ts porte déjà un code (`qonto_client_cree_401`…).
+    const code = e instanceof Refus ? `refus_${REFUS_FACTURE.findIndex((m) => e.message.startsWith(m))}`
+      : e instanceof Error && /^qonto_[a-z_0-9]+$/.test(e.message) ? e.message : 'panne';
+    console.warn(`incident: facture_apres_paiement ${code}`);
   }
 };
 
