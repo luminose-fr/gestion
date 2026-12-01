@@ -103,6 +103,40 @@ describe('la facture brouillon (29/11/2026)', () => {
   });
 });
 
+describe('le paiement en ligne (§14.6.6)', () => {
+  const A_PAYER = { ...SEANCE_DETAILLEE, ...AVENIR, etatPaiement: 'a_payer' as const, montantCentimes: 8000 };
+
+  it('une séance à payer : « Copier le lien de paiement », qui copie le lien', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue(A_PAYER);
+    const lien = vi.spyOn(Clients, 'lienPaiementSeance').mockResolvedValue({ lien: 'https://essai-recette.luminose.fr/#paiement=a.b' });
+    const ecrire = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: ecrire }, configurable: true });
+    const { getByText } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(getByText('Copier le lien de paiement')).toBeTruthy());
+    fireEvent.click(getByText('Copier le lien de paiement'));
+    await waitFor(() => expect(getByText('Lien copié.')).toBeTruthy());
+    expect(lien).toHaveBeenCalledWith('seance-1');
+    expect(ecrire).toHaveBeenCalledWith('https://essai-recette.luminose.fr/#paiement=a.b');
+  });
+
+  it('payée en ligne : la trace, plus de lien ; une séance offerte : pas de carte', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({
+      ...A_PAYER, etatPaiement: 'payee', paiementEnLigne: { prestataire: 'stancer', statut: 'reussi', le: '2026-12-02T10:00:00+01:00' },
+    });
+    const vue = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(vue.container.textContent).toContain('Payée en ligne'));
+    expect(vue.container.textContent).toContain('Stancer');
+    expect(vue.queryByText('Copier le lien de paiement')).toBeNull();
+    cleanup();
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...A_PAYER, etatPaiement: 'offerte' });
+    const offerte = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(offerte.container.textContent).toContain('Histoire du rendez-vous'));
+    expect(offerte.container.textContent).not.toContain('Paiement en ligne');
+  });
+});
+
 describe('la fenêtre des rendez-vous', () => {
   it('déplacer : la personne et le type fixés, la révision lue part avec la demande', async () => {
     routesChargees();
