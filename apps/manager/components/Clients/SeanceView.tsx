@@ -368,6 +368,8 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [decision, setDecision] = useState<Decision>(null);
+  // Lot 07 : « Prévenir la personne », cochée par défaut, à chaque ouverture de la confirmation.
+  const [prevenirAnnulation, setPrevenirAnnulation] = useState(true);
   const [fenetre, setFenetre] = useState<null | 'deplacer' | 'suivant'>(null);
   const [montant, setMontant] = useState<string | null>(null);
   // « Terminer la séance » reste à l'écran une fois ouvert : encaisser la fait sortir du moment
@@ -401,7 +403,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
 
   const changerStatut = (statut: StatutSeance) => {
     if (statut === s.statut) return;
-    if (statut === 'annulee') { setDecision('annuler'); return; }
+    if (statut === 'annulee') { setPrevenirAnnulation(true); setDecision('annuler'); return; }
     if (statut === 'prevue') { void agir(() => Clients.remettreAPrevue(id)); return; }
     void agir(() => Clients.modifierSeance(id, { statut }));
   };
@@ -425,7 +427,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
             <summary className={`flex h-11 cursor-pointer list-none items-center rounded-controle bg-doux px-4 font-semibold text-marque hover:bg-doux-survol md:h-10 [&::-webkit-details-marker]:hidden ${FOCUS}`}>Autres actions</summary>
             <div role="menu" className="absolute right-0 z-30 mt-1 flex min-w-[220px] flex-col rounded-carte border border-bord bg-surface p-1 shadow-fenetre">
               {s.statut !== 'prevue' && <Bouton role="menuitem" intention="souligne" className="justify-start" disabled={enCours} onClick={() => void agir(() => Clients.remettreAPrevue(id))}>Remettre à « prévue »</Bouton>}
-              {s.statut === 'prevue' && <Bouton role="menuitem" intention="souligne" className="justify-start" onClick={() => setDecision('annuler')}>Annuler la séance</Bouton>}
+              {s.statut === 'prevue' && <Bouton role="menuitem" intention="souligne" className="justify-start" onClick={() => { setPrevenirAnnulation(true); setDecision('annuler'); }}>Annuler la séance</Bouton>}
             </div>
           </details>
           {s.statut === 'prevue' && <Bouton intention="borde" onClick={() => setFenetre('deplacer')}>Déplacer</Bouton>}
@@ -558,9 +560,15 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
       <Fenetre ouverte={decision === 'annuler'} titre="Annuler cette séance ?" onFermer={() => setDecision(null)}
         actions={<>
           <Bouton intention="souligne" onClick={() => setDecision(null)}>Garder la séance</Bouton>
-          <Bouton onClick={() => { setDecision(null); void agir(() => Clients.annulerSeance(id)); }}>Annuler la séance</Bouton>
+          <Bouton onClick={() => { setDecision(null); void agir(() => Clients.annulerSeance(id, prevenirAnnulation)); }}>Annuler la séance</Bouton>
         </>}>
-        <p>Elle reste dans l’histoire de la fiche, et son créneau se libère. Aucun message ne part.</p>
+        <div className="flex flex-col gap-3">
+          <p>Elle reste dans l’histoire de la fiche, et son créneau se libère.</p>
+          <label className="flex min-h-11 items-center gap-3 md:min-h-10">
+            <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={prevenirAnnulation} onChange={(e) => setPrevenirAnnulation(e.target.checked)} />
+            Prévenir la personne (e-mail et SMS)
+          </label>
+        </div>
       </Fenetre>
     </div>
   );

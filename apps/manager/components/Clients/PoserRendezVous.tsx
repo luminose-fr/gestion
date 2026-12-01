@@ -67,6 +67,8 @@ export const PoserRendezVous: React.FC<{
   const [personne, setPersonne] = useState<FicheChoisie | null>(fiche ?? null);
   const [types, setTypes] = useState<TypeReservation[]>([]);
   const [typeId, setTypeId] = useState(deplacer ? deplacer.type?.id ?? '' : typeInitial ?? '');
+  // Lot 07 : la personne ne déplace pas elle-même, c'est Florent qui choisit de la prévenir.
+  const [prevenir, setPrevenir] = useState(true);
   const [mois, setMois] = useState(depart.slice(0, 7));
   const [jour, setJour] = useState<string>(depart);
   const [heureChoisie, setHeureChoisie] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export const PoserRendezVous: React.FC<{
     if (deplacer) {
       setEnCours(true);
       try {
-        await Clients.deplacerSeance(deplacer.id, debut, deplacer.revision);
+        await Clients.deplacerSeance(deplacer.id, debut, deplacer.revision, prevenir);
         onPose(deplacer.id);
       } catch (err) { setRefus(messageDe(err)); setEnCours(false); }
       return;
@@ -303,6 +305,16 @@ export const PoserRendezVous: React.FC<{
               <Champ id="rdv-montant" label="Montant (€)" inputMode="decimal" value={montant} placeholder={type ? String(type.montantCentimes / 100) : ''} onChange={(e) => setMontant(e.target.value)} />
             </div>
           </Repliable>
+        )}
+
+        {deplacer && (
+          <label className="flex min-h-11 items-center gap-3 border-t border-bord pt-3 md:min-h-10">
+            <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={prevenir} onChange={(e) => setPrevenir(e.target.checked)} />
+            <span className="flex flex-col">
+              Prévenir la personne (e-mail et SMS)
+              {!prevenir && <Secondaire>Rien ne part ; les rappels suivent la nouvelle date.</Secondaire>}
+            </span>
+          </label>
         )}
 
         <Secondaire>Il s’écrit dans l’agenda Google quand l’agenda est relié.</Secondaire>

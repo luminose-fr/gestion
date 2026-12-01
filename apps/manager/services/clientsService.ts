@@ -128,10 +128,12 @@ export const lireNotesSeance = (seanceId: string) => appel<NotesSeance>(`/seance
 export const ecrireNotesSeance = (seanceId: string, texte: string | null, version: number | null) =>
   appel<{ version: number }>(`/seances/${id(seanceId)}/notes`, 'PUT', { texte, version });
 export const poserRendezVous = (pose: PoseRendezVous) => appel<{ id: string }>('/seances', 'POST', pose);
-export const deplacerSeance = (seanceId: string, debut: string, revision: number) =>
-  appel<{ id: string }>(`/seances/${id(seanceId)}/deplacer`, 'POST', { debut, revision });
+/** `prevenir` : « Prévenir la personne (e-mail et SMS) », cochée par défaut (lot 07). */
+export const deplacerSeance = (seanceId: string, debut: string, revision: number, prevenir = true) =>
+  appel<{ id: string }>(`/seances/${id(seanceId)}/deplacer`, 'POST', { debut, revision, prevenir });
 /** `fait: false` : la séance n'était plus prévue — rien n'a changé. */
-export const annulerSeance = (seanceId: string) => appel<{ id: string; fait: boolean }>(`/seances/${id(seanceId)}/annuler`, 'POST');
+export const annulerSeance = (seanceId: string, prevenir = true) =>
+  appel<{ id: string; fait: boolean }>(`/seances/${id(seanceId)}/annuler`, 'POST', { prevenir });
 export const remettreAPrevue = (seanceId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/prevoir`, 'POST');
 export const modifierSeance = (seanceId: string, champs: ModificationSeance) =>
   appel<{ id: string }>(`/seances/${id(seanceId)}`, 'PATCH', champs);
@@ -147,8 +149,9 @@ export const creerEvenement = (champs: ChampsEvenement & { nom: string; debut: s
 export const modifierEvenement = (evenementId: string, champs: ChampsEvenement) =>
   appel<{ id: string }>(`/evenements/${id(evenementId)}`, 'PATCH', champs);
 export const supprimerEvenement = (evenementId: string) => appel<{ id: string }>(`/evenements/${id(evenementId)}`, 'DELETE');
-export const inscrire = (evenementId: string, clientId: string) =>
-  appel<{ id: string }>(`/evenements/${id(evenementId)}/inscriptions`, 'POST', { clientId });
+/** `virement` : la place est retenue en attendant le virement, et la personne reçoit « Paiement en attente » (lot 07). */
+export const inscrire = (evenementId: string, clientId: string, virement = false) =>
+  appel<{ id: string }>(`/evenements/${id(evenementId)}/inscriptions`, 'POST', virement ? { clientId, virement } : { clientId });
 export const changerStatutInscription = (inscriptionId: string, statut: 'annulee' | 'deconseillee' | 'confirmee') =>
   appel<{ id: string }>(`/inscriptions/${id(inscriptionId)}`, 'PATCH', { statut });
 /** Un stage payé en espèces ou par virement : le paiement, et l'ordre de la facture brouillon. */
@@ -167,21 +170,7 @@ export const supprimerProfessionnel = (proId: string) => appel<{ id: string }>(`
 
 export const lireReservation = () => appel<Reservation>('/reservation');
 export const modifierType = (typeId: string, champs: ChampsType) => appel<{ id: string }>(`/reservation/types/${id(typeId)}`, 'PATCH', champs);
-/** Les modèles des e-mails automatiques (Réglages › Messages) : la version courante de chacun. */
-export type MessageModele = { cle: string; libelle: string; quand: string; variables: string[]; version: number; objet: string; corps: string; modifieLe: number | null };
 export type MiseEnPageLue = { valeurs: MiseEnPage; version: number; modifieLe: number | null };
-/** Les modèles des SMS (§14.6.3) : sans objet ; un texte vide coupe le SMS de ce moment. */
-export type MessageSmsModele = { cle: string; libelle: string; quand: string; variables: string[]; version: number; corps: string; modifieLe: number | null };
-export const lireMessages = () => appel<{ messages: MessageModele[]; sms: MessageSmsModele[]; miseEnPage: MiseEnPageLue }>('/messages');
-/** Une nouvelle version du SMS d'un moment, aux mêmes conditions qu'un e-mail. */
-export const ecrireSms = (cle: string, corps: string, version: number) =>
-  appel<{ cle: string; version: number }>(`/messages/sms/${id(cle)}`, 'PUT', { corps, version });
-/** La mise en page commune des e-mails ; même règle de version que les messages. */
-export const ecrireMiseEnPage = (miseEnPage: MiseEnPage, version: number) =>
-  appel<{ version: number }>('/messages/mise-en-page', 'PUT', { miseEnPage, version });
-/** Une nouvelle version, si `version` est toujours la dernière ; sinon 409. */
-export const ecrireMessage = (cle: string, objet: string, corps: string, version: number) =>
-  appel<{ cle: string; version: number }>(`/messages/${id(cle)}`, 'PUT', { objet, corps, version });
 export const ordonnerTypes = (ids: string[]) => appel<{ types: number }>('/reservation/types/ordre', 'PUT', { ids });
 export const remplacerSemaine = (plages: ({ jour: number } & PlageHoraire)[]) =>
   appel<{ plages: number }>('/reservation/semaine', 'PUT', { plages });
@@ -204,3 +193,44 @@ export const oublierAgenda = () => appel<{ relie: false }>('/agenda', 'DELETE');
 /** Une navigation, pas un appel : Google affiche sa page d'autorisation, puis revient. */
 export const adresseConnexionAgenda = () => `${WORKER_URL}/api/agenda/connexion`;
 
+
+// ── Les messages qui partent seuls (Réglages › Messages, lot 07) ─────────
+
+export type CanalMessage = 'email' | 'sms';
+export type EtatMessage = 'commun' | 'adapte' | 'off';
+export type MessageDefini = {
+  cle: string; groupe: 'rdv' | 'stage'; libelle: string; canaux: CanalMessage[]; quand: string; variables: string[];
+};
+/** Un texte : la version courante d'un (message, canal, cible). `cible` : `commun`, `type:<id>`, `format:<type>`, `evenement:<id>`. */
+export type TexteMessage = { cle: string; canal: CanalMessage; cible: string; version: number; objet: string; corps: string; modifieLe: number };
+export type EtatMessageCible = { cle: string; cible: string; etat: EtatMessage };
+export type TypeMessage = { id: string; libelle: string; lieu: string; montantCentimes: number; offert: boolean; questionnaire: boolean };
+export type Messages = {
+  messages: MessageDefini[]; champs: Record<string, string>; textes: TexteMessage[]; etats: EtatMessageCible[];
+  types: TypeMessage[]; formats: { valeur: string; libelle: string }[]; reglages: Record<string, number>; miseEnPage: MiseEnPageLue;
+};
+export const lireMessages = () => appel<Messages>('/messages');
+/** Les textes et états propres à une cible (un évènement), que la lecture générale ne porte pas. */
+export const lireMessagesCible = (cible: string) =>
+  appel<{ textes: TexteMessage[]; etats: EtatMessageCible[] }>(`/messages/cible/${encodeURIComponent(cible)}`);
+export const lireVersionsMessage = (cle: string, canal: CanalMessage, cible: string) =>
+  appel<{ versions: { version: number; objet: string; corps: string; modifieLe: number }[] }>(
+    `/messages/${id(cle)}/versions?canal=${canal}&cible=${encodeURIComponent(cible)}`);
+/** Une nouvelle version, si `version` est toujours la dernière ; sinon 409. Un texte adapté rend sa cible « adaptée ». */
+export const ecrireMessage = (cle: string, t: { canal: CanalMessage; cible: string; objet: string | null; corps: string; version: number }) =>
+  appel<{ cle: string; version: number }>(`/messages/${id(cle)}`, 'PUT', t);
+export const changerEtatMessage = (cle: string, cible: string, etat: EtatMessage) =>
+  appel<{ etat: EtatMessage }>(`/messages/${id(cle)}/etat`, 'PUT', { cible, etat });
+/** La mise en page commune des e-mails ; même règle de version que les messages. */
+export const ecrireMiseEnPage = (miseEnPage: MiseEnPage, version: number) =>
+  appel<{ version: number }>('/messages/mise-en-page', 'PUT', { miseEnPage, version });
+
+/** L'onglet Messages d'un stage : ce qui part seul, le journal, les dernières infos pratiques. */
+export type MessagesEvenement = {
+  automatiques: { cle: string; source: 'evenement' | 'format' | 'commun' | 'off'; envois: number }[];
+  envois: { id: string; cle: string; etat: string; motif: string | null; quand: number; personne: { inscriptionId: string; clientId: string | null; prenom: string; nom: string } }[];
+  infos: { objet: string; corps: string; depuisUnAutre: boolean; version: number };
+};
+export const lireMessagesEvenement = (evenementId: string) => appel<MessagesEvenement>(`/evenements/${id(evenementId)}/messages`);
+export const ecrireAuxInscrits = (evenementId: string, objet: string, corps: string, version: number) =>
+  appel<{ version: number; inscrits: number }>(`/evenements/${id(evenementId)}/messages/inscrits`, 'POST', { objet, corps, version });

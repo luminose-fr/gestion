@@ -17,6 +17,8 @@ export const REGLAGES_CONNUS = [
   // Les SMS et les alertes de Florent (§14.6.3, §14.6.4) : l'heure des rappels,
   // la borne des SMS, et un masque par évènement (1 e-mail, 2 iPhone, 3 les deux).
   'rappel_heure', 'sms_max_jour', 'alerte_reservation', 'alerte_annulation', 'alerte_questionnaire', 'alerte_echec',
+  // Lot 07 : le rappel de paiement, J-n à l'heure des rappels.
+  'rappel_paiement_avant_h',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

@@ -32,7 +32,7 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'types',     groupe: 'Pratique', label: 'Types de rendez-vous',  sousTitre: 'Ce que la réservation propose, dans cet ordre. Glissez une ligne pour la déplacer.', icon: CalendarClock },
     { id: 'horaires',  groupe: 'Pratique', label: 'Horaires habituels',    sousTitre: 'La semaine type, et les dates d’exception à venir', icon: Clock },
     { id: 'regles',    groupe: 'Pratique', label: 'Règles',                sousTitre: 'Rappels, place retenue en attendant le paiement, liste d’attente.', icon: ListChecks },
-    { id: 'messages',  groupe: 'Pratique', label: 'Messages',              sousTitre: 'Les e-mails qui partent seuls : confirmation, rappel, annulation, accusé de réception.', icon: Mail },
+    { id: 'messages',  groupe: 'Pratique', label: 'Messages',              sousTitre: 'Ce qui part seul, et pour qui : un texte commun, des textes adaptés à un type.', icon: Mail },
     { id: 'agenda',    groupe: 'Pratique', label: 'Agenda Google',         sousTitre: 'Ce que la réservation lit et écrit dans votre agenda', icon: CalendarCheck },
     { id: 'models',    groupe: 'Rédaction IA', label: 'Modèles',            sousTitre: 'Le catalogue, rangé par adaptateur',     icon: Cpu },
     { id: 'presets',   groupe: 'Rédaction IA', label: 'Modèle par usage',   sousTitre: 'Quel modèle sert quel travail',          icon: Crosshair },

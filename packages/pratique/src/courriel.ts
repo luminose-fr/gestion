@@ -68,6 +68,20 @@ export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
   coordonneesBancaires: '',
 };
 
+/**
+ * Les couleurs d'accent proposées (maquette ReglagesMiseEnPage) : assez
+ * sombres pour un lien sur fond blanc. Elles vivent ici, avec le gabarit
+ * qu'elles colorent, et non dans la console : ce sont des couleurs d'e-mail,
+ * pas des couleurs d'interface.
+ */
+export const COULEURS_ACCENT = [
+  { nom: 'Violet Luminose', valeur: '#613F7F' },
+  { nom: 'Prune', valeur: '#7A3A62' },
+  { nom: 'Sauge', valeur: '#4F6B57' },
+  { nom: 'Ardoise', valeur: '#3E4C6B' },
+  { nom: 'Terre', valeur: '#8A5A3C' },
+] as const;
+
 const COULEUR = /^#[0-9A-Fa-f]{6}$/;
 const ADRESSE = /^https:\/\/[^\s"'<>]+$/;
 

@@ -88,61 +88,98 @@ import { MessagesReglages } from '../components/Settings/MessagesReglages';
 import { MISE_EN_PAGE_DEFAUT } from '@luminose/pratique';
 import { waitFor } from '@testing-library/react';
 
-describe('Réglages › Messages', () => {
+describe('Réglages › Messages (lot 07)', () => {
+  const T1 = 'type:t1';
+  const DONNEES = (extra: Partial<ClientsMessages.Messages> = {}): ClientsMessages.Messages => ({
+    messages: [
+      { cle: 'seance_rappel', groupe: 'rdv', libelle: 'Rappel', canaux: ['email', 'sms'], quand: 'avant la séance', variables: ['prenom', 'quand', 'reglement_sur_place'] },
+      { cle: 'inscription_annulation', groupe: 'stage', libelle: 'Annulation', canaux: ['email'], quand: 'quand l’inscription est annulée', variables: ['prenom'] },
+    ],
+    champs: { prenom: 'Prénom', quand: 'Jour et heure', reglement_sur_place: 'Règlement sur place' },
+    textes: [
+      { cle: 'seance_rappel', canal: 'email', cible: 'commun', version: 2, objet: 'Rappel', corps: 'Bonjour ', modifieLe: 1 },
+      { cle: 'seance_rappel', canal: 'email', cible: 'type:t2', version: 1, objet: 'Pour l’enfant', corps: 'Bonjour {{prenom}}', modifieLe: 1 },
+    ],
+    etats: [{ cle: 'seance_rappel', cible: 'type:t2', etat: 'adapte' }, { cle: 'seance_rappel', cible: 'type:t3', etat: 'off' }],
+    types: [
+      { id: 't1', libelle: 'Séance', lieu: 'sur_place', montantCentimes: 8000, offert: false, questionnaire: false },
+      { id: 't2', libelle: 'Séance enfant', lieu: 'sur_place', montantCentimes: 6000, offert: false, questionnaire: false },
+      { id: 't3', libelle: 'Rencontre', lieu: 'visio', montantCentimes: 0, offert: true, questionnaire: false },
+    ],
+    formats: [{ valeur: 'meditation', libelle: 'Méditation' }],
+    reglages: { rappel_email_avant_h: 72, rappel_sms_avant_h: 48, rappel_heure: 8 },
+    miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 3, modifieLe: 1 },
+    ...extra,
+  });
   beforeEach(() => {
     vi.spyOn(ClientsMessages, 'lireReservation').mockResolvedValue({ types: [], semaine: [], dates: [], reglages: { alerte_reservation: 3, alerte_questionnaire: 3, alerte_echec: 3, alerte_annulation: 3 } } as any);
+    window.location.hash = '#reglages/messages';
   });
-  const MESSAGE = { cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 2, objet: 'Rappel', corps: 'Bonjour ', modifieLe: 1 };
 
-  it('un champ s’insère, l’aperçu le remplit, l’enregistrement part avec la version lue', async () => {
-    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], sms: [], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 0, modifieLe: null } });
-    const ecrire = vi.spyOn(ClientsMessages, 'ecrireMessage').mockResolvedValue({ cle: 'seance_rappel', version: 3 });
-    const { getByText, getAllByText, getByLabelText, container } = render(<MessagesReglages />);
-    await waitFor(() => expect(getByText('Rappel avant le rendez-vous')).toBeTruthy());
-    const zone = getByLabelText('Texte') as HTMLTextAreaElement;
-    zone.setSelectionRange(zone.value.length, zone.value.length);
+  it('le tableau : ✓ texte commun, « adapté », « — » ; chaque case dit son type et son état', async () => {
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
+    const { getByLabelText, getByText } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('Rendez-vous')).toBeTruthy());
+    expect(getByLabelText('Séance : texte commun').getAttribute('href')).toBe(`#reglages/messages/seance_rappel?cible=${encodeURIComponent(T1)}`);
+    expect(getByLabelText('Séance enfant : texte adapté à ce type').textContent).toBe('adapté');
+    expect(getByLabelText('Rencontre : ne part pas').textContent).toBe('—');
+    expect(getByText('Stages et journées')).toBeTruthy();
+  });
+
+  it('venu de la case d’un type au texte commun : « Écrire un texte adapté », un tag inséré, l’aperçu, l’enregistrement sur ce type', async () => {
+    window.location.hash = `#reglages/messages/seance_rappel?cible=${encodeURIComponent(T1)}`;
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
+    const ecrire = vi.spyOn(ClientsMessages, 'ecrireMessage').mockResolvedValue({ cle: 'seance_rappel', version: 1 });
+    const { getByText, getAllByText, container } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('Séance reçoit le texte commun, affiché ci-dessous.')).toBeTruthy());
+    expect(container.textContent).toContain('Ce message existe en 2 textes');
+    expect(container.textContent).toContain('Ne part pas pour Rencontre.');
+    fireEvent.click(getByText('Écrire un texte adapté pour Séance'));
+    expect(getAllByText('Texte adapté à Séance · pas encore enregistré').length).toBeGreaterThan(0);
     fireEvent.click(getByText('Prénom'));
-    expect(zone.value).toBe('Bonjour {{prenom}}');
-    fireEvent.click(getAllByText('Aperçu')[0]);
-    // L'aperçu est l'e-mail lui-même, dans le gabarit Luminose.
-    const apercu = [...container.querySelectorAll('iframe')].pop()?.getAttribute('srcdoc') ?? '';
+    // Le champ s'affiche en tag, pas en {{prenom}}.
+    expect(container.querySelector('[data-champ="prenom"]')?.textContent).toBe('Prénom');
+    const apercu = container.querySelector('iframe')?.getAttribute('srcdoc') ?? '';
     expect(apercu).toContain('Bonjour Camille');
-    expect(apercu).toContain('luminose-logo');
-    expect(container.textContent).toContain('1 modification non enregistrée');
     fireEvent.click(getByText('Enregistrer'));
-    await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance_rappel', 'Rappel', 'Bonjour {{prenom}}', 2));
+    await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance_rappel', { canal: 'email', cible: T1, objet: 'Rappel', corps: 'Bonjour {{prenom}}', version: 0 }));
   });
 
-  it('la mise en page : visible d’emblée, modifiée, elle habille l’aperçu et s’enregistre avec sa version', async () => {
-    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], sms: [], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 3, modifieLe: 1 } });
+  it('un texte adapté : il s’ouvre depuis sa case ; « Supprimer ce texte adapté » remet le type au texte commun', async () => {
+    window.location.hash = `#reglages/messages/seance_rappel?cible=${encodeURIComponent('type:t2')}`;
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
+    const etat = vi.spyOn(ClientsMessages, 'changerEtatMessage').mockResolvedValue({ etat: 'commun' });
+    const { getByText, container } = render(<MessagesReglages />);
+    await waitFor(() => expect(container.querySelector('[data-champ="prenom"]')).toBeTruthy());
+    fireEvent.click(getByText('Supprimer ce texte adapté'));
+    await waitFor(() => expect(etat).toHaveBeenCalledWith('seance_rappel', 'type:t2', 'commun'));
+  });
+
+  it('la mise en page : sa page, l’aperçu habillé, l’enregistrement avec sa version', async () => {
+    window.location.hash = '#reglages/messages/mise-en-page';
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES({
+      textes: [{ cle: 'seance_confirmation', canal: 'email', cible: 'commun', version: 1, objet: 'Confirmation', corps: 'Virement : {{coordonnees_bancaires}}', modifieLe: 1 }],
+    }));
     const ecrire = vi.spyOn(ClientsMessages, 'ecrireMiseEnPage').mockResolvedValue({ version: 4 });
     const { getByText, getByLabelText, container } = render(<MessagesReglages />);
-    await waitFor(() => expect(getByText('Mise en page commune')).toBeTruthy());
-    fireEvent.change(getByLabelText('Signature : titre'), { target: { value: 'Accompagnement' } });
-    expect(container.querySelector('iframe')?.getAttribute('srcdoc')).toContain('Accompagnement');
-    expect(container.textContent).toContain('1 modification non enregistrée');
+    await waitFor(() => expect(getByText('Signature et pied')).toBeTruthy());
+    // Sans coordonnées, la ligne disparaît ; saisies, elles apparaissent.
+    expect(container.querySelector('iframe')?.getAttribute('srcdoc')).not.toContain('Virement');
+    fireEvent.change(getByLabelText('Coordonnées bancaires'), { target: { value: 'IBAN FR76 0000' } });
+    expect(container.querySelector('iframe')?.getAttribute('srcdoc')).toContain('Virement : IBAN FR76 0000');
     fireEvent.click(getByText('Enregistrer'));
-    await waitFor(() => expect(ecrire).toHaveBeenCalledWith({ ...MISE_EN_PAGE_DEFAUT, signatureTitre: 'Accompagnement' }, 3));
+    await waitFor(() => expect(ecrire).toHaveBeenCalledWith({ ...MISE_EN_PAGE_DEFAUT, coordonneesBancaires: 'IBAN FR76 0000' }, 3));
   });
 
-  it('les SMS et mes alertes : le compte des SMS, l’enregistrement de chacun avec sa version', async () => {
-    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({
-      messages: [], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 0, modifieLe: null },
-      sms: [{ cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 1, corps: 'Bonjour {{prenom}}', modifieLe: 1 }],
-    });
-    const ecrireSms = vi.spyOn(ClientsMessages, 'ecrireSms').mockResolvedValue({ cle: 'seance_rappel', version: 2 });
+  it('mes alertes : réduites à une ligne, « Modifier » les ouvre et les enregistre', async () => {
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
     const reglages = vi.spyOn(ClientsMessages, 'modifierReglages').mockResolvedValue({ reglages: 1 });
-    const { getByText, getByLabelText, container } = render(<MessagesReglages />);
-    await waitFor(() => expect(getByText('SMS · Rappel avant le rendez-vous')).toBeTruthy());
-    expect(container.textContent).toContain('Bonjour Camille');
-    expect(container.textContent).toContain('15 caractères, 1 SMS.');
-    fireEvent.change(getByLabelText('Texte du SMS'), { target: { value: 'À bientôt {{prenom}}' } });
-    expect(container.textContent).toContain('70 caractères par SMS');
+    const { getByText, getByLabelText } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('Mes alertes')).toBeTruthy());
+    fireEvent.click(getByText('Modifier'));
     await waitFor(() => expect(getByLabelText('Un questionnaire de santé reçu')).toBeTruthy());
     fireEvent.change(getByLabelText('Un questionnaire de santé reçu'), { target: { value: '2' } });
-    expect(container.textContent).toContain('2 modifications non enregistrées');
     fireEvent.click(getByText('Enregistrer'));
-    await waitFor(() => expect(ecrireSms).toHaveBeenCalledWith('seance_rappel', 'À bientôt {{prenom}}', 1));
     await waitFor(() => expect(reglages).toHaveBeenCalledWith({ alerte_questionnaire: 2 }));
   });
 });

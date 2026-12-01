@@ -114,7 +114,7 @@ describe('la fenêtre des rendez-vous', () => {
     await waitFor(() => expect(getByText('14 h')).toBeTruthy());
     fireEvent.click(getByText('14 h'));
     fireEvent.click(getByText('Déplacer ici'));
-    await waitFor(() => expect(deplacer).toHaveBeenCalledWith('seance-1', '2027-01-11T14:00:00+01:00', 3));
+    await waitFor(() => expect(deplacer).toHaveBeenCalledWith('seance-1', '2027-01-11T14:00:00+01:00', 3, true));
     // Les heures se lisent sans la séance déplacée : elle ne s'occupe pas elle-même.
     expect(Clients.creneauxLibres).toHaveBeenCalledWith('type-seance', '2027-01-01', '2027-01-31', 'seance-1');
     expect(getByLabelText(/, 2 heures libres$/)).toBeTruthy();

@@ -33,7 +33,8 @@ import {
 import { SettingsSection, grouperParAdaptateur, SETTINGS_SECTIONS, settingsSectionLabel, settingsSectionSousTitre } from './sections';
 
 /** Les sections qui se lisent comme un formulaire : la pratique et la console. */
-const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !== 'Rédaction IA').map((s) => s.id);
+// Messages a ses tableaux par type et l'éditeur à côté de son aperçu (lot 07) : le gabarit « liste ».
+const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !== 'Rédaction IA' && s.id !== 'messages').map((s) => s.id);
 import { propositionsAVoir } from '../../services/catalogueModeles';
 import { Bouton, Carte, CLASSES_CHAMP, ControleSegmente, ecran, Etiquette, CLASSES_SURTITRE } from '../ui';
 

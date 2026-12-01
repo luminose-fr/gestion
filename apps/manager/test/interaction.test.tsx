@@ -216,7 +216,7 @@ describe('la console des clients', () => {
     await waitFor(() => expect(modifier).toHaveBeenCalledWith('seance-1', { statut: 'realisee' }));
     fireEvent.change(vue.getByLabelText('Statut'), { target: { value: 'annulee' } });
     fireEvent.click(vue.getAllByText('Annuler la séance').pop()!);
-    await waitFor(() => expect(annuler).toHaveBeenCalledWith('seance-1'));
+    await waitFor(() => expect(annuler).toHaveBeenCalledWith('seance-1', true));
   });
 
   it('poser un rendez-vous refusé pour chevauchement : le message s’affiche, la fenêtre reste ouverte', async () => {

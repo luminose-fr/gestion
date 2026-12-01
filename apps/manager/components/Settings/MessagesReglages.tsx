@@ -1,194 +1,236 @@
 /**
- * Réglages › Pratique › Messages (demande de Florent du 28/11/2026) : les
- * textes des e-mails qui partent seuls — confirmation, rappel, annulation,
- * accusé de réception du questionnaire.
+ * Réglages › Messages (lot 07 de la refonte, 01/12/2026 ; maquettes
+ * ReglagesMessages, ReglagesMessage*, ReglagesMiseEnPage) : ce qui part seul,
+ * et pour qui.
  *
- * Chaque message : son objet, son texte, les champs qu'on y insère d'un clic
- * (`{{prenom}}`, `{{quand}}`…) et un aperçu avec des valeurs d'exemple. Le
- * texte se compose au départ, avec les vraies valeurs, dans le gabarit commun
- * (`@luminose/pratique`, `composerCourriel`) — celui-là même que montre l'aperçu ;
- * un paragraphe par bloc séparé d'une ligne vide.
+ * - **Le tableau** : une ligne par message, une colonne par type de
+ *   rendez-vous (ou par type de stage). Dans chaque case : ✓, ce type reçoit
+ *   le texte commun ; « adapté », il reçoit un texte écrit pour lui ; « — », le
+ *   message ne part pas pour lui. Chaque case ouvre l'éditeur sur ce type.
+ * - **Un message** : seulement les textes qui existent — le commun, et les
+ *   adaptés —, l'éditeur à tags du texte choisi, et ce que la personne reçoit.
+ * - **La mise en page** : l'habillage commun, la fin des SMS, les coordonnées
+ *   bancaires, saisies une fois ici et jamais dans un texte.
  *
- * Rien ne s'écrase : un enregistrement crée une nouvelle version, et une
- * version périmée (enregistrée ailleurs entre-temps) est refusée.
+ * L'adresse dit la vue : `#reglages/messages`, `#reglages/messages/<message>?cible=type:<id>`,
+ * `#reglages/messages/mise-en-page`. Rien ne s'écrase : un enregistrement crée
+ * une version, et une version périmée (enregistrée ailleurs) est refusée.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { composerCourriel, composerSms, segmentsSms, MISE_EN_PAGE_DEFAUT, type MiseEnPage } from '@luminose/pratique';
-import { Bouton, Carte, Champ, Choix, Etiquette, Secondaire, TitreCarte, ZoneTexte } from '../charte';
-import { BarreEnregistrer } from '../charte/reglage';
+import { composerCourriel, composerSms, segmentsSms, COULEURS_ACCENT, type MiseEnPage } from '@luminose/pratique';
+import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, Secondaire, TitreCarte, FOCUS, CLASSES_TITRE_ZONE } from '../charte';
+import { BarreEnregistrer, Positions } from '../charte/reglage';
+import { Tag } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
 import { useGardeQuitter } from '../../lib/garde';
 import { EtatLecture, messageDe, useLecture } from '../Clients/commun';
+import { EditeurATags, type EditeurATagsPoignee } from './EditeurATags';
 
-/** Ce que chaque champ veut dire, et la valeur d'exemple de l'aperçu. */
-const CHAMPS: Record<string, { libelle: string; exemple: string }> = {
-  prenom: { libelle: 'Prénom', exemple: 'Camille' },
-  seance: { libelle: 'Type de rendez-vous', exemple: 'Séance' },
-  quand: { libelle: 'Jour et heure', exemple: 'lundi 7 décembre à 9 h 30' },
-  lieu: { libelle: 'Lieu', exemple: 'au 2 avenue de Verdun, Le Moulin de Barrelles, 31290 Villefranche-de-Lauragais' },
-  questionnaire: { libelle: 'Lien du questionnaire', exemple: 'Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://luminose.fr/#r=…' },
-  enregistrement: { libelle: 'Phrase sur l’enregistrement', exemple: 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.' },
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+const LIEN = cx('font-semibold text-marque underline-offset-[3px] hover:underline', FOCUS);
+
+type Donnees = Clients.Messages;
+type Message = Clients.MessageDefini;
+type Canal = Clients.CanalMessage;
+
+// ─── L'adresse ──────────────────────────────────────────────────────────────
+
+type Vue = { page: 'liste' } | { page: 'mise-en-page' } | { page: 'message'; cle: string; cible: string | null };
+
+const lireVue = (): Vue => {
+  const [chemin, requete = ''] = window.location.hash.replace(/^#/, '').split('?');
+  const p = chemin.split('/');
+  if (p[2] === 'mise-en-page') return { page: 'mise-en-page' };
+  if (p[2]) return { page: 'message', cle: decodeURIComponent(p[2]), cible: new URLSearchParams(requete).get('cible') };
+  return { page: 'liste' };
+};
+export const adresseMessage = (cle: string, cible?: string) =>
+  `#reglages/messages/${encodeURIComponent(cle)}${cible ? `?cible=${encodeURIComponent(cible)}` : ''}`;
+
+const useVue = () => {
+  const [vue, setVue] = useState<Vue>(lireVue);
+  useEffect(() => {
+    const suivre = () => setVue(lireVue());
+    window.addEventListener('hashchange', suivre);
+    return () => window.removeEventListener('hashchange', suivre);
+  }, []);
+  return vue;
 };
 
-const EXEMPLES = Object.fromEntries(Object.entries(CHAMPS).map(([k, c]) => [k, c.exemple]));
+// ─── Ce que l'écran déduit des données ──────────────────────────────────────
+
+type Cible = { cible: string; libelle: string; type?: Clients.TypeMessage };
+
+/** Les colonnes d'un message : les types de rendez-vous, ou les types de stage. */
+const ciblesDe = (d: Donnees, m: Message): Cible[] => m.groupe === 'rdv'
+  ? d.types.map((t) => ({ cible: `type:${t.id}`, libelle: t.libelle, type: t }))
+  : d.formats.map((f) => ({ cible: `format:${f.valeur}`, libelle: f.libelle }));
+
+const texteLu = (textes: Clients.TexteMessage[], cle: string, cible: string, canal: Canal) =>
+  textes.find((t) => t.cle === cle && t.cible === cible && t.canal === canal);
+
+/** L'état qu'une case affiche : « adapté » seulement s'il y a un texte à envoyer. */
+const etatDe = (d: { etats: Clients.EtatMessageCible[]; textes: Clients.TexteMessage[] }, cle: string, cible: string): Clients.EtatMessage => {
+  const e = d.etats.find((x) => x.cle === cle && x.cible === cible)?.etat ?? 'commun';
+  if (e === 'adapte' && !d.textes.some((t) => t.cle === cle && t.cible === cible)) return 'commun';
+  return e;
+};
+
+const enJours = (h: number | undefined) => {
+  const j = Math.max(1, Math.round((h ?? 0) / 24));
+  return `${j} jour${j > 1 ? 's' : ''}`;
+};
+
+const listeEnFrancais = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}`);
+
+/** La phrase qui dit quand le message part, ses canaux compris (maquette ReglagesMessage, point 1). */
+const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r }) => {
+  const regles = <a href="#reglages/regles" className={cx(LIEN, 'text-secondaire')}>Changer le délai</a>;
+  const g = (t: React.ReactNode) => <strong className="font-semibold">{t}</strong>;
+  const phrases: Record<string, React.ReactNode> = {
+    seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console. Le lien de paiement y figure quand la séance est payante.</>,
+    seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
+      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
+      : <>Le rappel de paiement est coupé dans Règles. {regles}</>,
+    seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h. {regles}</>,
+    questionnaire_accuse: <>Un e-mail part {g('dès que le questionnaire de santé arrive')}. Il ne reprend aucune réponse.</>,
+    seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,
+    seance_annulation: <>Un e-mail et un SMS partent {g('quand vous annulez un rendez-vous')}, si « Prévenir la personne » est cochée.</>,
+    inscription_confirmation: <>Un e-mail part {g('quand le paiement d’une inscription est reçu')}.</>,
+    inscription_paiement_attente: <>Un e-mail part {g('quand vous inscrivez quelqu’un qui paiera par virement')} : les coordonnées bancaires, la place retenue.</>,
+    inscription_annulation: <>Un e-mail part {g('quand une inscription est annulée')}.</>,
+  };
+  return <p className="font-charte text-courant">{phrases[m.cle] ?? m.quand}</p>;
+};
+
+// ─── Les exemples de l'aperçu ───────────────────────────────────────────────
+
+const ADRESSE = 'au 2 avenue de Verdun, Le Moulin de Barrelles, 31290 Villefranche-de-Lauragais';
+
+/** Des valeurs d'exemple, selon le type affiché : une séance à distance n'a pas de règlement sur place. */
+const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, string> => {
+  const surPlace = !type || type.lieu === 'sur_place';
+  const montant = type ? type.montantCentimes : 8000;
+  return {
+    prenom: 'Camille',
+    seance: type?.libelle ?? 'Séance',
+    jour: 'lundi 14 décembre',
+    quand: 'lundi 14 décembre à 9 h 30',
+    lieu: surPlace ? ADRESSE : 'en visio : https://meet.google.com/abc-defg-hij',
+    visio: surPlace ? '' : 'https://meet.google.com/abc-defg-hij',
+    montant: montant > 0 ? `${(montant / 100).toLocaleString('fr-FR')} €` : '',
+    lien_paiement: '',
+    coordonnees_bancaires: page.coordonneesBancaires,
+    reglement_sur_place: surPlace ? 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.' : '',
+    mon_telephone: page.telephone,
+    questionnaire: type?.questionnaire ? 'Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://luminose.fr/#r=…' : '',
+    enregistrement: type?.libelle.startsWith('Rencontre') ? 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.' : '',
+    evenement: 'Stage de printemps',
+    dates: 'du samedi 5 au dimanche 6 juin',
+    reste_a_payer: '240 €',
+  };
+};
 
 /**
  * L'e-mail tel qu'il partira : le même gabarit que la remise à Make
- * (`composerCourriel`), avec des valeurs d'exemple. Le cadre est isolé
- * (`sandbox`, sans script) : le HTML du message ne touche pas la console, et
- * sa hauteur suit son contenu pour qu'on le lise sans second défilement.
+ * (`composerCourriel`). Le cadre est isolé (`sandbox`, sans script), et sa
+ * hauteur suit son contenu. Un e-mail reste clair, même dans le thème sombre.
  */
-const Apercu: React.FC<{ objet: string; corps: string; miseEnPage: MiseEnPage }> = ({ objet, corps, miseEnPage }) => {
+export const ApercuEmail: React.FC<{ objet: string; corps: string; valeurs: Record<string, string>; page: MiseEnPage }> = ({ objet, corps, valeurs, page }) => {
   const cadre = useRef<HTMLIFrameElement>(null);
-  const compose = useMemo(() => composerCourriel({ objet, corps }, EXEMPLES, miseEnPage), [objet, corps, miseEnPage]);
+  const compose = useMemo(() => composerCourriel({ objet, corps }, valeurs, page), [objet, corps, valeurs, page]);
   const ajuster = () => {
     const doc = cadre.current?.contentDocument;
     if (cadre.current && doc?.documentElement) cadre.current.style.height = `${doc.documentElement.scrollHeight}px`;
   };
   return (
     <div className="flex flex-col gap-2">
-      <p><Etiquette as="span" className="mr-2">Objet</Etiquette>{compose.objet || <span className="text-second">Sans objet</span>}</p>
+      <p className="text-secondaire"><span className="font-semibold">Objet</span> · {compose.objet || <span className="text-second">sans objet</span>}</p>
       <iframe ref={cadre} title="Aperçu de l’e-mail" sandbox="allow-same-origin" srcDoc={compose.html} onLoad={ajuster}
         className="h-96 w-full rounded-carte border border-bord" />
-      <Secondaire>Aperçu avec des valeurs d’exemple. Un champ vide au départ (pas de questionnaire à demander, par exemple) laisse sa ligne vide.</Secondaire>
     </div>
   );
 };
 
-/** Un message d'exemple, pour voir la mise en page sans ouvrir un message. */
-const EXEMPLE_MISE_EN_PAGE = {
-  objet: 'Votre rendez-vous du {{quand}}',
-  corps: 'Bonjour {{prenom}},\n\nJe vous confirme notre rendez-vous {{quand}}, {{lieu}}.\n\n{{questionnaire}}\n\nÀ très bientôt,\nFlorent',
-};
-
-const memePage = (a: MiseEnPage, b: MiseEnPage) => (Object.keys(a) as (keyof MiseEnPage)[]).every((k) => a[k] === b[k]);
-
-/**
- * Réglages › Pratique › Messages › Mise en page (demande de Florent du
- * 30/11/2026 : la voir et la modifier). L'habillage commun à tous les
- * messages : la couleur d'accent, la signature, le lien du pied. Le logo et la
- * structure restent fixes : c'est ce qui garde l'e-mail lisible partout.
- */
-const CarteMiseEnPage: React.FC<{ lue: MiseEnPage; saisie: MiseEnPage; onChange: (m: MiseEnPage) => void }> = ({ lue, saisie, onChange }) => {
-  const [apercu, setApercu] = useState(true);
-  const modifie = !memePage(saisie, lue);
-  const champ = (k: keyof MiseEnPage, label: string, aide?: string) => (
-    <Champ id={`mise-en-page-${k}`} label={label} aide={aide} value={saisie[k]} onChange={(e) => onChange({ ...saisie, [k]: e.target.value })}
-      className={saisie[k] !== lue[k] ? '[&_input]:!border-marque' : undefined} />
-  );
+const ApercuSms: React.FC<{ corps: string; valeurs: Record<string, string>; page: MiseEnPage }> = ({ corps, valeurs, page }) => {
+  if (!corps.trim()) return <Secondaire>Texte vide : ce SMS ne part pas.</Secondaire>;
+  const texte = composerSms(corps, valeurs, page.finSms);
+  const compte = segmentsSms(texte);
   return (
-    <Carte as="section" aria-labelledby="mise-en-page" className={`flex flex-col gap-3 px-5 py-4 ${modifie ? '!border-marque' : ''}`}>
-      <div>
-        <TitreCarte id="mise-en-page">Mise en page commune</TitreCarte>
-        <Secondaire>L’habillage de tous les messages ci-dessous : le logo de Luminose en haut, votre texte dans une carte, la signature en bas.</Secondaire>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {champ('signatureNom', 'Signature : nom')}
-        {champ('signatureTitre', 'Signature : titre')}
-        {champ('mention', 'Ligne de plus sous la signature', 'Une adresse, un téléphone… Vide : rien ne s’affiche.')}
-        <div className="flex items-end gap-3">
-          <Champ id="mise-en-page-couleur" label="Couleur d’accent" type="color" value={saisie.couleur}
-            onChange={(e) => onChange({ ...saisie, couleur: e.target.value.toUpperCase() })} className="w-24" />
-          {saisie.couleur.toUpperCase() !== MISE_EN_PAGE_DEFAUT.couleur && (
-            <Bouton taille="petit" intention="souligne" className="mb-1" onClick={() => onChange({ ...saisie, couleur: MISE_EN_PAGE_DEFAUT.couleur })}>
-              Revenir au violet Luminose
-            </Bouton>
-          )}
-        </div>
-        {champ('lienTexte', 'Lien du pied : texte')}
-        {champ('lienAdresse', 'Lien du pied : adresse', 'Commence par https://')}
-      </div>
-      <div className="flex">
-        <span className="flex-1" />
-        <Bouton taille="petit" intention="souligne" aria-expanded={apercu} onClick={() => setApercu(!apercu)}>{apercu ? 'Masquer l’aperçu' : 'Aperçu'}</Bouton>
-      </div>
-      {apercu && <Apercu objet={EXEMPLE_MISE_EN_PAGE.objet} corps={EXEMPLE_MISE_EN_PAGE.corps} miseEnPage={saisie} />}
-    </Carte>
+    <div className="flex flex-col gap-1">
+      <p className="whitespace-pre-wrap rounded-carte border border-bord bg-surface px-3 py-2">{texte}</p>
+      <Secondaire>
+        {compte.caracteres} caractères, {compte.segments} SMS
+        {compte.unicode ? ' — un signe hors de l’alphabet SMS (ê, ô, œ, apostrophe courbe…) fait passer tout le texte à 70 caractères par SMS.' : '.'}
+        {' '}Expéditeur : « Luminose ».
+      </Secondaire>
+    </div>
   );
 };
 
-type Saisie = Record<string, { objet: string; corps: string }>;
+// ─── Le tableau ─────────────────────────────────────────────────────────────
 
-const CarteMessage: React.FC<{
-  m: Clients.MessageModele; saisie: { objet: string; corps: string }; miseEnPage: MiseEnPage; onChange: (s: { objet: string; corps: string }) => void;
-}> = ({ m, saisie, miseEnPage, onChange }) => {
-  const zone = useRef<HTMLTextAreaElement>(null);
-  const [apercu, setApercu] = useState(false);
-  const modifie = saisie.objet !== m.objet || saisie.corps !== m.corps;
-  /** Insère le champ là où est le curseur, et y laisse le curseur. */
-  const inserer = (nom: string) => {
-    const t = zone.current;
-    const jeton = `{{${nom}}}`;
-    const debut = t?.selectionStart ?? saisie.corps.length;
-    const fin = t?.selectionEnd ?? debut;
-    onChange({ ...saisie, corps: saisie.corps.slice(0, debut) + jeton + saisie.corps.slice(fin) });
-    requestAnimationFrame(() => { t?.focus(); t?.setSelectionRange(debut + jeton.length, debut + jeton.length); });
-  };
-  return (
-    <Carte as="section" aria-labelledby={`message-${m.cle}`} className={`flex flex-col gap-3 px-5 py-4 ${modifie ? '!border-marque' : ''}`}>
-      <div>
-        <TitreCarte id={`message-${m.cle}`}>{m.libelle}</TitreCarte>
-        <Secondaire>{m.quand}{m.version === 0 && ' Pas encore écrit : rien ne part tant qu’il est vide.'}</Secondaire>
-      </div>
-      <Champ id={`message-${m.cle}-objet`} label="Objet" value={saisie.objet} onChange={(e) => onChange({ ...saisie, objet: e.target.value })}
-        className={saisie.objet !== m.objet ? '[&_input]:!border-marque' : undefined} />
-      <ZoneTexte ref={zone} id={`message-${m.cle}-corps`} label="Texte" rows={8} value={saisie.corps} onChange={(e) => onChange({ ...saisie, corps: e.target.value })} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Etiquette as="span" className="mr-1">Insérer</Etiquette>
-        {m.variables.map((v) => (
-          <Bouton key={v} taille="petit" intention="borde" onClick={() => inserer(v)} title={`{{${v}}}`}>{CHAMPS[v]?.libelle ?? v}</Bouton>
-        ))}
-        <span className="flex-1" />
-        <Bouton taille="petit" intention="souligne" aria-expanded={apercu} onClick={() => setApercu(!apercu)}>{apercu ? 'Masquer l’aperçu' : 'Aperçu'}</Bouton>
-      </div>
-      {apercu && <Apercu objet={saisie.objet} corps={saisie.corps} miseEnPage={miseEnPage} />}
-    </Carte>
-  );
-};
+const Coche: React.FC = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="inline text-second">
+    <path d="M3.5 8.5l3 3 6-7" />
+  </svg>
+);
 
-/**
- * Les SMS (SPEC §14.6.3), ajoutés tels quels sous les e-mails (demande de
- * Florent du 01/12/2026 : voir les champs avant de penser l'écran). Sans
- * objet ; un texte vide coupe le SMS de ce moment. Le compte dit combien de
- * SMS la version d'exemple coûterait, et si un signe la fait passer en Unicode.
- */
-const CarteSms: React.FC<{
-  m: Clients.MessageSmsModele; saisie: string; onChange: (corps: string) => void;
-}> = ({ m, saisie, onChange }) => {
-  const zone = useRef<HTMLTextAreaElement>(null);
-  const modifie = saisie !== m.corps;
-  const exemple = composerSms(saisie, EXEMPLES);
-  const compte = segmentsSms(exemple);
-  const inserer = (nom: string) => {
-    const t = zone.current;
-    const jeton = `{{${nom}}}`;
-    const debut = t?.selectionStart ?? saisie.length;
-    const fin = t?.selectionEnd ?? debut;
-    onChange(saisie.slice(0, debut) + jeton + saisie.slice(fin));
-    requestAnimationFrame(() => { t?.focus(); t?.setSelectionRange(debut + jeton.length, debut + jeton.length); });
-  };
+const MOTS: Record<Clients.EtatMessage, string> = { commun: 'texte commun', adapte: 'texte adapté à ce type', off: 'ne part pas' };
+
+const Case: React.FC<{ etat: Clients.EtatMessage; titre: string; href: string }> = ({ etat, titre, href }) => (
+  <td className="p-0 text-center">
+    <a href={href} title={titre} aria-label={titre} className={cx('flex h-16 items-center justify-center hover:bg-survole', FOCUS)}>
+      {etat === 'commun' && <Coche />}
+      {etat === 'adapte' && <span className="rounded-[5px] bg-doux px-2 text-secondaire font-semibold leading-5 text-marque">adapté</span>}
+      {etat === 'off' && <span className="text-secondaire text-second">—</span>}
+    </a>
+  </td>
+);
+
+const LIBELLE_CANAL: Record<Canal, string> = { email: 'E-mail', sms: 'SMS' };
+
+const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' }> = ({ d, groupe }) => {
+  const messages = d.messages.filter((m) => m.groupe === groupe);
+  if (!messages.length) return null;
+  const colonnes = ciblesDe(d, messages[0]);
+  const titre = groupe === 'rdv' ? 'Rendez-vous' : 'Stages et journées';
+  const aide = groupe === 'rdv'
+    ? `${colonnes.length} types · une case ouvre le texte de ce type`
+    : 'par type de stage · un stage peut aussi avoir son texte, depuis son onglet Messages';
   return (
-    <Carte as="section" aria-labelledby={`sms-${m.cle}`} className={`flex flex-col gap-3 px-5 py-4 ${modifie ? '!border-marque' : ''}`}>
-      <div>
-        <TitreCarte id={`sms-${m.cle}`}>SMS · {m.libelle}</TitreCarte>
-        <Secondaire>{m.quand} Expéditeur : « Luminose ». {saisie.trim() ? '' : 'Texte vide : ce SMS ne part pas.'}</Secondaire>
+    <Carte as="section" aria-labelledby={`messages-${groupe}`} className="overflow-x-auto">
+      <div className="flex flex-wrap items-baseline gap-2 px-5 pb-2.5 pt-3.5">
+        <TitreCarte id={`messages-${groupe}`} className="flex-1">{titre}</TitreCarte>
+        <Secondaire>{aide}</Secondaire>
       </div>
-      <ZoneTexte ref={zone} id={`sms-${m.cle}-corps`} label="Texte du SMS" rows={3} value={saisie} onChange={(e) => onChange(e.target.value)} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Etiquette as="span" className="mr-1">Insérer</Etiquette>
-        {m.variables.map((v) => (
-          <Bouton key={v} taille="petit" intention="borde" onClick={() => inserer(v)} title={`{{${v}}}`}>{CHAMPS[v]?.libelle ?? v}</Bouton>
-        ))}
-      </div>
-      {saisie.trim() && (
-        <div className="flex flex-col gap-1">
-          <p className="whitespace-pre-wrap rounded-carte border border-bord px-3 py-2">{exemple}</p>
-          <Secondaire>
-            Avec les valeurs d’exemple : {compte.caracteres} caractères, {compte.segments} SMS
-            {compte.unicode ? ' — un signe hors de l’alphabet SMS (ê, ô, œ, apostrophe courbe…) fait passer tout le texte à 70 caractères par SMS.' : '.'}
-          </Secondaire>
-        </div>
-      )}
+      <table className={cx('w-full border-collapse font-charte', groupe === 'rdv' ? 'min-w-[860px]' : 'min-w-[640px]')}>
+        <thead>
+          <tr className="border-t border-bord">
+            <th scope="col" className="px-5 py-2 text-left text-etiquette font-medium text-second">Message</th>
+            {colonnes.map((c) => (
+              <th key={c.cible} scope="col" className={cx('px-1 py-2 text-center align-bottom text-etiquette font-medium leading-tight text-second', groupe === 'rdv' ? 'w-[76px]' : 'w-[110px]')}>{c.libelle}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {messages.map((m) => (
+            <tr key={m.cle} className="border-t border-bord">
+              <th scope="row" className="p-0 text-left font-normal">
+                <a href={adresseMessage(m.cle)} className={cx('flex flex-col gap-0.5 px-5 py-2.5 hover:bg-survole', FOCUS)}>
+                  <span className="font-semibold text-texte">{m.libelle}</span>
+                  <span className="text-secondaire text-second">{m.quand}</span>
+                  <span className="flex gap-1 pt-0.5">{m.canaux.map((k) => <Tag key={k}>{LIBELLE_CANAL[k]}</Tag>)}</span>
+                </a>
+              </th>
+              {colonnes.map((c) => {
+                const etat = etatDe(d, m.cle, c.cible);
+                return <Case key={c.cible} etat={etat} titre={`${c.libelle} : ${MOTS[etat]}`} href={adresseMessage(m.cle, c.cible)} />;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Carte>
   );
 };
@@ -202,99 +244,514 @@ const ALERTES = [
 ] as const;
 const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et iPhone'], [1, 'E-mail'], [2, 'iPhone'], [0, 'Rien']];
 
-const CarteAlertes: React.FC<{ lues: Record<string, number>; saisie: Record<string, number>; onChange: (cle: string, v: number) => void }> = ({ lues, saisie, onChange }) => {
-  const modifie = ALERTES.some((a) => saisie[a.cle] !== lues[a.cle]);
+/** « Mes alertes », réduit à une ligne ; « Modifier » l'ouvre (maquette ReglagesMessages). Son contenu ne change pas. */
+const MesAlertes: React.FC = () => {
+  const reservation = useLecture(() => Clients.lireReservation(), []);
+  const [ouvert, setOuvert] = useState(false);
+  const [saisie, setSaisie] = useState<Record<string, number> | null>(null);
+  const [refus, setRefus] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const lues: Record<string, number> = reservation.phase === 'prete'
+    ? Object.fromEntries(ALERTES.map((a) => [a.cle, Number(reservation.donnees.reglages[a.cle] ?? 3)])) : {};
+  const valeurs = saisie ?? lues;
+  const changes = ALERTES.filter((a) => a.cle in lues && valeurs[a.cle] !== lues[a.cle]);
+  useGardeQuitter(changes.length > 0);
+  const resume = [...new Set(ALERTES.map((a) => CANAUX_ALERTE.find(([v]) => v === lues[a.cle])?.[1]).filter(Boolean))].join(', ');
   return (
-    <Carte as="section" aria-labelledby="mes-alertes" className={`flex flex-col gap-3 px-5 py-4 ${modifie ? '!border-marque' : ''}`}>
-      <div>
-        <TitreCarte id="mes-alertes">Mes alertes</TitreCarte>
-        <Secondaire>Ce que vous recevez vous-même : par e-mail sur florent@luminose.fr, par notification sur l’iPhone. Jamais de donnée de santé.</Secondaire>
+    <Carte as="section" aria-labelledby="mes-alertes" className="flex flex-col gap-3 px-5 py-3.5">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <TitreCarte id="mes-alertes">Mes alertes</TitreCarte>
+          <Secondaire>Ce que vous recevez vous-même : réservation, questionnaire, message en échec, annulation. Jamais de donnée de santé.</Secondaire>
+        </div>
+        {!ouvert && <Secondaire>{resume}</Secondaire>}
+        <Bouton taille="petit" intention="borde" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>{ouvert ? 'Fermer' : 'Modifier'}</Bouton>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {ALERTES.map((a) => (
-          <Choix key={a.cle} id={`reglage-${a.cle}`} label={a.libelle} value={saisie[a.cle] ?? 3}
-            onChange={(e) => onChange(a.cle, Number(e.target.value))}
-            className={saisie[a.cle] !== lues[a.cle] ? '[&_select]:!border-marque' : undefined}>
-            {CANAUX_ALERTE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </Choix>
-        ))}
-      </div>
+      {ouvert && reservation.phase !== 'prete' && <EtatLecture lecture={reservation} />}
+      {ouvert && reservation.phase === 'prete' && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {ALERTES.map((a) => (
+            <Choix key={a.cle} id={`reglage-${a.cle}`} label={a.libelle} value={valeurs[a.cle] ?? 3}
+              onChange={(e) => { setRefus(null); setSaisie({ ...valeurs, [a.cle]: Number(e.target.value) }); }}
+              className={valeurs[a.cle] !== lues[a.cle] ? '[&_select]:!border-marque' : undefined}>
+              {CANAUX_ALERTE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </Choix>
+          ))}
+        </div>
+      )}
+      <BarreEnregistrer modifications={changes.length} enCours={enCours} refus={refus}
+        onAnnuler={() => { setSaisie(null); setRefus(null); }}
+        onEnregistrer={async () => {
+          setEnCours(true);
+          try {
+            await Clients.modifierReglages(Object.fromEntries(changes.map((a) => [a.cle, valeurs[a.cle]])));
+            await reservation.recharger();
+            setSaisie(null);
+          } catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
+        }} />
     </Carte>
   );
 };
 
-export const MessagesReglages: React.FC = () => {
-  const lecture = useLecture(() => Clients.lireMessages(), []);
-  const reservation = useLecture(() => Clients.lireReservation(), []);
-  const lus = (): Saisie => (lecture.phase === 'prete' ? Object.fromEntries(lecture.donnees.messages.map((m) => [m.cle, { objet: m.objet, corps: m.corps }])) : {});
-  const [saisie, setSaisie] = useState<Saisie>({});
+const Liste: React.FC<{ d: Donnees }> = ({ d }) => (
+  <div className="flex flex-col gap-5">
+    <div className="flex flex-wrap items-end gap-4">
+      <p className="min-w-0 flex-1 font-charte text-secondaire text-second">
+        Dans chaque case : <Coche /> ce type reçoit le texte commun du message ;{' '}
+        <strong className="font-semibold text-marque">adapté</strong>, il reçoit un texte écrit pour lui ;{' '}
+        <strong className="font-semibold text-texte">—</strong>, ce message ne part pas pour ce type.
+      </p>
+      <Bouton intention="borde" onClick={() => { window.location.hash = 'reglages/messages/mise-en-page'; }}>Mise en page des e-mails</Bouton>
+    </div>
+    <Tableau d={d} groupe="rdv" />
+    <Tableau d={d} groupe="stage" />
+    <Secondaire>
+      Les délais se règlent dans <a href="#reglages/regles" className={LIEN}>Règles</a>, pour tous les types.
+      {' '}Les infos pratiques d’un stage restent écrites à la main, une semaine avant : « Écrire aux inscrits », dans l’onglet Messages du stage.
+    </Secondaire>
+    <MesAlertes />
+  </div>
+);
+
+// ─── Un message ─────────────────────────────────────────────────────────────
+
+type Brouillon = { objet: string; corps: string };
+const clef = (cible: string, canal: Canal) => `${cible}|${canal}`;
+
+const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | null; recharger: () => Promise<void> }> = ({ d, m, cibleVenue, recharger }) => {
+  const colonnes = ciblesDe(d, m);
+  const evenement = cibleVenue?.startsWith('evenement:') ? cibleVenue : null;
+  // Un évènement : ses textes et son état ne sont pas dans la lecture générale.
+  const [propres, setPropres] = useState<{ textes: Clients.TexteMessage[]; etats: Clients.EtatMessageCible[] } | null>(null);
+  useEffect(() => {
+    if (!evenement) return;
+    let vivant = true;
+    Clients.lireMessagesCible(evenement).then((r) => { if (vivant) setPropres(r); }).catch(() => { if (vivant) setPropres({ textes: [], etats: [] }); });
+    return () => { vivant = false; };
+  }, [evenement]);
+  const textes = useMemo(() => [...d.textes, ...(propres?.textes ?? [])], [d.textes, propres]);
+  const etats = useMemo(() => [...d.etats, ...(propres?.etats ?? [])], [d.etats, propres]);
+
+  const [brouillons, setBrouillons] = useState<Record<string, Brouillon>>({});
+  /** Les types qu'on vient d'adapter, pas encore enregistrés. */
+  const [nouveaux, setNouveaux] = useState<string[]>([]);
+  const etat = (cible: string) => (nouveaux.includes(cible) ? 'adapte' : etatDe({ etats, textes }, m.cle, cible));
+
+  const adaptes = colonnes.filter((c) => etat(c.cible) === 'adapte');
+  const communs = colonnes.filter((c) => etat(c.cible) === 'commun');
+  const coupes = colonnes.filter((c) => etat(c.cible) === 'off');
+  const evenementAdapte = evenement !== null && etat(evenement) === 'adapte';
+
+  const depart = (): string => {
+    if (evenement && evenementAdapte) return evenement;
+    if (cibleVenue && etat(cibleVenue) === 'adapte') return cibleVenue;
+    return 'commun';
+  };
+  const [choisi, setChoisi] = useState<string>(depart);
+  // L'état d'un évènement arrive après le premier rendu : s'il a son texte, on l'ouvre.
+  useEffect(() => { if (evenementAdapte) setChoisi(evenement!); }, [evenementAdapte, evenement]);
+  const [canal, setCanal] = useState<Canal>('email');
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
-  const pageLue = lecture.phase === 'prete' ? lecture.donnees.miseEnPage : null;
-  // `null` : la mise en page lue, telle quelle. Pas de recopie par un effet :
-  // un effet passe après le premier rendu, et écraserait une frappe déjà faite.
-  const [pageSaisie, setPage] = useState<MiseEnPage | null>(null);
-  const page = pageSaisie ?? pageLue?.valeurs ?? MISE_EN_PAGE_DEFAUT;
-  const smsLus = (): Record<string, string> => (lecture.phase === 'prete' ? Object.fromEntries((lecture.donnees.sms ?? []).map((m) => [m.cle, m.corps])) : {});
-  const [smsSaisie, setSms] = useState<Record<string, string>>({});
-  const alertesLues: Record<string, number> = reservation.phase === 'prete'
-    ? Object.fromEntries(ALERTES.map((a) => [a.cle, Number(reservation.donnees.reglages[a.cle] ?? 3)])) : {};
-  const [alertesSaisie, setAlertes] = useState<Record<string, number> | null>(null);
-  const alertes = alertesSaisie ?? alertesLues;
-  useEffect(() => { setSaisie(lus()); setSms(smsLus()); }, [lecture.phase === 'prete' ? lecture.donnees : null]);
-  const messages = lecture.phase === 'prete' ? lecture.donnees.messages : [];
-  const sms = lecture.phase === 'prete' ? lecture.donnees.sms ?? [] : [];
-  const changes = messages.filter((m) => saisie[m.cle] && (saisie[m.cle].objet !== m.objet || saisie[m.cle].corps !== m.corps));
-  const changesSms = sms.filter((m) => smsSaisie[m.cle] !== undefined && smsSaisie[m.cle] !== m.corps);
-  const changesAlertes = ALERTES.filter((a) => a.cle in alertesLues && alertes[a.cle] !== alertesLues[a.cle]);
-  const pageModifiee = pageLue !== null && !memePage(page, pageLue.valeurs);
-  useGardeQuitter(changes.length > 0 || changesSms.length > 0 || changesAlertes.length > 0 || pageModifiee);
+  const [fenetre, setFenetre] = useState<null | 'adapter' | 'coupes' | 'versions'>(null);
+  const editeur = useRef<EditeurATagsPoignee>(null);
 
-  if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} />;
+  // Le texte affiché : le brouillon, sinon le texte lu, sinon — pour un texte adapté
+  // tout neuf — le texte commun, comme point de départ.
+  const lu = (cible: string, k: Canal) => texteLu(textes, m.cle, cible, k);
+  const valeur = (cible: string, k: Canal): Brouillon => {
+    const b = brouillons[clef(cible, k)];
+    if (b) return b;
+    const t = lu(cible, k) ?? lu('commun', k);
+    return { objet: t?.objet ?? '', corps: t?.corps ?? '' };
+  };
+  // Ce qui diffère de ce qui est en service — pour un texte adapté tout neuf, du texte
+  // commun dont il part. Un type qu'on vient d'adapter sans rien changer garde au moins
+  // son e-mail : l'avoir adapté, c'est vouloir son texte.
+  const differe = (cible: string, c: Canal, b: Brouillon) => {
+    const t = lu(cible, c) ?? lu('commun', c);
+    return t ? t.objet !== b.objet || t.corps !== b.corps : !!(b.objet || b.corps);
+  };
+  const modifies = Object.entries(brouillons).filter(([k, b]) => {
+    const [cible, c] = k.split('|') as [string, Canal];
+    if (differe(cible, c, b)) return true;
+    return nouveaux.includes(cible) && c === m.canaux[0]
+      && !m.canaux.some((x) => brouillons[clef(cible, x)] && differe(cible, x, brouillons[clef(cible, x)]));
+  });
+  useGardeQuitter(modifies.length > 0);
+
+  const courant = valeur(choisi, canal);
+  const enService = lu(choisi, canal);
+  const poser = (b: Brouillon) => { setRefus(null); setBrouillons((x) => ({ ...x, [clef(choisi, canal)]: b })); };
+  const libelleCible = (cible: string) => (cible === 'commun' ? 'Texte commun'
+    : cible === evenement ? 'Texte adapté à ce stage' : `Texte adapté à ${colonnes.find((c) => c.cible === cible)?.libelle ?? cible}`);
+  const typeAffiche = colonnes.find((c) => c.cible === (choisi === 'commun' ? cibleVenue ?? communs[0]?.cible : choisi))?.type;
+  const page = d.miseEnPage.valeurs;
+  const valeursExemple = useMemo(() => exemples(page, typeAffiche), [page, typeAffiche]);
+
+  const adapter = (cible: string) => {
+    // Le texte commun comme point de départ, pour chaque canal.
+    const copies = Object.fromEntries(m.canaux.map((k) => {
+      const t = lu('commun', k);
+      return [clef(cible, k), { objet: t?.objet ?? '', corps: t?.corps ?? '' }];
+    }));
+    setBrouillons((x) => ({ ...copies, ...x }));
+    setNouveaux((x) => [...new Set([...x, cible])]);
+    setChoisi(cible);
+    setFenetre(null);
+  };
+
+  const relire = async () => {
+    await recharger();
+    if (evenement) setPropres(await Clients.lireMessagesCible(evenement));
+  };
 
   const enregistrer = async () => {
     setEnCours(true);
     setRefus(null);
     try {
-      if (pageLue && pageModifiee) await Clients.ecrireMiseEnPage(page, pageLue.version);
-      // Un message après l'autre : quatre au plus, et un refus dit lequel.
-      for (const m of changes) {
-        const s = saisie[m.cle];
-        if (!s.objet.trim() || !s.corps.trim()) throw new Error(`« ${m.libelle} » : l’objet et le texte sont obligatoires.`);
-        await Clients.ecrireMessage(m.cle, s.objet, s.corps, m.version);
+      for (const [k, b] of modifies) {
+        const [cible, c] = k.split('|') as [string, Canal];
+        if (c === 'email' && (!b.objet.trim() || !b.corps.trim())) throw new Error(`${libelleCible(cible)} : l’objet et le texte de l’e-mail sont obligatoires.`);
+        await Clients.ecrireMessage(m.cle, { canal: c, cible, objet: c === 'sms' ? null : b.objet, corps: b.corps, version: lu(cible, c)?.version ?? 0 });
       }
-      for (const m of changesSms) await Clients.ecrireSms(m.cle, smsSaisie[m.cle], m.version);
-      if (changesAlertes.length) {
-        await Clients.modifierReglages(Object.fromEntries(changesAlertes.map((a) => [a.cle, alertes[a.cle]])));
-        await reservation.recharger();
-        setAlertes(null);
-      }
-      await lecture.recharger();
-      setPage(null);
-    } catch (e) {
-      setRefus(messageDe(e));
-    } finally {
-      setEnCours(false);
-    }
+      setBrouillons({});
+      setNouveaux([]);
+      await relire();
+    } catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
   };
 
+  const oublier = (cible: string) => setBrouillons((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith(`${cible}|`))));
+
+  /** « Supprimer ce texte adapté » : le type reçoit de nouveau le texte commun ; l'ancien texte reste dans les versions. */
+  const supprimer = async () => {
+    const cible = choisi;
+    if (nouveaux.includes(cible)) {
+      oublier(cible);
+      setNouveaux((x) => x.filter((c) => c !== cible));
+      setChoisi('commun');
+      return;
+    }
+    setEnCours(true);
+    try {
+      await Clients.changerEtatMessage(m.cle, cible, 'commun');
+      oublier(cible);
+      setChoisi('commun');
+      await relire();
+    } catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
+  };
+
+  const cartes: { cible: string; pour: string }[] = [
+    { cible: 'commun', pour: communs.length ? `reçu par ${listeEnFrancais(communs.map((c) => c.libelle))}` : 'reçu par aucun type pour l’instant' },
+    ...adaptes.map((c) => ({ cible: c.cible, pour: `reçu par ${c.libelle} seulement` })),
+    ...(evenementAdapte ? [{ cible: evenement!, pour: 'reçu par les inscrits de ce stage seulement' }] : []),
+  ];
+  const venu = cibleVenue && cibleVenue !== evenement ? colonnes.find((c) => c.cible === cibleVenue) : undefined;
+  const variables = canal === 'sms' ? m.variables.filter((v) => !['questionnaire', 'lieu', 'enregistrement'].includes(v)) : m.variables;
+  const idObjet = `message-${m.cle}-objet`;
+  const idCorps = `message-${m.cle}-corps`;
+  const ciblesCoupes: Cible[] = [...colonnes, ...(evenement ? [{ cible: evenement, libelle: 'ce stage' }] : [])];
+
   return (
-    <div className="flex flex-col gap-5">
-      {pageLue && <CarteMiseEnPage lue={pageLue.valeurs} saisie={page} onChange={(m) => { setRefus(null); setPage(m); }} />}
-      {messages.map((m) => saisie[m.cle] && (
-        <CarteMessage key={m.cle} m={m} saisie={saisie[m.cle]} miseEnPage={page} onChange={(s) => { setRefus(null); setSaisie((x) => ({ ...x, [m.cle]: s })); }} />
-      ))}
-      <Secondaire>Chaque enregistrement garde la version d’avant. Chaque texte part dans la mise en page commune, tout en haut, en paragraphes séparés par une ligne vide.</Secondaire>
-      {sms.map((m) => smsSaisie[m.cle] !== undefined && (
-        <CarteSms key={`sms-${m.cle}`} m={m} saisie={smsSaisie[m.cle]} onChange={(corps) => { setRefus(null); setSms((x) => ({ ...x, [m.cle]: corps })); }} />
-      ))}
-      {reservation.phase === 'prete' && (
-        <CarteAlertes lues={alertesLues} saisie={alertes} onChange={(cle, v) => { setRefus(null); setAlertes({ ...alertes, [cle]: v }); }} />
+    <div className="flex flex-col gap-5 font-charte">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <a href="#reglages/messages" className={cx(LIEN, 'text-secondaire')}>‹ Messages</a>
+          <h3 className={CLASSES_TITRE_ZONE}>{m.libelle}{m.groupe === 'stage' ? ' · stages' : ''}</h3>
+        </div>
+        <Bouton intention="souligne" onClick={() => setFenetre('versions')}>Versions</Bouton>
+      </div>
+
+      <Declencheur m={m} r={d.reglages} />
+
+      <section className="flex flex-col gap-2" aria-labelledby="textes-du-message">
+        <Etiquette as="h2" id="textes-du-message">Ce message existe en {cartes.length} texte{cartes.length > 1 ? 's' : ''}</Etiquette>
+        <div role="tablist" aria-label="Textes de ce message" className="flex flex-wrap items-stretch gap-3">
+          {cartes.map((c) => {
+            const sel = c.cible === choisi;
+            return (
+              <button key={c.cible} type="button" role="tab" aria-selected={sel} onClick={() => setChoisi(c.cible)}
+                className={cx('flex min-w-0 flex-[1_1_280px] flex-col gap-0.5 rounded-carte border bg-surface px-4 py-3 text-left shadow-carte',
+                  sel ? 'border-marque ring-1 ring-marque' : 'border-bord hover:border-champ', FOCUS)}>
+                <span className={cx('font-semibold', sel ? 'text-marque' : 'text-texte')}>{libelleCible(c.cible)}{nouveaux.includes(c.cible) ? ' · pas encore enregistré' : ''}</span>
+                <span className="text-secondaire text-second">{c.pour}</span>
+              </button>
+            );
+          })}
+          {evenement && !evenementAdapte
+            ? <Bouton intention="borde" className="!h-auto min-h-16" onClick={() => adapter(evenement)}>Adapter pour ce stage</Bouton>
+            : !evenement && communs.length > 0 && <Bouton intention="borde" className="!h-auto min-h-16" onClick={() => setFenetre('adapter')}>Adapter pour un autre type</Bouton>}
+        </div>
+        <Secondaire>
+          {coupes.length ? `Ne part pas pour ${listeEnFrancais(coupes.map((c) => c.libelle))}. ` : `Part pour tous les ${m.groupe === 'rdv' ? 'types' : 'types de stage'}. `}
+          <button type="button" className={LIEN} onClick={() => setFenetre('coupes')}>Modifier</button>
+        </Secondaire>
+      </section>
+
+      {venu && etat(venu.cible) === 'commun' && choisi === 'commun' && (
+        <Carte className="flex flex-wrap items-center gap-3 bg-bas px-4 py-3">
+          <span className="min-w-0 flex-1">{venu.libelle} reçoit le texte commun, affiché ci-dessous.</span>
+          <Bouton taille="petit" intention="borde" onClick={() => adapter(venu.cible)}>Écrire un texte adapté pour {venu.libelle}</Bouton>
+        </Carte>
       )}
-      <BarreEnregistrer modifications={changes.length + changesSms.length + changesAlertes.length + (pageModifiee ? 1 : 0)} enCours={enCours} refus={refus}
-        onAnnuler={() => { setSaisie(lus()); setSms(smsLus()); setAlertes(null); setPage(null); setRefus(null); }} onEnregistrer={() => void enregistrer()} />
+      {venu && etat(venu.cible) === 'off' && (
+        <Carte className="flex flex-wrap items-center gap-3 bg-bas px-4 py-3">
+          <span className="min-w-0 flex-1">Ce message ne part pas pour {venu.libelle}.</span>
+          <Bouton taille="petit" intention="borde" onClick={() => setFenetre('coupes')}>Modifier</Bouton>
+        </Carte>
+      )}
+
+      <div className="flex flex-wrap items-start gap-6">
+        <Carte as="section" aria-labelledby="texte-choisi" className="flex min-w-0 flex-[1_1_480px] flex-col gap-3.5 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <TitreCarte id="texte-choisi" className="flex-1">{libelleCible(choisi)}</TitreCarte>
+            {choisi !== 'commun' && <Bouton taille="petit" intention="souligne" disabled={enCours} onClick={() => void supprimer()}>Supprimer ce texte adapté</Bouton>}
+          </div>
+          {m.canaux.length > 1 && (
+            <Positions libelle="Canal" valeur={canal} onChange={(k) => setCanal(k)}
+              options={m.canaux.map((k) => ({ valeur: k, libelle: LIBELLE_CANAL[k] }))} />
+          )}
+          {canal === 'email' && (
+            <div className="flex flex-col gap-1">
+              <span id={`${idObjet}-label`} className="text-secondaire font-medium text-second">Objet</span>
+              <EditeurATags key={`${choisi}|objet`} id={idObjet} labelledBy={`${idObjet}-label`} uneLigne valeur={courant.objet} libelles={d.champs}
+                onChange={(objet) => poser({ ...courant, objet })} modifie={!!enService && courant.objet !== enService.objet} />
+            </div>
+          )}
+          <div className="flex flex-col gap-1">
+            <span id={`${idCorps}-label`} className="text-secondaire font-medium text-second">{canal === 'sms' ? 'Texte du SMS' : 'Texte'}</span>
+            <EditeurATags key={`${choisi}|${canal}`} ref={editeur} id={idCorps} labelledBy={`${idCorps}-label`} valeur={courant.corps} libelles={d.champs}
+              onChange={(corps) => poser({ ...courant, corps })} className={canal === 'sms' ? '!min-h-24' : undefined}
+              modifie={!!enService && courant.corps !== enService.corps} />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="pr-1 text-secondaire text-second">Insérer :</span>
+            {variables.map((v) => (
+              <Bouton key={v} taille="petit" intention="borde" onMouseDown={(e) => e.preventDefault()} onClick={() => editeur.current?.inserer(v)}>{d.champs[v] ?? v}</Bouton>
+            ))}
+          </div>
+          <Secondaire>
+            Les étiquettes violettes sont remplacées à l’envoi. Une étiquette sans valeur supprime sa ligne : « Règlement sur place » disparaît pour une séance à distance.
+            {canal === 'email' ? ' Un paragraphe par bloc séparé d’une ligne vide.' : ' Un texte vide coupe ce SMS.'}
+          </Secondaire>
+        </Carte>
+
+        <div className="flex min-w-[300px] flex-[0_1_420px] flex-col gap-2.5">
+          <div className="flex items-center gap-2">
+            <Etiquette as="h2" className="flex-1">Ce que la personne reçoit</Etiquette>
+            <Secondaire>exemple : {typeAffiche?.libelle ?? (m.groupe === 'stage' ? 'Stage' : 'Séance')} · Camille</Secondaire>
+          </div>
+          {canal === 'email'
+            ? <ApercuEmail objet={courant.objet} corps={courant.corps} valeurs={valeursExemple} page={page} />
+            : <ApercuSms corps={courant.corps} valeurs={valeursExemple} page={page} />}
+        </div>
+      </div>
+
+      <BarreEnregistrer modifications={modifies.length} enCours={enCours} refus={refus}
+        onAnnuler={() => { setBrouillons({}); setNouveaux([]); setRefus(null); setChoisi(depart()); }}
+        onEnregistrer={() => void enregistrer()} />
+
+      <Fenetre ouverte={fenetre === 'adapter'} titre="Adapter pour un autre type" onFermer={() => setFenetre(null)}>
+        <div className="flex flex-col gap-2">
+          <Secondaire>Le texte commun sert de point de départ. Lui ne change pas.</Secondaire>
+          {communs.map((c) => (
+            <Bouton key={c.cible} intention="borde" className="justify-start" onClick={() => adapter(c.cible)}>{c.libelle}</Bouton>
+          ))}
+        </div>
+      </Fenetre>
+
+      {fenetre === 'coupes' && (
+        <FenetreCoupes m={m} cibles={ciblesCoupes} etat={etat}
+          onFermer={() => setFenetre(null)}
+          onFait={async () => { setFenetre(null); await relire(); }} />
+      )}
+
+      {fenetre === 'versions' && (
+        <FenetreVersions cle={m.cle} canal={canal} cible={choisi} titre={`${libelleCible(choisi)} · ${LIBELLE_CANAL[canal]}`}
+          onFermer={() => setFenetre(null)}
+          onReprendre={(b) => { poser(b); setFenetre(null); }} />
+      )}
     </div>
   );
+};
+
+/** « Ne part pas pour… Modifier » : une case par type ; décochée, le message ne part pas pour lui. */
+const FenetreCoupes: React.FC<{
+  m: Message; cibles: Cible[]; etat: (cible: string) => Clients.EtatMessage; onFermer: () => void; onFait: () => Promise<void>;
+}> = ({ m, cibles, etat, onFermer, onFait }) => {
+  const [part, setPart] = useState<Record<string, boolean>>(() => Object.fromEntries(cibles.map((c) => [c.cible, etat(c.cible) !== 'off'])));
+  const [refus, setRefus] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const changes = cibles.filter((c) => part[c.cible] !== (etat(c.cible) !== 'off'));
+  return (
+    <Fenetre ouverte titre={`${m.libelle} : pour qui`} onFermer={onFermer}
+      actions={<>
+        <Bouton intention="souligne" onClick={onFermer}>Annuler</Bouton>
+        <Bouton disabled={enCours || !changes.length} onClick={async () => {
+          setEnCours(true);
+          try {
+            // Rétabli, un type reprend le texte commun ; son ancien texte adapté reste dans les versions.
+            for (const c of changes) await Clients.changerEtatMessage(m.cle, c.cible, part[c.cible] ? 'commun' : 'off');
+            await onFait();
+          } catch (e) { setRefus(messageDe(e)); setEnCours(false); }
+        }}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</Bouton>
+      </>}>
+      <div className="flex flex-col gap-1">
+        <Secondaire>Coché : le message part. Décoché : il ne part pas pour ce type.</Secondaire>
+        {cibles.map((c) => (
+          <label key={c.cible} className="flex min-h-11 items-center gap-3 md:min-h-10">
+            <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={part[c.cible]} onChange={(e) => setPart({ ...part, [c.cible]: e.target.checked })} />
+            <span className="first-letter:uppercase">{c.libelle}</span>
+          </label>
+        ))}
+        {refus && <p className="text-sens-erreur">× {refus}</p>}
+      </div>
+    </Fenetre>
+  );
+};
+
+const FenetreVersions: React.FC<{
+  cle: string; canal: Canal; cible: string; titre: string; onFermer: () => void; onReprendre: (b: Brouillon) => void;
+}> = ({ cle, canal, cible, titre, onFermer, onReprendre }) => {
+  const lecture = useLecture(() => Clients.lireVersionsMessage(cle, canal, cible), [cle, canal, cible]);
+  return (
+    <Fenetre ouverte titre={`Versions · ${titre}`} onFermer={onFermer}>
+      {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : lecture.donnees.versions.length === 0
+        ? <Secondaire>Ce texte n’a pas encore été enregistré.</Secondaire>
+        : (
+          <ul className="flex flex-col divide-y divide-bord">
+            {lecture.donnees.versions.map((v, i) => (
+              <li key={v.version} className="flex items-start gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">Version {v.version}{i === 0 ? ' · en service' : ''}</p>
+                  <Secondaire>{new Date(v.modifieLe).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</Secondaire>
+                  <p className="truncate text-secondaire text-second">{v.objet || v.corps.split('\n')[0]}</p>
+                </div>
+                {i > 0 && <Bouton taille="petit" intention="borde" onClick={() => onReprendre({ objet: v.objet, corps: v.corps })}>Reprendre ce texte</Bouton>}
+              </li>
+            ))}
+          </ul>
+        )}
+    </Fenetre>
+  );
+};
+
+// ─── La mise en page ────────────────────────────────────────────────────────
+
+const memePage = (a: MiseEnPage, b: MiseEnPage) => (Object.keys(a) as (keyof MiseEnPage)[]).every((k) => a[k] === b[k]);
+
+const EXEMPLES_MISE_EN_PAGE = [
+  { cle: 'seance_confirmation', libelle: 'Confirmation · Séance' },
+  { cle: 'seance_paiement_rappel', libelle: 'Rappel de paiement · Séance' },
+  { cle: 'inscription_confirmation', libelle: 'Confirmation d’inscription · Stage' },
+] as const;
+
+const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> = ({ d, recharger }) => {
+  const lue = d.miseEnPage.valeurs;
+  const [saisie, setSaisie] = useState<MiseEnPage | null>(null);
+  const [exemple, setExemple] = useState<string>(EXEMPLES_MISE_EN_PAGE[0].cle);
+  const [refus, setRefus] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const page = saisie ?? lue;
+  const modifiee = !memePage(page, lue);
+  useGardeQuitter(modifiee);
+  const type = d.types.find((t) => t.lieu === 'sur_place' && !t.offert);
+  const valeurs = useMemo(() => exemples(page, type), [page, type]);
+  const poser = (k: keyof MiseEnPage, v: string) => { setRefus(null); setSaisie({ ...page, [k]: v }); };
+  const champ = (k: keyof MiseEnPage, label: string, aide?: string, className?: string) => (
+    <Champ id={`mise-en-page-${k}`} label={label} aide={aide} value={page[k]} onChange={(e) => poser(k, e.target.value)}
+      className={cx(page[k] !== lue[k] && '[&_input]:!border-marque', className)} />
+  );
+  const texteExemple = texteLu(d.textes, exemple, 'commun', 'email');
+  const smsExemple = texteLu(d.textes, 'seance_rappel', 'commun', 'sms');
+  const couleurConnue = COULEURS_ACCENT.find((c) => c.valeur.toUpperCase() === page.couleur.toUpperCase());
+
+  return (
+    <div className="flex flex-col gap-5 font-charte">
+      <div>
+        <a href="#reglages/messages" className={cx(LIEN, 'text-secondaire')}>‹ Messages</a>
+        <h3 className={CLASSES_TITRE_ZONE}>Mise en page</h3>
+        <Secondaire>L’habillage commun à tous les messages. Le texte de chaque message vient au milieu.</Secondaire>
+      </div>
+      <div className="flex flex-wrap items-start gap-8">
+        <div className="flex min-w-0 max-w-[560px] flex-[1_1_440px] flex-col gap-4">
+          <Carte as="section" aria-labelledby="mep-entete" className="flex flex-col gap-3.5 px-5 py-4">
+            <TitreCarte id="mep-entete">En-tête</TitreCarte>
+            <Secondaire>Le logo de Luminose, en haut de chaque e-mail : il ne se change pas d’ici.</Secondaire>
+            <div className="flex flex-col gap-1.5">
+              <span id="mep-couleur" className="text-secondaire font-medium text-second">Couleur d’accent</span>
+              <div role="radiogroup" aria-labelledby="mep-couleur" className="flex flex-wrap items-center gap-2">
+                {COULEURS_ACCENT.map((c) => {
+                  const on = c.valeur.toUpperCase() === page.couleur.toUpperCase();
+                  return (
+                    <button key={c.valeur} type="button" role="radio" aria-checked={on} aria-label={c.nom} title={c.nom}
+                      onClick={() => poser('couleur', c.valeur)} style={{ background: c.valeur }}
+                      className={cx('size-[30px] rounded-full', on ? 'ring-2 ring-texte ring-offset-2 ring-offset-surface' : 'ring-1 ring-bord', FOCUS)} />
+                  );
+                })}
+                <span className="pl-1.5 text-secondaire text-second">{couleurConnue?.nom ?? page.couleur}</span>
+              </div>
+            </div>
+          </Carte>
+          <Carte as="section" aria-labelledby="mep-signature" className="grid grid-cols-1 gap-3.5 px-5 py-4 sm:grid-cols-2">
+            <TitreCarte id="mep-signature" className="sm:col-span-2">Signature et pied</TitreCarte>
+            {champ('signatureNom', 'Nom')}
+            {champ('signatureTitre', 'Titre')}
+            {champ('mention', 'Ligne de plus', 'Vide : rien ne s’affiche.', 'sm:col-span-2')}
+            {champ('lienTexte', 'Lien du pied')}
+            {champ('lienAdresse', 'Adresse du lien', 'Commence par https://')}
+          </Carte>
+          <Carte as="section" aria-labelledby="mep-valeurs" className="flex flex-col gap-3.5 px-5 py-4">
+            <TitreCarte id="mep-valeurs">Ce que les textes reprennent</TitreCarte>
+            {champ('coordonneesBancaires', 'Coordonnées bancaires', 'Saisies une fois, ici : l’étiquette « Coordonnées bancaires » les reprend dans chaque texte. Vide : sa ligne disparaît.')}
+            {champ('telephone', 'Mon téléphone', 'Repris par l’étiquette « Mon téléphone ».')}
+          </Carte>
+          <Carte as="section" aria-labelledby="mep-sms" className="flex flex-col gap-3.5 px-5 py-4">
+            <div className="flex items-baseline gap-2"><TitreCarte id="mep-sms" className="flex-1">SMS</TitreCarte><Secondaire>expéditeur « Luminose »</Secondaire></div>
+            {champ('finSms', 'Fin de chaque SMS', 'On ne peut pas répondre à un SMS envoyé au nom de « Luminose » : gardez-y votre numéro. Vide : rien n’est ajouté.')}
+          </Carte>
+          <BarreEnregistrer modifications={modifiee ? 1 : 0} enCours={enCours} refus={refus}
+            onAnnuler={() => { setSaisie(null); setRefus(null); }}
+            onEnregistrer={async () => {
+              setEnCours(true);
+              try { await Clients.ecrireMiseEnPage(page, d.miseEnPage.version); await recharger(); setSaisie(null); }
+              catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
+            }} />
+        </div>
+
+        <div className="sticky top-4 flex min-w-0 max-w-[520px] flex-[1_1_420px] flex-col gap-2.5">
+          <div className="flex items-end gap-2">
+            <Etiquette as="h2" className="flex-1 pb-2.5">Aperçu</Etiquette>
+            <Choix id="mep-apercu" label="Message de l’aperçu" masquerLabel value={exemple} onChange={(e) => setExemple(e.target.value)} className="w-64">
+              {EXEMPLES_MISE_EN_PAGE.map((x) => <option key={x.cle} value={x.cle}>{x.libelle}</option>)}
+            </Choix>
+          </div>
+          {texteExemple
+            ? <ApercuEmail objet={texteExemple.objet} corps={texteExemple.corps} valeurs={valeurs} page={page} />
+            : <Secondaire>Ce message n’a pas encore de texte commun.</Secondaire>}
+          {smsExemple && (
+            <Carte className="flex flex-col gap-1 px-3.5 py-3">
+              <Etiquette as="span">SMS de rappel</Etiquette>
+              <ApercuSms corps={smsExemple.corps} valeurs={valeurs} page={page} />
+            </Carte>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── L'écran ────────────────────────────────────────────────────────────────
+
+export const MessagesReglages: React.FC = () => {
+  const lecture = useLecture(() => Clients.lireMessages(), []);
+  const vue = useVue();
+  if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} />;
+  const d = lecture.donnees;
+  if (vue.page === 'mise-en-page') return <MiseEnPagePage d={d} recharger={lecture.recharger} />;
+  const m = vue.page === 'message' ? d.messages.find((x) => x.cle === vue.cle) : undefined;
+  if (m && vue.page === 'message') return <EditeurMessage key={`${m.cle}|${vue.cible ?? ''}`} d={d} m={m} cibleVenue={vue.cible} recharger={lecture.recharger} />;
+  return <Liste d={d} />;
 };
 
 export default MessagesReglages;

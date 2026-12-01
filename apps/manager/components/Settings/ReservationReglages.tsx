@@ -105,7 +105,7 @@ const SectionPhrases: React.FC<{ titre: string; children: React.ReactNode }> = (
 
 // ─── Les règles ─────────────────────────────────────────────────────────────
 
-const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'retenue_carte_h', 'retenue_virement_h',
+const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'retenue_carte_h', 'retenue_virement_h',
   'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max'] as const;
 
 const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
@@ -120,9 +120,13 @@ const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> =
         <Phrase>Un e-mail de rappel part <Liste r={r} cle="rappel_email_avant_h" libelle="Délai du rappel par e-mail" options={OPTIONS.rappel} /> avant la séance.</Phrase>
         <Phrase>Un SMS de rappel part <Liste r={r} cle="rappel_sms_avant_h" libelle="Délai du rappel par SMS" options={OPTIONS.rappel} /> avant la séance.</Phrase>
         <Phrase>Les rappels partent à <Liste r={r} cle="rappel_heure" libelle="Heure des rappels" options={OPTIONS.heure} />, heure de Paris.</Phrase>
+        {r.existe('rappel_paiement_avant_h') && (
+          <Phrase>Un rappel de paiement part <Liste r={r} cle="rappel_paiement_avant_h" libelle="Délai du rappel de paiement" options={OPTIONS.rappel} /> avant la séance, si elle n’est ni payée ni en attente d’espèces.</Phrase>
+        )}
         <Secondaire className="pt-1">
           Exemple, pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h :{' '}
           {exMail ? `e-mail le ${exMail}` : 'pas d’e-mail'}, {exSms ? `SMS le ${exSms}` : 'pas de SMS'}.
+          {' '}<a href="#reglages/messages" className="font-semibold text-marque underline-offset-[3px] hover:underline">Leurs textes, dans Messages</a>
         </Secondaire>
       </SectionPhrases>
       <SectionPhrases titre="Place retenue en attendant le paiement">
