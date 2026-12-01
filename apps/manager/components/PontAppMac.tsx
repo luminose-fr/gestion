@@ -8,7 +8,7 @@ import { Patience } from './Feedback';
 /**
  * La page que l'app Mac ouvre pour se connecter (SPEC §17.2), à `/app-mac`.
  *
- * L'app l'ouvre dans une feuille de Safari : la session de la console y est
+ * L'app l'ouvre dans Safari : la session de la console y est
  * souvent déjà ouverte, et sinon la connexion habituelle s'y fait, Touch ID
  * compris. La page demande alors un code pour le défi de l'app et le lui rend
  * par son adresse ; elle ne voit jamais le vérificateur, donc ne peut rien

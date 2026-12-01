@@ -1,0 +1,32 @@
+[package]
+name = "luminose"
+version = "0.2.0"
+edition = "2021"
+description = "La console de gestion, embarquée sur le Mac (SPEC §17)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+keyring = { version = "3", features = ["apple-native"] }
+url = "2"
+open = "5"
+dirs = "5"
+
+[profile.release]
+opt-level = "s"
+lto = true
+# Pas de `strip` : avec l'éditeur de liens de macOS 27, il abîme les macros
+# procédurales construites en release (« mis-aligned LINKEDIT string pool »).
+
+[profile.release.build-override]
+opt-level = 0

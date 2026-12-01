@@ -4,6 +4,13 @@ import { login } from '../auth';
 import { EnCours } from './Feedback';
 import { Bouton, CLASSES_CHAMP, Etiquette } from './ui';
 
+/**
+ * Dans l'app Mac (SPEC §17.2), la connexion se fait dans Safari, où vivent la
+ * session et la clé d'accès : la page n'est plus qu'un bouton, et l'app se
+ * recharge d'elle-même au retour.
+ */
+const dansLApp = () => typeof window !== 'undefined' && (window as { __LUMINOSE_APP__?: boolean }).__LUMINOSE_APP__ === true;
+
 export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -43,6 +50,16 @@ export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) =>
 
         {/* Card */}
         <div className="bg-surface rounded-xl shadow-lg border border-bord p-8">
+          {dansLApp() ? (
+            <div className="space-y-5">
+              <p className="text-sm text-second">
+                La connexion se fait dans Safari, avec votre mot de passe et Touch ID. Revenez ensuite ici : l’app s’ouvre d’elle-même.
+              </p>
+              <Bouton type="button" intention="principale" posee className="w-full" onClick={() => { void fetch('/__luminose/connexion'); }}>
+                Se connecter dans Safari
+              </Bouton>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Error */}
             {error && (
@@ -111,6 +128,7 @@ export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) =>
               {loading ? <EnCours label="Connexion…" taille="md" /> : 'Se connecter'}
             </Bouton>
           </form>
+          )}
         </div>
 
         <p className="text-center text-xs text-second mt-6">
