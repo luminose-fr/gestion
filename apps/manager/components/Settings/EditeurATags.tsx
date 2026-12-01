@@ -46,7 +46,8 @@ const lire = (racine: Node): string => {
     if (n.nodeType === Node.TEXT_NODE) { texte += n.textContent ?? ''; return; }
     if (!(n instanceof HTMLElement)) return;
     if (n.dataset.champ) { texte += `{{${n.dataset.champ}}}`; return; }
-    if (n.tagName === 'BR') { texte += '\n'; return; }
+    // Le dernier <br> d'un éditable n'est que la place du curseur en fin de texte.
+    if (n.tagName === 'BR') { if (n !== racine.lastChild) texte += '\n'; return; }
     if (n.tagName === 'DIV' || n.tagName === 'P') { texte += `${i > 0 ? '\n' : ''}${lire(n)}`; return; }
     texte += lire(n);
   });
@@ -133,8 +134,12 @@ export const EditeurATags = React.forwardRef<EditeurATagsPoignee, {
         if (e.key !== 'Enter') return;
         e.preventDefault();
         if (uneLigne || !ref.current) return;
-        memoire.current = poserAuCurseur(ref.current, document.createTextNode('\n')).cloneRange();
-        relire();
+        // Le navigateur sait placer le curseur après un retour à la ligne, y compris en fin
+        // de texte ; poser nous-mêmes un « \n » laisserait la frappe suivante avant lui.
+        if (!document.execCommand?.('insertText', false, '\n')) {
+          memoire.current = poserAuCurseur(ref.current, document.createTextNode('\n')).cloneRange();
+          relire();
+        }
       }}
       onPaste={(e) => {
         // Du texte seul : une page copiée apporterait ses balises et ses styles.

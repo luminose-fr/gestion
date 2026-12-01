@@ -88,7 +88,7 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
   const regles = <a href="#reglages/regles" className={cx(LIEN, 'text-secondaire')}>Changer le délai</a>;
   const g = (t: React.ReactNode) => <strong className="font-semibold">{t}</strong>;
   const phrases: Record<string, React.ReactNode> = {
-    seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console. Le lien de paiement y figure quand la séance est payante.</>,
+    seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console, une fois l’agenda écrit.</>,
     seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
       ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
       : <>Le rappel de paiement est coupé dans Règles. {regles}</>,
@@ -385,7 +385,9 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
   const poser = (b: Brouillon) => { setRefus(null); setBrouillons((x) => ({ ...x, [clef(choisi, canal)]: b })); };
   const libelleCible = (cible: string) => (cible === 'commun' ? 'Texte commun'
     : cible === evenement ? 'Texte adapté à ce stage' : `Texte adapté à ${colonnes.find((c) => c.cible === cible)?.libelle ?? cible}`);
-  const typeAffiche = colonnes.find((c) => c.cible === (choisi === 'commun' ? cibleVenue ?? communs[0]?.cible : choisi))?.type;
+  // L'exemple de l'aperçu : le type d'où l'on vient, sinon un type payant qui reçoit le texte commun.
+  const typeAffiche = colonnes.find((c) => c.cible === (choisi === 'commun'
+    ? cibleVenue ?? (communs.find((x) => !x.type?.offert) ?? communs[0])?.cible : choisi))?.type;
   const page = d.miseEnPage.valeurs;
   const valeursExemple = useMemo(() => exemples(page, typeAffiche), [page, typeAffiche]);
 
@@ -530,6 +532,9 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
               <Bouton key={v} taille="petit" intention="borde" onMouseDown={(e) => e.preventDefault()} onClick={() => editeur.current?.inserer(v)}>{d.champs[v] ?? v}</Bouton>
             ))}
           </div>
+          {!enService && choisi === 'commun' && (
+            <Secondaire>Pas encore écrit : {canal === 'sms' ? 'ce SMS ne part pas tant qu’il est vide.' : 'cet e-mail attend son texte pour partir.'}</Secondaire>
+          )}
           <Secondaire>
             Les étiquettes violettes sont remplacées à l’envoi. Une étiquette sans valeur supprime sa ligne : « Règlement sur place » disparaît pour une séance à distance.
             {canal === 'email' ? ' Un paragraphe par bloc séparé d’une ligne vide.' : ' Un texte vide coupe ce SMS.'}

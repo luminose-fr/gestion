@@ -8,7 +8,7 @@
  * s'il est parti. Jamais le texte envoyé à une personne.
  */
 import React, { useState } from 'react';
-import { Bouton, Carte, Champ, Fenetre, FOCUS, Pastille, Secondaire, TitreCarte, CLASSES_LIBELLE, GRAISSE_MOYENNE, type TonPastille } from '../charte';
+import { Bouton, Carte, Fenetre, FOCUS, Pastille, Secondaire, TitreCarte, CLASSES_LIBELLE, GRAISSE_MOYENNE, type TonPastille } from '../charte';
 import * as Clients from '../../services/clientsService';
 import { EtatLecture, messageDe, useLecture } from './commun';
 import { EditeurATags, type EditeurATagsPoignee } from '../Settings/EditeurATags';
@@ -111,7 +111,7 @@ export const MessagesDuStage: React.FC<{
         </div>
         {d.envois.length === 0 ? <p className="border-t border-bord px-5 py-4 text-second">Rien n’est encore parti pour ce stage.</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse whitespace-nowrap">
+            <table className="w-full border-collapse whitespace-nowrap font-charte text-courant">
               <thead>
                 <tr className={`border-t border-bord text-left text-etiquette text-second ${GRAISSE_MOYENNE}`}>
                   <th scope="col" className="px-5 py-2">Quand</th>
@@ -159,7 +159,11 @@ export const MessagesDuStage: React.FC<{
         <div className="flex flex-col gap-3.5">
           {d.infos.depuisUnAutre && <Secondaire>Repris du dernier envoi d’un stage du même type : relisez les dates et le lieu.</Secondaire>}
           {!d.infos.corps && <Secondaire>Premier envoi pour ce type de stage : le texte est à écrire.</Secondaire>}
-          <Champ id="infos-objet" label="Objet" value={texte.objet} onChange={(e) => { setRefus(null); setBrouillon({ ...texte, objet: e.target.value }); }} />
+          <div className="flex flex-col gap-1">
+            <span id="infos-objet-label" className={CLASSES_LIBELLE}>Objet</span>
+            <EditeurATags id="infos-objet" labelledBy="infos-objet-label" uneLigne valeur={texte.objet} libelles={CHAMPS}
+              onChange={(objet) => { setRefus(null); setBrouillon({ ...texte, objet }); }} />
+          </div>
           <div className="flex flex-col gap-1">
             <span id="infos-corps-label" className={CLASSES_LIBELLE}>Texte</span>
             <EditeurATags ref={editeur} id="infos-corps" labelledBy="infos-corps-label" valeur={texte.corps} libelles={CHAMPS}
