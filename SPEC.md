@@ -1,4 +1,4 @@
-# SPEC v3.9 — gestion.luminose.fr
+# SPEC v3.10 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -228,6 +228,10 @@
 > commun, des textes adaptés à un type de rendez-vous, à un type de stage ou à un stage ; le
 > rappel de paiement ; le déplacement et « Prévenir la personne » ; les messages des stages et
 > « Écrire aux inscrits ». Réglages › Messages est refait d'après ses maquettes.
+> **v3.10 (02/12/2026)** : le paiement en ligne (§14.6.6) — Florent : « On ne basculera pas
+> en ligne sans le paiement. » Le lien de paiement d'une séance, par Stancer via Make ; le
+> paiement d'un stage par Stripe, en direct, au montant fixé par gestion ; l'annonce signée de
+> Stripe, les filets, l'état payé dans la console. Migration clients 0014.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -3860,6 +3864,81 @@ du dépôt). Ce qui s'en déduit pour la base et l'envoi :
 - **Pas encore** : « Créneau libéré » (liste d'attente), le questionnaire de santé d'un stage
   (aucun lien de questionnaire n'existe pour une inscription), « M'envoyer un essai », le
   journal des envois sur la fiche d'une personne.
+
+#### 14.6.6 Le paiement en ligne — v3.10, demande de Florent (01/12/2026)
+
+Florent : « On ne basculera pas en ligne sans le paiement. » Le contrat (§3.3, §3.4, §4.1, §8.2)
+en fixait les choix ; voici ce qui est construit.
+
+**Ce que Florent voit.** Sur l'écran d'une séance qui attend un paiement, la carte « Paiement en
+ligne » : **Copier le lien de paiement** (il ne paie que cette séance, à son montant du moment, et
+vaut deux mois), puis l'état de la dernière tentative — commencé, payée en ligne, manqué. Les
+e-mails portent le lien par `{{lien_paiement}}` (vide hors d'une séance payable). Une séance payée
+en ligne passe d'elle-même « payée », et sa facture brouillon se crée dans Qonto (comme le faisait
+Make), au mieux : sans clé, le bouton de la facture reste là. Une inscription payée en ligne passe
+« payée » et reçoit `inscription_confirmation`. Florent est prévenu (alerte `alerte_paiement`,
+§14.6.4).
+
+**Un lien, une variable.** `PAGE_PAIEMENT` est la page du site qui paie : celle du lien
+(`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où l'on revient de Stancer. Jeton d'usage
+`paiement` (§14.5), objet la séance, version `liens_version` — révoquer les liens d'une séance
+révoque aussi celui-ci. Absente, aucun lien ne se fabrique. En recette, la page d'essai : le site de
+recette est inerte et bloque Stripe comme Stancer.
+
+**Une séance → Stancer, par Make** (contrat §8.2 : sa clé reste dans le trousseau de Make).
+
+- `POST /v1/paiement-seance` `{ jeton }` : `lien_invalide` pour un jeton faux, échu, révoqué,
+  d'un autre usage, une séance annulée ou qui n'attend rien ; `recu` si elle est réglée ; `pret`
+  et l'adresse de Stancer si une tentative de ce montant existe ; sinon `en_preparation`, et
+  l'ordre `paiement.stancer.creer` (clé `stancer.creer:<séance>:<n>`, un seul en cours, cinq au
+  plus) part chez Make **tout de suite**. `adresse_requise` vaut toujours faux : la facture n'en a
+  pas besoin, et la route de l'adresse n'est pas ouverte.
+- Make crée le client et le paiement (`/v2/payment_intents`), puis confirme avec
+  `resultat` : `identifiant_externe`, `url_paiement`, `client_externe`, `montant_centimes`.
+  Gestion range la tentative (`paiements`, `cree`, `url_paiement`) **si le montant est celui de
+  la séance à cet instant** ; sinon alerte `paiement_ecart`. Hors production, l'adresse transmise
+  à Stancer est celle du détournement, et le client de test ne se range pas sur la fiche.
+- Le retour de Stancer (`<PAGE_PAIEMENT>?retour=stancer#paiement=<jeton>`) appelle
+  `POST /v1/paiement-seance/etat` : `recu`, `en_cours` ou `echoue`. Tant que ce n'est pas tranché,
+  un ordre `paiement.stancer.verifier` part (au plus un par 20 secondes, douze par tentative) ;
+  Make rend le **statut brut** (`statut_externe`) et le montant, et c'est gestion qui décide :
+  `captured`, `authorized`, `to_capture`, `capture_sent` → abouti ; `canceled`, `refused`,
+  `failed`, `expired`, `unpaid` → manqué ; le reste, en cours.
+
+**Un stage → Stripe, en direct.**
+
+- `POST /v1/inscriptions` (contrat §3.3, sorte de commande `inscription`, borne
+  `commandes_inscription_max_jour`) : **le montant est le prix de l'évènement**, jamais reçu. Le
+  paiement est créé chez Stripe AVANT la décision — la réponse porte son secret — puis un lot
+  décide la dernière place (§14.4) ; refusé, le paiement est annulé. La place est gardée
+  `retenue_carte_h`. La fiche n'est rattachée que si elle est seule de sa clé et sans inscription
+  vivante à ce stage ; sinon « à rapprocher », même réponse. Un stage gratuit : `confirmee`, sans
+  Stripe. Le reçu ne garde pas le secret : un rejeu le relit chez Stripe.
+- `POST /v1/inscriptions/etat` : si la tentative est encore attendue, gestion relit Stripe — le
+  filet de l'annonce.
+- `POST /service/v1/stripe` : l'annonce. La porte transmet le corps brut et `Stripe-Signature` ;
+  gestion vérifie la signature (secret `stripe_webhook`, cinq minutes de fraîcheur) avant tout
+  décodage, ignore une annonce d'un autre mode, confirme sur `payment_intent.succeeded`, marque
+  échoué sur `payment_intent.canceled`.
+- Le passage planifié rend les places par carte échues (dix minutes de grâce) et annule leur
+  paiement chez Stripe. Abouti juste avant : enregistré, alerte `paiement_tardif`, sans la place.
+- Les clés : `stripe` (clé secrète) et `stripe_webhook` dans Réglages → Connexions (§5.5, sens
+  unique), `STRIPE_CLE` et `STRIPE_WEBHOOK_SECRET` en repli. Hors production, une clé de test et
+  elle seule ; en production, une clé réelle et elle seule — refusée dès qu'on la pose.
+
+**Un paiement confirmé** (§14.4, règle 6) est commun aux deux : `cree → reussi` sous prestataire,
+référence, montant, devise et environnement ; dans le même lot et sous la condition de ce
+passage : la séance payée (sauf offerte ou annulée entre-temps), l'inscription payée (si sa
+retenue tient), sa confirmation, l'ordre de facture d'un stage, l'alerte de Florent. Une seconde
+annonce n'écrit rien ; un écart ouvre `paiement_ecart`.
+
+**Porte.** Deux limiteurs : `LIMITE_INSCRIPTIONS` (10/min) et `LIMITE_PAIEMENTS` (60/min, pour
+ouvrir un paiement et en demander l'état — la page redemande toutes les trois secondes).
+
+**Pas encore** : le code promo (contrat §3.3) ; le virement depuis le site ; le questionnaire
+joint à l'inscription (il passe par `POST /v1/questionnaires` avec `evenement`) ; la facture
+d'un stage (l'ordre `facture.qonto.creer` reste sans scénario) ; les pages du site lui-même
+(`payer-seance.html`, `inscription-etape-2.html`), à refaire contre ce contrat ; un remboursement.
 
 ### 14.7 Le temps
 
