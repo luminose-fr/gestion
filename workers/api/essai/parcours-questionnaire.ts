@@ -49,7 +49,7 @@ export const essayerUnQuestionnaire = async (env: Env, maintenant: number): Prom
 
   const [compte, ordres] = await db.batch([
     db.prepare('SELECT COUNT(*) AS n FROM questionnaires WHERE envoi_id = ?1').bind(cle),
-    db.prepare(`SELECT etat FROM ordres WHERE objet_type = 'questionnaire'
+    db.prepare(`SELECT etat FROM ordres WHERE objet_type = 'questionnaire' AND sorte = 'message.email'
                 AND objet_id IN (SELECT id FROM questionnaires WHERE envoi_id = ?1)`).bind(cle),
   ]);
   const etat = await etatDesPortes(db, maintenant);

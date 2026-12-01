@@ -139,6 +139,11 @@ export type Env = {
    * notifications en attente se périment au lieu de s'accumuler.
    */
   MAKE_WEBHOOK_NOTIFICATION_FLORENT?: string;
+  /**
+   * L'adresse du webhook Make des ordres `message.sms` (SPEC §14.6.3) : Make
+   * les envoie par Brevo. Absente, les SMS restent `prevu` et rien ne casse.
+   */
+  MAKE_WEBHOOK_MESSAGE_SMS?: string;
 
   /**
    * Hors production, l'adresse vers laquelle tout e-mail est détourné
@@ -148,6 +153,8 @@ export type Env = {
    * pouvoir écrire à une vraie personne.
    */
   DETOURNEMENT_EMAIL?: string;
+  /** Le numéro vers lequel tout SMS est détourné hors production, au format `+33…`. Même règle. */
+  DETOURNEMENT_SMS?: string;
 
   /**
    * Qonto, pour les factures brouillon des séances (décision du 29/11/2026).

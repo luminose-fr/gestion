@@ -6,15 +6,16 @@
  * texte** : le message se compose au départ, depuis le modèle et la fiche du
  * moment, et ne se range nulle part.
  */
-import { messageEmail, type MessageEmail, type SorteOrdre } from '@luminose/contrat';
-import { composerCourriel, lireMiseEnPage } from '@luminose/pratique';
+import { messageEmail, messageSms, type MessageEmail, type MessageSms, type SorteOrdre } from '@luminose/contrat';
+import { composerCourriel, composerSms, lireMiseEnPage, telephoneInternational } from '@luminose/pratique';
 import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
 import { ouvrirAlerte, alerteBorne } from './alertes';
 import { lireIdentite, destinataireDepuis } from './sensible';
-import { messageDeSeance } from './messages-seances';
+import { messageDeSeance, type Canal } from './messages-seances';
 import { CLE_MISE_EN_PAGE } from './messages';
+import { inscrireAlerteEchec } from './notifications';
 
 export type NouvelOrdre = {
   sorte: SorteOrdre;
@@ -60,21 +61,35 @@ type Configuration = { webhook: string; secret: string; detournement: string | n
 
 export type RaisonAttente = 'webhook_absent' | 'secret_absent' | 'detournement_absent';
 
+/** Ce qui change d'un canal à l'autre : le webhook, le détournement, la borne. */
+const CANAUX = {
+  email: { sorte: 'message.email', borne: 'emails_max_jour' },
+  sms: { sorte: 'message.sms', borne: 'sms_max_jour' },
+} as const satisfies Record<Canal, { sorte: SorteOrdre; borne: string }>;
+
 /**
- * La configuration des remises, ou la raison pour laquelle on ne remet rien.
- * C'est `ENVIRONNEMENT === 'production'`, et lui seul, qui autorise un vrai
- * destinataire : absent ou autre, on détourne — et sans adresse de
- * détournement valide et unique, rien ne part.
+ * La configuration des remises d'un canal, ou la raison pour laquelle on ne
+ * remet rien. C'est `ENVIRONNEMENT === 'production'`, et lui seul, qui
+ * autorise un vrai destinataire : absent ou autre, on détourne — et sans
+ * adresse (ou numéro) de détournement valide et unique, rien ne part.
  */
-export const configurationDesRemises = (env: Env): Configuration | RaisonAttente => {
-  const webhook = env.MAKE_WEBHOOK_MESSAGE_EMAIL?.trim();
+export const configurationDesRemises = (env: Env, canal: Canal = 'email'): Configuration | RaisonAttente => {
+  const webhook = (canal === 'sms' ? env.MAKE_WEBHOOK_MESSAGE_SMS : env.MAKE_WEBHOOK_MESSAGE_EMAIL)?.trim();
   const secret = env.MAKE_SECRET?.trim();
   if (!webhook || !/^https:\/\//.test(webhook)) return 'webhook_absent';
   if (!secret) return 'secret_absent';
   if (env.ENVIRONNEMENT === 'production') return { webhook, secret, detournement: null };
+  if (canal === 'sms') {
+    const numero = env.DETOURNEMENT_SMS?.trim() ?? '';
+    // Exactement un numéro déjà international : le détournement ne se devine pas.
+    return /^\+[1-9]\d{7,14}$/.test(numero) ? { webhook, secret, detournement: numero } : 'detournement_absent';
+  }
   const detournement = env.DETOURNEMENT_EMAIL?.trim() ?? '';
   return ADRESSE_UNIQUE.test(detournement) ? { webhook, secret, detournement } : 'detournement_absent';
 };
+
+/** Au-delà, une confirmation par SMS n'a plus de sens : la personne a déjà eu l'e-mail. */
+const PEREMPTION_CONFIRMATION_SMS_MS = JOUR;
 
 /**
  * Un message composé AU DÉPART, depuis le modèle et les données du moment :
@@ -83,7 +98,7 @@ export const configurationDesRemises = (env: Env): Configuration | RaisonAttente
  */
 export const composer = composerCourriel;
 
-type Candidat = { id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number };
+type Candidat = { id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number; prevu_le: number };
 
 export type Bilan = {
   examines: number;
@@ -101,47 +116,55 @@ const clore = (db: D1Database, o: Candidat, etat: 'annule' | 'echec', motif: str
     WHERE id = ?1 AND etat = ?5 AND tentatives = ?6`).bind(o.id, etat, motif, maintenant, o.etat, o.tentatives),
   ...(etat === 'echec'
     ? [ouvrirAlerte(db, { sorte: 'message_echec', objetType: 'ordre', objetId: o.id }, maintenant,
-        "EXISTS (SELECT 1 FROM ordres WHERE id = ?4 AND etat = 'echec')")]
+        "EXISTS (SELECT 1 FROM ordres WHERE id = ?4 AND etat = 'echec')"),
+      // Florent en est prévenu (§14.6.4), s'il l'a voulu : la remise lira son réglage.
+      inscrireAlerteEchec(db, o.id, maintenant)]
     : []),
 ];
 
 /**
- * Remettre à Make les ordres dus (SPEC §14.6) : les `prevu` échus, et les
- * `confie_a_make` non confirmés depuis `ordre_relance_min` — dans la limite :
- * un passage traite un nombre borné d'ordres et laisse le reste au suivant
- * (§14.7). Requêtes : une lecture, puis au plus trois allers-retours par ordre
- * — 31 pour la limite de dix.
+ * Remettre à Make les messages dus (SPEC §14.6, §14.6.3) — e-mails et SMS
+ * ensemble : les `prevu` échus, et les `confie_a_make` non confirmés depuis
+ * `ordre_relance_min` — dans la limite : un passage traite un nombre borné
+ * d'ordres, tous canaux confondus, et laisse le reste au suivant (§14.7).
+ * Requêtes : une lecture, puis au plus quatre allers-retours par ordre — 41
+ * pour la limite de dix. Un canal sans configuration n'est pas lu : ses
+ * ordres attendent, `prevu`.
  *
  * **Make n'est appelé qu'après avoir pris l'ordre** par une mise à jour
  * conditionnelle, qui porte l'état et le nombre de tentatives observés à la
  * lecture : deux passages simultanés n'appellent qu'une fois. Pour une première
- * remise, la borne `emails_max_jour` fait partie de la condition — le compte des
- * premières remises des dernières 24 heures, dans la même instruction : ses
- * relances ne comptent pas, et sa dernière place ne se prend pas à deux.
+ * remise, la borne du canal (`emails_max_jour`, `sms_max_jour`) fait partie de
+ * la condition — le compte des premières remises des dernières 24 heures, dans
+ * la même instruction : ses relances ne comptent pas, et sa dernière place ne
+ * se prend pas à deux.
  *
  * Ni l'adresse du webhook, ni le destinataire, ni le texte ne sont journalisés
  * ou rangés.
  */
 export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10): Promise<Bilan> => {
   const bilan: Bilan = { examines: 0, remis: 0, enEchec: 0, annules: 0 };
-  const configuration = configurationDesRemises(env);
-  if (typeof configuration === 'string') return { ...bilan, attente: configuration };
+  const configurations = { email: configurationDesRemises(env, 'email'), sms: configurationDesRemises(env, 'sms') };
+  const actifs = (['email', 'sms'] as const).filter((c) => typeof configurations[c] !== 'string');
+  if (!actifs.length) return { ...bilan, attente: configurations.email as RaisonAttente };
   const db = baseClients(env);
 
   const [reglages, dus] = await db.batch([
     db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('ordre_tentatives_max')"),
     db.prepare(`
-      SELECT id, modele_cle, objet_type, objet_id, cle_unicite, etat, tentatives FROM ordres
-      WHERE sorte = 'message.email' AND (
+      SELECT id, sorte, modele_cle, objet_type, objet_id, cle_unicite, etat, tentatives, prevu_le FROM ordres
+      WHERE sorte IN (SELECT value FROM json_each(?3)) AND (
         (etat = 'prevu' AND prevu_le <= ?1)
         OR (etat = 'confie_a_make' AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
       )
-      ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite),
+      ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite, JSON.stringify(actifs.map((c) => CANAUX[c].sorte))),
   ]);
   const tentativesMax = Number((reglages.results as { valeur: number }[])[0]?.valeur ?? 5);
 
-  for (const o of dus.results as Candidat[]) {
+  for (const o of dus.results as (Candidat & { sorte: SorteOrdre })[]) {
     bilan.examines += 1;
+    const canal: Canal = o.sorte === 'message.sms' ? 'sms' : 'email';
+    const configuration = configurations[canal] as Configuration;
 
     // Représenté trop de fois sans confirmation : un échec, que Florent regarde.
     if (o.etat === 'confie_a_make' && o.tentatives >= tentativesMax) {
@@ -149,12 +172,19 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       bilan.enEchec += 1;
       continue;
     }
+    // Une confirmation par SMS restée en attente (webhook posé plus tard) ne part plus.
+    if (canal === 'sms' && o.etat === 'prevu' && o.modele_cle === 'seance_confirmation'
+      && maintenant - Number(o.prevu_le) > PEREMPTION_CONFIRMATION_SMS_MS) {
+      await db.batch(clore(db, o, 'annule', 'perime', maintenant));
+      bilan.annules += 1;
+      continue;
+    }
 
     // Revérifier que l'ordre a encore lieu d'être, et composer le message — en un aller-retour.
     const [modeleLu, identiteLue, miseEnPageLue] = await db.batch([
       db.prepare(`
         SELECT objet, corps FROM messages_modeles
-        WHERE cle = ?1 AND canal = 'email' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(o.modele_cle ?? ''),
+        WHERE cle = ?1 AND canal = ?2 AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`).bind(o.modele_cle ?? '', canal),
       lireIdentite(db, o.objet_type === 'questionnaire' ? o.objet_id : ''),
       db.prepare(`
         SELECT corps FROM messages_modeles
@@ -163,9 +193,9 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     // Une séance (confirmation, rappel, annulation) : relue au départ — toujours dans l'état
     // attendu, à la même révision — et ses valeurs composées depuis la séance et la fiche.
     let valeurs: Record<string, string> = {};
-    let vu: { destinataire: { prenom: string; nom: string; email: string | null } | null } | null;
+    let vu: { destinataire: { prenom: string; nom: string; email: string | null; telephone?: string | null } | null } | null;
     if (o.objet_type === 'seance') {
-      const m = await messageDeSeance(env, db, o.cle_unicite);
+      const m = await messageDeSeance(env, db, o.cle_unicite, maintenant);
       if ('annuler' in m) {
         await db.batch(clore(db, o, 'annule', m.annuler, maintenant));
         bilan.annules += 1;
@@ -176,29 +206,43 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     } else {
       vu = destinataireDepuis(identiteLue.results?.[0] as { identite?: unknown } | undefined);
     }
-    if (!vu || !vu.destinataire?.email) {
+    const modele = modeleLu.results?.[0] as { objet: string | null; corps: string } | undefined;
+    const telephone = canal === 'sms' ? telephoneInternational(vu?.destinataire?.telephone) : null;
+    // Sans modèle, un SMS n'a pas été voulu : il s'annule. Un e-mail, lui, attend son texte.
+    const sansModeleSms = canal === 'sms' && !modele?.corps.trim();
+    if (!vu || !vu.destinataire || (canal === 'email' ? !vu.destinataire.email : !telephone) || sansModeleSms) {
       // L'objet a disparu (effacé), ou il n'y a personne à qui écrire. Un ordre
       // déjà remis ne se reprend pas : il reste tracé, en échec.
-      const motif = !vu ? 'objet_absent' : 'sans_destinataire';
+      const motif = !vu ? 'objet_absent' : sansModeleSms ? 'modele_absent' : 'sans_destinataire';
       await db.batch(clore(db, o, o.etat === 'prevu' ? 'annule' : 'echec', motif, maintenant));
       if (o.etat === 'prevu') bilan.annules += 1; else bilan.enEchec += 1;
       continue;
     }
-    const modele = modeleLu.results?.[0] as { objet: string | null; corps: string } | undefined;
-    const miseEnPage = lireMiseEnPage((miseEnPageLue.results?.[0] as { corps?: string } | undefined)?.corps);
-    const compose = modele ? composer(modele, { prenom: vu.destinataire.prenom, ...valeurs }, miseEnPage) : null;
-    const message: MessageEmail | null = compose && compose.objet ? {
-      ordre: o.id,
-      type: 'message.email',
-      destinataire: configuration.detournement
-        ? { nom: `${vu.destinataire.prenom} ${vu.destinataire.nom}`.trim(), email: configuration.detournement }
-        : { nom: `${vu.destinataire.prenom} ${vu.destinataire.nom}`.trim(), email: vu.destinataire.email },
-      objet: configuration.detournement ? `[Recette] ${compose.objet}` : compose.objet,
-      html: compose.html,
-      texte: compose.texte,
-      pieces: [],
-    } : null;
-    if (!message || !messageEmail.safeParse(message).success) {
+    const nom = `${vu.destinataire.prenom} ${vu.destinataire.nom}`.trim();
+    let message: MessageEmail | MessageSms | null = null;
+    if (canal === 'sms') {
+      const texte = composerSms(modele!.corps, { prenom: vu.destinataire.prenom, ...valeurs });
+      const sms: MessageSms = {
+        ordre: o.id, type: 'message.sms',
+        destinataire: { nom, telephone: configuration.detournement ?? telephone! },
+        texte: configuration.detournement ? `[Recette] ${texte}` : texte,
+      };
+      message = messageSms.safeParse(sms).success ? sms : null;
+    } else {
+      const miseEnPage = lireMiseEnPage((miseEnPageLue.results?.[0] as { corps?: string } | undefined)?.corps);
+      const compose = modele ? composer(modele, { prenom: vu.destinataire.prenom, ...valeurs }, miseEnPage) : null;
+      const email: MessageEmail | null = compose && compose.objet ? {
+        ordre: o.id,
+        type: 'message.email',
+        destinataire: { nom, email: configuration.detournement ?? vu.destinataire.email! },
+        objet: configuration.detournement ? `[Recette] ${compose.objet}` : compose.objet,
+        html: compose.html,
+        texte: compose.texte,
+        pieces: [],
+      } : null;
+      message = email && messageEmail.safeParse(email).success ? email : null;
+    }
+    if (!message) {
       // Sans modèle utilisable, l'ordre attend : le texte viendra (lot F).
       await ouvrirAlerte(db, { sorte: 'modele_absent', objetType: 'modele', objetId: o.modele_cle ?? '' }, maintenant).run();
       continue;
@@ -211,14 +255,14 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
         premiere_remise_le = COALESCE(premiere_remise_le, ?2), updated_at = ?2
       WHERE id = ?1 AND etat = ?3 AND tentatives = ?4
         AND (premiere_remise_le IS NOT NULL OR (
-          SELECT COUNT(*) FROM ordres WHERE sorte = 'message.email' AND premiere_remise_le > ?2 - ${JOUR}
-        ) < COALESCE((SELECT valeur FROM reglages WHERE cle = 'emails_max_jour'), 0))`)
-      .bind(o.id, maintenant, o.etat, o.tentatives).run();
+          SELECT COUNT(*) FROM ordres WHERE sorte = ?5 AND premiere_remise_le > ?2 - ${JOUR}
+        ) < COALESCE((SELECT valeur FROM reglages WHERE cle = ?6), 0))`)
+      .bind(o.id, maintenant, o.etat, o.tentatives, CANAUX[canal].sorte, CANAUX[canal].borne).run();
     if (prise.meta.changes !== 1) {
       // Pris par un autre passage — ou la borne : l'ordre n'a pas bougé.
       const encore = await db.prepare('SELECT 1 AS la FROM ordres WHERE id = ?1 AND etat = ?2 AND tentatives = ?3')
         .bind(o.id, o.etat, o.tentatives).first();
-      if (encore) await alerteBorne(db, 'emails_max_jour', maintenant).run();
+      if (encore) await alerteBorne(db, CANAUX[canal].borne, maintenant).run();
       continue;
     }
 

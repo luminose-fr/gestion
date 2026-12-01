@@ -1,4 +1,4 @@
-# SPEC v3.6 — gestion.luminose.fr
+# SPEC v3.7 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -217,6 +217,9 @@
 > **v3.6 (01/12/2026)** : l'app Mac change de piste (§17). L'app SwiftUI est écartée ; l'app
 > est la console elle-même, embarquée par Tauri, avec l'API relayée et une copie chiffrée de
 > tout ce qui a été lu. Le pont de connexion de la v3.5 sert tel quel.
+> **v3.7 (01/12/2026)** : les SMS, le rappel à heure fixe et les alertes de Florent (§14.6.3,
+> §14.6.4). Florent, le 01/12 : les SMS passent par **Brevo** (via Make), et non AllMySMS ; il
+> retient quatre alertes pour lui-même ; l'écran Messages, il le refera lui-même.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -3734,6 +3737,53 @@ seulement (`src/declencheurs.ts`).
    gardent l'adresse IP et la géolocalisation de qui appelle la console. À faire en S4, avec
    l'inspection des journaux, et à vérifier par l'API Workers Observability.
 
+#### 14.6.3 Les SMS et le rappel à heure fixe — v3.7, demandes de Florent des 30/11 et 01/12/2026
+
+- **Brevo, par Make.** Un ordre `message.sms` part vers le webhook `MAKE_WEBHOOK_MESSAGE_SMS` ;
+  le scénario l'envoie par le module « Send an SMS » de Brevo (type transactionnel, expéditeur
+  « Luminose »), puis confirme à la porte de service. Les crédits SMS sont ceux du compte Brevo.
+- **Ce qui part.** La confirmation et le rappel d'une séance, par e-mail **et** par SMS ;
+  l'annulation, par e-mail seulement. La clé d'unicité d'un SMS porte le préfixe `sms:`.
+- **Le modèle d'un SMS** vit dans `messages_modeles`, canal `sms`, sans objet. Les deux premiers
+  textes sont posés par la migration 0012. **Un texte vide coupe le SMS de ce moment** : l'ordre
+  s'annule au départ (`modele_absent`), sans alerte. `PUT /api/messages/sms/:cle` en écrit une
+  version ; `GET /api/messages` les rend sous `sms`. Ni lieu ni lien de questionnaire : une
+  adresse ou un lien signé font deux SMS. Un « ê », un « ô » ou une apostrophe courbe font
+  passer tout le texte en Unicode, 70 caractères au lieu de 160 : `segmentsSms`
+  (`@luminose/pratique`) le compte, pour l'écran.
+- **Le destinataire** est le téléphone de la fiche, à défaut celui reçu avec la réservation, mis
+  au format international au départ (`telephoneInternational` : un `0` initial est lu français).
+  Sans numéro lisible, le SMS s'annule (`sans_destinataire`).
+- **Hors production, tout SMS est détourné** vers `DETOURNEMENT_SMS` (un numéro `+33…`, un
+  seul) et préfixé `[Recette]`. Sans lui, rien ne part.
+- **Bornes.** `sms_max_jour` borne les premières remises sur 24 heures, comme `emails_max_jour`.
+  Une confirmation par SMS restée en attente plus d'un jour ne part plus (`perime`) ; un message
+  d'une séance déjà commencée non plus (`seance_passee`). Le jour où un webhook est posé, il ne
+  déverse pas l'arriéré.
+- **Le rappel part à heure fixe** : J-n, à `rappel_heure` heures de Paris (8 par défaut) —
+  `instantDuRappel`. `rappel_email_avant_h` et `rappel_sms_avant_h` restent en heures, lus en
+  jours entiers (48 → J-2) ; 0 : pas de rappel. Le passage des cinq minutes le remet.
+- **Un passage** remet e-mails et SMS ensemble, dans la même limite de dix ordres.
+
+#### 14.6.4 Les alertes de Florent — v3.7, décision du 01/12/2026
+
+Ce qui arrive sans lui, Florent l'apprend par un ordre `notification.florent` :
+
+| Évènement | Clé | Réglage |
+| :--- | :--- | :--- |
+| une réservation faite sur le site | `reservation:<séance>` | `alerte_reservation` |
+| un questionnaire de santé reçu | `questionnaire:<questionnaire>` | `alerte_questionnaire` |
+| un e-mail ou un SMS passé en échec | `echec:<ordre>` | `alerte_echec` |
+| une annulation par la personne | — | `alerte_annulation` |
+
+Le réglage est un masque : 1 e-mail, 2 notification sur l'iPhone, 3 les deux, 0 rien. Il se lit
+**au départ**, et l'ordre remis à Make porte `canaux: { email, iphone }` ; le scénario route — la
+notification par l'application Make, l'e-mail par le Gmail de Florent, à son adresse, que l'ordre
+ne porte pas. Une alerte se périme en deux heures. **Aucune donnée de santé** : d'un
+questionnaire, seulement qu'il est arrivé et de qui. L'annulation n'a pas encore d'évènement :
+aujourd'hui, seule la console annule, et Florent sait ce qu'il fait ; son réglage attend le
+chemin par lequel une personne annulera elle-même.
+
 ### 14.7 Le temps
 
 - En base, un instant est en millisecondes UTC (§2.2). Un horaire est une heure de Paris.
@@ -4027,7 +4077,7 @@ signé et échu en dix minutes, qui l'authentifie.
 **Plus tard, sans priorité** (demandes de Florent du 27/11/2026, notées ici pour ne pas les
 perdre) :
 
-1. **Les SMS de rappel** (`message.sms`).
+1. ~~**Les SMS de rappel** (`message.sms`).~~ Faits le 01/12/2026 (§14.6.3).
 
 **Les e-mails partent en recette** (27/11/2026, accord de Florent) : un scénario Make de recette
 (« Recette gestion : message.email -> Gmail (détourné vers Florent) ») reçoit l'ordre sur son

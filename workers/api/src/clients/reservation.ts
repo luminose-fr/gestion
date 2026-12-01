@@ -14,6 +14,9 @@ export const REGLAGES_CONNUS = [
   // Phase S2a : les bornes de la porte publique et des ordres. L'interrupteur
   // (`porte_publique_ouverte`) n'en est pas : il a sa route, et sa confirmation.
   'commandes_questionnaire_max_jour', 'commandes_reservation_max_jour', 'emails_max_jour', 'recus_garde_h', 'ordre_relance_min', 'ordre_tentatives_max',
+  // Les SMS et les alertes de Florent (§14.6.3, §14.6.4) : l'heure des rappels,
+  // la borne des SMS, et un masque par évènement (1 e-mail, 2 iPhone, 3 les deux).
+  'rappel_heure', 'sms_max_jour', 'alerte_reservation', 'alerte_annulation', 'alerte_questionnaire', 'alerte_echec',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

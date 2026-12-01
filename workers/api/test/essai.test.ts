@@ -10,6 +10,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jeuDEssai, enSql, EFFECTIFS, aParis, lireDate, seancesQuiAttendentUnQuestionnaire, type Table } from '../essai/donnees';
 import { baseVisee, lireCible, LOCAL } from '../essai/cible';
+
+/** Les lignes que posent les migrations elles-mêmes : les deux modèles de SMS (0012). */
+const DEPART: Record<string, number> = { messages_modeles: 2 };
 import { prendrePlace } from '../src/clients/decisions';
 import { TestD1, MIGRATIONS_CLIENTS } from './helpers/d1';
 
@@ -29,11 +32,11 @@ describe('le contenu du jeu d’essai', () => {
   charger(base);
 
   it.each(Object.entries(EFFECTIFS))('%s : les effectifs écrits dans le fichier', (table, n) => {
-    expect(compter(base, table)).toBe(n);
+    expect(compter(base, table, "id LIKE 'essai-%'")).toBe(n);
   });
 
   it('chaque ligne écrite porte le préfixe essai- ; les données de départ sont intactes', () => {
-    for (const table of Object.keys(EFFECTIFS)) expect(compter(base, table, "id NOT LIKE 'essai-%'"), table).toBe(0);
+    for (const table of Object.keys(EFFECTIFS)) expect(compter(base, table, "id NOT LIKE 'essai-%'"), table).toBe(DEPART[table] ?? 0);
     expect(compter(base, 'types_seance')).toBe(7);
     expect(compter(base, 'horaires')).toBe(6);
   });
@@ -108,7 +111,7 @@ describe('NORMATIF — rejouable', () => {
     charger(base, '2027-06-15');
     const reference = aParis(lireDate('2027-06-15'), '12:00');
     for (const s of base.query("SELECT debut FROM seances WHERE statut = 'prevue'") as any[]) expect(s.debut).toBeGreaterThan(reference);
-    for (const [table, n] of Object.entries(EFFECTIFS)) expect(compter(base, table as Table), table).toBe(n);
+    for (const [table, n] of Object.entries(EFFECTIFS)) expect(compter(base, table as Table), table).toBe(n + (DEPART[table] ?? 0));
   });
 
   it('ne touche à aucune ligne qui ne porte pas le préfixe', async () => {

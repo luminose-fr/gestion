@@ -54,3 +54,18 @@ export const messageEmail = z.strictObject({
     .max(5),
 });
 export type MessageEmail = z.infer<typeof messageEmail>;
+
+/**
+ * Ce que Make reçoit pour un ordre `message.sms` (contrat §4.1, SPEC §14.6.3).
+ * Le numéro est déjà au format international (`+33…`) : Make ne devine rien.
+ * L'expéditeur (« Luminose ») est fixé dans le scénario, pas ici : c'est un
+ * réglage du compte d'envoi, pas une donnée de l'ordre.
+ */
+export const messageSms = z.strictObject({
+  ordre: z.string().min(1).max(64),
+  type: z.literal('message.sms'),
+  destinataire: z.strictObject({ nom: z.string().max(170), telephone: z.string().regex(/^\+[1-9]\d{7,14}$/) }),
+  // Quatre SMS au plus : au-delà, ce n'est plus un rappel.
+  texte: z.string().min(1).max(612),
+});
+export type MessageSms = z.infer<typeof messageSms>;

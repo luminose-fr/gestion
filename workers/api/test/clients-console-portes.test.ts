@@ -53,7 +53,8 @@ describe('/api/portes', () => {
     const res = await appeler(env, '/api/portes');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      ouverte: true, commandesDuJour: 2, ordres: { prevu: 2, confieAMake: 0, echec: 0 }, alertesOuvertes: 2,
+      // Deux accusés, et les deux alertes de Florent (§14.6.4).
+      ouverte: true, commandesDuJour: 2, ordres: { prevu: 4, confieAMake: 0, echec: 0 }, alertesOuvertes: 2,
     });
     expect(preparees).toHaveLength(1);
   });

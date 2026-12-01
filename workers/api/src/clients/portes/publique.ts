@@ -25,6 +25,7 @@ import { jetonDeQuestionnaire, seanceAuLienValable, SEANCE_TEMOIN } from './lien
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, type CommandeVue } from '../commandes';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { inscrireOrdre } from '../ordres';
+import { inscrireAlerteQuestionnaire } from '../notifications';
 import {
   insertionQuestionnaire, rattachementALaSeance, lireMemoireEnvoi, sansQuestionnaireDeCetEnvoi, questionnaireExiste,
   lotCompletionFiche, type QuestionnaireRecu,
@@ -149,6 +150,8 @@ export const questionnaire = async (env: Env, envoi: unknown, maintenant: number
     inscrireOrdre(db, {
       sorte: 'message.email', modeleCle: 'questionnaire_accuse', ...objet, prevuLe: maintenant, cleUnicite: `accuse:${id}`,
     }, maintenant, questionnaireExiste('?5')),
+    // L'alerte de Florent (§14.6.4) : qu'il est arrivé, rien de ce qu'il dit.
+    inscrireAlerteQuestionnaire(db, id, maintenant, questionnaireExiste('?5')),
     ouvrirAlerte(db, { sorte: 'a_rapprocher', ...objet }, maintenant, questionnaireExiste('?4', "q.rattachement = 'a_rapprocher'")),
     ouvrirAlerte(db, { sorte: 'a_revoir', ...objet }, maintenant, questionnaireExiste('?4', 'q.a_revoir = 1')),
     ouvrirAlerte(db, { sorte: 'second_questionnaire', ...objet }, maintenant,

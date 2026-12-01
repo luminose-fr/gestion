@@ -27,7 +27,9 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 
 const O = (...o: OptionValeur[]) => o;
 const OPTIONS = {
-  rappel: O([0, 'pas de rappel'], [12, '12 heures'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [168, '1 semaine']),
+  // Le rappel part à heure fixe, J-n (§14.6.3) : un délai en jours entiers.
+  rappel: O([0, 'pas de rappel'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [168, '1 semaine']),
+  heure: O(...Array.from({ length: 14 }, (_, i): OptionValeur => [i + 7, `${i + 7} h`])),
   carte: O([1, '1 heure'], [2, '2 heures'], [6, '6 heures'], [12, '12 heures'], [24, '1 jour']),
   virement: O([24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [120, '5 jours'], [168, '7 jours'], [336, '14 jours']),
   attente: O([12, '12 heures'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [168, '1 semaine']),
@@ -80,10 +82,12 @@ const Liste: React.FC<{ r: EtatReglages; cle: string; libelle: string; options: 
   );
 
 /** L'exemple d'un rappel, sur une séance d'un lundi à 9 h. */
-const exempleRappel = (heures: number, lundi: Date) => {
+/** Le jour du rappel, à l'heure réglée : la règle de `instantDuRappel`, lue dans le fuseau de l'appareil. */
+const exempleRappel = (heures: number, heure: number, lundi: Date) => {
   if (heures === 0) return null;
-  const d = new Date(lundi.getTime() - heures * 3_600_000);
-  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${d.getHours()} h`;
+  const d = new Date(lundi);
+  d.setDate(d.getDate() - Math.max(1, Math.round(heures / 24)));
+  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${heure} h`;
 };
 const lundiProchain = () => {
   const d = new Date();
@@ -101,19 +105,21 @@ const SectionPhrases: React.FC<{ titre: string; children: React.ReactNode }> = (
 
 // ─── Les règles ─────────────────────────────────────────────────────────────
 
-const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'retenue_carte_h', 'retenue_virement_h',
+const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'retenue_carte_h', 'retenue_virement_h',
   'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max'] as const;
 
 const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
   const r = useReglages(reservation, CLES_REGLES, onEnregistre);
   const lundi = lundiProchain();
-  const exMail = exempleRappel(r.valeur('rappel_email_avant_h'), lundi);
-  const exSms = exempleRappel(r.valeur('rappel_sms_avant_h'), lundi);
+  const heure = r.valeur('rappel_heure') || 8;
+  const exMail = exempleRappel(r.valeur('rappel_email_avant_h'), heure, lundi);
+  const exSms = exempleRappel(r.valeur('rappel_sms_avant_h'), heure, lundi);
   return (
     <div className="flex flex-col gap-5">
       <SectionPhrases titre="Rappels">
         <Phrase>Un e-mail de rappel part <Liste r={r} cle="rappel_email_avant_h" libelle="Délai du rappel par e-mail" options={OPTIONS.rappel} /> avant la séance.</Phrase>
         <Phrase>Un SMS de rappel part <Liste r={r} cle="rappel_sms_avant_h" libelle="Délai du rappel par SMS" options={OPTIONS.rappel} /> avant la séance.</Phrase>
+        <Phrase>Les rappels partent à <Liste r={r} cle="rappel_heure" libelle="Heure des rappels" options={OPTIONS.heure} />, heure de Paris.</Phrase>
         <Secondaire className="pt-1">
           Exemple, pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h :{' '}
           {exMail ? `e-mail le ${exMail}` : 'pas d’e-mail'}, {exSms ? `SMS le ${exSms}` : 'pas de SMS'}.

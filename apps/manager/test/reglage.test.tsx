@@ -92,7 +92,7 @@ describe('Réglages › Messages', () => {
   const MESSAGE = { cle: 'seance_rappel', libelle: 'Rappel avant le rendez-vous', quand: 'Au délai réglé.', variables: ['prenom', 'quand'], version: 2, objet: 'Rappel', corps: 'Bonjour ', modifieLe: 1 };
 
   it('un champ s’insère, l’aperçu le remplit, l’enregistrement part avec la version lue', async () => {
-    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 0, modifieLe: null } });
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], sms: [], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 0, modifieLe: null } });
     const ecrire = vi.spyOn(ClientsMessages, 'ecrireMessage').mockResolvedValue({ cle: 'seance_rappel', version: 3 });
     const { getByText, getAllByText, getByLabelText, container } = render(<MessagesReglages />);
     await waitFor(() => expect(getByText('Rappel avant le rendez-vous')).toBeTruthy());
@@ -111,7 +111,7 @@ describe('Réglages › Messages', () => {
   });
 
   it('la mise en page : visible d’emblée, modifiée, elle habille l’aperçu et s’enregistre avec sa version', async () => {
-    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 3, modifieLe: 1 } });
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue({ messages: [MESSAGE], sms: [], miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 3, modifieLe: 1 } });
     const ecrire = vi.spyOn(ClientsMessages, 'ecrireMiseEnPage').mockResolvedValue({ version: 4 });
     const { getByText, getByLabelText, container } = render(<MessagesReglages />);
     await waitFor(() => expect(getByText('Mise en page commune')).toBeTruthy());

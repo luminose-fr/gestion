@@ -131,7 +131,7 @@ describe('l’envoi de bout en bout', () => {
     const second = await vu(await envoyer('/v1/questionnaires', envoi));
     expect(second).toEqual(premier);
     expect(base.query('SELECT COUNT(*) AS n FROM questionnaires')[0].n).toBe(1);
-    expect(base.query('SELECT COUNT(*) AS n FROM ordres')[0].n).toBe(1);
+    expect(base.query("SELECT COUNT(*) AS n FROM ordres WHERE sorte = 'message.email'")[0].n).toBe(1);
     await Promise.all(attentes);
     expect(base.query("SELECT telephone FROM clients WHERE id = 'c1'")[0].telephone).toBe('+33 6 39 98 00 01');
   });

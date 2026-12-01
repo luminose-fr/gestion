@@ -778,7 +778,7 @@ describe('Les réglages de la réservation', () => {
     expect((await ecrire(1, 'écrasement')).status).toBe(409);
     const rappel = ((await json(await appeler('GET', '/api/messages'))).messages as { cle: string; version: number; corps: string }[]).find((m) => m.cle === 'seance_rappel');
     expect([rappel?.version, rappel?.corps]).toEqual([2, 'Bonjour {{prenom}}, à bientôt']);
-    expect(Number(base.query("SELECT COUNT(*) AS n FROM messages_modeles WHERE cle = 'seance_rappel'")[0].n)).toBe(2);
+    expect(Number(base.query("SELECT COUNT(*) AS n FROM messages_modeles WHERE cle = 'seance_rappel' AND canal = 'email'")[0].n)).toBe(2);
     expect((await appeler('PUT', '/api/messages/inconnu', { objet: 'x', corps: 'y', version: 0 })).status).toBe(400);
   });
 

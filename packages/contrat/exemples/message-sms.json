@@ -1,0 +1,6 @@
+{
+  "ordre": "4b7d2e1a-6c3f-4e8a-9b2d-1f5a7c9e3b6d",
+  "type": "message.sms",
+  "destinataire": { "nom": "Émilie Martin", "telephone": "+33639980001" },
+  "texte": "Bonjour Émilie, petit rappel : nous avons rendez-vous lundi 11 janvier à 9 h 30. Bonne journée, Florent (Luminose)"
+}

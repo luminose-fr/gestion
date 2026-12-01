@@ -159,6 +159,9 @@ describe('les données de départ', () => {
       recus_garde_h: 720, ordre_relance_min: 15, ordre_tentatives_max: 5,
       // Phase R1 (0004_reservation.sql).
       commandes_reservation_max_jour: 30,
+      // Les SMS et les alertes de Florent (0012_sms_et_alertes.sql).
+      rappel_heure: 8, sms_max_jour: 30,
+      alerte_reservation: 3, alerte_annulation: 3, alerte_questionnaire: 3, alerte_echec: 3,
     });
     expect(compter(base, 'textes_versions')).toBe(0);
     expect(compter(base, 'horaires_dates')).toBe(0);
@@ -282,8 +285,10 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
     }
   });
 
-  it('les modèles naissent vides, versionnés par clé et canal', async () => {
-    expect(compter(base, 'messages_modeles')).toBe(0);
+  it('les modèles naissent vides — sauf les deux SMS de séance —, versionnés par clé et canal', async () => {
+    expect(base.query("SELECT cle, canal FROM messages_modeles ORDER BY cle")).toEqual([
+      { cle: 'seance_confirmation', canal: 'sms' }, { cle: 'seance_rappel', canal: 'sms' },
+    ]);
     const modele = (version: number, canal = 'email') => base.prepare(
       `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
        VALUES (?, 'questionnaire_accuse', ?, ?, 'Objet', 'Corps', 0, 0)`).bind(crypto.randomUUID(), canal, version).run();

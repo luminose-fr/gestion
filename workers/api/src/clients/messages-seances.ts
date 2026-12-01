@@ -1,6 +1,6 @@
 /**
- * Les messages d'une séance (SPEC §14.6, §14.12) : la confirmation, le rappel
- * par e-mail, l'annulation.
+ * Les messages d'une séance (SPEC §14.6, §14.6.3, §14.12) : la confirmation et
+ * le rappel, par e-mail et par SMS ; l'annulation, par e-mail.
  *
  * **Inscrire** : des ordres, ni adresse ni texte (§14.6). La clé d'unicité porte
  * la séance et sa **révision** : un déplacement fait de nouveaux messages, et
@@ -17,58 +17,69 @@
  * Notion n'en reçoit aucun.
  */
 import type { Env } from '../env';
+import { instantDuRappel } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
 import { secretDesPortes, signerJeton } from './jetons';
 
 const HEURE = 3_600_000;
 
 export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation';
+export type Canal = 'email' | 'sms';
 
-const cle = (modele: ModeleSeance, seanceId: string, revision: number) => `${modele}:${seanceId}:${revision}`;
+/** Un SMS porte le préfixe `sms:` : la clé d'unicité vaut pour toutes les sortes. */
+const cle = (modele: ModeleSeance, seanceId: string, revision: number, canal: Canal = 'email') =>
+  `${canal === 'sms' ? 'sms:' : ''}${modele}:${seanceId}:${revision}`;
 
-/** Lire la clé d'un ordre de séance : le modèle, la séance, la révision. `null` : ce n'en est pas un. */
-export const lireCle = (cleUnicite: string): { modele: ModeleSeance; seanceId: string; revision: number } | null => {
-  const m = /^(seance_confirmation|seance_rappel|seance_annulation):(.+):(\d+)$/.exec(cleUnicite);
-  return m ? { modele: m[1] as ModeleSeance, seanceId: m[2], revision: Number(m[3]) } : null;
+/** Lire la clé d'un ordre de séance : le canal, le modèle, la séance, la révision. `null` : ce n'en est pas un. */
+export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeance; seanceId: string; revision: number } | null => {
+  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation):(.+):(\d+)$/.exec(cleUnicite);
+  return m ? { canal: m[1] ? 'sms' : 'email', modele: m[2] as ModeleSeance, seanceId: m[3], revision: Number(m[4]) } : null;
 };
 
 /**
  * Inscrire les messages qui reviennent à la séance dans son état présent :
- * prévue, la confirmation et le rappel (s'il reste le temps de le faire
- * partir) ; annulée, l'annulation. Deux allers-retours au plus.
+ * prévue, la confirmation et le rappel — par e-mail et par SMS — s'il reste le
+ * temps de le faire partir ; annulée, l'annulation (par e-mail seulement). Deux
+ * allers-retours au plus.
+ *
+ * Le rappel part **à heure fixe** (décision de Florent, 30/11/2026) : J-n à
+ * `rappel_heure`, heure de Paris (`instantDuRappel`). Le délai réglé en heures
+ * se lit en jours entiers.
+ *
+ * Un SMS s'inscrit sans regarder s'il y a un numéro ni un modèle : c'est au
+ * départ qu'on le sait, et qu'il s'annule sinon (§14.6).
  */
 export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, maintenant: number): Promise<number> => {
   const [lu, reglage] = await db.batch([
     db.prepare('SELECT id, statut, revision, debut, origine FROM seances WHERE id = ?1').bind(seanceId),
-    db.prepare("SELECT valeur FROM reglages WHERE cle = 'rappel_email_avant_h'"),
+    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure')"),
   ]);
   const s = lu.results?.[0] as { id: string; statut: string; revision: number; debut: number; origine: string } | undefined;
   if (!s || s.origine === 'import') return 0;
+  const r = Object.fromEntries((reglage.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
   const objet = { objetType: 'seance', objetId: s.id };
+  const revision = Number(s.revision);
   const instructions: D1PreparedStatement[] = [];
+  const inscrire = (canal: Canal, modele: ModeleSeance, prevuLe: number) => instructions.push(inscrireOrdre(db, {
+    sorte: canal === 'sms' ? 'message.sms' : 'message.email', modeleCle: modele, ...objet, prevuLe,
+    cleUnicite: cle(modele, s.id, revision, canal),
+  }, maintenant));
+
   if (s.statut === 'prevue') {
-    instructions.push(inscrireOrdre(db, {
-      sorte: 'message.email', modeleCle: 'seance_confirmation', ...objet, prevuLe: maintenant,
-      cleUnicite: cle('seance_confirmation', s.id, Number(s.revision)),
-    }, maintenant));
-    const avantH = Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 72);
-    const rappel = Number(s.debut) - avantH * HEURE;
-    // Un rappel qui partirait moins d'une heure après la confirmation ne rappelle rien.
-    if (rappel > maintenant + HEURE) {
-      instructions.push(inscrireOrdre(db, {
-        sorte: 'message.email', modeleCle: 'seance_rappel', ...objet, prevuLe: rappel,
-        cleUnicite: cle('seance_rappel', s.id, Number(s.revision)),
-      }, maintenant));
+    for (const canal of ['email', 'sms'] as const) {
+      inscrire(canal, 'seance_confirmation', maintenant);
+      const avantH = r[`rappel_${canal}_avant_h`] ?? (canal === 'email' ? 72 : 48);
+      if (avantH <= 0) continue;
+      const rappel = instantDuRappel(Number(s.debut), Math.max(1, Math.round(avantH / 24)), r.rappel_heure ?? 8);
+      // Un rappel qui partirait moins d'une heure après la confirmation ne rappelle rien.
+      if (rappel > maintenant + HEURE && rappel < Number(s.debut)) inscrire(canal, 'seance_rappel', rappel);
     }
   } else if (s.statut === 'annulee' && Number(s.debut) > maintenant) {
-    instructions.push(inscrireOrdre(db, {
-      sorte: 'message.email', modeleCle: 'seance_annulation', ...objet, prevuLe: maintenant,
-      cleUnicite: cle('seance_annulation', s.id, Number(s.revision)),
-    }, maintenant));
+    inscrire('email', 'seance_annulation', maintenant);
   }
   if (!instructions.length) return 0;
-  const r = await db.batch(instructions);
-  return r.reduce((n, x) => n + (x.meta.changes ?? 0), 0);
+  const res = await db.batch(instructions);
+  return res.reduce((n, x) => n + (x.meta.changes ?? 0), 0);
 };
 
 // ─── Composer, au départ ────────────────────────────────────────────────────
@@ -86,29 +97,33 @@ export const quand = (instant: number) => {
 
 export type MessageDeSeance =
   | { annuler: string }
-  | { destinataire: { prenom: string; nom: string; email: string | null }; valeurs: Record<string, string> };
+  | { destinataire: { prenom: string; nom: string; email: string | null; telephone: string | null }; valeurs: Record<string, string> };
 
 /**
  * L'ordre a-t-il encore lieu d'être, et que dit-il ? Un aller-retour, plus la
  * signature d'un lien de questionnaire quand il en faut un.
  */
-export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: string): Promise<MessageDeSeance> => {
+export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: string, maintenant: number): Promise<MessageDeSeance> => {
   const c = lireCle(cleUnicite);
   if (!c) return { annuler: 'objet_absent' };
   const s = await db.prepare(`
     SELECT s.id, s.statut, s.revision, s.debut, s.mode, s.visio_url, s.identite_recue, s.questionnaire_id, s.liens_version,
-      t.libelle AS type, t.nature, t.questionnaire_requis, c.prenom, c.nom, c.email
+      t.libelle AS type, t.nature, t.questionnaire_requis, c.prenom, c.nom, c.email, c.telephone
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
     WHERE s.id = ?1`).bind(c.seanceId).first<Record<string, string | number | null>>();
   if (!s) return { annuler: 'objet_absent' };
   const attendu = c.modele === 'seance_annulation' ? 'annulee' : 'prevue';
   if (s.statut !== attendu || Number(s.revision) !== c.revision) return { annuler: 'seance_changee' };
+  // Une confirmation ou un rappel d'une séance déjà commencée n'apprend plus rien : le jour
+  // où un webhook est posé, il ne doit pas déverser l'arriéré.
+  if (c.modele !== 'seance_annulation' && Number(s.debut) <= maintenant) return { annuler: 'seance_passee' };
 
-  let recue: { prenom?: string; nom?: string; email?: string } = {};
+  let recue: { prenom?: string; nom?: string; email?: string; telephone?: string } = {};
   try { recue = JSON.parse(String(s.identite_recue ?? '{}')); } catch { /* sans identité reçue */ }
   const email = (s.email ?? recue.email ?? '').toString().trim() || null;
   const prenom = (s.prenom ?? recue.prenom ?? '').toString().trim();
-  if (!prenom) return { destinataire: { prenom: '', nom: '', email: null }, valeurs: {} };
+  const telephone = (s.telephone ?? recue.telephone ?? '').toString().trim() || null;
+  if (!prenom) return { destinataire: { prenom: '', nom: '', email: null, telephone: null }, valeurs: {} };
 
   const debut = Number(s.debut);
   const lieu = s.mode === 'visio'
@@ -117,12 +132,12 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
 
   let questionnaire = '';
   const origine = env.ORIGINE_SITE?.trim();
-  if (c.modele !== 'seance_annulation' && Number(s.questionnaire_requis) === 1 && !s.questionnaire_id && secretDesPortes(env) && origine) {
+  if (c.canal === 'email' && c.modele !== 'seance_annulation' && Number(s.questionnaire_requis) === 1 && !s.questionnaire_id && secretDesPortes(env) && origine) {
     const jeton = await signerJeton(env, { usage: 'questionnaire', objet: String(s.id), echeance: debut, version: Number(s.liens_version) });
     questionnaire = `Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : ${origine}/#r=${jeton}`;
   }
   return {
-    destinataire: { prenom, nom: (s.nom ?? recue.nom ?? '').toString(), email },
+    destinataire: { prenom, nom: (s.nom ?? recue.nom ?? '').toString(), email, telephone },
     valeurs: {
       prenom,
       seance: String(s.type ?? 'Séance'),

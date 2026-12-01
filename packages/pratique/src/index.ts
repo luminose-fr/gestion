@@ -8,7 +8,8 @@
  * règles ne vivent nulle part ailleurs.
  */
 export { normaliserEmail, normaliserNom, nomRecherche, cleClient } from './client.ts';
-export { instantDeParis, isoDeParis, jourDeParis, jourDeLaSemaine, jourSuivant, instantDepuisIso } from './temps.ts';
+export { instantDeParis, isoDeParis, jourDeParis, jourDeLaSemaine, jourSuivant, instantDepuisIso, instantDuRappel } from './temps.ts';
+export { segmentsSms, telephoneInternational, composerSms } from './sms.ts';
 export { creneauxLibres, verifierCreneau } from './creneaux.ts';
 export type { TypeDeSeance, Plage, Horaires, Occupation, DemandeDeCreneaux, VerdictDeCreneau } from './creneaux.ts';
 export { quiPrevenir } from './attente.ts';

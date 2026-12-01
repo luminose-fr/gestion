@@ -6,14 +6,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  questionnaire, confirmation, messageEmail, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
+  questionnaire, confirmation, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
   lienQuestionnaire, reponseSansDonnee,
   dateAvecDecalage, dateSansHeure, cle,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
-const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, reponse, 'lien-questionnaire': lienQuestionnaire } as const;
+const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));

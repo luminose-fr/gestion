@@ -23,7 +23,8 @@ const fiche = (id: string) => ({ ...base.query('SELECT * FROM clients WHERE id =
 const alertes = () => base.query('SELECT sorte, objet_type FROM alertes ORDER BY sorte').map((r) => `${r.sorte}:${r.objet_type}`);
 const tout = () => ({
   commandes: compter(base, 'commandes'), questionnaires: compter(base, 'questionnaires'),
-  ordres: compter(base, 'ordres'), alertes: compter(base, 'alertes'),
+  // Les messages à la personne ; l'alerte de Florent (§14.6.4) les suit, et se vérifie à part.
+  ordres: compter(base, 'ordres', "sorte <> 'notification.florent'"), alertes: compter(base, 'alertes'),
 });
 
 describe('le chemin qui enregistre', () => {
@@ -41,9 +42,13 @@ describe('le chemin qui enregistre', () => {
     expect(q.envoi_empreinte).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.parse(q.reponses).questions).toHaveLength(2);
     expect(base.query('SELECT questionnaire_id FROM seances WHERE id = ?', 's1')[0].questionnaire_id).toBe(q.id);
-    expect(base.query('SELECT sorte, modele_cle, objet_type, objet_id, etat, cle_unicite, prevu_le FROM ordres')).toEqual([{
+    expect(base.query('SELECT sorte, modele_cle, objet_type, objet_id, etat, cle_unicite, prevu_le FROM ordres ORDER BY sorte')).toEqual([{
       sorte: 'message.email', modele_cle: 'questionnaire_accuse', objet_type: 'questionnaire', objet_id: q.id,
       etat: 'prevu', cle_unicite: `accuse:${q.id}`, prevu_le: MAINTENANT,
+    }, {
+      // L'alerte de Florent : qu'il est arrivé, rien de plus (§14.6.4).
+      sorte: 'notification.florent', modele_cle: null, objet_type: 'questionnaire', objet_id: q.id,
+      etat: 'prevu', cle_unicite: `questionnaire:${q.id}`, prevu_le: MAINTENANT,
     }]);
     expect(alertes()).toEqual([]);
     expect(base.query('SELECT porte, sorte, objet_type, objet_id, recu FROM commandes')).toEqual([
@@ -56,7 +61,7 @@ describe('le chemin qui enregistre', () => {
     expect(await repondre(envoiComplet())).toEqual({ ok: true });
     expect(ligneQ()).toMatchObject({ client_id: null, seance_id: null, rattachement: 'a_rapprocher' });
     expect(alertes()).toEqual(['a_rapprocher:questionnaire']);
-    expect(compter(base, 'ordres')).toBe(1);
+    expect(compter(base, 'ordres', "sorte = 'message.email'")).toBe(1);
   });
 
   it.each([
@@ -265,15 +270,15 @@ describe('NORMATIF — règle 4 : la porte n’apprend rien sur personne', () =>
     ['personne inconnue', async () => envoiComplet({ identite: { prenom: 'Ève', nom: 'Dupont', email: 'eve.dupont@example.org' } })],
   ];
 
-  it.each(chemins)('%s : { ok: true }, et 11 instructions avant la réponse', async (_nom, preparer) => {
+  it.each(chemins)('%s : { ok: true }, et 12 instructions avant la réponse', async (_nom, preparer) => {
     const envoi = await preparer(base);
     const avant = base.query('SELECT * FROM clients');
     const preparees = espionner(env.CLIENTS);
     const { reponse } = await recevoir(envoi);
     expect(reponse).toEqual({ ok: true });
     expect(JSON.stringify(reponse)).toBe('{"ok":true}');
-    // La lecture groupée (4) et le lot (7), sur tous les chemins.
-    expect(preparees).toHaveLength(11);
+    // La lecture groupée (4) et le lot (8), sur tous les chemins.
+    expect(preparees).toHaveLength(12);
     // Aucune fiche n'a bougé avant la réponse.
     expect(base.query('SELECT * FROM clients')).toEqual(avant);
   });

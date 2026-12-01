@@ -6,9 +6,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, LUNDI_9H30, HEURE, MINUTE } from './helpers/clients';
-import { envPortes, executer, seanceEssai, nouvelleCle } from './helpers/portes';
+import { envPortes, executer, seanceEssai, nouvelleCle, envoiComplet, ficheEssai } from './helpers/portes';
 import { reserver } from '../src/clients/portes/reservation';
 import { releverLesNotifications, inscrireNotificationReservation, PEREMPTION_MS } from '../src/clients/notifications';
+import { questionnaire } from '../src/clients/portes/publique';
+import { inscrireMessagesSeance } from '../src/clients/messages-seances';
+import { releverLesOrdres } from '../src/clients/ordres';
 import { EN_TETE_SECRET_MAKE } from '../src/clients/ordres';
 import { passer } from '../src/clients/passage';
 
@@ -51,6 +54,7 @@ describe('une réservation du site prévient Florent', () => {
       ordre: o.id, type: 'notification.florent',
       titre: '[Recette] Nouvelle réservation',
       texte: 'Émilie Martin a réservé : Séance, lundi 11 janvier à 9 h 30.',
+      canaux: { email: true, iphone: true },
     });
   });
 
@@ -119,5 +123,51 @@ describe('le passage : filet, relance, péremption', () => {
     await releverLesNotifications(env, MAINTENANT + HEURE);
     expect(appels).toEqual([]);
     expect(notifications()[0]).toMatchObject({ etat: 'annule', motif: 'seance_changee' });
+  });
+});
+
+describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => {
+  const ENVOI_EMAIL = 'https://hook.example.org/essai-message-email';
+
+  it('le réglage se lit au départ : 1 → e-mail seul ; 0 → l’alerte tombe sans appel', async () => {
+    seanceEssai(base, 's1', null, LUNDI_9H30);
+    seanceEssai(base, 's2', null, LUNDI_9H30 + 2 * HEURE);
+    executer(base, "UPDATE reglages SET valeur = 1 WHERE cle = 'alerte_reservation'");
+    await inscrireNotificationReservation(base as unknown as D1Database, 's1', MAINTENANT).run();
+    await releverLesNotifications(env, MAINTENANT);
+    expect(appels[0].corps.canaux).toEqual({ email: true, iphone: false });
+    executer(base, "UPDATE reglages SET valeur = 0 WHERE cle = 'alerte_reservation'");
+    await inscrireNotificationReservation(base as unknown as D1Database, 's2', MAINTENANT).run();
+    await releverLesNotifications(env, MAINTENANT);
+    expect(appels).toHaveLength(1);
+    expect(base.query("SELECT motif FROM ordres WHERE cle_unicite = 'reservation:s2'")[0].motif).toBe('alerte_coupee');
+  });
+
+  it('un questionnaire reçu : qui l’a envoyé, rien de ce qu’il dit', async () => {
+    await questionnaire(env, envoiComplet(), MAINTENANT);
+    await releverLesNotifications(env, MAINTENANT);
+    const corps = appels.find((a) => a.url === WEBHOOK)!.corps;
+    expect(corps.titre).toBe('[Recette] Questionnaire reçu');
+    expect(corps.texte).toBe('Émilie Martin a envoyé son questionnaire de santé. Il est à relire dans la console.');
+    // Ni réponse, ni information libre, ni date de naissance.
+    const envoi = envoiComplet() as any;
+    for (const r of envoi.reponses ?? []) expect(JSON.stringify(corps)).not.toContain(String(r.reponse));
+  });
+
+  it('un message en échec : l’alerte, quel message, pour qui', async () => {
+    Object.assign(env, { MAKE_WEBHOOK_MESSAGE_EMAIL: ENVOI_EMAIL, DETOURNEMENT_EMAIL: 'florent@example.org' });
+    executer(base, `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
+      VALUES ('m1', 'seance_confirmation', 'email', 1, 'Confirmation', 'Bonjour {{prenom}}', 0, 0)`);
+    ficheEssai(base, 'c1', { prenom: 'Zoé', nom: 'Essai', nom_recherche: 'zoe essai' });
+    seanceEssai(base, 's1', 'c1', LUNDI_9H30);
+    executer(base, `UPDATE reglages SET valeur = 1 WHERE cle = 'ordre_tentatives_max';
+      UPDATE reglages SET valeur = 0 WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h')`);
+    await inscrireMessagesSeance(base as unknown as D1Database, 's1', MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT + 16 * MINUTE);
+    await releverLesNotifications(env, MAINTENANT + 16 * MINUTE);
+    const alerte = appels.find((a) => a.url === WEBHOOK)!.corps;
+    expect(alerte.titre).toBe('[Recette] Un message n’est pas parti');
+    expect(alerte.texte).toBe('L’e-mail de confirmation pour Zoé Essai n’a pas pu partir. Voir « À traiter » dans la console.');
   });
 });

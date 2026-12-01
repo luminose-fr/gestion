@@ -170,7 +170,12 @@ export const modifierType = (typeId: string, champs: ChampsType) => appel<{ id: 
 /** Les modèles des e-mails automatiques (Réglages › Messages) : la version courante de chacun. */
 export type MessageModele = { cle: string; libelle: string; quand: string; variables: string[]; version: number; objet: string; corps: string; modifieLe: number | null };
 export type MiseEnPageLue = { valeurs: MiseEnPage; version: number; modifieLe: number | null };
-export const lireMessages = () => appel<{ messages: MessageModele[]; miseEnPage: MiseEnPageLue }>('/messages');
+/** Les modèles des SMS (§14.6.3) : sans objet ; un texte vide coupe le SMS de ce moment. */
+export type MessageSmsModele = { cle: string; libelle: string; quand: string; variables: string[]; version: number; corps: string; modifieLe: number | null };
+export const lireMessages = () => appel<{ messages: MessageModele[]; sms: MessageSmsModele[]; miseEnPage: MiseEnPageLue }>('/messages');
+/** Une nouvelle version du SMS d'un moment, aux mêmes conditions qu'un e-mail. */
+export const ecrireSms = (cle: string, corps: string, version: number) =>
+  appel<{ cle: string; version: number }>(`/messages/sms/${id(cle)}`, 'PUT', { corps, version });
 /** La mise en page commune des e-mails ; même règle de version que les messages. */
 export const ecrireMiseEnPage = (miseEnPage: MiseEnPage, version: number) =>
   appel<{ version: number }>('/messages/mise-en-page', 'PUT', { miseEnPage, version });

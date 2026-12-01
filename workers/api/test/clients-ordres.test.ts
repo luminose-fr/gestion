@@ -46,7 +46,7 @@ afterEach(() => vi.unstubAllGlobals());
 /** Un questionnaire reçu : un ordre `prevu`. Rend l'identifiant de l'ordre. */
 const unOrdre = async (identite?: Record<string, unknown>) => {
   await questionnaire(env, envoiComplet(identite ? { identite } : {}), MAINTENANT);
-  return String(base.query('SELECT id FROM ordres ORDER BY created_at DESC, rowid DESC')[0].id);
+  return String(base.query("SELECT id FROM ordres WHERE sorte = 'message.email' ORDER BY created_at DESC, rowid DESC")[0].id);
 };
 const ordre = (id: string) => base.query('SELECT * FROM ordres WHERE id = ?', id)[0] as any;
 const alertes = (sorte: string) => compter(base, 'alertes', 'sorte = ?', sorte);

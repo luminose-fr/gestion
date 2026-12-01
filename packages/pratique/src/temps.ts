@@ -144,3 +144,18 @@ export const instantDepuisIso = (texte: string): number | null => {
     }
     return minuit + h * HEURE + mi * MINUTE + s * 1000 + ms - decal;
 };
+
+/**
+ * L'instant d'un rappel (SPEC §14.6.3, demande de Florent du 30/11/2026) :
+ * `jours` jours avant la date de la séance, à `heure` heures de Paris — « J-2 à
+ * 8 h », pas « 48 heures avant ». Un rappel ne part ni la nuit, ni à l'heure de
+ * la séance d'avant-hier.
+ */
+export const instantDuRappel = (debut: number, jours: number, heure: number): number => {
+    let jour = jourDeParis(debut);
+    const d = new Date(minuitUtc(jour) ?? dateInvalide(jour));
+    d.setUTCDate(d.getUTCDate() - Math.max(0, Math.round(jours)));
+    jour = `${d.getUTCFullYear()}-${deux(d.getUTCMonth() + 1)}-${deux(d.getUTCDate())}`;
+    const h = Math.min(23, Math.max(0, Math.round(heure)));
+    return instantDeParis(jour, `${deux(h)}:00`);
+};
