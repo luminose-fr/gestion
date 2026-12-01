@@ -155,6 +155,16 @@ migrations_dir = "migrations-clients"
 # Les identifiants sont FICTIFS, et c'est voulu : une commande lancée par erreur
 # avec `--env local --remote` ne trouve aucune base, au lieu de trouver celle de
 # la production. Ils ne servent qu'à nommer les fichiers de .wrangler/state.
+# Les changements poussés à l'app Mac (SPEC §17.5) : un Durable Object sur SQLite,
+# le seul que le plan gratuit permet. La production n'en a pas encore (§17.4, M4).
+[[env.recette.durable_objects.bindings]]
+name = "CHANGEMENTS"
+class_name = "Changements"
+
+[[env.recette.migrations]]
+tag = "v1-changements"
+new_sqlite_classes = ["Changements"]
+
 [env.local]
 workers_dev = false
 routes = []
@@ -185,3 +195,11 @@ binding = "CLIENTS"
 database_name = "luminose-clients-local"
 database_id = "00000000-0000-4000-8000-000000000002"
 migrations_dir = "migrations-clients"
+
+[[env.local.durable_objects.bindings]]
+name = "CHANGEMENTS"
+class_name = "Changements"
+
+[[env.local.migrations]]
+tag = "v1-changements"
+new_sqlite_classes = ["Changements"]

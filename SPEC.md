@@ -217,6 +217,8 @@
 > **v3.6 (01/12/2026)** : l'app Mac change de piste (§17). L'app SwiftUI est écartée ; l'app
 > est la console elle-même, embarquée par Tauri, avec l'API relayée et une copie chiffrée de
 > tout ce qui a été lu. Le pont de connexion de la v3.5 sert tel quel.
+> **v3.7 (01/12/2026)** : les changements poussés à l'app Mac par websocket (§17.5) ; l'app
+> sert sa copie sans appel tant que la famille n'a pas bougé.
 > **v3.7 (01/12/2026)** : les SMS, le rappel à heure fixe et les alertes de Florent (§14.6.3,
 > §14.6.4). Florent, le 01/12 : les SMS passent par **Brevo** (via Make), et non AllMySMS ; il
 > retient quatre alertes pour lui-même ; l'écran Messages, il le refera lui-même.
@@ -4687,8 +4689,10 @@ sur Safari.
    30/11 : « tout hors ligne »). Les réponses d'un questionnaire n'y entrent que par la route qui
    leur est propre (§15.2, règle 4), quand l'écran les lit. Les enregistrements d'entretien n'y
    sont jamais : ils ne sont conservés nulle part (§16).
-2. **Le réseau d'abord, la copie ensuite** : une lecture part au serveur ; s'il ne répond pas
-   en **4 secondes** (prise de contact), la copie répond, marquée `x-luminose-copie`.
+2. **La copie d'abord** (v3.7) : une lecture dont la famille n'a pas bougé depuis qu'elle a été
+   gardée est servie par la copie, sans appel, tant que l'abonnement aux changements est ouvert
+   (§17.5). Sinon elle part au serveur ; s'il ne répond pas en **4 secondes** (prise de contact),
+   la copie répond, marquée `x-luminose-copie`.
 3. **Chiffré au repos** : un fichier par adresse, nommé par son empreinte (aucune adresse en
    clair), dans `~/Library/Application Support/Luminose/`, chiffré en AES-256-GCM. La clé est
    tirée au premier usage et rangée dans le trousseau, lisible seulement Mac déverrouillé :
@@ -4705,9 +4709,37 @@ sur Safari.
 | # | Étape | Critère de sortie |
 | :--- | :--- | :--- |
 | **M1** | Le pont, la coquille Tauri, la copie chiffrée, en recette | Florent ouvre l'app, se connecte par Safari, retrouve sa console de recette, puis la relit Wi-Fi coupé |
-| **M2** | Affichage immédiat : la copie d'abord, le serveur ensuite, l'écran mis à jour | Aujourd'hui s'affiche sans attente au second lancement |
+| **M2** | La copie d'abord, les changements poussés par websocket (§17.5) | Une réservation faite sur le site de recette apparaît dans l'app ouverte, sans geste ; un écran revu ne fait aucun appel |
 | **M3** | Les écritures hors ligne (notes, statuts), en file, rejouées au retour du réseau | Une note écrite Wi-Fi coupé part au retour du réseau, sans rien écraser (§15.2, règle 7) |
 | **M4** | En production, avec la base des clients (après S4) ; Notion en lecture seule | — |
+
+### 17.5 Les changements, poussés par websocket (v3.7, 01/12/2026)
+
+> Florent, le 01/12/2026 : l'app « fait beaucoup d'appels en ligne… ce ne serait pas mieux
+> qu'elle reçoive une update via websocket quand les données ont bougé par l'extérieur ? », puis
+> « version websocket tout de suite ».
+
+1. **Un registre, sans donnée.** Un Durable Object unique par environnement (`Changements`,
+   `workers/api/src/changements.ts`, sur SQLite : le seul que le plan gratuit permet) tient un
+   numéro de version par **famille** — le segment qui suit `/api/` ou `/v1/` (`seances`,
+   `clients`, `contents`…). Il ne porte ni personne, ni séance, ni contenu.
+2. **Ce qui le fait avancer** : toute écriture réussie de l'API (méthode autre que GET, statut
+   < 400), quelle qu'en soit la source — console, app, serveur MCP ; les entrées du site (une
+   réservation, un questionnaire, une confirmation) ; le passage planifié. Ces trois dernières
+   avancent les familles de la pratique (`seances`, `clients`, `evenements`, `inscriptions`,
+   `portes`). Le signal part après la réponse (`waitUntil`) et son échec ne fait rien échouer :
+   un signal perdu ne coûte qu'une relecture.
+3. **L'abonnement** : `GET /api/changements/flux`, websocket, session exigée comme partout (jeton
+   signé, non révoqué). À l'ouverture, l'objet envoie toutes les versions ; ensuite, à chaque
+   changement, `{ versions, familles }`. L'app envoie `ping` régulièrement, la plateforme répond
+   `pong` sans réveiller l'objet (hibernation). `GET /api/changements` rend les versions en JSON.
+4. **Dans l'app** : à chaque version nouvelle d'une famille, la copie de cette famille est
+   oubliée, et la page reçoit l'évènement `luminose:changement` (`apps/manager/lib/changements.ts`).
+   Un écran de la pratique ouvert se relit (`useLecture`), **sauf si une saisie attend**
+   (`aDesModifications`) ; un contenu ou une série relancent la synchronisation incrémentale.
+   Dans un navigateur, l'évènement ne se produit jamais.
+5. **Facultatif** : sans la liaison `CHANGEMENTS` (la production, jusqu'à M4), rien n'est signalé,
+   l'abonnement répond 409, et l'app relit au réseau comme avant.
 
 ## Annexe A — Schéma D1
 

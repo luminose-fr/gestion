@@ -13,6 +13,8 @@ import { instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
 import { Etiquette, type TonEtiquette } from '../ui';
 import { Patience } from '../Feedback';
 import { ErreurClients } from '../../services/clientsService';
+import { surChangement } from '../../lib/changements';
+import { aDesModifications } from '../../lib/garde';
 import type { EtatPaiement, ModeSeance, StatutInscription, StatutSeance } from '../../types-clients';
 
 // ─── Les libellés (brief C2, règle 7) ───────────────────────────────────────
@@ -197,6 +199,9 @@ export function useLecture<T>(lire: () => Promise<T>, deps: React.DependencyList
     void recharger();
     return () => { vivant.current = false; };
   }, [recharger]);
+  // Dans l'app Mac, l'écran ouvert se relit seul quand la donnée a bougé ailleurs
+  // (le site, l'autre Mac) — sauf si une saisie attend : on ne la bouscule pas.
+  useEffect(() => surChangement(() => { if (!aDesModifications()) void recharger(); }), [recharger]);
   return { ...lecture, recharger } as Lecture<T> & { recharger: () => Promise<void> };
 }
 

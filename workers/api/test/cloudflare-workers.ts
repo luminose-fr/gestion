@@ -15,3 +15,13 @@ export class WorkerEntrypoint<Env = unknown> {
     this.env = env;
   }
 }
+
+/** Le Durable Object des changements (src/changements.ts) : seul son module s'importe sous Node. */
+export class DurableObject<Env = unknown> {
+  protected ctx: DurableObjectState;
+  protected env: Env;
+  constructor(ctx: DurableObjectState, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}

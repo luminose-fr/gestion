@@ -15,6 +15,13 @@ export type Env = {
   CLIENTS?: D1Database;
 
   /**
+   * Les changements poussés à l'app Mac (SPEC §17.5) : un Durable Object qui ne
+   * tient qu'un numéro par famille de données. FACULTATIF : absent, rien n'est
+   * signalé et l'app relit au réseau, comme avant.
+   */
+  CHANGEMENTS?: DurableObjectNamespace;
+
+  /**
    * Où l'on est : `[vars]` de wrangler.toml (SPEC §14.8). Fixe l'origine
    * acceptée pour une écriture (environnement.ts) et le bandeau de la console.
    * Absente — un déploiement d'avant la v3.0 —, l'origine reste celle d'avant.

@@ -23,6 +23,7 @@ import { questionnaire, verifierLienQuestionnaire } from './publique';
 import { confirmation } from './service';
 import { creneaux, reserver } from './reservation';
 import { inscrireNewsletter } from './newsletter';
+import { signaler, FAMILLES_DU_SITE } from '../../changements';
 
 /** Les codes qu'une entrée lève. Le texte d'une erreur levée par S2a n'en sort pas. */
 export type CodePanne = 'porte.panne' | 'porte.non_reliee' | 'porte.non_configuree' | 'porte.suite';
@@ -51,7 +52,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async questionnaire(envoi: unknown): Promise<Reponse> {
     try {
       const { reponse, suite } = await questionnaire(this.env, envoi, Date.now());
-      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
       return panne(erreur);
@@ -79,7 +80,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async reserver(envoi: unknown): Promise<Reponse> {
     try {
       const { reponse, suite } = await reserver(this.env, envoi, Date.now());
-      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
       return panne(erreur);
@@ -99,7 +100,9 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
 export class PorteService extends WorkerEntrypoint<Env> implements ContratService {
   async confirmation(autorisation: string | null, envoi: unknown): Promise<Reponse | AutorisationRefusee> {
     try {
-      return await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now());
+      const reponse = await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now());
+      signaler(this.env, this.ctx, FAMILLES_DU_SITE);
+      return reponse;
     } catch (erreur) {
       return panne(erreur);
     }

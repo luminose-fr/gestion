@@ -44,6 +44,7 @@ import { veille } from './routes/veille';
 import { lancerVeille } from './veille';
 import { originesAcceptees } from './environnement';
 import { emettreCode, echangerCode } from './pont-app';
+import { familleDe, signaler, FAMILLES_DU_SITE } from './changements';
 import { environnement } from './routes/environnement';
 import { clients } from './routes/clients';
 import { portes } from './routes/portes';
@@ -51,6 +52,7 @@ import { DECLENCHEURS } from './declencheurs';
 import { passer } from './clients/passage';
 // Les entrées nommées de la porte (SPEC §14.3) : sans adresse, atteintes par la seule liaison de service.
 export { PortePublique, PorteService } from './clients/portes/entrees';
+export { Changements } from './changements';
 import { seances } from './routes/seances';
 import { evenements, inscriptions } from './routes/evenements';
 import { professionnels } from './routes/professionnels';
@@ -82,6 +84,14 @@ app.use('*', async (c, next) => {
     }
   }
   await next();
+  // Une écriture réussie se signale à l'app Mac (SPEC §17.5) : seulement le nom
+  // de sa famille, jamais la donnée.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && c.res.status < 400) {
+    const famille = familleDe(new URL(c.req.url).pathname);
+    let ctx: { waitUntil(p: Promise<unknown>): void } | undefined;
+    try { ctx = c.executionCtx; } catch { ctx = undefined; }
+    if (famille && famille !== 'changements') signaler(c.env, ctx, [famille]);
+  }
 });
 
 const LoginSchema = z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(1024) });
@@ -250,6 +260,14 @@ app.post('/auth/app/echange', async (c) => {
   return c.json({ jeton: fait.jeton, expireLe: fait.expireLe, deuxFacteurs: fait.deuxFacteurs });
 });
 
+// ── Les changements, pour l'app Mac (SPEC §17.5) ──────────────────────────
+// Les versions de chaque famille, pour se remettre à niveau ; l'abonnement par
+// websocket passe par `abonnement`, plus bas, avant Hono.
+app.get('/api/changements', async (c) => {
+  if (!c.env.CHANGEMENTS) return c.json({ versions: {} });
+  return c.env.CHANGEMENTS.get(c.env.CHANGEMENTS.idFromName('gestion')).fetch(new Request(c.req.url));
+});
+
 // ── Routes ───────────────────────────────────────────────────────────────
 
 app.route('/api/contents', contents);
@@ -327,10 +345,31 @@ app.onError((err, c) => {
  * ne doit pas taire la veille en silence (un test vérifie que wrangler.toml
  * ne déclare que des expressions nommées).
  */
+/**
+ * L'abonnement de l'app Mac aux changements (SPEC §17.5) : une websocket, que
+ * le Durable Object accepte lui-même. Hors de Hono, parce que ses intergiciels
+ * réécrivent les en-têtes de la réponse, et qu'une réponse 101 doit passer
+ * telle quelle. La session se vérifie comme partout : jeton signé, non révoqué.
+ */
+const CHEMIN_ABONNEMENT = '/api/changements/flux';
+const abonnement = async (requete: Request, env: Env): Promise<Response> => {
+  if (requete.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return Response.json({ error: 'Websocket attendue.' }, { status: 426 });
+  const jeton = sessionDe(requete);
+  const check = await verifySessionToken(jeton, env);
+  if (!check.valid) return Response.json({ error: `Non authentifié - ${check.error}` }, { status: 401 });
+  const revoquee = await env.DB.prepare('SELECT 1 FROM auth_revocations WHERE token_hash = ? AND expires_at > ?')
+    .bind(await empreinteSession(jeton!), Date.now()).first();
+  if (revoquee) return Response.json({ error: 'Session révoquée' }, { status: 401 });
+  if (!env.CHANGEMENTS) return Response.json({ error: 'Les changements ne sont pas reliés à cet environnement.' }, { status: 409 });
+  return env.CHANGEMENTS.get(env.CHANGEMENTS.idFromName('gestion')).fetch(requete);
+};
+
 export default {
-  fetch: app.fetch,
+  fetch: (requete: Request, env: Env, ctx?: ExecutionContext) =>
+    new URL(requete.url).pathname === CHEMIN_ABONNEMENT ? abonnement(requete, env) : app.fetch(requete, env, ctx),
   scheduled: (evenement: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    if (evenement.cron === DECLENCHEURS.passage) ctx.waitUntil(passer(env, Date.now()).then(() => undefined));
+    // Le passage peut clore, relancer, libérer une place : l'app relit la pratique.
+    if (evenement.cron === DECLENCHEURS.passage) ctx.waitUntil(passer(env, Date.now()).then(() => signaler(env, ctx, FAMILLES_DU_SITE)));
     else ctx.waitUntil(lancerVeille(env).then(() => undefined));
   },
 };

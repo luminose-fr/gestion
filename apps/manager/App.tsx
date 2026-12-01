@@ -37,6 +37,7 @@ import { PRATIQUE, EDITORIAL, AUJOURDHUI } from './components/charte/cadre';
 import { proposerSaisie } from './components/Clients/NouvelleFicheView';
 import { SETTINGS_SECTIONS } from './components/Settings/sections';
 import { peutQuitter } from './lib/garde';
+import { surChangement } from './lib/changements';
 import type { ModeSuppressionSerie } from '@luminose/shared';
 import { SeriePlanView } from './components/Series/SeriePlanView';
 import { ConversationsView, type FiltreGeste, type DernierMot } from './components/Contenus/ConversationsView';
@@ -654,6 +655,14 @@ function App() {
       // Le champ d'ajout ne prend la main que pour l'arrivée depuis « + Nouveau → Idée ».
       if (currentSocialTab !== 'ideas') setIdeeEnAvant(false);
   }, [currentSocialTab]);
+
+  // Dans l'app Mac (SPEC §17.5) : un contenu ou une série modifiés ailleurs
+  // déclenchent la synchronisation incrémentale, qui ne relit que ce qui a bougé.
+  const synchroniserRef = useRef(synchroniser);
+  synchroniserRef.current = synchroniser;
+  useEffect(() => surChangement((familles) => {
+    if (familles.some((f) => f === 'contents' || f === 'series')) void synchroniserRef.current(false);
+  }), []);
 
   const handleLoginSuccess = () => {
     setAuthenticated(true);
