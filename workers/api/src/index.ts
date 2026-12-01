@@ -31,6 +31,7 @@ import { contents } from './routes/contents';
 import { series } from './routes/series';
 import { models } from './routes/models';
 import { ai } from './routes/ai';
+import { iaMcp } from './routes/ia-mcp';
 import { exportRoute } from './routes/export';
 import { settings } from './routes/settings';
 import { catalogue } from './routes/catalogue';
@@ -167,7 +168,7 @@ const requireSession = async (c: any, next: () => Promise<void>) => {
     const verdict = await verifierJetonMcp(porteur.slice('Bearer '.length).trim(), c.env);
     if (!verdict.valide) return c.json({ error: `Non authentifié - ${verdict.erreur}` }, 401);
     if (!routeOuverteAuMcp(c.req.method, new URL(c.req.url).pathname)) {
-      return c.json({ error: 'Route fermée au serveur MCP : il ne lit et n’écrit que les contenus et les séries.' }, 403);
+      return c.json({ error: 'Route fermée au serveur MCP : il ne lit et n’écrit que les contenus et les séries, et n’interroge que les modèles par sa route.' }, 403);
     }
     c.set('appelant', 'mcp');
     return next();
@@ -278,6 +279,7 @@ app.route('/api/models', models);
 app.route('/api/models/catalogue', catalogue);
 // Même remarque : `models` n'a ni GET /:id ni POST /:id/… — rien ne capte /veille.
 app.route('/api/models/veille', veille);
+app.route('/api/ai/mcp', iaMcp);
 app.route('/api/ai', ai);
 app.route('/api/export', exportRoute);
 app.route('/api/settings', settings);

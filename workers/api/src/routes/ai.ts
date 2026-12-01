@@ -29,7 +29,7 @@ export const ai = new Hono<{ Bindings: Env }>();
  *
  * 1 requête (la clé posée en base) ; l'environnement sert de repli.
  */
-const resolve = async (providerId: string, env: Env): Promise<AIProvider> => {
+export const resolve = async (providerId: string, env: Env): Promise<AIProvider> => {
   if (!PROVIDER_IDS.includes(providerId)) {
     // La ligne du modèle nomme un adaptateur que le code ne connaît pas :
     // l'état stocké contredit ce qui est servi, d'où 409 plutôt que 400 —
@@ -103,7 +103,7 @@ const prefixerFeuille = (
  *     plus ne doit jamais pouvoir emporter celles d'avant — c'est ce que
  *     garantit déjà le test du jeton GitHub, et ça vaut ici mot pour mot.
  */
-const consigner = (
+export const consigner = (
   c: Context<{ Bindings: Env }>,
   m: {
     input: Pick<ChatRequestInput, 'action' | 'format'>;

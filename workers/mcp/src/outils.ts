@@ -12,6 +12,7 @@
  * outils-gtm-ecriture.ts (09/10/2026) — y préparer, dans l'espace « [Claude] », ce que Florent publie ;
  * outils-gtm-modification.ts (11/10/2026) — y modifier une balise existante, de trois façons.
  * LES CONTENUS : outils-contenus.ts (03/11/2026) — lire et écrire ceux de la console, par son API.
+ * LES MODÈLES : outils-ia.ts (02/12/2026) — interroger un modèle du catalogue de la console, par son API.
  *
  * Le vocabulaire évite « action » dans les noms, les champs et les schémas :
  * dans ce dépôt, le mot désigne une action IA du catalogue.
@@ -34,6 +35,7 @@ import { OUTILS_GTM_ECRITURE } from './outils-gtm-ecriture';
 import { OUTILS_GTM_MODIFICATION } from './outils-gtm-modification';
 import { OUTILS_CORPUS } from './outils-corpus';
 import { OUTILS_CONTENUS } from './outils-contenus';
+import { OUTILS_IA } from './outils-ia';
 import { DOMAINES, ORDRE_DOMAINES, type CleDomaine } from './domaines';
 import type { Contexte } from './ecriture';
 import type { Env } from './env';
@@ -193,7 +195,7 @@ const requeteGaql = outil({
 
 // ── Registre ─────────────────────────────────────────────────────────────
 
-const TOUS = [listerComptes, requeteGaql, ...OUTILS_ECRITURE, ...OUTILS_REACTIVER, ...OUTILS_CREATION, ...OUTILS_LISTES, ...OUTILS_ELEMENTS, ...OUTILS_DEMAND_GEN, ...OUTILS_GTM, ...OUTILS_GTM_ECRITURE, ...OUTILS_GTM_MODIFICATION, ...OUTILS_CORPUS, ...OUTILS_CONTENUS] as const;
+const TOUS = [listerComptes, requeteGaql, ...OUTILS_ECRITURE, ...OUTILS_REACTIVER, ...OUTILS_CREATION, ...OUTILS_LISTES, ...OUTILS_ELEMENTS, ...OUTILS_DEMAND_GEN, ...OUTILS_GTM, ...OUTILS_GTM_ECRITURE, ...OUTILS_GTM_MODIFICATION, ...OUTILS_CORPUS, ...OUTILS_CONTENUS, ...OUTILS_IA] as const;
 
 /**
  * Par domaine (domaines.ts), la lecture avant l'écriture, et dans l'ordre des

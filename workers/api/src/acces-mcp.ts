@@ -8,7 +8,10 @@
  *
  * Le jeton n'ouvre qu'une liste fermée de routes : les contenus et les séries,
  * en lecture, en création et en modification de fiche — jamais une suppression,
- * ni les réglages, l'IA, l'export ou le montage. Sur ces routes, il n'écrit que
+ * ni les réglages, l'export ou le montage. Depuis le 02/12/2026, il ouvre aussi
+ * les deux routes des modèles qui lui sont propres (routes/ia-mcp.ts) : lister
+ * le catalogue de texte, et envoyer une demande à un modèle nommé — jamais
+ * `/api/ai/chat`, ni le catalogue complet, ni une clé. Sur ces routes, il n'écrit que
  * ce que Florent a accordé le 03/11/2026 : la fiche d'un contenu, son brouillon
  * par le journal des générations, et le regroupement d'idées en série — et, le
  * 07/11/2026, le déplacement d'un contenu entre séries et l'ordre d'une série.
@@ -37,6 +40,8 @@ const ROUTES_MCP: [string, RegExp][] = [
   ['POST', /^\/api\/series\/regrouper$/],
   ['POST', /^\/api\/contents\/[^/]+\/deplacer$/],
   ['POST', /^\/api\/series\/[^/]+\/reordonner$/],
+  ['GET', /^\/api\/ai\/mcp\/modeles$/],
+  ['POST', /^\/api\/ai\/mcp$/],
 ];
 
 export const routeOuverteAuMcp = (methode: string, chemin: string): boolean =>

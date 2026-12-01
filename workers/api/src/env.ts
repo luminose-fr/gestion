@@ -100,6 +100,15 @@ export type Env = {
   MCP_JETON_EMPREINTE?: string;
 
   /**
+   * Les plafonds, sur 24 heures, des appels que le serveur MCP fait aux
+   * modèles de la console (routes/ia-mcp.ts) : un nombre d'appels, et des
+   * dollars — ceux que les fournisseurs déclarent. FACULTATIFS : absents,
+   * cent appels et cinq dollars ; illisibles, la route se ferme.
+   */
+  MCP_IA_APPELS_MAX_JOUR?: string;
+  MCP_IA_COUT_MAX_JOUR_USD?: string;
+
+  /**
    * Le secret des portes (SPEC §14.5, §14.6) : deux sous-clés en sont dérivées,
    * l'une signe les liens envoyés aux personnes, l'autre calcule l'empreinte
    * des envois (clients/jetons.ts).

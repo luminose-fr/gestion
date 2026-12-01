@@ -21,13 +21,17 @@ créer une idée, modifier la fiche d'un contenu, écrire son brouillon, regroup
 série — par l'API de la console, avec un jeton à lui. Ces écritures partent directement, sans
 aperçu. Voir « Les contenus de la console », plus bas.
 
+Depuis le 02/12/2026, il **interroge les modèles d'IA de la console** : lister ceux du
+catalogue, et envoyer une demande à un modèle nommé — un deuxième avis, une relecture —, avec
+les clés que la console garde et qui n'en sortent pas. Voir « Les modèles de la console », plus bas.
+
 Adresse du connecteur : **`https://mcp.luminose.fr/mcp`** — avec `/mcp`, au caractère près.
 
 ```
 Claude ──(OAuth, couche A)──▶ workers/mcp ──(refresh token, couche B)──▶ API Google Ads v25
                                           ├─(jeton GitHub, couche C)──▶ dépôt luminose-fr/gestion
                                           ├─(2 refresh tokens, couche D)─▶ API Tag Manager v2 : lire ; créer et modifier dans « [Claude] »
-                                          └─(son jeton, couche E)────────▶ API de la console : contenus et séries
+                                          └─(son jeton, couche E)────────▶ API de la console : contenus, séries, modèles d'IA
 ```
 
 - **Couche A** — Claude vers ce Worker, par
@@ -62,8 +66,8 @@ sur toutes les requêtes non authentifiées.
 
 ## Les domaines — une déclaration, deux interfaces
 
-Chaque outil appartient à un des quatre domaines de [src/domaines.ts](src/domaines.ts) :
-**Google Ads**, **Tag Manager**, **Corpus**, **Console**. C'est la seule déclaration ; deux
+Chaque outil appartient à un des cinq domaines de [src/domaines.ts](src/domaines.ts) :
+**Google Ads**, **Tag Manager**, **Corpus**, **Console**, **Modèles IA** (02/12/2026). C'est la seule déclaration ; deux
 interfaces en dérivent (09/11/2026) :
 
 - **la page de consentement** — un groupe par domaine, la lecture (toujours accordée) puis
@@ -590,7 +594,7 @@ qu'elle soit remplacée. Ses refus reviennent en clair, avec la liste des valeur
 
 | | Verrou | Où |
 | :--- | :--- | :--- |
-| C1 | le jeton n'ouvre que contenus et séries — ni suppression, ni réglages, IA, export, corpus, montage, atelier | [../api/src/acces-mcp.ts](../api/src/acces-mcp.ts) |
+| C1 | le jeton n'ouvre que contenus et séries — ni suppression, ni réglages, IA (hors ses deux routes du 02/12/2026), export, corpus, montage, atelier | [../api/src/acces-mcp.ts](../api/src/acces-mcp.ts) |
 | C2 · C3 · C4 | la fiche seule ; le brouillon au journal, vérifié, au format du contenu, signé par la console ; la retouche à la main versée d'abord | [../api/src/routes/contents.ts](../api/src/routes/contents.ts) |
 | C5 | ne regrouper que des idées libres, de deux à vingt, dans l'ordre | [../api/src/routes/series.ts](../api/src/routes/series.ts) |
 | C7 | déplacer : jamais un contenu publié, rangs continus dans les deux séries, un geste au fil ; réordonner : la liste complète, ou la liste attendue en retour | [../api/src/routes/contents.ts](../api/src/routes/contents.ts), [../api/src/routes/series.ts](../api/src/routes/series.ts) |
@@ -604,6 +608,29 @@ qu'elle soit remplacée. Ses refus reviennent en clair, avec la liste des valeur
 2. `./scripts/deploy.sh api`, puis `./scripts/deploy.sh mcp` — la migration 0004 part avec.
 3. Dans Claude : déconnecter puis reconnecter le connecteur, et cocher **« Modifier les
    contenus »**. La lecture marche sans cette case.
+
+## Les modèles de la console — interroger un modèle nommé
+
+Décision du 02/12/2026 : [decisions/2026-12-02-modeles-ia.md](decisions/2026-12-02-modeles-ia.md).
+
+| Outil | Ce qu'il fait |
+| :--- | :--- |
+| `ia_modeles_lister` | les modèles de texte du catalogue de la console, qui a une clé, quelle famille s'en sert ; la consommation de Claude sur 24 heures et ses plafonds. Lecture |
+| `ia_demander` | une demande, ou une conversation, à un modèle nommé par son identifiant, son code d'API ou son nom exact ; la réponse, son décompte, et ce qu'il reste du jour. Exige la case « Interroger les modèles » (`ia:appeler`) |
+
+**La console appelle, mesure et plafonne** : deux routes à part, `GET /api/ai/mcp/modeles` et
+`POST /api/ai/mcp` ([../api/src/routes/ia-mcp.ts](../api/src/routes/ia-mcp.ts)). Chaque appel
+s'écrit dans ses mesures sous l'action `MCP` (Réglages → Mesures). Plafonds sur 24 heures :
+`MCP_IA_APPELS_MAX_JOUR` (100) et `MCP_IA_COUT_MAX_JOUR_USD` (5), facultatifs dans les `[vars]`
+de `workers/api/wrangler.toml`. Le modèle ne lit que ce que la demande contient — 200 000
+caractères au plus, consigne comprise.
+
+### Mise en place des modèles — ce que Florent fait
+
+1. `./scripts/deploy.sh api`, puis `./scripts/deploy.sh mcp` — dans cet ordre ; ni migration ni
+   secret nouveau.
+2. Dans Claude : déconnecter puis reconnecter le connecteur, et cocher **« Interroger les
+   modèles »**.
 
 ## Mise en place — ce que Florent fait, dans cet ordre
 

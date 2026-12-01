@@ -50,7 +50,10 @@ const INSTRUCTIONS =
   "DIRECTEMENT, sans aperçu ni jeton — c'est le seul domaine du serveur où il en va ainsi : contenus_creer (une idée), " +
   "contenus_modifier (la fiche), contenus_brouillon_ecrire (le brouillon, signé « Claude (MCP) » et annulable dans l'éditeur), " +
   "series_regrouper (des idées en série), contenus_deplacer (changer un contenu de série, l'en sortir, ou le placer à un autre " +
-  "rang), series_reordonner (l'ordre complet d'une série). Ne rien y écrire que Florent n'a pas demandé.";
+  "rang), series_reordonner (l'ordre complet d'une série). Ne rien y écrire que Florent n'a pas demandé. " +
+  "Les modèles d'IA réglés dans la console se listent avec ia_modeles_lister, et s'interrogent un par un avec ia_demander — " +
+  "un deuxième avis, une relecture par un autre modèle — avec les clés de la console, que ce serveur ne voit pas. Chaque " +
+  "appel dépense des crédits, la console le plafonne sur 24 heures, et le modèle ne lit que ce qu'on lui envoie.";
 
 const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const META_CAPACITES = 'io.modelcontextprotocol/clientCapabilities';

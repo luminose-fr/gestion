@@ -65,7 +65,8 @@ export const appelerConsole = async <T>(
         'doivent venir du même `scripts/jeton-console.mjs`.', 503);
     }
     if (reponse.status >= 500) throw new Refus(`La console a échoué (HTTP ${reponse.status}) : ${message}${detail ? ` — ${detail}` : ''}.`, 503);
-    const statut = ([400, 403, 404, 409] as const).find((s) => s === reponse.status) ?? 400;
+    // Un plafond atteint (429) se dit comme un conflit : rien n'est parti, réessayer demain.
+    const statut = reponse.status === 429 ? 409 : ([400, 403, 404, 409] as const).find((s) => s === reponse.status) ?? 400;
     throw new Refus(`La console refuse : ${message}${detail ? ` — ${detail}` : ''}`, statut);
   }
   if (donnees === null) throw new Refus(`La console a rendu une réponse illisible (HTTP ${reponse.status}).`, 503);

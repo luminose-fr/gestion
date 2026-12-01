@@ -232,6 +232,11 @@
 > en ligne sans le paiement. » Le lien de paiement d'une séance, par Stancer via Make ; le
 > paiement d'un stage par Stripe, en direct, au montant fixé par gestion ; l'annonce signée de
 > Stripe, les filets, l'état payé dans la console. Migration clients 0014.
+> **v3.11 (02/12/2026)** : le serveur MCP interroge les modèles de la console (§7). Claude Code
+> ou Cowork envoie une demande à un modèle nommé du catalogue, avec les clés de la console, qui
+> n'en sortent pas. Deux routes propres au jeton du serveur — lister les modèles de texte,
+> envoyer une demande —, mesurées sous l'action `MCP` et plafonnées sur 24 heures ; `/api/ai/chat`
+> lui reste fermé. Décision : `workers/mcp/decisions/2026-12-02-modeles-ia.md`.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -1579,8 +1584,9 @@ journalise qu'un code d'incident fixe, jamais l'exception (§14.2, règle 7).
 refusé (401) et la console fonctionne à l'identique. Le jeton n'ouvre qu'une liste fermée —
 contenus et séries en lecture, création d'un contenu, modification de sa fiche, brouillon par
 le journal des générations, regroupement d'idées, et depuis la v2.36 déplacement d'un contenu
-et remise en ordre d'une série (§3.3) — et rien d'autre (403) : ni
-suppression, ni réglages, IA, export, corpus, montage, atelier, ni retour à une génération.
+et remise en ordre d'une série (§3.3), et depuis la v3.11 ses deux routes des modèles (plus
+bas) — et rien d'autre (403) : ni suppression, ni réglages, ni le reste de l'IA, ni export,
+corpus, montage, atelier, ni retour à une génération.
 Sur ces routes, les règles se resserrent pour lui seul (`workers/api/src/acces-mcp.ts`) :
 
 - création et modification n'acceptent que la **fiche** — titre, notes, statut, format,
@@ -1593,6 +1599,23 @@ Sur ces routes, les règles se resserrent pour lui seul (`workers/api/src/acces-
 - la lecture d'un contenu joint le gabarit de son format, que le Rédacteur reçoit.
 
 Décision : `workers/mcp/decisions/2026-11-03-contenus.md`.
+
+**Les modèles, prêtés au serveur MCP — NORMATIF (v3.11).** Le jeton ouvre aussi deux routes
+qui lui sont propres (`workers/api/src/routes/ia-mcp.ts`), et jamais `/api/ai/chat`, `/test`,
+`/image` ni `/api/models` :
+
+- `GET /api/ai/mcp/modeles` — les modèles de **texte** du catalogue, avec, pour chacun, si
+  une clé est posée pour son adaptateur (un booléen calculé par la base : la clé ne sort pas,
+  §5.5) et les familles qui s'en servent ; la consommation des 24 dernières heures et les
+  plafonds ;
+- `POST /api/ai/mcp` — une demande à un modèle nommé par son identifiant, son code d'API ou
+  son nom exact (un nom partagé par deux lignes se refuse, avec les identifiants) : 200 000
+  caractères au plus, consigne comprise. Aucune feuille de salle ; la mesure (`mesures_ia`,
+  §2.6) se signe `MCP` par le Worker, jamais par la requête. Au-delà de
+  `MCP_IA_APPELS_MAX_JOUR` appels (100) ou de `MCP_IA_COUT_MAX_JOUR_USD` dollars déclarés (5)
+  sur 24 heures, refus (429), rien ne part ; un plafond illisible ferme la route.
+
+Décision : `workers/mcp/decisions/2026-12-02-modeles-ia.md`.
 
 **La base des clients (v3.0)** a ses propres portes et ses propres règles d'accès (§14.5). La
 liste fermée du serveur MCP ne change pas : aucune route des clients n'y entre, et son refus

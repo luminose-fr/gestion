@@ -37,6 +37,8 @@ export const SCOPE_CORPUS = 'corpus:ecrire';
 export const SCOPE_TAG_MANAGER = 'gtm:ecrire';
 /** Écrire dans les contenus de la console : une case à part (décision du 03/11/2026). */
 export const SCOPE_CONTENUS = 'contenus:ecrire';
+/** Interroger un modèle de la console, qui dépense des crédits : une case à part (décision du 02/12/2026). */
+export const SCOPE_IA = 'ia:appeler';
 
 const DUREE_APERCU_MS = 10 * 60 * 1000;
 
@@ -153,6 +155,17 @@ export const exigerEcritureContenus = (contexte: Contexte): void => {
     throw new Refus(
       "L'écriture des contenus n'est pas accordée à cette connexion. Dans Claude, déconnecter puis reconnecter le connecteur, " +
       "et cocher « Modifier les contenus » sur la page de consentement.",
+      403,
+    );
+  }
+};
+
+/** V8 pour les modèles de la console. Vérifié avant toute autre chose. */
+export const exigerAppelIa = (contexte: Contexte): void => {
+  if (!contexte.scopes.includes(SCOPE_IA)) {
+    throw new Refus(
+      "L'interrogation des modèles n'est pas accordée à cette connexion. Dans Claude, déconnecter puis reconnecter le connecteur, " +
+      "et cocher « Interroger les modèles » sur la page de consentement.",
       403,
     );
   }

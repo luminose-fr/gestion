@@ -551,10 +551,10 @@ describe('V8 — l’écriture s’accorde sur la page de consentement, case coc
     expect(await corpusRefusePourScope(env, access_token)).toBe(true);
   });
 
-  it('les cinq scopes sont annoncés, sans en exiger aucun au départ', async () => {
+  it('les six scopes sont annoncés, sans en exiger aucun au départ', async () => {
     const env = creerEnv();
     const serveur = await (await appeler(env, '/.well-known/oauth-authorization-server')).json() as any;
-    expect(serveur.scopes_supported).toEqual(['ads:lire', 'ads:ecrire', 'gtm:ecrire', 'corpus:ecrire', 'contenus:ecrire']);
+    expect(serveur.scopes_supported).toEqual(['ads:lire', 'ads:ecrire', 'gtm:ecrire', 'corpus:ecrire', 'contenus:ecrire', 'ia:appeler']);
     const ressource = await (await appeler(env, '/.well-known/oauth-protected-resource/mcp')).json() as any;
     expect(ressource.scopes_supported).toBeUndefined();
   });

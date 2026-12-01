@@ -109,6 +109,7 @@ describe('époque moderne (2026-07-28)', () => {
     // Les outils d'écriture des contenus y sont tous nommés, les deux du 07/11/2026 compris.
     expect(result.instructions).toMatch(/contenus_deplacer \(changer un contenu de série/);
     expect(result.instructions).toMatch(/series_reordonner \(l'ordre complet d'une série\)/);
+    expect(result.instructions).toMatch(/ia_modeles_lister.*ia_demander/);
   });
 
   it('tools/list publie les outils de lecture puis d’écriture, sans dialecte explicite', async () => {
@@ -131,6 +132,7 @@ describe('époque moderne (2026-07-28)', () => {
         'corpus_index', 'corpus_lire', 'corpus_contexte', 'corpus_modifier', 'corpus_decision_ajouter', 'corpus_deployer',
         'contenus_lister', 'contenus_lire', 'series_lister', 'contenus_creer', 'contenus_modifier', 'contenus_brouillon_ecrire',
         'series_regrouper', 'contenus_deplacer', 'series_reordonner',
+        'ia_modeles_lister', 'ia_demander',
       ]);
     // Destructeurs (décision du 09/11/2026) : ce qui lève une exclusion ou retire un élément d'une annonce, ce qui rouvre une
     // dépense, et ce qui peut effacer un texte ou une valeur. Claude demande à chaque appel.
@@ -143,7 +145,7 @@ describe('époque moderne (2026-07-28)', () => {
       expect(outil.inputSchema.$schema).toBeUndefined();
       expect(outil.annotations.readOnlyHint, outil.name)
         .toBe(['ads_lister_comptes', 'ads_requete', 'gtm_conteneur', 'gtm_lire', 'gtm_verifier_conversions', 'corpus_index', 'corpus_lire', 'corpus_contexte',
-          'contenus_lister', 'contenus_lire', 'series_lister'].includes(outil.name));
+          'contenus_lister', 'contenus_lire', 'series_lister', 'ia_modeles_lister'].includes(outil.name));
       expect(outil.annotations.destructiveHint, outil.name).toBe(retraits.includes(outil.name));
     }
     // Les info-bulles (06/10/2026) : le nom de l'interface française, et l'ancien, `accroches`, accepté pendant la transition.

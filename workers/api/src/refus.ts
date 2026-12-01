@@ -17,7 +17,7 @@
  * confondre, c'est perdre le seul indicateur qui devrait réveiller quelqu'un.
  */
 export class Refus extends Error {
-    constructor(message: string, readonly status: 400 | 402 | 403 | 404 | 409 = 400) {
+    constructor(message: string, readonly status: 400 | 402 | 403 | 404 | 409 | 429 = 400) {
         super(message);
         this.name = 'Refus';
     }

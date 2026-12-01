@@ -1,5 +1,5 @@
 /**
- * Les quatre domaines du serveur — la seule déclaration qui dise à quoi un
+ * Les cinq domaines du serveur — la seule déclaration qui dise à quoi un
  * outil touche.
  *
  * Deux interfaces la lisent, et c'est pour ça qu'elle est seule : la page de
@@ -17,7 +17,7 @@
  * qu'ils concordent — un conseil qui nomme une case absente de la page ne
  * sert à rien.
  */
-import { SCOPE_CONTENUS, SCOPE_CORPUS, SCOPE_ECRITURE, SCOPE_TAG_MANAGER } from './ecriture';
+import { SCOPE_CONTENUS, SCOPE_CORPUS, SCOPE_ECRITURE, SCOPE_IA, SCOPE_TAG_MANAGER } from './ecriture';
 
 export type Domaine = {
   /** Le préfixe des titres d'outils. Court : l'app l'affiche dans une liste étroite. */
@@ -88,6 +88,20 @@ export const DOMAINES = {
         'créer une idée, modifier la fiche d\'un contenu, écrire son brouillon, regrouper des idées en série, déplacer un ' +
         'contenu d\'une série à l\'autre, réordonner une série. Ces écritures partent directement ; un brouillon se signe ' +
         '« Claude (MCP) » et s\'annule dans l\'éditeur.',
+    },
+  },
+  ia: {
+    nom: 'Modèles IA',
+    intitule: 'Les modèles d\'IA de la console',
+    lecture: 'Lister les modèles de texte réglés dans la console, et ce que les appels de Claude ont consommé sur 24 heures.',
+    ecriture: {
+      scope: SCOPE_IA,
+      champ: 'ia',
+      libelle: 'Interroger les modèles',
+      detail:
+        'envoyer une demande à un modèle du catalogue de la console — un deuxième avis, une relecture —, avec les clés ' +
+        'qu\'elle garde et qui n\'en sortent jamais. Chaque appel dépense des crédits chez le fournisseur : la console le ' +
+        'mesure, et le plafonne sur 24 heures.',
     },
   },
 } as const satisfies Record<string, Domaine>;
