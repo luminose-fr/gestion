@@ -81,7 +81,10 @@ export const preparerPaiement = async (env: Env, db: D1Database, p: APayer, main
   }
   const objet = p.seanceId ? `seance:${p.seanceId}` : `inscription:${p.inscriptionId}`;
   if (!client) {
-    client = await creerClientStancer(cx, { nom: p.nom.slice(0, 170), email, reference: (p.clientId ?? objet).slice(0, 64) });
+    // `external_id` : un identifiant nu, 36 caractères au plus — au-delà, Stancer refuse (422,
+    // vu en recette le 02/12/2026 avec « inscription:<uuid> »).
+    const reference = (p.clientId ?? p.seanceId ?? p.inscriptionId ?? '').slice(0, 36);
+    client = await creerClientStancer(cx, { nom: p.nom.slice(0, 170), email, reference });
   }
   const pi = await creerPaiementStancer(cx, {
     montantCentimes: p.montantCentimes, description: p.description.slice(0, 200), commande: p.commande.slice(0, 36),
@@ -229,9 +232,16 @@ export const relancerLesVerifications = async (env: Env, maintenant: number, lim
   const payees: string[] = [];
   let relues = 0;
   for (const t of results as { id: string; reference: string; seance_id: string | null }[]) {
-    const r = await verifierPaiement(env, db, t, maintenant);
-    relues += 1;
-    if (r.seancePayee) payees.push(r.seancePayee);
+    try {
+      const r = await verifierPaiement(env, db, t, maintenant);
+      relues += 1;
+      if (r.seancePayee) payees.push(r.seancePayee);
+    } catch {
+      // Une tentative illisible (créée avec une autre clé, effacée chez Stancer…) n'empêche pas
+      // de relire les autres ; elle est notée vérifiée, pour ne pas revenir en tête à chaque passage.
+      await db.prepare('UPDATE paiements SET verifie_le = ?2 WHERE id = ?1').bind(t.id, maintenant).run();
+      console.warn('incident: verification_stancer');
+    }
   }
   return { relues, payees };
 };

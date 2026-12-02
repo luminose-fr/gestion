@@ -312,6 +312,8 @@ describe('s’inscrire à un stage — POST /v1/inscriptions', () => {
     expect((await envoyer('/v1/inscriptions', inscription())).corps.ok).toBe(true);
     expect(compter(base, 'inscriptions', 'client_id IS NULL')).toBe(1);
     expect(compter(base, 'alertes', "sorte = 'a_rapprocher' AND objet_type = 'inscription'")).toBe(1);
+    // Sans fiche, le client Stancer porte l'identifiant de l'inscription — nu : Stancer refuse au-delà de 36 caractères.
+    for (const a of appels.filter((x) => x.url.endsWith('/v2/customers/'))) expect(a.corps.external_id.length).toBeLessThanOrEqual(36);
   });
 
   it('un stage gratuit : confirmé d’emblée, sans Stancer ; un évènement inconnu : `invalide`', async () => {
