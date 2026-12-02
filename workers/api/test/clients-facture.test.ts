@@ -111,6 +111,32 @@ describe('la facture brouillon d’une séance', () => {
     expect(((await (await appeler('GET', '/api/seances/s-1')).json()) as any).facture.etat).toBe('creee');
   });
 
+  it('un client Qonto retrouvé sans adresse reçoit celle de la fiche avant la facture ; une adresse connue de Qonto ne bouge pas', async () => {
+    await base.prepare("UPDATE clients SET adresse = '1 rue des Lilas', code_postal = '75011', ville = 'Paris', pays = 'FR' WHERE id = 'client-a'").run();
+    reponses['GET /v2/clients'] = () => json({ clients: [{ id: 'qc-ancien', billing_address: null }] });
+    reponses['PATCH /v2/clients/:id'] = () => json({ client: { id: 'qc-ancien' } });
+    await seance('s-1');
+    expect((await appeler('POST', '/api/seances/s-1/facture')).status).toBe(200);
+    const patch = appels.findIndex((a) => a.methode === 'PATCH');
+    expect(appels[patch].url).toContain('/v2/clients/qc-ancien');
+    expect(appels[patch].corps).toEqual({ billing_address: { street_address: '1 rue des Lilas', zip_code: '75011', city: 'Paris', country_code: 'FR' } });
+    expect(patch).toBeLessThan(appels.findIndex((a) => a.url.endsWith('/v2/client_invoices')));
+
+    appels = [];
+    reponses['GET /v2/clients'] = () => json({ clients: [{ id: 'qc-ancien', billing_address: { street_address: '9 rue Autre', zip_code: '31000', city: 'Toulouse' } }] });
+    await seance('s-2');
+    await base.prepare("UPDATE clients SET qonto_client_id = NULL WHERE id = 'client-a'").run();
+    expect((await appeler('POST', '/api/seances/s-2/facture')).status).toBe(200);
+    expect(appels.some((a) => a.methode === 'PATCH')).toBe(false);
+  });
+
+  it('un client Qonto sans adresse, une fiche sans adresse : rien à transmettre', async () => {
+    reponses['GET /v2/clients'] = () => json({ clients: [{ id: 'qc-ancien' }] });
+    await seance('s-1');
+    expect((await appeler('POST', '/api/seances/s-1/facture')).status).toBe(200);
+    expect(appels.some((a) => a.methode === 'PATCH')).toBe(false);
+  });
+
   it('reprend le client Qonto que la fiche connaît, s’il existe encore', async () => {
     await base.prepare("UPDATE clients SET qonto_client_id = 'qc-connu' WHERE id = 'client-a'").run();
     reponses['GET /v2/clients/:id'] = () => json({ client: { id: 'qc-connu' } });

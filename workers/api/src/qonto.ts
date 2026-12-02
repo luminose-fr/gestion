@@ -51,14 +51,14 @@ export const connexionQonto = (env: Env, cle: string | null): Connexion => {
   return { base: QONTO_BAC_A_SABLE, entetes: { ...entetes, 'X-Qonto-Staging-Token': jeton }, bacASable: true };
 };
 
-type Etape = 'organisation' | 'client_lu' | 'client_cherche' | 'client_cree' | 'facture';
+type Etape = 'organisation' | 'client_lu' | 'client_cherche' | 'client_cree' | 'client_adresse' | 'facture';
 
 /**
  * Un appel. 401 et 403 : la clé, que Florent peut corriger. 422 : ce que Qonto
  * reproche, rendu à Florent (un refus ne se journalise pas). Le reste est une
  * panne. `null` pour un 404, que l'appelant sait traiter.
  */
-const appeler = async <T>(cx: Connexion, etape: Etape, methode: 'GET' | 'POST', chemin: string, corps?: unknown): Promise<T | null> => {
+const appeler = async <T>(cx: Connexion, etape: Etape, methode: 'GET' | 'POST' | 'PATCH', chemin: string, corps?: unknown): Promise<T | null> => {
   let res: Response;
   try {
     res = await fetch(`${cx.base}${chemin}`, {
@@ -161,20 +161,48 @@ export const corpsClient = (p: Personne) => {
   };
 };
 
+type ClientLu = { id?: string; billing_address?: { street_address?: string | null; zip_code?: string | null; city?: string | null } | null };
+
+/** Un client Qonto sans adresse de facturation : Qonto refuse alors sa facture (vu en recette le 02/12/2026). */
+const sansAdresse = (c: ClientLu) => {
+  const a = c.billing_address;
+  return !a || !(a.street_address?.trim() || a.zip_code?.trim() || a.city?.trim());
+};
+
+/**
+ * Un client retrouvé (par la fiche, ou par son e-mail) qui n'a pas d'adresse
+ * de facturation reçoit celle de la fiche, si elle en a une, avant toute
+ * facture : sans elle, Qonto refuse la facture. Une adresse déjà connue de
+ * Qonto n'est jamais remplacée — c'est peut-être Florent qui l'a corrigée là-bas.
+ */
+const completerAdresse = async (cx: Connexion, c: ClientLu, p: Personne) => {
+  if (!c.id || !sansAdresse(c)) return;
+  const adresse = (corpsClient(p) as { billing_address?: unknown }).billing_address;
+  if (!adresse) return;
+  await appeler(cx, 'client_adresse', 'PATCH', `/v2/clients/${encodeURIComponent(c.id)}`, { billing_address: adresse });
+};
+
 /**
  * Le client Qonto : celui que la fiche connaît s'il existe encore, sinon celui
  * de même adresse e-mail, sinon un nouveau. Deux appels au plus avant la
- * création. `nouveau` : l'identifiant est à ranger sur la fiche.
+ * création, et un de plus pour compléter l'adresse d'un client retrouvé qui
+ * n'en a pas. `nouveau` : l'identifiant est à ranger sur la fiche.
  */
 export const clientQonto = async (cx: Connexion, connu: string | null, p: Personne): Promise<{ id: string; nouveau: boolean }> => {
   if (connu) {
-    const lu = await appeler<{ client?: { id?: string } }>(cx, 'client_lu', 'GET', `/v2/clients/${encodeURIComponent(connu)}`);
-    if (lu?.client?.id) return { id: lu.client.id, nouveau: false };
+    const lu = await appeler<{ client?: ClientLu }>(cx, 'client_lu', 'GET', `/v2/clients/${encodeURIComponent(connu)}`);
+    if (lu?.client?.id) {
+      await completerAdresse(cx, lu.client, p);
+      return { id: lu.client.id, nouveau: false };
+    }
   }
   if (p.email) {
-    const trouves = await appeler<{ clients?: { id: string }[] }>(cx, 'client_cherche', 'GET', `/v2/clients?filter[email]=${encodeURIComponent(p.email)}`);
-    const id = trouves?.clients?.[0]?.id;
-    if (id) return { id, nouveau: true };
+    const trouves = await appeler<{ clients?: ClientLu[] }>(cx, 'client_cherche', 'GET', `/v2/clients?filter[email]=${encodeURIComponent(p.email)}`);
+    const trouve = trouves?.clients?.[0];
+    if (trouve?.id) {
+      await completerAdresse(cx, trouve, p);
+      return { id: trouve.id, nouveau: true };
+    }
   }
   const cree = await appeler<{ client?: { id?: string } }>(cx, 'client_cree', 'POST', '/v2/clients', corpsClient(p));
   if (!cree?.client?.id) throw new Error('qonto_client_cree_sans_id');

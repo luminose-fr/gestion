@@ -3907,7 +3907,10 @@ prestation datée dans le futur) : le paiement est enregistré tout de suite, et
 `facture.qonto.creer` (objet : la séance, clé `facture:seance:<séance>`) attend la fin de la
 séance ; le passage planifié le traite, deux par passage (`facturerLesSeancesPassees`). Déjà
 facturée par le bouton : `fait`. Un refus de Qonto ne se représente pas : `echec`, une alerte, et
-Florent la crée à la main ; une panne se représente, cinq fois au plus. Une inscription payée en ligne passe
+Florent la crée à la main ; une panne se représente, cinq fois au plus. **Qonto refuse la facture
+d'un client sans adresse de facturation** (vu en recette le 02/12/2026) : un client Qonto retrouvé
+— par la fiche ou par son e-mail — qui n'en a pas reçoit celle de la fiche avant la facture
+(`PATCH /v2/clients/:id`) ; une adresse que Qonto connaît déjà n'est jamais remplacée. Une inscription payée en ligne passe
 « payée » et reçoit `inscription_confirmation`. Florent est prévenu (alerte `alerte_paiement`,
 §14.6.4).
 
