@@ -42,7 +42,11 @@ export type Executer = (args: string[]) => { ok: boolean; sortie: string };
 /** wrangler, depuis workers/api, sans réseau. */
 export const wranglerLocal: Executer = (args) => {
   if (args.includes('--remote')) throw new Error('Refusé : l’import ne vise jamais une base distante.');
-  const r = spawnSync('npx', ['wrangler', ...args], { cwd: DOSSIER_API, encoding: 'utf8', env: environnementSansReseau() });
+  // Les notes des séances pèsent des mégaoctets : au-delà du tampon par défaut de
+  // spawnSync (1 Mio), la sortie est coupée et la lecture échoue (premier import réel, 02/12/2026).
+  const r = spawnSync('npx', ['wrangler', ...args], {
+    cwd: DOSSIER_API, encoding: 'utf8', env: environnementSansReseau(), maxBuffer: 512 * 1024 * 1024,
+  });
   return { ok: r.status === 0, sortie: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 

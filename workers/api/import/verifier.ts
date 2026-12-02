@@ -6,7 +6,7 @@
  * valeurs**, qui sont des données réelles.
  *
  * S'y ajoutent les valeurs recalculées, comparées à celles que Notion calcule :
- * le nombre de séances non annulées par fiche (l'agrégat « Nombre de
+ * le nombre de titres de séance distincts par fiche (l'agrégat « Nombre de
  * séances »), les places libres par évènement (la formule « Places libres »),
  * le nombre de fiches reçues par professionnel (« Clients reçus »).
  */
@@ -60,8 +60,11 @@ export const comparer = (
   for (const p of exp.bases.clients.pages) {
     const notion = lc(p, 'Nombre de séances') as number | null;
     if (notion === null) continue;
-    const enBase = base.seances.filter((s) => s.client_id === p.id && s.statut !== 'annulee').length;
-    if (enBase !== notion) ecarts.push({ table: 'clients', id: p.id, champ: '(nombre de séances non annulées ≠ Notion)' });
+    // L'agrégat de Notion compte les TITRES DISTINCTS des séances liées, tous statuts
+    // (fonction « unique » sur Name) — relevé au premier export réel, 02/12/2026 :
+    // deux « Séance 3 » comptent pour une, une séance annulée compte.
+    const enBase = new Set(base.seances.filter((s) => s.client_id === p.id).map((s) => s.libelle_importe ?? '')).size;
+    if (enBase !== notion) ecarts.push({ table: 'clients', id: p.id, champ: '(nombre de séances ≠ Notion)' });
   }
   const le = lecteur(exp, 'evenements');
   for (const p of exp.bases.evenements.pages) {

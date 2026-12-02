@@ -130,7 +130,7 @@ export const exportFictif = (): Export => ({
           'Phone': p.tel('+33 6 39 98 00 01'), 'Pays': p.choix('France - FR'), 'Origine': p.choix('Internet'),
           'Date de naissance': p.date('1988-04-12'), 'Via professionnel': p.relation(['pro-cabinet']), 'Couple': p.relation(['c-paul']),
           'Personne de confiance - Prénom': p.texte('Personne'), 'Personne de confiance - Téléphone': p.tel('+33 6 39 98 00 60'),
-          'Nombre de séances': p.agregat(1), 'Propriété ajoutée': p.texte('Texte d’essai'),
+          'Nombre de séances': p.agregat(2), 'Propriété ajoutée': p.texte('Texte d’essai'),
         }, [
           bloc('b-e1', 'paragraph', 'Texte d’essai — première note.'),
           bloc('b-e2', 'paragraph', 'Questionnaire de santé (PDF)', { lien: DRIVE_1, le: '2026-02-10T08:00:00.000Z' }),
