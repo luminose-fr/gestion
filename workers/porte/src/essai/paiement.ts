@@ -137,7 +137,7 @@ export const SCRIPT_PAIEMENT = String.raw`
 
   const seance = async () => {
     $('seance').hidden = false;
-    if (retour === 'stancer') return verifierSeance();
+    if (retour === 'stancer') { $('seance').scrollIntoView(); return verifierSeance(); }
     dire('seance-etat', 'Préparation du paiement…');
     for (let i = 0; i < 3; i++) {
       const r = await appeler('/v1/paiement-seance', { jeton });
@@ -199,7 +199,7 @@ export const SCRIPT_PAIEMENT = String.raw`
   if (retour === 'stancer' && window.top !== window.self) { window.top.location.href = location.href; return; }
 
   if (jeton) seance();
-  else if (reference && retour === 'stancer') verifierInscription();
+  else if (reference && retour === 'stancer') { $('stage').scrollIntoView(); verifierInscription(); }
 })();
 `;
 
