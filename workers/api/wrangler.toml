@@ -86,6 +86,17 @@ database_id = "e9327701-3b46-4f85-9e3f-513df1488118"
 [triggers]
 crons = ["17 5 * * *"]
 
+# Les changements poussés à l'app Mac (SPEC §17.5), en production depuis le
+# 02/12/2026 (Florent : « l'app reliée à la production »). Un Durable Object sur
+# SQLite, le seul que le plan gratuit permet.
+[[durable_objects.bindings]]
+name = "CHANGEMENTS"
+class_name = "Changements"
+
+[[migrations]]
+tag = "v1-changements"
+new_sqlite_classes = ["Changements"]
+
 # ═════════════════════════════════════════════════════════════════════════════
 # Les environnements (SPEC §14.8). Tout ce qui suit reste APRÈS la racine : en
 # TOML, une clé écrite sous un en-tête appartient à cette section.
@@ -159,8 +170,7 @@ migrations_dir = "migrations-clients"
 # Les identifiants sont FICTIFS, et c'est voulu : une commande lancée par erreur
 # avec `--env local --remote` ne trouve aucune base, au lieu de trouver celle de
 # la production. Ils ne servent qu'à nommer les fichiers de .wrangler/state.
-# Les changements poussés à l'app Mac (SPEC §17.5) : un Durable Object sur SQLite,
-# le seul que le plan gratuit permet. La production n'en a pas encore (§17.4, M4).
+# Les changements poussés à l'app Mac (SPEC §17.5), comme en production.
 [[env.recette.durable_objects.bindings]]
 name = "CHANGEMENTS"
 class_name = "Changements"

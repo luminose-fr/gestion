@@ -4832,7 +4832,10 @@ sur Safari.
    chemin de code propre à l'app, hormis sa page de connexion (§17.2).
 2. **Elle se construit sur le Mac** (`LuminoseApp/construire.sh`), à côté de ce dépôt dont elle
    embarque `apps/manager/dist`. L'interface, elle, se construit sur la VM (`--interface`).
-3. **La recette seule** jusqu'à l'étape M4 (§17.4).
+3. **La production** depuis le 02/12/2026 (Florent : « Il faudrait que l'app soit reliée à la
+   production. Je n'ai pas d'intérêt à l'utiliser en recette. ») ; une construction de recette
+   reste possible pour les essais (`LUMINOSE_ENV=recette`). Tant que la base des clients n'est
+   pas reliée en production (S4), l'app y montre l'éditorial, et la pratique le dit.
 4. **Elle se met à jour seule**, sur chaque Mac où elle est installée (Florent, 01/12/2026 :
    « je vais mettre à jour l'app alors qu'elle sera installée sur mes 2 Macs »). `publier.sh`
    construit, signe et met en ligne une version sur Cloudflare Pages (`luminose-app.pages.dev`,
@@ -4924,7 +4927,7 @@ sur Safari.
    (gardées chiffrées dans la copie), et le détail des séances et des fiches qu'ils nomment, quatre
    appels à la fois au plus. Quand une famille bouge, elle relit ce qu'elle en avait **avant**
    de prévenir la page. Les recherches de personnes, en POST (§15.2, règle 3), restent en ligne.
-6. **Facultatif** : sans la liaison `CHANGEMENTS` (la production, jusqu'à M4), rien n'est signalé,
+6. **Facultatif** : sans la liaison `CHANGEMENTS` (posée en production le 02/12/2026), rien n'est signalé,
    l'abonnement répond 409, et l'app relit au réseau comme avant.
 
 ## Annexe A — Schéma D1
