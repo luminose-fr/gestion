@@ -101,12 +101,8 @@ const STYLE = `
 /** Une valeur dans un script : encodée en JSON, `<` neutralisé — jamais du HTML ni du JS brut. */
 const enJs = (v: unknown) => JSON.stringify(v ?? null).replace(/</g, '\\u003c');
 
-/**
- * La page, pour une porte donnée. L'origine est encodée en JSON : jamais du HTML ni du JS brut.
- * `cleStripe` : la clé PUBLIQUE de test de Stripe (§14.6.6) ; absente, le parcours du stage
- * s'arrête avant la carte.
- */
-export const pageDEssai = (originePorte: string, cleStripe?: string): string => `<!doctype html>
+/** La page, pour une porte donnée. L'origine est encodée en JSON : jamais du HTML ni du JS brut. */
+export const pageDEssai = (originePorte: string): string => `<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -114,7 +110,6 @@ export const pageDEssai = (originePorte: string, cleStripe?: string): string => 
 <meta name="robots" content="noindex, nofollow">
 <title>Page d’essai — recette</title>
 <style>${STYLE}</style>
-${cleStripe ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
 </head>
 <body>
 <p class="bandeau">Page d’essai — recette. Données fictives seulement.</p>
@@ -148,7 +143,7 @@ ${cleStripe ? '<script src="https://js.stripe.com/v3/"></script>' : ''}
 <h2>Réponse brute</h2>
 <pre id="brut">—</pre>
 ${SECTION_PAIEMENT}
-<script>${SCRIPT_PAIEMENT.replace('__PORTE__', enJs(originePorte)).replace('__STRIPE__', enJs(cleStripe ?? null))}</script>
+<script>${SCRIPT_PAIEMENT.replace('__PORTE__', enJs(originePorte))}</script>
 <script>${SCRIPT.replace('__PORTE__', enJs(originePorte))}</script>
 </body>
 </html>
@@ -159,18 +154,18 @@ ${SECTION_PAIEMENT}
  * page ne peut rien envoyer ailleurs, ni être encadrée, ni soumettre un
  * formulaire classique.
  */
-export const entetesDeLaPage = (originePorte: string, stripe = false): Record<string, string> => ({
+export const entetesDeLaPage = (originePorte: string): Record<string, string> => ({
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': [
     "default-src 'none'",
-    // Stripe.js et ses cadres, pour le parcours du stage (§14.6.6) — et rien d'autre.
-    `script-src 'unsafe-inline'${stripe ? ' https://js.stripe.com' : ''}`,
+    "script-src 'unsafe-inline'",
     "style-src 'unsafe-inline'",
-    `connect-src ${originePorte}${stripe ? ' https://api.stripe.com' : ''}`,
-    ...(stripe ? ['frame-src https://js.stripe.com https://hooks.stripe.com', 'img-src https://*.stripe.com'] : []),
+    `connect-src ${originePorte}`,
+    // La page de paiement de Stancer, dans la page (§14.6.6, v3.11) — et rien d'autre.
+    'frame-src https://payment.stancer.com',
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",

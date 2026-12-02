@@ -9,13 +9,13 @@ import {
   questionnaire, confirmation, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
   lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter, contactBrevo,
   dateAvecDecalage, dateSansHeure, cle,
-  inscription, adressePaiementSeance, paiementSeance, paiementStancerCreer, paiementStancerVerifier, reponseInscription, reponsePaiementSeance,
+  inscription, adressePaiementSeance, paiementSeance, reponseInscription, reponsePaiementSeance,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
 const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo,
-  inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance, 'paiement-stancer-creer': paiementStancerCreer, 'paiement-stancer-verifier': paiementStancerVerifier } as const;
+  inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));
@@ -185,11 +185,11 @@ describe('payer (SPEC §14.6.6) : le montant ne vient jamais du navigateur', () 
     expect(inscription.safeParse({ ...insc(), questionnaire: { version: 'suivi' } }).success).toBe(false);
   });
 
-  it('la réponse d’une inscription : un secret de Stripe bien formé, une échéance, un montant', () => {
+  it('la réponse d’une inscription : une adresse de paiement https, une échéance, un montant', () => {
     const ok = { ok: true, inscription: 'r7m2xQ9pL4kT8vZ2', montant_centimes: 16000, retenue_jusqua: '2026-12-01T15:10:00+01:00',
-      paiement: { mode: 'carte', secret_stripe: 'pi_3Abc_secret_Xyz' } };
+      paiement: { mode: 'carte', url_paiement: 'https://payment.stancer.com/payment_intents/pi_1' } };
     expect(reponseInscription.safeParse(ok).success).toBe(true);
-    expect(reponseInscription.safeParse({ ...ok, paiement: { mode: 'carte', secret_stripe: 'sk_test_x' } }).success).toBe(false);
+    expect(reponseInscription.safeParse({ ...ok, paiement: { mode: 'carte', url_paiement: 'http://x.example.org' } }).success).toBe(false);
     expect(reponseInscription.safeParse({ ...ok, nom: 'Martin' }).success).toBe(false);
   });
 

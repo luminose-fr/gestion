@@ -17,7 +17,7 @@ import { purgerLesCommandes } from './commandes';
 import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
 import { reprendreLesAgendas } from './agenda-seances';
-import { remettreOrdresStancer, relancerLesVerifications, facturerLesSeancesPassees } from './stancer';
+import { relancerLesVerifications, facturerLesSeancesPassees, facturerApresPaiement } from './stancer';
 import { rendreLesPlaces } from './portes/inscription';
 
 /** Combien de fiches un passage reprend au plus : un lot chacune. */
@@ -76,9 +76,10 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     console.error('incident: passage_places');
   }
   try {
-    await relancerLesVerifications(env, maintenant);
-    const r = await remettreOrdresStancer(env, maintenant);
-    bilan.paiements = r.remis + r.annules + r.enEchec + await facturerLesSeancesPassees(env, maintenant);
+    const r = await relancerLesVerifications(env, maintenant);
+    // Une séance payée trouvée par le filet : sa facture, comme au retour de la page.
+    for (const seanceId of r.payees) await facturerApresPaiement(env, db, seanceId);
+    bilan.paiements = r.payees.length + await facturerLesSeancesPassees(env, maintenant);
   } catch {
     console.error('incident: passage_paiements');
   }

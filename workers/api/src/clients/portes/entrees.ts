@@ -20,7 +20,7 @@ import type {
 } from '@luminose/contrat';
 import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
-import { confirmation, annonceStripe } from './service';
+import { confirmation } from './service';
 import { inscrire, etatInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
@@ -155,19 +155,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
 export class PorteService extends WorkerEntrypoint<Env> implements ContratService {
   async confirmation(autorisation: string | null, envoi: unknown): Promise<Reponse | AutorisationRefusee> {
     try {
-      const reponse = await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now(),
-        (travail) => this.ctx.waitUntil(travail));
-      signaler(this.env, this.ctx, FAMILLES_DU_SITE);
-      return reponse;
-    } catch (erreur) {
-      return panne(erreur);
-    }
-  }
-
-  /** Une annonce de Stripe : la signature se vérifie ici, dans gestion, jamais dans la porte (§14.3). */
-  async stripe(signature: string | null, corps: string): Promise<Reponse | AutorisationRefusee> {
-    try {
-      const reponse = await annonceStripe(this.env, typeof signature === 'string' ? signature : null, typeof corps === 'string' ? corps : '', Date.now());
+      const reponse = await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now());
       signaler(this.env, this.ctx, FAMILLES_DU_SITE);
       return reponse;
     } catch (erreur) {

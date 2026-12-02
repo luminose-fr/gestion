@@ -14,7 +14,7 @@ import { CONFIGURABLE_ACTIONS, FAMILLES_MODELE, sortieDeFamille } from '@luminos
 import { SetProviderKeySchema, SetActionModelSchema, EtatDeVueSchema, VUES, PoseSchema, SURFACES } from '@luminose/shared';
 import type { Env } from '../env';
 import { now } from '../db';
-import { connexionStripe } from '../stripe';
+import { connexionStancer } from '../stancer-api';
 import { readEnvKey, settingKeyFor, settingKeyForAction, settingKeyForFamille, settingKeyForVue, vueFromSettingKey, VUE_PATTERN, settingKeyForPose, poseFromSettingKey, POSE_PATTERN, fingerprint } from '../keys';
 
 export const settings = new Hono<{ Bindings: Env }>();
@@ -26,18 +26,17 @@ const LABELS: Record<string, string> = {
   openrouter: 'OpenRouter',
   anthropic: 'Anthropic (Claude en direct)',
   qonto: 'Qonto (factures)',
-  stripe: 'Stripe (paiement des stages)',
-  stripe_webhook: 'Stripe (secret du webhook)',
+  stancer: 'Stancer (paiements en ligne)',
 };
 
 /**
  * Les services qui ne sont pas des modèles mais dont la clé se pose au même
  * endroit, avec la même règle du sens unique : Qonto, pour les factures
  * brouillon des séances (29/11/2026). Ils n'apparaissent dans aucun choix de
- * modèle — le drapeau `service` le dit au front. Stripe s'y ajoute le
- * 01/12/2026 (SPEC §14.6.6) : la clé secrète et le secret du webhook.
+ * modèle — le drapeau `service` le dit au front. Stancer s'y ajoute le
+ * 02/12/2026 (SPEC §14.6.6) : sa clé secrète, pour les séances et les stages.
  */
-const SERVICES = ['qonto', 'stripe', 'stripe_webhook'];
+const SERVICES = ['qonto', 'stancer'];
 const CONNUS = [...PROVIDER_IDS, ...SERVICES];
 
 /**
@@ -82,9 +81,9 @@ settings.put('/providers/:id', async (c) => {
   }
 
   const { apiKey } = SetProviderKeySchema.parse(await c.req.json());
-  // Une clé de Stripe dit son mode : on la refuse tout de suite si ce n'est pas
+  // Une clé de Stancer dit son mode : on la refuse tout de suite si ce n'est pas
   // celui de l'environnement, plutôt qu'au premier paiement d'une personne.
-  if (id === 'stripe') connexionStripe(c.env, apiKey);
+  if (id === 'stancer') connexionStancer(c.env, apiKey);
   const ts = now();
 
   await c.env.DB.prepare(

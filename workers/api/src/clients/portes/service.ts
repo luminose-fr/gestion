@@ -19,7 +19,6 @@ import { secretDesPortes } from '../jetons';
 import { decisionCommande, empreinteDe } from '../commandes';
 import { ouvrirAlerte } from '../alertes';
 import { newId } from '../../db';
-import { appliquerResultatStancer, facturerApresPaiement } from '../stancer';
 
 const REFUSEE: AutorisationRefusee = { autorisation: 'refusee' };
 const encodeur = new TextEncoder();
@@ -62,8 +61,6 @@ export const confirmation = async (
   autorisation: string | null,
   envoi: unknown,
   maintenant: number,
-  /** Ce qui peut attendre après la réponse (`waitUntil`) : la facture d'une séance payée. */
-  differer: (travail: Promise<void>) => void = () => {},
 ): Promise<Reponse | AutorisationRefusee> => {
   if (!(await autoriseParMake(env, autorisation))) return REFUSEE;
   const v = valider(schemaConfirmation, envoi);
@@ -89,12 +86,7 @@ export const confirmation = async (
     ouvrirAlerte(db, { sorte: 'message_echec', ...objet }, maintenant,
       "EXISTS (SELECT 1 FROM ordres WHERE id = ?4 AND etat = 'echec' AND termine_le = ?5)"),
   ]);
-  if (passage.meta.changes === 1) {
-    // Un ordre de paiement Stancer : ce que Make a rendu se range, ou confirme le paiement (§14.6.6).
-    const { seancePayee } = await appliquerResultatStancer(env, db, c.ordre, maintenant);
-    if (seancePayee) differer(facturerApresPaiement(env, db, seancePayee));
-    return OK;
-  }
+  if (passage.meta.changes === 1) return OK;
 
   const ordre = await db.prepare('SELECT etat FROM ordres WHERE id = ?1').bind(c.ordre).first<{ etat: string }>();
   if (ordre?.etat === c.issue) return OK;
@@ -105,4 +97,3 @@ export const confirmation = async (
   return invalide(['ordre']);
 };
 
-export { annonceStripe } from './inscription';

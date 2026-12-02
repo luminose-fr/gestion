@@ -198,35 +198,32 @@ export type Env = {
   QONTO_IBAN?: string;
 
   /**
-   * Stripe, pour le paiement d'un stage (SPEC §14.6.6) : la clé secrète et le
-   * secret de signature du webhook. Ils se posent de préférence dans Réglages →
-   * Connexions (`stripe`, `stripe_webhook`) ; ces variables n'en sont que le
-   * repli. Hors production, une clé de test et elle seule (stripe.ts).
+   * Stancer, pour le paiement d'une séance et d'un stage (SPEC §14.6.6, v3.11) :
+   * sa clé SECRÈTE (`stest_…` hors production, `sprod_…` en production). Elle
+   * se pose de préférence dans Réglages → Connexions (`stancer`) ; cette
+   * variable n'en est que le repli.
    *
-   * FACULTATIFS : sans clé, l'inscription par carte est une panne pour la page
-   * (le site affiche le téléphone de Florent) et rien d'autre ne casse.
+   * FACULTATIVE : sans clé, payer en ligne est une panne pour la page (le site
+   * affiche le téléphone de Florent), et rien d'autre ne casse.
    */
-  STRIPE_CLE?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
+  STANCER_CLE?: string;
 
   /**
-   * La page de paiement du site (SPEC §14.6.6) : celle du lien de paiement
-   * d'une séance (`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où Stancer et
-   * Stripe ramènent la personne. En recette, la page d'essai ; en production,
-   * celle du site. ABSENTE : aucun lien de paiement ne se fabrique — le bouton
-   * de la séance le dit, et `{{lien_paiement}}` reste vide.
+   * La page de paiement d'une séance (SPEC §14.6.6) : celle du lien
+   * (`<PAGE_PAIEMENT>#paiement=<jeton>`), et celle où Stancer ramène la
+   * personne. En recette, la page d'essai ; en production, celle du site.
+   * ABSENTE : aucun lien de paiement ne se fabrique — le bouton de la séance
+   * le dit, et `{{lien_paiement}}` reste vide.
    */
   PAGE_PAIEMENT?: string;
 
   /**
-   * Les webhooks Make des ordres `paiement.stancer.creer` et
-   * `paiement.stancer.verifier` (contrat §4.1) : Make crée le paiement chez
-   * Stancer, ou en relit l'état, et confirme à la porte de service avec le
-   * résultat. FACULTATIFS : absents, l'ordre reste `prevu` et la page de
-   * paiement attend (`en_preparation`).
+   * La page d'inscription à un stage, où Stancer ramène la personne après le
+   * paiement (`<PAGE_INSCRIPTION>?retour=stancer#inscription=<référence>`). En
+   * recette, la page d'essai ; en production, l'étape 2 du site. ABSENTE :
+   * s'inscrire à un stage payant est une panne pour la page.
    */
-  MAKE_WEBHOOK_PAIEMENT_STANCER_CREER?: string;
-  MAKE_WEBHOOK_PAIEMENT_STANCER_VERIFIER?: string;
+  PAGE_INSCRIPTION?: string;
 };
 
 /** Qui appelle : la console, par son jeton de session, ou le serveur MCP, par le sien. */

@@ -59,8 +59,7 @@ const ENV_VARS: Record<string, keyof Env> = {
   openrouter: 'OPENROUTER_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
   qonto: 'QONTO_CLE',
-  stripe: 'STRIPE_CLE',
-  stripe_webhook: 'STRIPE_WEBHOOK_SECRET',
+  stancer: 'STANCER_CLE',
 };
 
 const clean = (value: unknown): string | null => {

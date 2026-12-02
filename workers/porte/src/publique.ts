@@ -95,7 +95,7 @@ export const NEWSLETTER: RoutePublique = {
   reponse: reponseSansDonnee,
 };
 
-/** `POST /v1/inscriptions` (contrat §3.3, SPEC §14.6.6) : la réponse porte le secret de Stripe, jamais un montant reçu. */
+/** `POST /v1/inscriptions` (contrat §3.3, SPEC §14.6.6) : la réponse porte l'adresse du paiement chez Stancer ; jamais un montant reçu. */
 export const INSCRIPTION: RoutePublique = {
   nom: 'inscription',
   limiteur: (env) => env.LIMITE_INSCRIPTIONS,

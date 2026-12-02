@@ -15,7 +15,6 @@
  *   POST    /v1/paiement-seance/adresse  → PortePublique.adressePaiementSeance
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
  *   POST    /service/v1/confirmations    → PorteService.confirmation
- *   POST    /service/v1/stripe           → PorteService.stripe (annonce signée, corps brut)
  *
  * Toute autre adresse ou méthode : 404, corps vide.
  *
@@ -36,7 +35,7 @@ import {
   porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, PAIEMENT_SEANCE,
   ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE,
 } from './publique.ts';
-import { porterService, porterStripe } from './service.ts';
+import { porterService } from './service.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
 
 export type { Env } from './env.ts';
@@ -54,8 +53,7 @@ export default {
 
     if (env.ORIGINE_ESSAI && host === new URL(env.ORIGINE_ESSAI).host) {
       if (env.ENVIRONNEMENT === 'recette' && env.ORIGINE_PORTE && requete.method === 'GET' && pathname === '/') {
-        const cle = /^pk_test_[A-Za-z0-9]+$/.test(env.STRIPE_CLE_PUBLIQUE ?? '') ? env.STRIPE_CLE_PUBLIQUE : undefined;
-        return new Response(pageDEssai(env.ORIGINE_PORTE, cle), { status: 200, headers: entetesDeLaPage(env.ORIGINE_PORTE, !!cle) });
+        return new Response(pageDEssai(env.ORIGINE_PORTE), { status: 200, headers: entetesDeLaPage(env.ORIGINE_PORTE) });
       }
       return introuvable();
     }
@@ -70,7 +68,6 @@ export default {
       return preliminaire(origineARendre(requete, originesAdmises(env)));
     }
     if (requete.method === 'POST' && pathname === '/service/v1/confirmations') return porterService(requete, env);
-    if (requete.method === 'POST' && pathname === '/service/v1/stripe') return porterStripe(requete, env);
     return introuvable();
   },
 };

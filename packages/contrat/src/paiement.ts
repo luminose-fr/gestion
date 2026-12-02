@@ -1,6 +1,6 @@
 /**
  * Payer (contrat §3.3, §3.4 ; SPEC §14.6.6) : s'inscrire à un stage et le
- * payer par Stripe ; payer une séance par le lien de Stancer.
+ * payer ; payer une séance par le lien reçu — les deux chez Stancer (v3.11).
  *
  * **Le montant ne vient jamais du navigateur** : celui d'un stage est le prix
  * de l'évènement, celui d'une séance son montant dans la console. Le site n'en
@@ -43,7 +43,7 @@ export type Inscription = z.infer<typeof inscription>;
 
 /**
  * La réussite : la référence de l'inscription, le montant fixé par gestion,
- * l'échéance de la place gardée et le secret que Stripe.js attend pour payer.
+ * l'échéance de la place gardée et l'adresse du paiement chez Stancer.
  * Un stage gratuit n'a rien à payer : `paiement.mode` vaut `aucun`, et
  * l'inscription est confirmée d'emblée.
  */
@@ -53,7 +53,7 @@ export const reponseInscription = z.union([
     inscription: referenceInscription,
     montant_centimes: z.number().int().min(1),
     retenue_jusqua: dateAvecDecalage,
-    paiement: z.strictObject({ mode: z.literal('carte'), secret_stripe: z.string().regex(/^pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+$/) }),
+    paiement: z.strictObject({ mode: z.literal('carte'), url_paiement: z.url({ protocol: /^https$/ }).max(500) }),
   }),
   z.strictObject({
     ok: z.literal(true),
@@ -122,38 +122,3 @@ export const reponseEtatPaiementSeance = z.union([
   z.strictObject({ ok: z.literal(true), paiement: z.enum(ETATS_PAIEMENT), montant_centimes: z.number().int().min(0) }),
   refus,
 ]);
-
-// ─── Ce que Make reçoit pour Stancer (contrat §4.1) ─────────────────────────
-
-/**
- * `paiement.stancer.creer` : le client à facturer — son identifiant Stancer
- * s'il en a déjà un —, le montant, le libellé, et l'adresse de retour. Make
- * crée le client s'il le faut, puis le paiement (`/v2/payment_intents`), et
- * confirme avec l'identifiant du paiement, son adresse, le client et le montant.
- */
-export const paiementStancerCreer = z.strictObject({
-  ordre: z.string().min(1).max(64),
-  type: z.literal('paiement.stancer.creer'),
-  client: z.strictObject({
-    stancer_id: z.string().max(200).nullable(),
-    nom: z.string().min(1).max(170),
-    email,
-    /** L'identifiant de la fiche dans gestion : `external_id` chez Stancer. */
-    reference: z.string().min(1).max(64),
-  }),
-  montant_centimes: z.number().int().min(1),
-  devise: z.literal('eur'),
-  description: z.string().min(1).max(200),
-  /** Une référence de commande, sans signification : `order_id` chez Stancer. */
-  commande: z.string().regex(/^[A-Za-z0-9]{1,36}$/),
-  retour_url: z.url({ protocol: /^https$/ }).max(500),
-});
-export type PaiementStancerCreer = z.infer<typeof paiementStancerCreer>;
-
-/** `paiement.stancer.verifier` : relire chez Stancer l'état d'un paiement. Make rend son statut brut et son montant. */
-export const paiementStancerVerifier = z.strictObject({
-  ordre: z.string().min(1).max(64),
-  type: z.literal('paiement.stancer.verifier'),
-  paiement: z.string().min(1).max(200),
-});
-export type PaiementStancerVerifier = z.infer<typeof paiementStancerVerifier>;

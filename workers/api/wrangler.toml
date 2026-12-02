@@ -118,10 +118,11 @@ ENVIRONNEMENT = "recette"
 # par la porte de recette. La racine n'en a pas : la production ne fabrique pas
 # de lien dans cette phase.
 ORIGINE_SITE = "https://essai-recette.luminose.fr"
-# La page de paiement (§14.6.6) : celle du lien de paiement d'une séance, et celle
-# où Stancer et Stripe ramènent la personne. En recette, la page d'essai — le site
+# Les pages de paiement (§14.6.6) : celle du lien de paiement d'une séance, et celle
+# où Stancer ramène la personne après une inscription à un stage. En recette, la page d'essai — le site
 # de recette bloque Stripe et Stancer (il est inerte par construction).
 PAGE_PAIEMENT = "https://essai-recette.luminose.fr/"
+PAGE_INSCRIPTION = "https://essai-recette.luminose.fr/"
 
 # Un seul déclencheur : le passage des portes (§14.6, src/declencheurs.ts) —
 # relever les ordres, compléter les fiches, purger les reçus. Le plan gratuit en

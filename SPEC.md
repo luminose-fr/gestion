@@ -1,4 +1,4 @@
-# SPEC v3.10 — gestion.luminose.fr
+# SPEC v3.12 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -233,6 +233,9 @@
 > paiement d'un stage par Stripe, en direct, au montant fixé par gestion ; l'annonce signée de
 > Stripe, les filets, l'état payé dans la console. Migration clients 0014.
 > **v3.11 (02/12/2026)** : le serveur MCP interroge les modèles de la console (§7). Claude Code
+> **v3.12 (02/12/2026)** : tout le paiement en ligne chez Stancer, en direct (§14.6.6) —
+> Florent : « Stancer est moins cher, et ça m'intéresse de tout regrouper ». Gestion appelle
+> Stancer lui-même (plus de Make) pour une séance comme pour un stage ; Stripe quitte le parcours.
 > ou Cowork envoie une demande à un modèle nommé du catalogue, avec les clés de la console, qui
 > n'en sortent pas. Deux routes propres au jeton du serveur — lister les modèles de texte,
 > envoyer une demande —, mesurées sous l'action `MCP` et plafonnées sur 24 heures ; `/api/ai/chat`
@@ -3637,7 +3640,9 @@ que l'empreinte (`SERVICE_JETON_EMPREINTE`), comme pour le serveur MCP (§7). Fa
 tout porteur est refusé. Le jeton n'ouvre que la confirmation d'un ordre. Make ne s'adresse
 jamais à `gestion.luminose.fr`.
 
-Stripe y annonce les paiements aboutis (`/service/v1/stripe`). Pas de jeton : l'annonce est
+~~Stripe y annonce les paiements aboutis (`/service/v1/stripe`).~~ **v3.12** : Stripe quitte le
+parcours (§14.6.6) et la route disparaît ; ce qui suit vaudrait pour une annonce signée à venir
+(les webhooks de Stancer). Pas de jeton : l'annonce est
 signée. La porte transmet le corps tel qu'il est arrivé, borné en taille, sans le lire ni le
 valider — la signature porte sur ces octets-là — et gestion la vérifie avant tout décodage, avec
 sa fraîcheur, puis écarte une annonce déjà traitée. Le secret de signature reste dans gestion.
@@ -3914,57 +3919,75 @@ d'un client sans adresse de facturation** (vu en recette le 02/12/2026) : un cli
 « payée » et reçoit `inscription_confirmation`. Florent est prévenu (alerte `alerte_paiement`,
 §14.6.4).
 
-**Un lien, une variable.** `PAGE_PAIEMENT` est la page du site qui paie : celle du lien
-(`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où l'on revient de Stancer. Jeton d'usage
+**Un lien, deux pages.** `PAGE_PAIEMENT` est la page du site qui paie une séance : celle du lien
+(`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où l'on revient de Stancer ; `PAGE_INSCRIPTION`,
+celle où l'on revient après avoir payé un stage. Jeton d'usage
 `paiement` (§14.5), objet la séance, version `liens_version` — révoquer les liens d'une séance
 révoque aussi celui-ci. Absente, aucun lien ne se fabrique. En recette, la page d'essai : le site de
-recette est inerte et bloque Stripe comme Stancer.
+recette est inerte et bloque Stancer.
 
-**Une séance → Stancer, par Make** (contrat §8.2 : sa clé reste dans le trousseau de Make).
+**Tout passe par Stancer, en direct** (v3.12, 02/12/2026 — Florent : « Stancer est moins cher,
+et ça m'intéresse de tout regrouper »). Jusque-là, Make créait et relisait les paiements de
+Stancer (ordres `paiement.stancer.*`) et les stages passaient par Stripe ; ces chemins sont
+retirés. Gestion parle à l'API v2 de Stancer (`src/stancer-api.ts`) : `POST /v2/customers/`,
+`POST /v2/payment_intents/` (montant, `eur`, libellé, `order_id`, `return_url`,
+`methods_allowed: [card]`, clé d'idempotence par objet, montant et essai — rejouée dans les 24
+heures, la même demande rend le même paiement), `GET /v2/payment_intents/:id`. La clé SECRÈTE
+(`stancer`, Réglages → Connexions, sens unique ; `STANCER_CLE` en repli) dit son mode :
+`stest_` hors production et elle seule, `sprod_` en production et elle seule — refusée dès qu'on
+la pose. La capture est automatique. Hors production, l'adresse e-mail transmise à Stancer est
+celle du détournement, et le client Stancer de test ne se range pas sur la fiche ; en production,
+il s'y range (`stancer_customer_id`). **C'est gestion qui lit le statut** :
+`captured`, `authorized`, `to_capture`, `capture_sent` → abouti ; `canceled`, `refused`,
+`failed`, `expired`, `unpaid` → manqué ; le reste, en cours. Un montant qui n'est pas celui de
+la tentative n'est pas un paiement : `paiement_ecart`.
+
+**Une séance.**
 
 - `POST /v1/paiement-seance` `{ jeton }` : `lien_invalide` pour un jeton faux, échu, révoqué,
-  d'un autre usage, une séance annulée ou qui n'attend rien ; `recu` si elle est réglée ; `pret`
-  et l'adresse de Stancer si une tentative de ce montant existe ; sinon `en_preparation`, et
-  l'ordre `paiement.stancer.creer` (clé `stancer.creer:<séance>:<n>`, un seul en cours, cinq au
-  plus) part chez Make **tout de suite**. **`adresse_requise`** (choix de Florent du 02/12/2026,
-  option a) : vrai quand la séance a une fiche sans aucune adresse — Qonto refuse la facture d'un
-  client sans adresse de facturation. Rien ne part alors chez Stancer : la page demande l'adresse,
-  et `POST /v1/paiement-seance/adresse` `{ cle, jeton, adresse, code_postal, ville, pays }` la
-  range sur la fiche — **champs vides seulement** (§14.4), dans une seule instruction : un rejeu,
-  ou une fiche complétée entre-temps, n'écrit rien — puis lance la préparation du paiement
-  (`{ ok: true, paiement: "en_preparation" }`). Même jeton, mêmes refus que l'ouverture.
-- Make crée le client et le paiement (`/v2/payment_intents`), puis confirme avec
-  `resultat` : `identifiant_externe`, `url_paiement`, `client_externe`, `montant_centimes`.
-  Gestion range la tentative (`paiements`, `cree`, `url_paiement`) **si le montant est celui de
-  la séance à cet instant** ; sinon alerte `paiement_ecart`. Hors production, l'adresse transmise
-  à Stancer est celle du détournement, et le client de test ne se range pas sur la fiche.
+  d'un autre usage, une séance annulée ou qui n'attend rien ; `recu` si elle est réglée ; sinon
+  `pret` et l'adresse de Stancer — celle de la tentative de ce montant si elle existe, sinon
+  d'un paiement créé à l'instant (cinq tentatives au plus par séance ; au-delà, `ferme`).
+  L'échéance du jeton du retour est arrondie au jour : une seconde demande le même jour est la
+  même pour Stancer. **`adresse_requise`** (choix de Florent du 02/12/2026, option a) : vrai quand
+  la séance a une fiche sans aucune adresse — Qonto refuse la facture d'un client sans adresse de
+  facturation. Rien ne part alors chez Stancer : la page demande l'adresse, et
+  `POST /v1/paiement-seance/adresse` `{ cle, jeton, adresse, code_postal, ville, pays }` la range
+  sur la fiche — **champs vides seulement** (§14.4), dans une seule instruction : un rejeu, ou une
+  fiche complétée entre-temps, n'écrit rien — et rend `{ ok: true, paiement: "en_preparation" }` ;
+  la page rouvre alors le paiement. Même jeton, mêmes refus que l'ouverture.
 - Le retour de Stancer (`<PAGE_PAIEMENT>?retour=stancer#paiement=<jeton>`) appelle
-  `POST /v1/paiement-seance/etat` : `recu`, `en_cours` ou `echoue`. Tant que ce n'est pas tranché,
-  un ordre `paiement.stancer.verifier` part (au plus un par 20 secondes, douze par tentative) ;
-  Make rend le **statut brut** (`statut_externe`) et le montant, et c'est gestion qui décide :
-  `captured`, `authorized`, `to_capture`, `capture_sent` → abouti ; `canceled`, `refused`,
-  `failed`, `expired`, `unpaid` → manqué ; le reste, en cours.
+  `POST /v1/paiement-seance/etat` : gestion relit le paiement chez Stancer et rend `recu`,
+  `en_cours` ou `echoue`. Payée, la séance reçoit sa facture (ci-dessus).
 
-**Un stage → Stripe, en direct.**
+**Un stage.**
 
 - `POST /v1/inscriptions` (contrat §3.3, sorte de commande `inscription`, borne
-  `commandes_inscription_max_jour`) : **le montant est le prix de l'évènement**, jamais reçu. Le
-  paiement est créé chez Stripe AVANT la décision — la réponse porte son secret — puis un lot
-  décide la dernière place (§14.4) ; refusé, le paiement est annulé. La place est gardée
+  `commandes_inscription_max_jour`) : **le montant est le prix de l'évènement**, jamais reçu. Un
+  lot décide d'abord la dernière place (§14.4) ; **puis** le paiement est créé chez Stancer — qui
+  ne documente pas l'annulation d'un paiement : une place refusée ne laisse ainsi aucun paiement
+  derrière elle. La réponse porte `paiement: { mode: "carte", url_paiement }` (le
+  `secret_stripe` du contrat disparaît : aucun appelant en production) ; le retour mène à
+  `<PAGE_INSCRIPTION>?retour=stancer#inscription=<référence>`. La place est gardée
   `retenue_carte_h`. La fiche n'est rattachée que si elle est seule de sa clé et sans inscription
   vivante à ce stage ; sinon « à rapprocher », même réponse. Un stage gratuit : `confirmee`, sans
-  Stripe. Le reçu ne garde pas le secret : un rejeu le relit chez Stripe.
-- `POST /v1/inscriptions/etat` : si la tentative est encore attendue, gestion relit Stripe — le
-  filet de l'annonce.
-- `POST /service/v1/stripe` : l'annonce. La porte transmet le corps brut et `Stripe-Signature` ;
-  gestion vérifie la signature (secret `stripe_webhook`, cinq minutes de fraîcheur) avant tout
-  décodage, ignore une annonce d'un autre mode, confirme sur `payment_intent.succeeded`, marque
-  échoué sur `payment_intent.canceled`.
-- Le passage planifié rend les places par carte échues (dix minutes de grâce) et annule leur
-  paiement chez Stripe. Abouti juste avant : enregistré, alerte `paiement_tardif`, sans la place.
-- Les clés : `stripe` (clé secrète) et `stripe_webhook` dans Réglages → Connexions (§5.5, sens
-  unique), `STRIPE_CLE` et `STRIPE_WEBHOOK_SECRET` en repli. Hors production, une clé de test et
-  elle seule ; en production, une clé réelle et elle seule — refusée dès qu'on la pose.
+  Stancer. Un rejeu rend le même reçu, et l'adresse de paiement relue sur la tentative.
+- `POST /v1/inscriptions/etat` : gestion relit le paiement chez Stancer.
+- Le passage planifié rend les places par carte échues (dix minutes de grâce). La tentative reste
+  relue : un paiement abouti plus tard s'enregistre, alerte `paiement_tardif`, sans la place.
+
+**Le filet** (passage planifié) : une tentative Stancer restée `cree`, de moins de sept jours, est
+relue chez Stancer — toutes les cinq minutes la première heure, puis toutes les demi-heures, cinq
+par passage. Une séance payée ainsi reçoit sa facture comme au retour de la page. Stancer propose
+des webhooks signés (`Stancer-Signature`), mais sans garantie de livraison : ils ne sont pas
+branchés, le filet en tient lieu.
+
+**Dans la page du site** (à construire côté site) : la page de paiement de Stancer accepte d'être
+affichée dans une fenêtre intégrée de toute origine https (`frame-ancestors 'self' https:`) et
+prévient la page par `postMessage` (`init`, `pending`, `secure-auth-start`, `secure-auth-end`,
+`finished`, `error`). La 3-D Secure dans cette fenêtre reste à confirmer dans Safari et Chrome :
+la page garde le lien vers la page de Stancer en repli. La page d'essai de la recette montre les
+deux.
 
 **Un paiement confirmé** (§14.4, règle 6) est commun aux deux : `cree → reussi` sous prestataire,
 référence, montant, devise et environnement ; dans le même lot et sous la condition de ce
@@ -3972,13 +3995,13 @@ passage : la séance payée (sauf offerte ou annulée entre-temps), l'inscriptio
 retenue tient), sa confirmation, l'ordre de facture d'un stage, l'alerte de Florent. Une seconde
 annonce n'écrit rien ; un écart ouvre `paiement_ecart`.
 
-**Porte.** Deux limiteurs : `LIMITE_INSCRIPTIONS` (10/min) et `LIMITE_PAIEMENTS` (60/min, pour
+**Porte.** La route `/service/v1/stripe` disparaît avec Stripe. Deux limiteurs : `LIMITE_INSCRIPTIONS` (10/min) et `LIMITE_PAIEMENTS` (60/min, pour
 ouvrir un paiement et en demander l'état — la page redemande toutes les trois secondes).
 
 **Pas encore** : le code promo (contrat §3.3) ; le virement depuis le site ; le questionnaire
 joint à l'inscription (il passe par `POST /v1/questionnaires` avec `evenement`) ; la facture
-d'un stage (l'ordre `facture.qonto.creer` reste sans scénario) ; les pages du site lui-même
-(`payer-seance.html`, `inscription-etape-2.html`), à refaire contre ce contrat ; un remboursement.
+d'un stage (l'ordre `facture.qonto.creer` reste sans scénario) ; les webhooks de Stancer ;
+un remboursement.
 
 ### 14.7 Le temps
 
@@ -4506,7 +4529,7 @@ traces d'envoi vers Brevo et la comptabilité — un envoi qui en porte un est r
 | Route | Ce qu'elle fait |
 | :--- | :--- |
 | `GET /api/seances?du=&au=` | les séances de la période (62 jours au plus), tous statuts, **avec ou sans fiche, avec ou sans type** (règle 13) : heure, durée, type, statut, paiement, mode, et le prénom et le nom de la personne. **Une instruction.** |
-| `POST /api/inscriptions/:id/paiement` | encaisser à la main un stage payé en espèces ou par virement (décision de Florent du 28/11/2026 ; le paiement en ligne passe par Stripe, bientôt Stancer). Un lot : le paiement `reussi` au montant de l'inscription (sinon au prix du stage), une place « retenue » passe « payée », et l'ordre `facture.qonto.creer` de la facture brouillon — inscrit, mais remis à personne tant que la remise à Make ne connaît que les e-mails. Une seule fois par inscription. |
+| `POST /api/inscriptions/:id/paiement` | encaisser à la main un stage payé en espèces ou par virement (décision de Florent du 28/11/2026 ; le paiement en ligne passe par Stancer, §14.6.6). Un lot : le paiement `reussi` au montant de l'inscription (sinon au prix du stage), une place « retenue » passe « payée », et l'ordre `facture.qonto.creer` de la facture brouillon — inscrit, mais remis à personne tant que la remise à Make ne connaît que les e-mails. Une seule fois par inscription. |
 | `GET` / `PATCH /api/evenements/:id` — `jours` | un stage sur plusieurs jours, chacun avec ses heures (retours du 28/11/2026, §4 ; `0005_evenements_jours.sql`). La route reçoit les jours, les range, en tire `debut` (premier début) et `fin` (dernière fin) — ce que lisent les listes, les places et le site — et garde le détail en JSON ; un seul jour vide la colonne. Chaque inscrit porte aussi l'état de son questionnaire pour ce stage (`questionnaire: { id, etat }`), lu par `clients/sensible.ts`, et rien d'autre. |
 | `GET /api/seances/creneaux?type=&du=&au=&sauf=` | les heures libres d'un type pour poser ou déplacer un rendez-vous (retours du 28/11/2026, §5) : le calcul du site (`creneauxLibres`, horaires, dates d'exception, séances prévues, agenda Google), sans sa fenêtre de réservation en ligne — comme l'Agenda ; `sauf`, la séance qu'on déplace, ne s'occupe pas elle-même. Dans la fenêtre du site, les mêmes heures que le site : un test le vérifie. 62 jours au plus. |
 | `GET /api/messages`, `PUT /api/messages/:cle` | les modèles des e-mails automatiques (confirmation, rappel, annulation d'un rendez-vous ; accusé de réception d'un questionnaire), écrits dans Réglages › Pratique › Messages (demande de Florent du 28/11/2026). Une écriture crée une version de `messages_modeles` ; elle porte la version lue, et une version périmée est refusée (409). La remise à Make lit la plus récente (`ordres.ts`). Le texte part habillé d'un gabarit HTML commun aux couleurs de Luminose — logo, signature — composé par `composerCourriel` (`packages/pratique`), la même fonction que l'aperçu de l'écran (29/11/2026). Ce gabarit se règle en tête du même écran, « Mise en page commune » (30/11/2026) : couleur d'accent, signature, ligne de plus, lien du pied — des champs, pas du HTML. Rangé dans `messages_modeles` sous la clé `mise_en_page` (corps JSON, mêmes versions), écrit par `PUT /api/messages/mise-en-page`, relu sans confiance (`lireMiseEnPage` : un champ invalide reprend sa valeur par défaut). |

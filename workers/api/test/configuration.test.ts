@@ -56,7 +56,7 @@ describe('NORMATIF — la recette', () => {
     expect(r.routes).toEqual(['gestion-recette.luminose.fr/api/*', 'gestion-recette.luminose.fr/auth/*']);
     expect(r.crons).toEqual([DECLENCHEURS.passage]);
     expect(r.workersDev).toBe(false);
-    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr', PAGE_PAIEMENT: 'https://essai-recette.luminose.fr/' });
+    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr', PAGE_PAIEMENT: 'https://essai-recette.luminose.fr/', PAGE_INSCRIPTION: 'https://essai-recette.luminose.fr/' });
   });
 
   it('a ses deux bases, chacune avec ses migrations ; pas de R2, et Workers AI pour le résumé des séances (§16)', () => {
@@ -169,7 +169,6 @@ describe('NORMATIF — la porte (workers/porte/wrangler.toml, SPEC §14.3, §14.
     expect(r.crons).toEqual([]);
     expect(r.vars).toEqual({
       ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://recette.luminose.fr', ORIGINE_ESSAI: 'https://essai-recette.luminose.fr', ORIGINE_PORTE: 'https://api-recette.luminose.fr',
-      STRIPE_CLE_PUBLIQUE: 'pk_test_jaaVMCX9nPpVoDs4KdUHKOZH00zzHDOBPo',
     });
     expect(r.liaisons).toEqual(['services', 'ratelimits']);
     expect(r.services).toEqual([

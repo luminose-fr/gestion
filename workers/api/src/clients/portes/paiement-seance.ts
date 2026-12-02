@@ -7,14 +7,15 @@
  * sert encore.
  *
  *   - `ouvrirPaiementSeance` — `POST /v1/paiement-seance` : le libellé, le
- *     montant, et l'adresse de Stancer quand Make l'a rendue. Sinon
- *     `en_preparation` : l'ordre de création est inscrit (une fois), remis à
- *     Make dans la suite, et la page redemande après quelques secondes.
+ *     montant, et l'adresse de paiement de Stancer — créée à l'instant par
+ *     gestion s'il le faut (v3.11 : sans Make). La fiche sans adresse la donne
+ *     d'abord (`adresse_requise`) : Qonto ne facturerait pas sans elle.
+ *   - `adressePaiementSeance` — `POST /v1/paiement-seance/adresse` : l'adresse
+ *     de facturation, dans les champs vides de la fiche seulement.
  *   - `etatPaiementSeance` — `POST /v1/paiement-seance/etat` : au retour de
- *     Stancer. Tant que le paiement n'est pas tranché, un ordre de
- *     vérification part (au plus un par intervalle) et la page redemande.
+ *     Stancer, gestion relit le paiement chez Stancer et décide.
  *
- * **La séance ne passe à « payée » que lorsque gestion a fait vérifier, chez
+ * **La séance ne passe à « payée » que lorsque gestion a vérifié, chez
  * Stancer, ce paiement-là et son montant** (contrat §3.4) — jamais sur la
  * seule foi du retour de la page.
  *
@@ -27,27 +28,32 @@ import {
 import type { Env } from '../../env';
 import { baseClients, clientsReliee } from '../base';
 import { verifierJeton } from '../jetons';
-import { seancePayable } from '../paiements';
-import { ordresDe, inscrireCreation, inscrireVerification, remettreOrdresStancer, CREATIONS_MAX, VERIFICATIONS_MAX } from '../stancer';
+import { seancePayable, lienDePaiement } from '../paiements';
+import { preparerPaiement, verifierPaiement, facturerApresPaiement } from '../stancer';
 
 const INTERRUPTEUR = "SELECT valeur FROM reglages WHERE cle = 'porte_publique_ouverte'";
+const JOUR = 24 * 3_600_000;
+/** Au-delà, on cesse de créer des paiements pour une même séance : Florent regarde. */
+export const CREATIONS_MAX = 5;
 
 type Reception = { reponse: Reponse; suite: () => Promise<void> };
 const RIEN = async () => {};
 
 type Lue = {
   id: string; statut: string; etat_paiement: string; montant_centimes: number; debut: number; liens_version: number; type: string | null;
+  client_id: string | null; prenom: string | null; nom: string | null; email: string | null; stancer_customer_id: string | null;
+  identite_recue: string | null;
   /** 1 : la séance a une fiche, et cette fiche n'a aucune adresse — Qonto ne facturerait pas (§14.6.6). */
   sans_adresse: number;
 };
-type Tentative = { id: string; statut: string; montant_centimes: number; url_paiement: string | null };
+type Tentative = { id: string; reference: string; statut: string; montant_centimes: number; url_paiement: string | null; n: number };
 
 const jourLong = (instant: number) =>
   new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' }).format(instant);
 
 /**
- * UNE lecture groupée : l'interrupteur, la séance, sa dernière tentative
- * Stancer (une réussie d'abord), ses ordres de création. Le jeton est vérifié
+ * UNE lecture groupée : l'interrupteur, la séance et sa fiche, sa dernière
+ * tentative Stancer (une réussie d'abord) et leur nombre. Le jeton est vérifié
  * avant : faux, échu ou d'un autre usage, rien n'est lu.
  */
 const lire = async (env: Env, jeton: string, maintenant: number) => {
@@ -55,32 +61,59 @@ const lire = async (env: Env, jeton: string, maintenant: number) => {
   const contenu = await verifierJeton(env, jeton, 'paiement', maintenant);
   const db = baseClients(env);
   const seanceId = contenu?.objet ?? '';
-  const [reglage, seances, tentatives, creations] = await db.batch([
+  const [reglage, seances, tentatives] = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare(`
-      SELECT s.id, s.statut, s.etat_paiement, s.montant_centimes, s.debut, s.liens_version, t.libelle AS type,
+      SELECT s.id, s.statut, s.etat_paiement, s.montant_centimes, s.debut, s.liens_version, s.identite_recue, t.libelle AS type,
+        c.id AS client_id, c.prenom, c.nom, c.email, c.stancer_customer_id,
         (c.id IS NOT NULL AND COALESCE(TRIM(c.adresse), '') = '' AND COALESCE(TRIM(c.code_postal), '') = ''
           AND COALESCE(TRIM(c.ville), '') = '') AS sans_adresse
       FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
       WHERE s.id = ?1`).bind(seanceId),
     db.prepare(`
-      SELECT id, statut, montant_centimes, url_paiement FROM paiements
-      WHERE seance_id = ?1 AND prestataire = 'stancer'
+      SELECT id, reference, statut, montant_centimes, url_paiement,
+        (SELECT COUNT(*) FROM paiements q WHERE q.seance_id = ?1 AND q.prestataire = 'stancer') AS n
+      FROM paiements WHERE seance_id = ?1 AND prestataire = 'stancer'
       ORDER BY (statut = 'reussi') DESC, created_at DESC LIMIT 1`).bind(seanceId),
-    ordresDe(db, 'paiement.stancer.creer', seanceId),
   ]);
   const ouverte = Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) === 1;
   const s = seances.results?.[0] as Lue | undefined;
   // Un jeton d'une ancienne version des liens (révoqué), ou une séance annulée : le même refus.
   const valable = !!contenu && !!s && Number(s.liens_version) === contenu.version && s.statut !== 'annulee';
-  return {
-    db, ouverte, seance: valable ? s! : null,
-    tentative: (tentatives.results?.[0] as Tentative | undefined) ?? null,
-    creations: creations.results?.[0] as { n: number; en_cours: number },
-  };
+  const t = (tentatives.results?.[0] as Tentative | undefined) ?? null;
+  return { db, ouverte, seance: valable ? s! : null, tentative: t, essais: Number(t?.n ?? 0) };
 };
 
 const libelleDe = (s: Lue) => `${s.type ?? 'Séance'} du ${jourLong(Number(s.debut))}`.slice(0, 200);
+
+/** Ni guillemet double ni barre oblique inverse dans ce qui part chez Stancer : un libellé, pas du code. */
+const net = (t: string) => t.replace(/["\\]/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Créer le paiement de la séance chez Stancer, et rendre son adresse. Le
+ * retour porte le jeton après le « # » : la page le relit sans rien garder
+ * dans le navigateur. L'échéance du jeton est arrondie au jour, pour qu'une
+ * seconde demande le même jour soit la même pour Stancer (clé d'idempotence).
+ * `null` : trop d'essais, ou personne à qui rattacher le paiement.
+ */
+const creer = async (env: Env, l: Awaited<ReturnType<typeof lire>>, s: Lue, maintenant: number): Promise<string | null> => {
+  if (l.essais >= CREATIONS_MAX) return null;
+  let recue: { prenom?: string; nom?: string; email?: string } = {};
+  try { recue = JSON.parse(String(s.identite_recue ?? '{}')); } catch { /* sans identité reçue */ }
+  const nom = net(`${s.prenom ?? recue.prenom ?? ''} ${s.nom ?? recue.nom ?? ''}`);
+  const email = String(s.email ?? recue.email ?? '').trim();
+  if (!nom || !email) return null;
+  const lien = await lienDePaiement(env, s.id, Number(s.liens_version), Math.floor(maintenant / JOUR) * JOUR);
+  if (!lien) throw new Error('incident: page_paiement_absente');
+  const retour = new URL(lien);
+  retour.searchParams.set('retour', 'stancer');
+  const p = await preparerPaiement(env, l.db, {
+    seanceId: s.id, inscriptionId: null, clientId: s.client_id, stancerClientId: s.stancer_customer_id, nom, email,
+    montantCentimes: Number(s.montant_centimes), description: net(`Séance du ${jourLong(Number(s.debut))} — ${nom}`),
+    commande: s.id.replace(/[^A-Za-z0-9]/g, ''), retour: retour.toString(), essai: l.essais,
+  }, maintenant);
+  return p.url;
+};
 
 /** `POST /v1/paiement-seance`. */
 export const ouvrirPaiementSeance = async (env: Env, envoi: unknown, maintenant: number): Promise<Reception> => {
@@ -97,35 +130,18 @@ export const ouvrirPaiementSeance = async (env: Env, envoi: unknown, maintenant:
   }
   if (!seancePayable(s)) return { reponse: refuser('lien_invalide'), suite: RIEN };
   const montant = Number(s.montant_centimes);
+  // L'adresse d'abord : la page la demande, puis rouvre le paiement.
+  if (base.adresse_requise) return { reponse: { ...base, montant_centimes: montant, paiement: 'en_preparation' }, suite: RIEN };
 
   // Une tentative prête, du montant d'aujourd'hui : la page y envoie la personne.
   if (l.tentative?.statut === 'cree' && l.tentative.url_paiement && Number(l.tentative.montant_centimes) === montant) {
     return { reponse: { ...base, montant_centimes: montant, paiement: 'pret', url_paiement: l.tentative.url_paiement }, suite: RIEN };
   }
-
-  // Sinon, la créer — une fois : un ordre en cours suffit. Après trop d'essais, on attend Florent.
-  const reponse: Reponse = { ...base, montant_centimes: montant, paiement: 'en_preparation' };
-  // L'adresse d'abord : la page la demande, et c'est son envoi qui lance le paiement.
-  if (base.adresse_requise) return { reponse, suite: RIEN };
-  return preparer(env, l, s, maintenant, reponse);
+  const url = await creer(env, l, s, maintenant);
+  // Sans paiement possible, la page dit d'appeler Florent : la même réponse qu'une porte coupée.
+  if (!url) return { reponse: refuser('ferme'), suite: RIEN };
+  return { reponse: { ...base, montant_centimes: montant, paiement: 'pret', url_paiement: url }, suite: RIEN };
 };
-
-/** Inscrire l'ordre de création chez Stancer (une fois), et le remettre à Make après la réponse. */
-const preparer = async (
-  env: Env, l: Awaited<ReturnType<typeof lire>>, s: Lue, maintenant: number, reponse: Reponse,
-): Promise<Reception> => {
-  if (Number(l.creations.en_cours) > 0) {
-    return { reponse, suite: async () => { await remettreOrdresStancer(env, Date.now(), 1, await ordreEnCours(l.db, s.id)); } };
-  }
-  if (Number(l.creations.n) >= CREATIONS_MAX) return { reponse, suite: RIEN };
-  await inscrireCreation(l.db, s.id, Number(l.creations.n), maintenant).run();
-  return { reponse, suite: async () => { await remettreOrdresStancer(env, Date.now(), 1, await ordreEnCours(l.db, s.id)); } };
-};
-
-/** L'ordre de création en cours d'une séance, pour le remettre seul. */
-const ordreEnCours = async (db: D1Database, seanceId: string): Promise<string | undefined> =>
-  (await db.prepare(`SELECT id FROM ordres WHERE sorte = 'paiement.stancer.creer' AND objet_id = ?1 AND etat IN ('prevu', 'confie_a_make')
-    ORDER BY created_at DESC LIMIT 1`).bind(seanceId).first<{ id: string }>())?.id ?? '';
 
 /** `POST /v1/paiement-seance/etat`. */
 export const etatPaiementSeance = async (env: Env, envoi: unknown, maintenant: number): Promise<Reception> => {
@@ -142,29 +158,22 @@ export const etatPaiementSeance = async (env: Env, envoi: unknown, maintenant: n
   if (!t || t.statut === 'echoue' || t.statut === 'rembourse') {
     return { reponse: { ok: true, paiement: t ? 'echoue' : 'en_cours', montant_centimes: Number(s.montant_centimes) }, suite: RIEN };
   }
-  // Pas encore tranché : faire relire Stancer — au plus une fois par intervalle, et un nombre borné de fois.
-  const reponse: Reponse = { ok: true, paiement: 'en_cours', montant_centimes: Number(t.montant_centimes) };
-  const verifs = await ordresDe(l.db, 'paiement.stancer.verifier', t.id).first<{ n: number; en_cours: number }>();
-  if (Number(verifs?.n ?? 0) >= VERIFICATIONS_MAX) return { reponse, suite: RIEN };
-  const ecrit = await inscrireVerification(l.db, t.id, Number(verifs?.n ?? 0), maintenant).run();
+  // Pas encore tranché : gestion relit Stancer, maintenant.
+  const r = await verifierPaiement(env, l.db, { id: t.id, reference: t.reference, seance_id: s.id }, maintenant);
+  const paiement = r.etat === 'reussi' ? 'recu' : r.etat === 'echoue' ? 'echoue' : 'en_cours';
   return {
-    reponse,
-    suite: async () => {
-      if ((ecrit.meta.changes ?? 0) === 0 && Number(verifs?.en_cours ?? 0) === 0) return;
-      const o = await l.db.prepare(`SELECT id FROM ordres WHERE sorte = 'paiement.stancer.verifier' AND objet_id = ?1
-        AND etat IN ('prevu', 'confie_a_make') ORDER BY created_at DESC LIMIT 1`).bind(t.id).first<{ id: string }>();
-      if (o) await remettreOrdresStancer(env, Date.now(), 1, o.id);
-    },
+    reponse: { ok: true, paiement, montant_centimes: Number(t.montant_centimes) },
+    // La facture de la séance payée : tout de suite si elle est passée, sinon à sa fin.
+    suite: r.seancePayee ? () => facturerApresPaiement(env, l.db, r.seancePayee!) : RIEN,
   };
 };
 
 /**
  * `POST /v1/paiement-seance/adresse` (contrat §3.4) : l'adresse de facturation
- * d'une fiche qui n'en a pas, puis le paiement se prépare. **Elle ne remplit que
- * des champs vides** (§14.4 : la porte ne modifie jamais une fiche existante) —
- * dans une seule instruction, si bien qu'un rejeu, ou une fiche complétée
- * entre-temps par Florent, n'écrit rien. La clé de l'envoi n'est pas rangée :
- * l'écriture est sans effet la seconde fois, et la réponse est la même.
+ * d'une fiche qui n'en a pas. **Elle ne remplit que des champs vides** (§14.4 :
+ * la porte ne modifie jamais une fiche existante) — dans une seule
+ * instruction, si bien qu'un rejeu, ou une fiche complétée entre-temps par
+ * Florent, n'écrit rien. La page rouvre ensuite le paiement.
  */
 export const adressePaiementSeance = async (env: Env, envoi: unknown, maintenant: number): Promise<Reception> => {
   if (champPiegeRempli(envoi)) return { reponse: invalide(), suite: RIEN };
@@ -182,5 +191,5 @@ export const adressePaiementSeance = async (env: Env, envoi: unknown, maintenant
     WHERE id = (SELECT client_id FROM seances WHERE id = ?1)
       AND COALESCE(TRIM(adresse), '') = '' AND COALESCE(TRIM(code_postal), '') = '' AND COALESCE(TRIM(ville), '') = ''`)
     .bind(s.id, a.adresse.trim(), a.code_postal.trim(), a.ville.trim(), a.pays, maintenant).run();
-  return preparer(env, l, s, maintenant, { ok: true, paiement: 'en_preparation' });
+  return { reponse: { ok: true, paiement: 'en_preparation' }, suite: RIEN };
 };

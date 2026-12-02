@@ -36,7 +36,7 @@ export interface PortePublique {
    * l'adresse, ou un refus. Gestion n'en garde rien.
    */
   newsletter(envoi: unknown): Promise<Reponse>;
-  /** `POST /v1/inscriptions` (contrat §3.3) : la place gardée, le montant fixé par gestion, le secret de Stripe. */
+  /** `POST /v1/inscriptions` (contrat §3.3) : la place gardée, le montant fixé par gestion, l'adresse du paiement chez Stancer. */
   inscrire(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/inscriptions/etat` : `recu`, `en_cours` ou `echoue`. */
   etatInscription(envoi: unknown): Promise<Reponse>;
@@ -54,10 +54,4 @@ export interface PorteService {
    * `Authorization` tel que reçu, ou `null`.
    */
   confirmation(autorisation: string | null, envoi: unknown): Promise<Reponse | AutorisationRefusee>;
-  /**
-   * `POST /service/v1/stripe` (SPEC §14.5) : une annonce de Stripe. `signature` :
-   * l'en-tête `Stripe-Signature` tel que reçu ; `corps` : les octets reçus, en
-   * texte, que la porte n'a ni lus ni validés — la signature porte sur eux.
-   */
-  stripe(signature: string | null, corps: string): Promise<Reponse | AutorisationRefusee>;
 }

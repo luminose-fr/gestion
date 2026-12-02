@@ -76,24 +76,12 @@ describe('son code', () => {
 });
 
 describe('les parcours de paiement (§14.6.6)', () => {
-  it('sans clé publique : ni Stripe.js, ni Stripe dans la CSP', async () => {
+  it('la CSP n’ouvre, en plus de la porte, que la page de paiement de Stancer, en fenêtre intégrée', async () => {
     const r = await appeler(`${SITE}/`);
-    expect(r.headers.get('Content-Security-Policy')).not.toContain('stripe');
-    expect(await r.text()).not.toContain('js.stripe.com');
-  });
-
-  it('avec une clé publique de test : Stripe.js, et la CSP ouvre Stripe — rien d’autre', async () => {
-    const r = await appeler(`${SITE}/`, 'GET', env({ STRIPE_CLE_PUBLIQUE: 'pk_test_Abc' }));
     const csp = r.headers.get('Content-Security-Policy')!;
-    expect(csp).toContain("script-src 'unsafe-inline' https://js.stripe.com");
-    expect(csp).toContain(`connect-src ${PORTE} https://api.stripe.com`);
-    expect(csp).toContain('frame-src https://js.stripe.com https://hooks.stripe.com');
-    expect(await r.text()).toContain('"pk_test_Abc"');
-  });
-
-  it('une clé qui n’est pas une clé publique de test n’est jamais servie', async () => {
-    const r = await appeler(`${SITE}/`, 'GET', env({ STRIPE_CLE_PUBLIQUE: 'sk_test_Secret' }));
-    expect(await r.text()).not.toContain('sk_test_Secret');
+    expect(csp).toContain('frame-src https://payment.stancer.com');
+    expect(csp).toContain(`connect-src ${PORTE};`);
+    expect(csp).not.toContain('stripe');
   });
 
   it('le script ne touche pas au stockage, et retire le jeton avant tout appel', () => {
