@@ -40,7 +40,7 @@ const versRoute = (s: Saisie) => {
   let reductionCentimes: number | null = null;
   if (s.sorte === 'pourcent') {
     const p = Number(s.valeur.trim().replace(',', '.'));
-    if (!Number.isInteger(p) || p < 1 || p > 100) return 'Le pourcentage : un nombre entier de 1 à 100.';
+    if (!Number.isInteger(p) || p < 1 || p > 99) return 'Le pourcentage : un nombre entier de 1 à 99. Pas de code à 100 %.';
     reductionPourcent = p;
   } else {
     const c = centimesDepuis(s.valeur);
@@ -144,7 +144,7 @@ export const CodesPromo: React.FC<{ stages: Evenement[]; nouveau: boolean; onFer
           </Carte>
         )}
       {refusListe && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refusListe}</p>}
-      <Secondaire>Une place gardée compte comme une utilisation ; une place rendue ou annulée ne compte plus. Un code à 100 % confirme l’inscription sans paiement.</Secondaire>
+      <Secondaire>Une place gardée compte comme une utilisation ; une place rendue ou annulée ne compte plus. Un code qui ne laisserait rien à payer n’est pas accepté.</Secondaire>
 
       <Fenetre ouverte={ouverte} titre={edite ? `Modifier ${edite.code}` : 'Nouveau code promo'} onFermer={fermer}
         actions={<>

@@ -245,11 +245,12 @@ inscriptions.post('/:id/facture', async (c) => {
 
 const MESSAGE_CODE_PRIS = 'Ce code existe déjà.';
 const MESSAGE_CODE_FORME = 'Un code : de 2 à 40 lettres, chiffres, tirets ou soulignés, sans espace.';
-const MESSAGE_REDUCTION = 'Une réduction : en pourcentage (1 à 100) ou en euros, l’un des deux.';
+const MESSAGE_REDUCTION = 'Une réduction : en pourcentage (1 à 99) ou en euros, l’un des deux. Pas de code à 100 %.';
 
 const ChampsDuCode = {
   code: z.string().trim().min(1).max(60).optional(),
-  reductionPourcent: z.number().int().min(1).max(100).nullable().optional(),
+  // Pas de code à 100 % (Florent, 02/12/2026) : la base admet 100, la route s'arrête à 99.
+  reductionPourcent: z.number().int().min(1).max(99).nullable().optional(),
   reductionCentimes: z.number().int().min(1).max(10_000_000).nullable().optional(),
   evenementId: identifiant.nullable().optional(),
   finLe: instantIso.nullable().optional(),

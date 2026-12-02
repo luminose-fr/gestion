@@ -248,7 +248,7 @@
 > Stancer lui-même (plus de Make) pour une séance comme pour un stage ; Stripe quitte le parcours.
 > **v3.14 (02/12/2026)** : avant la bascule, à la demande de Florent (§14.6.6) — les codes promo
 > des stages (onglet « Codes promo » de Stages, `POST /v1/inscriptions/code-promo`, montant
-> recalculé par gestion, un code à 100 % confirme sans paiement) ; la facture brouillon d'un
+> recalculé par gestion ; pas de code à 100 % : un code qui laisserait moins de 1 € est refusé) ; la facture brouillon d'un
 > stage dans Qonto, une fois le stage passé, du montant payé ; le questionnaire de l'étape 1
 > rattaché à l'inscription par la clé de son envoi. Migration `0015_codes_promo_facture_stage.sql`.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
@@ -4023,8 +4023,10 @@ code ne s'efface pas, il se désactive. La console les gère dans Stages → « 
   L'inscription garde le texte du code (`inscriptions.code_promo`) et son montant réduit.
 - Une utilisation compte dès que la place est gardée (retenue, payée, confirmée) ; une place
   rendue ou annulée ne compte plus.
-- Un montant nul — stage gratuit, code à 100 % — confirme l'inscription d'emblée, sans
-  Stancer ; sa confirmation (`inscription_confirmation`) part.
+- **Pas de code à 100 %** (Florent, 02/12/2026) : la console refuse un pourcentage au-delà de
+  99, et un code — en % ou en € — qui laisserait moins de 1 € à payer sur ce stage répond
+  `code_invalide`, à la vérification comme à l'inscription. Seul un stage gratuit confirme
+  l'inscription sans Stancer ; sa confirmation (`inscription_confirmation`) part.
 
 **Le questionnaire de l'inscription** (v3.14). Le questionnaire d'un stage arrive à l'étape 1
 (`POST /v1/questionnaires` avec `evenement`), rattaché au stage, sans fiche (§14.4 : jamais
@@ -4041,7 +4043,7 @@ fois le stage terminé (`COALESCE(fin, debut)` passé), du montant RÉELLEMENT p
 déduit). Ligne : le nom du stage (40 caractères), ses dates et sa ville ; prestation du
 premier au dernier jour ; TVA à 20 %. Un refus de Qonto (pas de fiche, pas d'adresse…) met
 l'ordre en échec et alerte Florent ; « ··· → Créer la facture brouillon » la crée à la main
-(`POST /api/inscriptions/:id/facture`). Un code à 100 % : rien à facturer.
+(`POST /api/inscriptions/:id/facture`). Un stage gratuit : rien à facturer.
 
 **Pas encore** : le virement depuis le site ; les webhooks de Stancer ; un remboursement
 (Florent, 02/12/2026 : pas avant la bascule).

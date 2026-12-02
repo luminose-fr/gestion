@@ -424,15 +424,20 @@ describe('les codes promo d’un stage', () => {
     expect(base.query('SELECT montant_centimes, code_promo FROM inscriptions')[0]).toEqual({ montant_centimes: 13600, code_promo: 'AMIS15' });
   });
 
-  it('un code à 100 % : confirmée sans Stancer, et la confirmation part', async () => {
+  it('pas de code à 100 % : un code qui ne laisserait rien à payer est refusé, rien d’écrit', async () => {
     code('k1', { code: 'OFFERT', reduction_pourcent: 100 });
-    const r = await envoyer('/v1/inscriptions', inscription({ code_promo: 'OFFERT' }));
-    expect(r.corps).toMatchObject({ ok: true, montant_centimes: 0, paiement: { mode: 'aucun' } });
+    code('k2', { code: 'GROS', reduction_centimes: 15950 });
+    for (const c of ['OFFERT', 'GROS']) {
+      expect((await envoyer('/v1/inscriptions/code-promo', { evenement: 'ev1', code: c })).corps).toEqual({ ok: false, motif: 'code_invalide' });
+      expect((await envoyer('/v1/inscriptions', inscription({ code_promo: c }))).corps).toEqual({ ok: false, motif: 'code_invalide' });
+    }
     expect(appels).toEqual([]);
-    expect(base.query('SELECT statut, montant_centimes FROM inscriptions')[0]).toEqual({ statut: 'confirmee', montant_centimes: 0 });
-    expect(compter(base, 'ordres', "modele_cle = 'inscription_confirmation'")).toBe(1);
-    expect(compter(base, 'ordres', "sorte = 'facture.qonto.creer'")).toBe(0);
-    // Le message part bien : rien à payer n'est pas « pas payé ».
+    expect(compter(base, 'inscriptions')).toBe(0);
+  });
+
+  it('un stage gratuit reçoit sa confirmation : rien à payer n’est pas « pas payé »', async () => {
+    await ajouterEvenement(base, 'ev0', 5, 0);
+    expect((await envoyer('/v1/inscriptions', inscription({ evenement: 'ev0' }))).corps).toMatchObject({ ok: true, paiement: { mode: 'aucun' } });
     const cle = base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'inscription_confirmation'")[0].cle_unicite;
     expect(await messageDInscription(env.CLIENTS, String(cle), Date.now())).toMatchObject({ destinataire: { email: 'emilie.martin@example.org' } });
   });

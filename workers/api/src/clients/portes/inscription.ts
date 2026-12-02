@@ -37,7 +37,7 @@ import { identite as identiteDeFiche } from '../fiches';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement } from '../stancer';
-import { conditionCode, lireCodeApplicable, montantApresCode, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
+import { conditionCode, lireCodeApplicable, montantApresCode, laisseAPayer, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
 import { rattachementALInscription, questionnaireDeLInscription, lotCompletionFiche } from '../sensible';
 import { inscrireMessageInscription } from '../messages-inscriptions';
 
@@ -94,8 +94,9 @@ const retourDe = (env: Env, reference: string): string => {
  * 3. UN lot, qui décide : la commande — sous la borne du jour, la dernière
  *    place ET la dernière utilisation du code, dans la transaction —, la fiche
  *    si aucune n'a cette clé, l'inscription retenue, le questionnaire de
- *    l'étape d'avant qui la rejoint. Un montant nul (stage gratuit, code à
- *    100 %) confirme l'inscription, et sa confirmation part.
+ *    l'étape d'avant qui la rejoint. Un stage gratuit confirme l'inscription,
+ *    et sa confirmation part. Un code qui laisserait moins de 1 € à payer ne
+ *    s'applique pas (Florent, 02/12/2026 : pas de code à 100 %).
  * 4. Le paiement chez Stancer, du prix de l'évènement ; sa tentative rangée.
  * 5. Après la réponse : une inscription sans fiche (deux fiches de cette clé,
  *    ou une inscription vivante déjà là) reste « à rapprocher », avec son alerte.
@@ -131,7 +132,8 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   if (Number(e.occupees) >= Number(e.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
 
   const codeLu = (codes.results?.[0] as CodeLu | undefined) ?? null;
-  if (code !== null && !codeLu) return { reponse: refuser('code_invalide'), suite: rien };
+  // Pas de code à 100 % : un code qui ne laisserait rien à payer ne vaut pas.
+  if (code !== null && (!codeLu || !laisseAPayer(Number(e.prix_centimes ?? 0), codeLu))) return { reponse: refuser('code_invalide'), suite: rien };
   const montant = codeLu ? montantApresCode(Number(e.prix_centimes ?? 0), codeLu).montant : Math.max(0, Number(e.prix_centimes ?? 0));
   const inscriptionId = newId();
   const reference = tirerReference();
@@ -268,7 +270,7 @@ export const verifierCodePromo = async (env: Env, envoi: unknown, maintenant: nu
   ]);
   const e = evenements.results?.[0] as { prix_centimes: number | null } | undefined;
   const k = codes.results?.[0] as CodeLu | undefined;
-  if (!e || !k) return refuser('code_invalide');
+  if (!e || !k || !laisseAPayer(Number(e.prix_centimes ?? 0), k)) return refuser('code_invalide');
   const { montant, reduction } = montantApresCode(Number(e.prix_centimes ?? 0), k);
   return { ok: true, code, montant_centimes: montant, reduction_centimes: reduction };
 };

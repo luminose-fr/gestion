@@ -33,7 +33,11 @@ export const codeApplicable = (k: string, ev: string, t: string) => `${k}.actif 
 
 export type CodeLu = { code: string; reduction_pourcent: number | null; reduction_centimes: number | null };
 
-/** Le code, s'il vaut pour ce stage maintenant. Une instruction. */
+/**
+ * Le code, s'il vaut pour ce stage maintenant. Une instruction. Un code qui
+ * ne laisserait rien à payer ne vaut pas (Florent, 02/12/2026 : « pas de
+ * code à 100 % ») : l'appelant le refuse (`laisseAPayer`).
+ */
 export const lireCodeApplicable = (db: D1Database, code: string, evenementId: string, maintenant: number) =>
   db.prepare(`SELECT k.code, k.reduction_pourcent, k.reduction_centimes FROM codes_promo k
     WHERE k.code = ?1 AND ${codeApplicable('k', '?2', '?3')}`).bind(code, evenementId, maintenant);
@@ -49,6 +53,10 @@ export const montantApresCode = (prixCentimes: number, k: Pick<CodeLu, 'reductio
     : Math.min(prix, Number(k.reduction_centimes ?? 0));
   return { montant: prix - reduction, reduction };
 };
+
+/** Le code laisse-t-il au moins 1 € à payer sur ce prix ? Sinon, il ne s'applique pas. */
+export const laisseAPayer = (prixCentimes: number, k: Pick<CodeLu, 'reduction_pourcent' | 'reduction_centimes'>) =>
+  montantApresCode(prixCentimes, k).montant >= 100;
 
 /**
  * La condition du lot de l'inscription : le code vaut encore, pour ce stage, à
