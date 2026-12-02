@@ -28,6 +28,7 @@ const LABELS: Record<string, string> = {
   qonto: 'Qonto (factures)',
   stripe: 'Stripe (paiement des stages)',
   stripe_webhook: 'Stripe (secret du webhook)',
+  openrouter_gestion: 'OpenRouter (clé de gestion, pour le solde)',
 };
 
 /**
@@ -35,9 +36,12 @@ const LABELS: Record<string, string> = {
  * endroit, avec la même règle du sens unique : Qonto, pour les factures
  * brouillon des séances (29/11/2026). Ils n'apparaissent dans aucun choix de
  * modèle — le drapeau `service` le dit au front. Stripe s'y ajoute le
- * 01/12/2026 (SPEC §14.6.6) : la clé secrète et le secret du webhook.
+ * 01/12/2026 (SPEC §14.6.6) : la clé secrète et le secret du webhook. Le
+ * 02/12/2026, la clé de GESTION d'OpenRouter : elle n'appelle aucun modèle,
+ * elle lit le solde du compte pour Réglages → Quotas, ce que la clé des
+ * modèles ne peut pas.
  */
-const SERVICES = ['qonto', 'stripe', 'stripe_webhook'];
+const SERVICES = ['qonto', 'stripe', 'stripe_webhook', 'openrouter_gestion'];
 const CONNUS = [...PROVIDER_IDS, ...SERVICES];
 
 /**

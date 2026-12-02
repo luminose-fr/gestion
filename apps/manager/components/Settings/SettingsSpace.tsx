@@ -12,7 +12,7 @@ import {
     Cpu, Plus, Trash2, Save, ChevronLeft, User, CheckCircle2,
     FlaskConical, AlertCircle, Download, KeyRound, Compass, Search, RefreshCw, Sparkles,
 } from 'lucide-react';
-import { AIModel, MesureSynthese, QuotasReponse, QuotaPoste } from '../../types';
+import { AIModel, MesureSynthese, QuotasReponse, QuotaPoste, SoldeOpenRouter } from '../../types';
 import { ChoixTheme } from '../charte/ChoixTheme';
 import { CLASSES_TITRE_ZONE } from '../charte/index';
 import { BaseClients } from './BaseClients';
@@ -162,6 +162,115 @@ const etatDuPoste = (part: number | null) => {
     if (part >= 0.9) return { mot: 'proche du plafond', ton: 'critique' as const };
     if (part >= 0.75) return { mot: 'à surveiller', ton: 'attention' as const };
     return { mot: 'dans le plan gratuit', ton: 'calme' as const };
+};
+
+/** Des dollars, tels qu'OpenRouter les compte : deux décimales, quatre sous un centime. */
+const usd = (n: number) =>
+    `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: n !== 0 && Math.abs(n) < 0.01 ? 4 : 2 })} $`;
+
+const REINITIALISATION: Record<string, string> = { daily: 'chaque jour', weekly: 'chaque semaine', monthly: 'chaque mois' };
+
+/**
+ * Le crédit OpenRouter (02/12/2026). Deux lignes, parce qu'OpenRouter rend deux
+ * choses à deux clés différentes : le SOLDE du compte, à une clé de gestion
+ * seulement ; la consommation de la clé des modèles, à elle-même. Sans clé de
+ * gestion, la ligne du solde dit où la poser plutôt que de se taire.
+ */
+const CreditOpenRouter: React.FC<{ solde: SoldeOpenRouter | null; erreur: string | null }> = ({ solde, erreur }) => {
+    if (erreur) {
+        return (
+            <div className="rounded-xl border border-bord bg-surface p-5">
+                <p className="text-xs font-semibold text-erreur flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{erreur}</span>
+                </p>
+            </div>
+        );
+    }
+    if (!solde) return <div className="px-1"><EnCours label="Lecture du crédit OpenRouter…" /></div>;
+
+    const { compte, cle } = solde;
+    const part = cle && cle.limite !== null && cle.reste !== null && cle.limite > 0 ? 1 - cle.reste / cle.limite : null;
+    const etat = etatDuPoste(part);
+    return (
+        <div className="rounded-xl border border-bord bg-surface divide-y divide-bord/50">
+            <div className="p-5">
+                <div className="flex items-baseline justify-between gap-4">
+                    <div>
+                        <span className="text-sm font-semibold text-texte">Solde du compte</span>
+                        <span className="ml-2 text-micro text-second">OpenRouter</span>
+                    </div>
+                    {compte && <span className="text-lg font-bold tabular-nums text-texte shrink-0">{usd(compte.solde)}</span>}
+                </div>
+                {compte && (
+                    <p className="mt-1 text-xs tabular-nums text-second">
+                        {usd(compte.credite)} crédités depuis l'ouverture, {usd(compte.consomme)} consommés.
+                    </p>
+                )}
+                {solde.compteErreur && (
+                    <p className="mt-2 text-xs font-semibold text-erreur flex items-start gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{solde.compteErreur}</span>
+                    </p>
+                )}
+                {!solde.gestionPosee && (
+                    <p className="mt-1 text-xs text-second">
+                        OpenRouter ne donne le solde du compte qu'à une clé de gestion (« Management key », dans ses
+                        réglages). Posez-la dans Connexions, ligne « OpenRouter (clé de gestion, pour le solde) » :
+                        elle ne sert à rien d'autre, et ne ressort pas.
+                    </p>
+                )}
+            </div>
+
+            <div className="p-5">
+                <div className="flex items-baseline justify-between gap-4 mb-1">
+                    <div>
+                        <span className="text-sm font-semibold text-texte">Clé des modèles</span>
+                        <span className="ml-2 text-micro text-second">
+                            OpenRouter{cle?.libelle ? ` · ${cle.libelle}` : ''}
+                        </span>
+                    </div>
+                    {cle && cle.limite !== null && (
+                        <div className="text-xs tabular-nums text-second shrink-0">
+                            {cle.reste === null ? '—' : usd(cle.reste)} restants{' / '}{usd(cle.limite)}
+                        </div>
+                    )}
+                </div>
+                {cle && (
+                    <>
+                        <p className="text-xs tabular-nums text-second">
+                            Consommé : {usd(cle.jour)} aujourd'hui, {usd(cle.semaine)} cette semaine, {usd(cle.mois)} ce mois-ci (UTC).
+                        </p>
+                        {part !== null && (
+                            <>
+                                <div className="mt-2 h-1.5 rounded-full bg-fond overflow-hidden">
+                                    <div
+                                        className={`h-full rounded-full ${TON_REMPLISSAGE[etat.ton]}`}
+                                        style={{ width: `${Math.max(Math.min(part, 1) * 100, part > 0 ? 1 : 0)}%` }}
+                                    />
+                                </div>
+                                <p className={`mt-2 text-micro ${TON_TEXTE[etat.ton]}`}>
+                                    Limite de la clé{cle.reinitialisation ? `, remise à zéro ${REINITIALISATION[cle.reinitialisation] ?? cle.reinitialisation}` : ''}.
+                                </p>
+                            </>
+                        )}
+                        {cle.limite === null && (
+                            <p className="mt-1 text-micro text-second">Aucune limite fixée à cette clé : seul le solde du compte l'arrête.</p>
+                        )}
+                    </>
+                )}
+                {solde.cleErreur && (
+                    <p className="mt-2 text-xs font-semibold text-erreur flex items-start gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{solde.cleErreur}</span>
+                    </p>
+                )}
+                {!solde.clePosee && (
+                    <p className="text-xs text-second">Aucune clé OpenRouter dans Connexions : les modèles d'OpenRouter ne répondent pas.</p>
+                )}
+            </div>
+        </div>
+    );
 };
 
 /*
@@ -341,6 +450,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
     const [quotas, setQuotas] = useState<QuotasReponse | null>(null);
     const [quotasErreur, setQuotasErreur] = useState<string | null>(null);
+    const [solde, setSolde] = useState<SoldeOpenRouter | null>(null);
+    const [soldeErreur, setSoldeErreur] = useState<string | null>(null);
 
     const [editModel, setEditModel] = useState<Partial<AIModel>>({
         name: '', apiCode: '', cost: 'medium', provider: 'onemin', vendor: '', strengths: '', bestUseCases: '', textQuality: 3, sortie: 'texte',
@@ -427,9 +538,14 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
         if (section !== 'quotas') return;
         let vivant = true;
         setQuotasErreur(null);
+        setSoldeErreur(null);
         Api.fetchQuotas()
             .then(q => { if (vivant) setQuotas(q); })
             .catch(e => { if (vivant) setQuotasErreur(describeError(e)); });
+        // À part : OpenRouter qui ne répond pas n'efface pas les plafonds de Cloudflare, ni l'inverse.
+        Api.fetchSoldeOpenRouter()
+            .then(r => { if (vivant) setSolde(r); })
+            .catch(e => { if (vivant) setSoldeErreur(describeError(e)); });
         return () => { vivant = false; };
     }, [section]);
 
@@ -1921,6 +2037,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
                 {section === 'quotas' && (
                     <div className="animate-fade-in space-y-4 max-w-3xl">
+                        <CreditOpenRouter solde={solde} erreur={soldeErreur} />
+
                         <div className="rounded-xl border border-bord bg-surface p-5">
                             <p className="text-sm leading-relaxed text-second">
                                 La consommation depuis <strong className="font-semibold text-texte">00:00 UTC</strong>,
@@ -1930,7 +2048,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                             </p>
                             <p className="mt-2 text-micro text-second">
                                 Les constructions de Pages n'y figurent pas — l'API d'analytics ne les expose pas.
-                                Et ce n'est pas ici que se lit la dépense : les modèles se facturent à part, dans Mesures.
+                                La dépense des modèles, action par action, se lit dans Coûts et durées.
                             </p>
                         </div>
 

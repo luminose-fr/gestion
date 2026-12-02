@@ -1,4 +1,4 @@
-# SPEC v3.10 — gestion.luminose.fr
+# SPEC v3.12 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -237,6 +237,12 @@
 > n'en sortent pas. Deux routes propres au jeton du serveur — lister les modèles de texte,
 > envoyer une demande —, mesurées sous l'action `MCP` et plafonnées sur 24 heures ; `/api/ai/chat`
 > lui reste fermé. Décision : `workers/mcp/decisions/2026-12-02-modeles-ia.md`.
+> **v3.12 (02/12/2026)** : le crédit OpenRouter dans Réglages → Quotas (ex-« Hébergement »),
+> à la demande de Florent. Le solde du compte, qu'OpenRouter ne rend qu'à une clé de GESTION,
+> posée à part dans Connexions (`openrouter_gestion`, un service : elle n'appelle aucun
+> modèle) ; la consommation de la clé des modèles — jour, semaine, mois — et ce qu'il reste de
+> sa limite, si elle en a une. Route `GET /api/quotas/openrouter` : les clés partent chez
+> OpenRouter et nulle part ailleurs (§5.5) ; l'échec de l'une des deux lectures n'efface pas l'autre.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >

@@ -42,9 +42,9 @@ describe('clés des fournisseurs', () => {
   it('liste les adaptateurs connus, sans clé posée', async () => {
     // makeEnv fournit ONE_MIN_API_KEY : 1min est donc déjà servi par l'environnement.
     const { providers } = await json(await call('/api/settings/providers'));
-    expect(providers.map((p: any) => p.id).sort()).toEqual(['anthropic', 'onemin', 'openai', 'openrouter', 'qonto', 'stripe', 'stripe_webhook']);
+    expect(providers.map((p: any) => p.id).sort()).toEqual(['anthropic', 'onemin', 'openai', 'openrouter', 'openrouter_gestion', 'qonto', 'stripe', 'stripe_webhook']);
     // Qonto (29/11/2026) : une clé posée au même endroit, mais pas un adaptateur de modèles.
-    expect(providers.filter((p: any) => p.service).map((p: any) => p.id)).toEqual(['qonto', 'stripe', 'stripe_webhook']);
+    expect(providers.filter((p: any) => p.service).map((p: any) => p.id)).toEqual(['qonto', 'stripe', 'stripe_webhook', 'openrouter_gestion']);
 
     const openrouter = providers.find((p: any) => p.id === 'openrouter');
     expect(openrouter).toMatchObject({ configured: false, hint: null, source: null });

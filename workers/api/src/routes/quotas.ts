@@ -15,7 +15,9 @@
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { Refus } from '../refus';
-import type { QuotaPoste } from '@luminose/shared';
+import type { QuotaPoste, SoldeOpenRouter } from '@luminose/shared';
+import { OPENROUTER_BASE_URL } from '@luminose/ai';
+import { resolveApiKey } from '../keys';
 
 export const quotas = new Hono<{ Bindings: Env }>();
 
@@ -351,4 +353,66 @@ quotas.get('/', async (c) => {
   ];
 
   return c.json({ postes, depuis: debut.toISOString(), seuilsReleves: RELEVE_LE });
+});
+
+// ── OpenRouter : le crédit, à côté des plafonds ──────────────────────────
+
+/** Un nombre d'OpenRouter, ou `null` — jamais zéro par défaut : zéro dirait « plus rien ». */
+const dollars = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * Une lecture chez OpenRouter. Son échec devient une phrase, jamais une
+ * exception : le solde est un renseignement, il ne doit pas emporter l'écran.
+ */
+const lireOpenRouter = async (chemin: string, cle: string): Promise<{ data: any } | { erreur: string }> => {
+  try {
+    const res = await fetch(`${OPENROUTER_BASE_URL}${chemin}`, {
+      headers: { Authorization: `Bearer ${cle}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const corps: any = await res.json().catch(() => null);
+    if (res.ok && corps?.data) return { data: corps.data };
+    const message = typeof corps?.error?.message === 'string' ? corps.error.message : `HTTP ${res.status}`;
+    if (res.status === 401) return { erreur: `OpenRouter refuse cette clé (${message}). Remplacez-la dans Connexions.` };
+    if (res.status === 403) return { erreur: `OpenRouter refuse : ${message}. Le solde du compte exige une clé de gestion (« Management key »).` };
+    return { erreur: `OpenRouter n’a pas répondu (${message}).` };
+  } catch (e) {
+    return { erreur: `OpenRouter n’a pas répondu (${e instanceof Error ? e.message : String(e)}).` };
+  }
+};
+
+/**
+ * 2 requêtes D1 (les deux clés), 0 à 2 appels à OpenRouter, en parallèle.
+ * Les clés partent chez OpenRouter, et nulle part ailleurs : la réponse ne
+ * porte que des montants (SPEC §5.5).
+ */
+quotas.get('/openrouter', async (c) => {
+  const [gestion, modeles] = await Promise.all([resolveApiKey(c.env, 'openrouter_gestion'), resolveApiKey(c.env, 'openrouter')]);
+  const [credits, cle] = await Promise.all([
+    gestion ? lireOpenRouter('/credits', gestion) : null,
+    modeles ? lireOpenRouter('/key', modeles) : null,
+  ]);
+
+  let compte: SoldeOpenRouter['compte'] = null;
+  let compteErreur: string | null = credits && 'erreur' in credits ? credits.erreur : null;
+  if (credits && 'data' in credits) {
+    const credite = dollars(credits.data.total_credits);
+    const consomme = dollars(credits.data.total_usage);
+    if (credite === null || consomme === null) compteErreur = 'OpenRouter a répondu sans les montants attendus.';
+    else compte = { credite, consomme, solde: credite - consomme };
+  }
+
+  const d = cle && 'data' in cle ? cle.data : null;
+  const reponse: SoldeOpenRouter = {
+    gestionPosee: !!gestion, compte, compteErreur,
+    clePosee: !!modeles,
+    cle: d ? {
+      libelle: typeof d.label === 'string' ? d.label : null,
+      limite: dollars(d.limit), reste: dollars(d.limit_remaining),
+      reinitialisation: typeof d.limit_reset === 'string' ? d.limit_reset : null,
+      jour: dollars(d.usage_daily) ?? 0, semaine: dollars(d.usage_weekly) ?? 0, mois: dollars(d.usage_monthly) ?? 0,
+    } : null,
+    cleErreur: cle && 'erreur' in cle ? cle.erreur : null,
+  };
+  return c.json(reponse);
 });

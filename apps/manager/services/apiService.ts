@@ -12,7 +12,7 @@ import { getSessionToken } from '../auth';
 import * as Activite from './activityService';
 import type {
   Content, Serie, AIModel, Generation, CoachSession, CoachMessage, EtatDeVue, VueId,
-  ModeSuppressionSerie, MesureSynthese, QuotasReponse,
+  ModeSuppressionSerie, MesureSynthese, QuotasReponse, SoldeOpenRouter,
   Transcription, MoteurTranscription,
   EtatMontage, PriseDistante, VisuelDistant, PriseDeclaree, RolePrise, ResumeMontages, ExportNote, ResumeFils,
   DeplacerContenuInput, ResultatDeplacement, SerieEtSesContenus,
@@ -544,6 +544,10 @@ export const fetchMesures = () =>
  */
 export const fetchQuotas = () =>
   api<QuotasReponse>('/quotas', {}, { label: 'Lecture des quotas', cle: 'api:quotas' });
+
+/** Le crédit OpenRouter : le solde du compte avec une clé de gestion, la consommation de la clé des modèles. */
+export const fetchSoldeOpenRouter = () =>
+  api<SoldeOpenRouter>('/quotas/openrouter', {}, { label: 'Lecture du crédit OpenRouter', cle: 'api:quotas-openrouter' });
 
 // ── Où l'on est, et la base des clients (SPEC §14.8) ──────────────────────
 
