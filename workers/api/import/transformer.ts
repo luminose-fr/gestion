@@ -17,7 +17,7 @@
  */
 import { cleClient, nomRecherche, normaliserEmail, instantDeParis } from '@luminose/pratique';
 import {
-  LIBELLES_TYPES, TYPES, DUREE_PAR_DEFAUT_MIN, CIVILITES, STATUTS_SEANCE, ETATS_PAIEMENT, TYPES_EVENEMENT,
+  LIBELLES_TYPES, TYPE_SANS_LIBELLE, PAIEMENT_VIDE, TYPES, DUREE_PAR_DEFAUT_MIN, CIVILITES, STATUTS_SEANCE, ETATS_PAIEMENT, TYPES_EVENEMENT,
   codePays, MOTIF_QUESTIONNAIRE,
 } from './correspondance.ts';
 import { texteDesNotes } from '../src/clients/notes.ts';
@@ -50,7 +50,7 @@ export const RUBRIQUES = {
   sansFin: 'Séances sans fin (durée du type, sinon 60 minutes)',
   sansHeure: 'Séances datées sans heure (minuit, heure de Paris)',
   statutVide: 'Séances au statut vide : NON reprises',
-  paiementVide: 'Séances à l’état de paiement vide (repris « à payer »)',
+  paiementVide: 'Séances à l’état de paiement vide (réalisée : payée ; annulée : annulée ; absente ou prévue : à payer)',
   valeursInconnues: 'Valeurs de liste inconnues (reprises sans la valeur)',
   relationsAbsentes: 'Relations vers une page absente de l’export (reprises sans le lien)',
   relationsMultiples: 'Relations « un seul » qui en portent plusieurs (aucun lien choisi)',
@@ -244,7 +244,7 @@ export const transformer = (exp: Export, maintenant: number): Transformation => 
     if (date === null) { rapport.statutVide.push(`${p.id} (sans date)`); continue; }
     const titre = (ls(p, 'Name') as string | null) ?? '';
     const libelle = /\(([^()]*)\)\s*$/.exec(titre)?.[1]?.trim() ?? null;
-    const cleType = libelle === null ? undefined : LIBELLES_TYPES[libelle];
+    const cleType = libelle === null ? TYPE_SANS_LIBELLE : LIBELLES_TYPES[libelle];
     const type = cleType ? TYPES[cleType] : undefined;
     if (!type) {
       rapport.typesInconnus.push(p.id);
@@ -259,7 +259,8 @@ export const transformer = (exp: Export, maintenant: number): Transformation => 
     const client = unSeul(ls(p, 'Clients'), ids.clients, `seances › ${p.id} › Clients`);
     if (((ls(p, 'Clients') as string[]) ?? []).length === 0) rapport.sansPersonne.push(p.id);
     let paiement = traduire(ETATS_PAIEMENT, ls(p, 'État paiement'), `seances › ${p.id} › État paiement`);
-    if (paiement === null) { rapport.paiementVide.push(p.id); paiement = 'a_payer'; }
+    const paiementLu = paiement;
+    if (paiement === null) { rapport.paiementVide.push(p.id); paiement = PAIEMENT_VIDE[statut] ?? 'a_payer'; }
     const montantStancer = ls(p, 'stancer_payment_intent_amount') as number | null;
     lignes.seances.push({
       id: p.id, client_id: client, type_seance_id: type?.id ?? null, debut: debut.t, duree_min: duree,
@@ -280,7 +281,7 @@ export const transformer = (exp: Export, maintenant: number): Transformation => 
     }
     const reference = ls(p, 'stancer_payment_intent_id') as string | null;
     if (reference) parReference.set(reference, [...(parReference.get(reference) ?? []), p.id]);
-    else if (paiement === 'payee') rapport.payeesSansStancer.push(p.id);
+    else if (paiementLu === 'payee') rapport.payeesSansStancer.push(p.id);
   }
   for (const [libelle, n] of [...libellesInconnus].sort()) rapport.libellesInconnus.push(`${libelle} : ${n}`);
 

@@ -119,6 +119,32 @@ describe('Transformer — les séances', () => {
     expect(ligne(t, 'seances', 's-1')!.libelle_importe).toBe('Séance 1 (Séance à distance)');
   });
 
+  it('les règles du premier export réel (02/12/2026) : un titre sans parenthèses est une Séance ; un paiement vide suit le statut, et une absence reste due', () => {
+    const exp = exportFictif();
+    const modele = exp.bases.seances.pages.find((x) => x.id === 's-3')!;
+    const vide = { type: 'select', select: null };
+    const ajout = (id: string, titre: string, statut: string, jour: string) => exp.bases.seances.pages.push({
+      ...structuredClone(modele), id,
+      properties: {
+        ...structuredClone(modele.properties), 'Name': p.titre(titre), 'Statut': p.statut(statut), 'État paiement': vide,
+        'Clients': p.relation(['c-emilie']), 'Date': p.date(`${jour}T09:30:00.000+01:00`, `${jour}T11:00:00.000+01:00`),
+      },
+    });
+    ajout('v-realisee', 'Séance 7', 'Réalisée', '2023-03-06');
+    ajout('v-absent', "Séance 8 (Séance d'hypnose)", 'Absent', '2024-03-04');
+    ajout('v-annulee', 'Séance 9 (Première séance)', 'Annulée', '2025-03-03');
+    ajout('v-prevue', 'Séance 10', 'Prévue', '2027-03-01');
+    const t = transformer(exp, MAINTENANT);
+    expect(ligne(t, 'seances', 'v-realisee')).toMatchObject({ type_seance_id: TYPES.seance.id, etat_paiement: 'payee' });
+    expect(ligne(t, 'seances', 'v-absent')).toMatchObject({ type_seance_id: TYPES.seance.id, etat_paiement: 'a_payer' });
+    expect(ligne(t, 'seances', 'v-annulee')).toMatchObject({ type_seance_id: TYPES.seance.id, etat_paiement: 'annulee' });
+    expect(ligne(t, 'seances', 'v-prevue')!.etat_paiement).toBe('a_payer');
+    expect(t.rapport.paiementVide).toEqual(['v-realisee', 'v-absent', 'v-annulee', 'v-prevue']);
+    // Payée parce que vide : pas une « payée sans Stancer », que seule Notion dit payée.
+    expect(t.rapport.payeesSansStancer).toEqual(['s-4']);
+    expect(t.rapport.typesInconnus).toEqual(['s-2']);
+  });
+
   it('« Date » → début et durée ; sans fin : la durée du type, et listée ; occupe_jusqua avec la marge', () => {
     const t = t0();
     expect(ligne(t, 'seances', 's-1')).toMatchObject({ debut: Date.parse('2026-10-05T07:30:00Z'), duree_min: 90, occupe_jusqua: Date.parse('2026-10-05T09:00:00Z') });

@@ -5873,13 +5873,18 @@ date du bloc, aucune réponse, contexte `seance` par défaut) ; les autres liens
 rien et sont listés. Aucun PDF n'est ouvert.
 
 **Séances.** Le type, par le libellé entre parenthèses du titre, selon une table de
-correspondance versionnée (`import/correspondance.ts`) ; un libellé inconnu : sans type, listé
-avec son nombre. Sans fin : la durée du type, sinon 60 minutes, listé. Origine `import`,
+correspondance versionnée (`import/correspondance.ts`), qui porte aussi les anciens libellés de
+Calendly (« Séance d'hypnose », « Première séance »…, relevés au premier export réel du 02/12/2026) ;
+**un titre sans parenthèses (« Séance 3 », 2022 à 2025) : une Séance** (Florent, 02/12/2026) ;
+un libellé inconnu : sans type, listé avec son nombre. Sans fin : la durée du type, sinon 60 minutes, listé. Origine `import`,
 `agenda_etat = 'ecrit'`, révision 0, aucun mouvement. Le corps devient les notes de la séance,
 un seul texte Markdown, entier, ses titres gardés, précédé de la demande et de l'objectif ; et
 il est gardé tel quel en copie brute (écart du 27/11/2026, §15.4). Un paiement par référence Stancer, en centimes ; deux séances de même
 référence : aucun paiement, listées ; payée sans Stancer : pas de ligne, comptée. **Un statut
-vide : la séance n'est pas reprise**, et listée ; un état de paiement vide : « à payer », listé.
+vide : la séance n'est pas reprise**, et listée ; un état de paiement vide se lit selon le statut, et la séance est listée (Florent, 02/12/2026) :
+réalisée, « payée » (le paiement n'était pas suivi) ; annulée, « annulée » ; **absente ou prévue,
+« à payer »** — une absence reste due, et la personne ne réserve plus en ligne avant de l'avoir
+soldée (§14.12).
 **Deux séances prévues, à venir, qui se chevauchent — marge comprise — arrêtent l'import avant
 toute écriture**, désignées par leurs identifiants : cela se corrige dans Notion. Passées, elles
 sont reprises : c'est de l'histoire.

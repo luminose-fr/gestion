@@ -35,6 +35,23 @@ export const LIBELLES_TYPES: Record<string, string> = {
 };
 
 /**
+ * Un titre sans parenthèses (« Séance 3 », 2022 à 2025) : avant les types de
+ * Calendly, toute séance était la séance individuelle sur place (Florent, 02/12/2026).
+ */
+export const TYPE_SANS_LIBELLE = 'seance';
+
+/**
+ * Un état de paiement vide, selon le statut (Florent, 02/12/2026). Une séance
+ * réalisée a été réglée : on ne suivait pas encore le paiement. Une absence reste
+ * DUE — « toute séance annulée, déplacée ou oubliée est due » : la personne n'est
+ * pas reprise avant de l'avoir soldée, et la réservation en ligne le lui refuse
+ * (§14.12). Une séance annulée ne doit rien ; une séance prévue reste à payer.
+ */
+export const PAIEMENT_VIDE: Record<string, string> = {
+  realisee: 'payee', annulee: 'annulee', absent: 'a_payer', prevue: 'a_payer',
+};
+
+/**
  * Les types de départ (migrations-clients/0002_reference.sql) : identifiant,
  * durée et marge. Un test vérifie que ces valeurs sont celles de la migration.
  */
