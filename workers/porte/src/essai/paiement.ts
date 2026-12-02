@@ -73,13 +73,18 @@ export const SCRIPT_PAIEMENT = String.raw`
   const integrer = (url, cadre, lien, apres, sonder) => {
     lien.href = url;
     lien.hidden = false;
+    // Un téléphone — écran étroit ou pointeur grossier, jamais le seul user-agent : la page
+    // de Stancer en plein écran (choix de Florent, 02/12/2026), qui ramène ici après paiement.
+    if (window.matchMedia('(max-width: 768px), (pointer: coarse)').matches) {
+      location.assign(url);
+      return;
+    }
     const f = document.createElement('iframe');
     f.src = url;
     f.title = 'Paiement par carte (Stancer)';
-    // Sans cadre, toute la largeur de la colonne, et assez haute pour que le formulaire et la
-    // validation de la banque tiennent sans être coupés quand Stancer n'annonce pas sa hauteur
-    // (Safari sur iPhone) ; sinon, la hauteur annoncée.
-    f.style.cssText = 'width:100%;height:min(860px,92vh);border:0;border-radius:12px;background:#fff;display:block';
+    // Sans cadre, toute la largeur de la colonne, assez haute pour le formulaire et la
+    // validation de la banque ; puis la hauteur que Stancer annonce.
+    f.style.cssText = 'width:100%;height:820px;border:0;border-radius:12px;background:#fff;display:block';
     $(cadre).replaceChildren(f);
     let fini = false;
     const conclure = () => {
