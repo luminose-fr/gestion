@@ -4161,6 +4161,11 @@ longtemps** (`reserveeLe` croissant ; à égalité, par identifiant, pour un ord
 - `scripts/deploy.sh` reçoit l'environnement en paramètre et **vérifie sa cible avant tout
   effet** : le compte, les bases attendues, le Worker, le projet Pages et son domaine. La
   production reste la cible par défaut, et son chemin ne change pas.
+- **La recette suit la production** (02/12/2026) : un déploiement de production sans cible
+  publie tout — Worker, console, serveur MCP — puis lit le commit que sert la recette
+  (étiquette de version de ses Workers, commit de son front) et la redéploie en entier s'il
+  diffère. Après la production, jamais avant : un échec de la recette se signale, il n'empêche
+  rien. `SANS_RECETTE=1` l'en dispense.
 - Le poste de développement a lui aussi sa déclaration explicite de `CLIENTS` : la racine de la
   configuration n'en porte pas.
 - La recette a ses propres secrets et ses propres identifiants de connexion.

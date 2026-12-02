@@ -9,8 +9,18 @@ composants de `apps/manager/components/ui/` qui les portent. Une valeur hors éc
 un bug, sauf exception écrite dans DESIGN.md ; ses commandes de fin doivent rendre zéro
 ligne avant chaque push qui touche l'interface.
 
-Travailler **par phase** (SPEC §11), une branche par phase. Aucune phase ne laisse
-l'application cassée.
+Travailler **par phase** (SPEC §11). Aucune phase ne laisse l'application cassée.
+
+## Où l'on travaille (Florent, 02/12/2026)
+
+- **Directement dans ce dossier**, `gestion.luminose.fr` (`~/Shared/Sites/gestion.luminose.fr`
+  sur la VM). Pas d'autre dossier : ni worktree, ni clone, ni copie à côté.
+- **On fusionne au fil dans `main`** : chaque étape terminée y entre aussitôt, après
+  `npm test` et `npm run typecheck` — à chaque fusion, pas seulement avant le push.
+- **Une branche annexe seulement si elle est indispensable**, et alors courte : fusionnée
+  dans `main` puis supprimée aussitôt. Aucune branche qui dure, aucune branche « par phase ».
+- Plusieurs sessions partagent ce dossier : on n'y change pas de branche sous les pieds d'une
+  autre (`checkout`, `reset --hard`), et l'on commite ses propres fichiers, pas ceux d'à côté.
 
 ## Commandes
 
@@ -141,13 +151,18 @@ sur le Mac. Elle embarque `apps/manager/dist`, qui se construit, lui, sur la VM.
 ## Déploiement
 
 `./scripts/deploy.sh` : tests et typecheck bloquants, puis corpus embarqué, puis migrations
-D1 distantes, puis Worker, puis front. Voir l'en-tête du script pour les cibles partielles.
+D1 distantes, puis Worker, puis front, puis serveur MCP. **Une seule commande publie toute la
+production.** Ensuite **la recette suit** : si elle ne sert pas le même commit (étiquette de
+version de ses Workers, commit de son front), elle est redéployée dans la foulée, pour que les
+deux restent en phase (`SANS_RECETTE=1` pour s'en passer). Voir l'en-tête du script pour les
+cibles partielles. La production, c'est Florent qui la lance ; un agent ne déploie que la
+recette.
 
 **Deux façons de le lancer, un seul script.**
 
 | | |
 | :--- | :--- |
-| `npm run deploy` | **depuis la VM Ubuntu** (voir ci-dessus) |
+| `npm run deploy` | **depuis la VM Ubuntu** (voir ci-dessus) — toute la production, puis la recette remise au même commit |
 | `Corpus → État → Déployer`, dans l'application | le chemin normal pour une correction de corpus |
 | Actions → « Déploiement Cloudflare » → *Run workflow* | depuis GitHub, y compris un téléphone |
 

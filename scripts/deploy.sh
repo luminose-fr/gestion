@@ -10,7 +10,7 @@ if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 # Déploiement Cloudflare — Worker API (+ migrations D1) et front Pages.
 #
 #   npm run deploy                   # LE chemin normal
-#   ./scripts/deploy.sh              # tout : tests → migrations → api → app
+#   ./scripts/deploy.sh              # tout : tests → migrations → api → app → mcp → recette
 #   ./scripts/deploy.sh api          # seulement le Worker (et ses migrations)
 #   ./scripts/deploy.sh app          # seulement le front
 #   ./scripts/deploy.sh mcp          # seulement le Worker MCP (mcp.luminose.fr)
@@ -21,9 +21,13 @@ if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 #   ./scripts/deploy.sh --env recette api    # la recette, Worker seulement
 #   ./scripts/deploy.sh --env recette api porte   # gestion, puis la porte (api-recette.luminose.fr)
 #   DRY_RUN=1 ./scripts/deploy.sh --env recette
+#   SANS_RECETTE=1 npm run deploy            # la production seule, sans la recette
 #
 # Sans `--env`, c'est la PRODUCTION, et son chemin est celui d'avant la v3.0 :
-# mêmes vérifications, mêmes commandes. La recette a le sien, plus bas, qui
+# mêmes vérifications, mêmes commandes — puis LA RECETTE SUIT : si elle ne sert
+# pas le commit qu'on vient de publier, elle est redéployée dans la foulée
+# (décision de Florent, 02/12/2026). Deux environnements qui divergent font
+# essayer en recette autre chose que ce que la production sert. La recette a le sien, plus bas, qui
 # résout et vérifie sa cible AVANT tout effet — compte, bases, Worker, projet
 # Pages, domaine — et ne nomme aucune ressource de la production. `--env local`
 # n'existe pas : le poste local ne se déploie pas.
@@ -46,10 +50,13 @@ if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 # elle est dans la cible par défaut de la recette, après gestion, et HORS de
 # celle de la production. Sans `--env recette`, elle est refusée avant tout effet.
 #
-# `mcp` N'EST PAS dans la cible par défaut : il part quand on le nomme. Sa mise
-# en place (KV, secrets, client OAuth Google) est indépendante, et une
+# `mcp` EST dans la cible par défaut de la production depuis le 02/12/2026 :
+# Florent a lancé `npm run deploy` en croyant tout publier, et l'outil « Interroger
+# les modèles » n'est pas parti. Une commande, toute la production. Mais une
 # fonctionnalité en plus ne doit jamais pouvoir faire échouer le déploiement de
-# celles d'avant.
+# celles d'avant : il part APRÈS le front, et sa panne n'arrête rien — elle se
+# signale et le code de sortie la porte. La recette ne l'a pas (un seul
+# environnement) : elle l'ignore dans sa propre cible par défaut.
 #
 # ORDRE : le Worker est déployé AVANT le front. L'API est rétro-compatible le
 # temps d'un déploiement ; l'inverse n'est pas vrai — un front neuf appelant une
@@ -87,8 +94,17 @@ case "$ENVIRONNEMENT" in
   *) printf '\033[1;33m⚠ Environnement « %s » inconnu : production (par défaut) ou recette.\033[0m\n' "$ENVIRONNEMENT"; exit 1 ;;
 esac
 CIBLE_PAR_DEFAUT=0
-[ ${#TARGETS[@]} -eq 0 ] && CIBLE_PAR_DEFAUT=1 && TARGETS=(api app)
+[ ${#TARGETS[@]} -eq 0 ] && CIBLE_PAR_DEFAUT=1 && TARGETS=(api app mcp)
 has() { printf '%s\n' "${TARGETS[@]}" | grep -qx "$1"; }
+
+# Le commit déployé, posé comme étiquette sur chaque version de Worker : c'est ce
+# qui permet à un déploiement de production de savoir où en est la recette, sans
+# fichier à tenir à jour et quelle que soit la machine (VM ou CI) qui a déployé.
+# Un arbre modifié ne correspond à aucun commit : on le dit dans l'étiquette, et
+# la comparaison échoue toujours — mieux vaut un redéploiement de trop.
+COMMIT_COURT="$(git rev-parse HEAD 2>/dev/null | cut -c1-7)"
+COMMIT_ETIQUETTE="${COMMIT_COURT:-inconnu}"
+[ -n "$(git status --porcelain 2>/dev/null)" ] && COMMIT_ETIQUETTE="${COMMIT_ETIQUETTE}-modifie"
 
 step() { printf '\n\033[1;36m▸ %s\033[0m\n' "$1"; }
 ok()   { printf '\033[1;32m✓ %s\033[0m\n' "$1"; }
@@ -246,7 +262,7 @@ if [ "$ENVIRONNEMENT" = "recette" ]; then
     ok "Bases de recette à jour"
 
     step "Worker ${CIBLE_WORKER}"
-    ( cd workers/api && run npx wrangler deploy --env recette )
+    ( cd workers/api && run npx wrangler deploy --env recette --tag "$COMMIT_ETIQUETTE" )
     ok "Worker déployé (routes ${CIBLE_DOMAINE}/api/* et /auth/*)"
   fi
 
@@ -267,7 +283,7 @@ if [ "$ENVIRONNEMENT" = "recette" ]; then
   # quand on la lie (SPEC §14.3). Ni base, ni secret, ni migration.
   if has porte; then
     step "Porte ${CIBLE_PORTE_WORKER} (https://${CIBLE_PORTE_DOMAINE})"
-    ( cd workers/porte && run npx wrangler deploy --env recette )
+    ( cd workers/porte && run npx wrangler deploy --env recette --tag "$COMMIT_ETIQUETTE" )
     ok "Porte déployée"
   fi
 
@@ -408,25 +424,8 @@ if has api && need_dir workers/api api; then
   ok "Base à jour"
 
   step "Worker API"
-  ( cd workers/api && run npx wrangler deploy )
+  ( cd workers/api && run npx wrangler deploy --tag "$COMMIT_ETIQUETTE" )
   ok "Worker déployé (routes /api/* et /auth/* de wrangler.toml)"
-fi
-
-# ─── Worker MCP ──────────────────────────────────────────────────────────────
-MCP_PARTI=0
-if has mcp && need_dir workers/mcp mcp; then
-  if [ "$MCP_PRET" = 0 ]; then
-    warn "Worker MCP ignoré : identifiant manquant dans wrangler.toml (voir tout en haut)."
-  else
-    step "Migrations D1 du Worker MCP (journal des écritures)"
-    # Avant le Worker, comme pour l'API : un Worker neuf qui écrit dans une
-    # table absente échoue — et une écriture sans journal n'appelle pas Google.
-    ( cd workers/mcp && run npx wrangler d1 migrations apply DB --remote )
-    step "Worker MCP"
-    ( cd workers/mcp && run npx wrangler deploy )
-    ok "Worker MCP déployé (https://mcp.luminose.fr/mcp)"
-    MCP_PARTI=1
-  fi
 fi
 
 # ─── Front ───────────────────────────────────────────────────────────────────
@@ -444,6 +443,88 @@ if has app && need_dir apps/manager app; then
   ok "Front en ligne : ${APP_URL}"
 fi
 
+# ─── Worker MCP ──────────────────────────────────────────────────────────────
+# APRÈS le front, et sans `set -e` : une panne du serveur MCP ne doit ni
+# empêcher la console de partir, ni la recette de suivre. Elle se dit, et le
+# code de sortie la porte (voir `fin`).
+MCP_PARTI=0
+if has mcp && need_dir workers/mcp mcp; then
+  if [ "$MCP_PRET" = 0 ]; then
+    warn "Worker MCP ignoré : identifiant manquant dans wrangler.toml (voir tout en haut)."
+  else
+    step "Migrations D1 du Worker MCP (journal des écritures)"
+    # Avant le Worker, comme pour l'API : un Worker neuf qui écrit dans une
+    # table absente échoue — et une écriture sans journal n'appelle pas Google.
+    if ( cd workers/mcp && run npx wrangler d1 migrations apply DB --remote ); then
+      step "Worker MCP"
+      if ( cd workers/mcp && run npx wrangler deploy --tag "$COMMIT_ETIQUETTE" ); then
+        ok "Worker MCP déployé (https://mcp.luminose.fr/mcp)"
+        MCP_PARTI=1
+      fi
+    fi
+  fi
+fi
+
+# ─── La recette suit la production ───────────────────────────────────────────
+# Après la production, jamais avant : c'est elle qui compte, et un échec de la
+# recette ne doit pas pouvoir l'empêcher de partir. La recette est lue telle
+# qu'elle est servie — l'étiquette de ses deux Workers, le commit de son front —
+# et redéployée en entier (api, app, porte) dès qu'une des trois diffère du
+# commit courant ou ne peut être lue. Les tests viennent de passer : ils ne sont
+# pas rejoués. Le Worker MCP n'a pas de recette ; un déploiement de lui seul ne
+# déclenche rien.
+etiquette_worker_recette() {
+  local version
+  version="$( cd "$1" && npx wrangler deployments status --env recette --json 2>/dev/null | node -e '
+    try {
+      const d = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      const v = (d.versions || []).find((x) => x.percentage === 100);
+      process.stdout.write(v ? v.version_id : "");
+    } catch {}' )" || version=""
+  [ -n "$version" ] || return 0
+  ( cd "$1" && npx wrangler versions view "$version" --env recette --json 2>/dev/null ) | node -e '
+    try {
+      const v = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      process.stdout.write((v.annotations || {})["workers/tag"] || "");
+    } catch {}' || true
+}
+commit_front_recette() {
+  ( cd apps/manager && npx wrangler pages deployment list --project-name "$1" --environment production --json 2>/dev/null ) | node -e '
+    try {
+      const l = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      process.stdout.write(String((l[0] || {}).Source || "").slice(0, 7));
+    } catch {}' || true
+}
+
+RECETTE_SUIVIE=1
+if { has api || has app; } && [ "${SANS_RECETTE:-0}" != "1" ]; then
+  step "La recette sert-elle ${COMMIT_ETIQUETTE} ?"
+  A_JOUR=0
+  if [ "${DRY_RUN:-0}" = "1" ]; then
+    printf '   \033[2m(répétition : la recette n’est pas lue, son déploiement s’affiche)\033[0m\n'
+  else
+    PAGES_RECETTE="$(eval "$(node workers/api/scripts/cible.ts recette 2>/dev/null)"; printf '%s' "${CIBLE_PAGES_PROJET:-}")"
+    R_API="$(etiquette_worker_recette workers/api)"
+    R_PORTE="$(etiquette_worker_recette workers/porte)"
+    R_APP="$( [ -n "$PAGES_RECETTE" ] && commit_front_recette "$PAGES_RECETTE" )" || R_APP=""
+    printf '   api %s · porte %s · front %s\n' "${R_API:-?}" "${R_PORTE:-?}" "${R_APP:-?}"
+    if [ "$R_API" = "$COMMIT_ETIQUETTE" ] && [ "$R_PORTE" = "$COMMIT_ETIQUETTE" ] \
+       && [ "$R_APP" = "$COMMIT_ETIQUETTE" ]; then
+      A_JOUR=1
+    fi
+  fi
+  if [ "$A_JOUR" = 1 ]; then
+    ok "Recette déjà au même commit : rien à faire"
+  else
+    step "Recette → ${COMMIT_ETIQUETTE}"
+    if SKIP_TESTS=1 bash "$0" --env recette; then
+      ok "Recette au même commit que la production"
+    else
+      RECETTE_SUIVIE=0
+    fi
+  fi
+fi
+
 # ─── Vérifications ───────────────────────────────────────────────────────────
 step "Vérifications suggérées"
 if [ "$MCP_PARTI" = 1 ]; then
@@ -456,6 +537,11 @@ fi
 # Une cible demandée et ignorée ne se solde pas par « terminé » : le code de
 # sortie le dit, après que le reste est parti.
 fin() {
+  if [ "$RECETTE_SUIVIE" = 0 ]; then
+    warn "La production est en ligne, mais la recette n'a PAS suivi (voir plus haut)."
+    warn "  ./scripts/deploy.sh --env recette"
+    exit 1
+  fi
   if has mcp && [ "$MCP_PARTI" = 0 ]; then warn "Le Worker MCP n'est PAS parti (voir plus haut)."; exit 1; fi
   ok "Déploiement terminé"
 }

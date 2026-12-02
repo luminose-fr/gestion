@@ -37,9 +37,10 @@ on:
   workflow_dispatch:
     inputs:
       cible:
-        # « tout » = api + app. Le Worker MCP part seul, quand on le nomme :
-        # sa mise en place est indépendante (workers/mcp/README.md).
-        description: "Ce qui part — « tout » = api + app ; mcp à part"
+        # « tout » = toute la production (api, app, mcp), puis la recette
+        # remise au même commit si elle n'y est pas — le même `deploy.sh` que
+        # depuis la VM (02/12/2026).
+        description: "Ce qui part — « tout » = api + app + mcp, puis la recette suit"
         type: choice
         default: tout
         options:
