@@ -154,6 +154,13 @@ export type Env = {
   /** L'origine de la console. [vars] de wrangler.toml ; par défaut, https://gestion.luminose.fr. */
   CONSOLE_URL?: string;
   /**
+   * Combien de secondes `ia_demander` attend la réponse avant de rendre le
+   * numéro (SPEC §7.1) : 150 par défaut, sous les 230 s du client MCP. Et le pas
+   * de ses relectures, 5 s au moins, jamais plus de 30 relectures.
+   */
+  IA_ATTENTE_S?: string;
+  IA_ATTENTE_PAS_S?: string;
+  /**
    * V9 pour les contenus — écritures permises sur 24 heures glissantes. Son
    * plafond à lui. Absent ou illisible, l'écriture des contenus est fermée ; la
    * lecture continue.

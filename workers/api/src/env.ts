@@ -107,6 +107,15 @@ export type Env = {
    */
   MCP_IA_APPELS_MAX_JOUR?: string;
   MCP_IA_COUT_MAX_JOUR_USD?: string;
+  /** La taille d'une demande, en caractères, pièces et consigne comprises (§7.1). Absente : 200 000. */
+  MCP_IA_TAILLE_MAX?: string;
+
+  /**
+   * La file des demandes du serveur MCP aux modèles (SPEC §7.1) : elle ne porte
+   * que leur numéro. FACULTATIVE : absente, une demande est refusée en le
+   * disant, et rien d'autre ne change.
+   */
+  IA_FILE?: Queue<{ numero: number }>;
 
   /**
    * Le secret des portes (SPEC §14.5, §14.6) : deux sous-clés en sont dérivées,

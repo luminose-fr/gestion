@@ -97,6 +97,18 @@ class_name = "Changements"
 tag = "v1-changements"
 new_sqlite_classes = ["Changements"]
 
+# Les demandes du serveur MCP aux modèles, en différé (SPEC §7.1, v3.15). Le
+# message ne porte que le numéro de la demande ; le consommateur, ce Worker, en
+# prend UNE par invocation — chacune a ses 15 minutes de temps réel. La file se
+# crée une fois, avant le déploiement : npx wrangler queues create luminose-ia
+[[queues.producers]]
+binding = "IA_FILE"
+queue = "luminose-ia"
+
+[[queues.consumers]]
+queue = "luminose-ia"
+max_batch_size = 1
+
 # ═════════════════════════════════════════════════════════════════════════════
 # Les environnements (SPEC §14.8). Tout ce qui suit reste APRÈS la racine : en
 # TOML, une clé écrite sous un en-tête appartient à cette section.
@@ -180,6 +192,15 @@ class_name = "Changements"
 tag = "v1-changements"
 new_sqlite_classes = ["Changements"]
 
+# La file de la recette : npx wrangler queues create luminose-ia-recette
+[[env.recette.queues.producers]]
+binding = "IA_FILE"
+queue = "luminose-ia-recette"
+
+[[env.recette.queues.consumers]]
+queue = "luminose-ia-recette"
+max_batch_size = 1
+
 [env.local]
 workers_dev = false
 routes = []
@@ -218,3 +239,11 @@ class_name = "Changements"
 [[env.local.migrations]]
 tag = "v1-changements"
 new_sqlite_classes = ["Changements"]
+
+[[env.local.queues.producers]]
+binding = "IA_FILE"
+queue = "luminose-ia-local"
+
+[[env.local.queues.consumers]]
+queue = "luminose-ia-local"
+max_batch_size = 1

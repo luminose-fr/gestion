@@ -121,6 +121,8 @@ export const createOneMinProvider = (config: ProviderConfig): AIProvider => {
 
   return {
     id: 'onemin',
+    // Un prompt unique, sans réglage de raisonnement ni de longueur : rien de facultatif ne passe.
+    capacites: { effort: false, maxTokens: false },
 
     async chat(req: ChatRequest): Promise<ChatResult> {
       const prompt = flattenConversation(req.system, req.messages);
@@ -130,7 +132,7 @@ export const createOneMinProvider = (config: ProviderConfig): AIProvider => {
       if (refus) throw new Error(`1min.ai a refusé la requête : ${refus}`);
 
       // 1min.ai ne déclare aucun décompte : on ne l'invente pas (voir UsageIA).
-      return { text: stripCodeFences(extractText(payload)), usage: USAGE_INCONNU, raw: payload };
+      return { text: req.brut ? extractText(payload) : stripCodeFences(extractText(payload)), usage: USAGE_INCONNU, raw: payload };
     },
 
     async test(model: string): Promise<TestResult> {

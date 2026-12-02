@@ -530,6 +530,11 @@ export const fetchFeuilles = () =>
  * elle balaie toute la table. Les requêtes anonymes sont celles qu'on n'a pas
  * demandées.
  */
+/** Les demandes du serveur MCP aux modèles, sur 24 heures, par issue. */
+export interface DemandesMcp { lancees: number; finies: number; echouees: number; enCours: number }
+export const fetchDemandesMcp = () =>
+  api<DemandesMcp>('/mesures/mcp', {}, { label: 'Lecture des demandes MCP', cle: 'api:mesures-mcp' });
+
 export const fetchMesures = () =>
   api<{ mesures: MesureSynthese[] }>(
     '/mesures', {}, { label: 'Lecture des mesures', cle: 'api:mesures' },

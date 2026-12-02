@@ -611,26 +611,30 @@ qu'elle soit remplacée. Ses refus reviennent en clair, avec la liste des valeur
 
 ## Les modèles de la console — interroger un modèle nommé
 
-Décision du 02/12/2026 : [decisions/2026-12-02-modeles-ia.md](decisions/2026-12-02-modeles-ia.md).
+Décision du 02/12/2026 : [decisions/2026-12-02-modeles-ia.md](decisions/2026-12-02-modeles-ia.md) ;
+en différé depuis le même soir (SPEC §7.1, [decisions/2026-12-02-modeles-ia-differe.md](decisions/2026-12-02-modeles-ia-differe.md)).
 
 | Outil | Ce qu'il fait |
 | :--- | :--- |
 | `ia_modeles_lister` | les modèles de texte du catalogue de la console, qui a une clé, quelle famille s'en sert ; la consommation de Claude sur 24 heures et ses plafonds. Lecture |
-| `ia_demander` | une demande, ou une conversation, à un modèle nommé par son identifiant, son code d'API ou son nom exact ; la réponse, son décompte, et ce qu'il reste du jour. Exige la case « Interroger les modèles » (`ia:appeler`) |
+| `ia_demander` | une demande, ou une conversation, à un modèle nommé — au catalogue, ou un code OpenRouter `éditeur/modèle` ; `pieces`, `effort` (bas, moyen, haut), `max_tokens`, `cle` d'idempotence, `attendre`. Attend la réponse au plus `IA_ATTENTE_S` (150 s), sinon rend le numéro. Exige la case « Interroger les modèles » (`ia:appeler`) |
+| `ia_resultat` | une demande par son numéro : statut, réponse (par morceaux de 50 000 caractères), jetons, raisonnement, coût, durée. Lecture |
+| `ia_journal` | les demandes des 24 dernières heures (7 jours au plus), sans contenu. Lecture |
+| `ia_piece_deposer`, `ia_pieces_lister`, `ia_piece_supprimer` | un texte déposé une fois, cité par plusieurs demandes, effacé au bout de 24 heures |
 
-**La console appelle, mesure et plafonne** : deux routes à part, `GET /api/ai/mcp/modeles` et
-`POST /api/ai/mcp` ([../api/src/routes/ia-mcp.ts](../api/src/routes/ia-mcp.ts)). Chaque appel
-s'écrit dans ses mesures sous l'action `MCP` (Réglages → Mesures). Plafonds sur 24 heures :
-`MCP_IA_APPELS_MAX_JOUR` (100) et `MCP_IA_COUT_MAX_JOUR_USD` (5), facultatifs dans les `[vars]`
-de `workers/api/wrangler.toml`. Le modèle ne lit que ce que la demande contient — 200 000
-caractères au plus, consigne comprise.
+**La console range, exécute, mesure et plafonne** ([../api/src/routes/ia-mcp.ts](../api/src/routes/ia-mcp.ts)) :
+la demande entre dans `ia_demandes`, la file `IA_FILE` (Cloudflare Queues) l'exécute — 15 minutes
+par demande —, et ce serveur relit son état. Plafonds sur 24 heures, comptés dès le lancement :
+`MCP_IA_APPELS_MAX_JOUR` (100), `MCP_IA_COUT_MAX_JOUR_USD` (5) ; taille après assemblage des
+pièces : `MCP_IA_TAILLE_MAX` (200 000), tous facultatifs dans les `[vars]` de
+`workers/api/wrangler.toml`. Contenu et réponse effacés 24 heures après la fin.
 
 ### Mise en place des modèles — ce que Florent fait
 
-1. `./scripts/deploy.sh api`, puis `./scripts/deploy.sh mcp` — dans cet ordre ; ni migration ni
-   secret nouveau.
-2. Dans Claude : déconnecter puis reconnecter le connecteur, et cocher **« Interroger les
-   modèles »**.
+Sur la VM, depuis `workers/api` : `npx wrangler queues create luminose-ia` (et
+`luminose-ia-recette` pour la recette), une fois. Puis `npm run deploy` — la migration 0020 part
+avec. Dans Claude : reconnecter le connecteur, case « Interroger les modèles » cochée, et ouvrir
+une nouvelle conversation.
 
 ## Mise en place — ce que Florent fait, dans cet ordre
 

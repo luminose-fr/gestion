@@ -11,6 +11,7 @@
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { rowToMesureSynthese } from '../db';
+import { resumeDemandesMcp } from './ia-mcp';
 
 export const mesures = new Hono<{ Bindings: Env }>();
 
@@ -45,3 +46,10 @@ mesures.get('/', async (c) => {
 
   return c.json({ mesures: results.map(rowToMesureSynthese) });
 });
+
+/**
+ * Les demandes du serveur MCP aux modèles sur 24 heures, par issue (SPEC §7.1) :
+ * une demande lancée et jamais finie n'a pas de ligne dans `mesures_ia`, et c'est
+ * précisément celle qu'il faut voir. 1 requête.
+ */
+mesures.get('/mcp', async (c) => c.json(await resumeDemandesMcp(c.env)));

@@ -101,11 +101,13 @@ export const createAnthropicProvider = (config: ProviderConfig): AIProvider => {
 
   return {
     id: 'anthropic',
+    capacites: { effort: false, maxTokens: true },
 
     async chat(req: ChatRequest): Promise<ChatResult> {
+      const plafond = req.maxTokens ?? ANTHROPIC_MAX_TOKENS;
       const data = await call({
         model: req.model,
-        max_tokens: ANTHROPIC_MAX_TOKENS,
+        max_tokens: plafond,
         ...(req.system ? { system: req.system } : {}),
         // Le schéma de l'application admet un tour vide pourvu qu'un autre porte
         // du contenu ; l'API Messages le refuse. On l'écarte ici, sans rien changer d'autre.
@@ -121,9 +123,9 @@ export const createAnthropicProvider = (config: ProviderConfig): AIProvider => {
       }
       if (data?.stop_reason === 'max_tokens') {
         throw new ErreurFournisseur(
-          `anthropic : réponse tronquée — le plafond de ${ANTHROPIC_MAX_TOKENS} jetons, réflexion comprise, est atteint.`, false);
+          `anthropic : réponse tronquée — le plafond de ${plafond} jetons, réflexion comprise, est atteint.`, false);
       }
-      return { text: stripCodeFences(texteDe(data)), usage: lireUsageAnthropic(data), raw: data };
+      return { text: req.brut ? texteDe(data) : stripCodeFences(texteDe(data)), usage: lireUsageAnthropic(data), raw: data };
     },
 
     async test(model: string): Promise<TestResult> {

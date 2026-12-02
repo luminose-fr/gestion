@@ -232,6 +232,15 @@ if [ "$ENVIRONNEMENT" = "recette" ]; then
       exit 1
     fi
     ok "Projet Pages ${CIBLE_PAGES_PROJET}, domaine ${CIBLE_DOMAINE}"
+    # La file des demandes du serveur MCP aux modèles (SPEC §7.1) : un Worker relié
+    # à une file absente ne se déploie pas. La recette ne la crée pas, elle le dit.
+    if ! ( cd workers/api && npx wrangler queues list 2>/dev/null ) | grep -w "luminose-ia-recette" >/dev/null; then
+      warn "File luminose-ia-recette absente."
+      warn "  cd workers/api && npx wrangler queues create luminose-ia-recette"
+      warn "Arrêt avant toute écriture : rien n'a changé."
+      exit 1
+    fi
+    ok "File luminose-ia-recette"
   fi
 
   if [ -n "$(git status --porcelain)" ]; then
@@ -405,6 +414,23 @@ if has api && need_dir workers/api api; then
   else
     warn "Le bucket ${R2_BUCKET} n'existe pas et n'a pas pu être créé (le jeton a-t-il le droit d'écrire dans R2 ?)."
     warn "  cd workers/api && npx wrangler r2 bucket create ${R2_BUCKET} --location weur"
+    warn "Arrêt avant les migrations : rien n'a changé en production."
+    exit 1
+  fi
+
+  # La file des demandes du serveur MCP aux modèles (SPEC §7.1), pour la même
+  # raison que le bucket : une liaison vers une file absente fait échouer le Worker.
+  step "File des demandes aux modèles (luminose-ia)"
+  if [ "${DRY_RUN:-0}" = "1" ]; then
+    printf '   \033[2m$ npx wrangler queues list | grep luminose-ia || npx wrangler queues create luminose-ia\033[0m\n'
+  # Pas `grep -w` : il prendrait luminose-ia-recette pour luminose-ia.
+  elif ( cd workers/api && npx wrangler queues list 2>/dev/null | grep -E '(^|[^a-z-])luminose-ia([^a-z-]|$)' >/dev/null ); then
+    ok "File présente"
+  elif ( cd workers/api && npx wrangler queues create luminose-ia ); then
+    ok "File créée"
+  else
+    warn "La file luminose-ia n'existe pas et n'a pas pu être créée (le jeton a-t-il le droit d'écrire dans Queues ?)."
+    warn "  cd workers/api && npx wrangler queues create luminose-ia"
     warn "Arrêt avant les migrations : rien n'a changé en production."
     exit 1
   fi

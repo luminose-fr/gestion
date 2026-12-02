@@ -284,5 +284,6 @@ export interface UsageIA {
   entree: number | null;
   sortie: number | null;
   coutUsd: number | null;
+  raisonnement?: number | null;
 }
 

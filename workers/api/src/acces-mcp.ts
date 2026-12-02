@@ -42,6 +42,13 @@ const ROUTES_MCP: [string, RegExp][] = [
   ['POST', /^\/api\/series\/[^/]+\/reordonner$/],
   ['GET', /^\/api\/ai\/mcp\/modeles$/],
   ['POST', /^\/api\/ai\/mcp$/],
+  // Les demandes en différé et leurs pièces (v3.15, §7.1). Le DELETE ne vise que
+  // les pièces que le serveur a lui-même déposées : rien de la console.
+  ['GET', /^\/api\/ai\/mcp\/demandes\/\d+$/],
+  ['GET', /^\/api\/ai\/mcp\/journal$/],
+  ['POST', /^\/api\/ai\/mcp\/pieces$/],
+  ['GET', /^\/api\/ai\/mcp\/pieces$/],
+  ['DELETE', /^\/api\/ai\/mcp\/pieces\/[A-Za-z0-9-]+$/],
 ];
 
 export const routeOuverteAuMcp = (methode: string, chemin: string): boolean =>

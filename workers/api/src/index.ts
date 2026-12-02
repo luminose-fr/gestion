@@ -31,7 +31,7 @@ import { contents } from './routes/contents';
 import { series } from './routes/series';
 import { models } from './routes/models';
 import { ai } from './routes/ai';
-import { iaMcp } from './routes/ia-mcp';
+import { iaMcp, executerDemande, purgerIa } from './routes/ia-mcp';
 import { exportRoute } from './routes/export';
 import { settings } from './routes/settings';
 import { catalogue } from './routes/catalogue';
@@ -372,6 +372,24 @@ export default {
   scheduled: (evenement: ScheduledController, env: Env, ctx: ExecutionContext) => {
     // Le passage peut compléter une fiche, remettre un message : l'app relit la pratique, s'il a changé quelque chose.
     if (evenement.cron === DECLENCHEURS.passage) ctx.waitUntil(passer(env, Date.now()).then((bilan) => { if (passageAChange(bilan)) signaler(env, ctx, FAMILLES_DU_SITE); }));
-    else ctx.waitUntil(lancerVeille(env).then(() => undefined));
+    // Avec la veille, une fois par jour : le ménage des demandes du serveur MCP (§7.1), qui passe aussi à chaque demande.
+    else ctx.waitUntil(Promise.all([lancerVeille(env), purgerIa(env, Date.now()).catch(() => undefined)]).then(() => undefined));
+  },
+  /**
+   * Les demandes du serveur MCP aux modèles (SPEC §7.1) : une par invocation
+   * (`max_batch_size = 1`). `executerDemande` clôt la demande quoi qu'il
+   * arrive ; le message s'acquitte donc toujours — une seconde livraison ne
+   * rappellerait pas le fournisseur, mais elle coûterait une lecture de file.
+   */
+  queue: async (lot: MessageBatch<{ numero: number }>, env: Env) => {
+    for (const message of lot.messages) {
+      try {
+        await executerDemande(env, Number(message.body?.numero));
+      } catch (e) {
+        // Un numéro et un nom d'erreur, jamais le contenu de la demande.
+        console.error(`ia_demandes n° ${Number(message.body?.numero)} : exécution interrompue`, e instanceof Error ? e.name : 'erreur');
+      }
+      message.ack();
+    }
   },
 };

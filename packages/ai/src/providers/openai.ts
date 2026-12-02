@@ -73,8 +73,14 @@ export const lireUsage = (data: any): UsageIA => {
     entree: nombreOuNull(usage.prompt_tokens ?? usage.input_tokens),
     sortie: nombreOuNull(usage.completion_tokens ?? usage.output_tokens),
     coutUsd: nombreOuNull(usage.cost),
+    // Seulement quand il est donné : la forme d'avant reste la même, à l'octet près.
+    ...(nombreOuNull(usage.completion_tokens_details?.reasoning_tokens) !== null
+      ? { raisonnement: nombreOuNull(usage.completion_tokens_details.reasoning_tokens) } : {}),
   };
 };
+
+/** L'effort de raisonnement, sous la forme d'OpenRouter (`reasoning.effort`). */
+const EFFORT_OPENROUTER = { low: 'low', medium: 'medium', high: 'high' } as const;
 
 export const createOpenAIProvider = (config: ProviderConfig, id = 'openai'): AIProvider => {
   const unAppel = async (payload: unknown): Promise<any> => {
@@ -117,11 +123,17 @@ export const createOpenAIProvider = (config: ProviderConfig, id = 'openai'): AIP
 
   return {
     id,
+    // L'effort, OpenRouter seul : chez OpenAI, `reasoning_effort` fait refuser la
+    // requête d'un modèle qui ne raisonne pas, et le catalogue ne dit pas lesquels raisonnent.
+    capacites: { effort: id === 'openrouter', maxTokens: true },
 
     async chat(req: ChatRequest): Promise<ChatResult> {
       const data = await call({
         model: req.model,
         messages: buildMessages(req),
+        ...(req.effort && id === 'openrouter' ? { reasoning: { effort: EFFORT_OPENROUTER[req.effort] } } : {}),
+        // OpenAI a renommé le champ pour ses modèles qui raisonnent ; OpenRouter garde l'ancien nom.
+        ...(req.maxTokens ? (id === 'openai' ? { max_completion_tokens: req.maxTokens } : { max_tokens: req.maxTokens }) : {}),
         // Mode JSON natif — 1min.ai ne l'a pas, d'où l'option et non l'obligation
         ...(req.json ? { response_format: { type: 'json_object' } } : {}),
         // Le PRIX ne vient qu'à la demande, et seulement chez OpenRouter. Envoyé
@@ -130,7 +142,7 @@ export const createOpenAIProvider = (config: ProviderConfig, id = 'openai'): AIP
         ...(id === 'openrouter' ? { usage: { include: true } } : {}),
       });
       const text = String(data?.choices?.[0]?.message?.content ?? '');
-      return { text: stripCodeFences(text), usage: lireUsage(data), raw: data };
+      return { text: req.brut ? text : stripCodeFences(text), usage: lireUsage(data), raw: data };
     },
 
     async test(model: string): Promise<TestResult> {

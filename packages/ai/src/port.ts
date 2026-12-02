@@ -23,6 +23,26 @@ export interface ChatRequest {
   messages: ChatMessage[];
   /** Demander une sortie JSON stricte, quand le fournisseur sait le faire. */
   json?: boolean;
+  /**
+   * L'effort de raisonnement (SPEC §7.1, v3.15). Seul un adaptateur dont
+   * `capacites.effort` est vrai le transmet ; les autres l'ignorent, et c'est à
+   * l'appelant de le dire. Absent : le fournisseur garde son défaut.
+   */
+  effort?: 'low' | 'medium' | 'high';
+  /** La longueur maximale de la réponse, en jetons — raisonnement compris chez la plupart. Même règle. */
+  maxTokens?: number;
+  /**
+   * Rendre le texte tel quel. Les actions éditoriales attendent du JSON et
+   * retirent les clôtures ``` qu'un modèle ajoute autour ; une réponse en prose
+   * rendue au serveur MCP, elle, perdrait ses blocs de code.
+   */
+  brut?: boolean;
+}
+
+/** Ce qu'un adaptateur sait transmettre des réglages facultatifs de `ChatRequest`. */
+export interface Capacites {
+  effort: boolean;
+  maxTokens: boolean;
 }
 
 /**
@@ -45,6 +65,8 @@ export interface UsageIA {
   sortie: number | null;
   /** Coût en dollars, quand le fournisseur le chiffre lui-même. */
   coutUsd: number | null;
+  /** Dont jetons de raisonnement, quand le fournisseur les compte à part (OpenRouter). */
+  raisonnement?: number | null;
 }
 
 export interface ChatResult {
@@ -72,6 +94,8 @@ export interface TestResult {
 export interface AIProvider {
   /** Clé de routage, stockée dans `ai_models.provider` (SPEC §5.3). */
   readonly id: string;
+  /** Absent : rien de facultatif n'est transmis. */
+  readonly capacites?: Capacites;
   chat(req: ChatRequest): Promise<ChatResult>;
   /** Vérifie qu'un code modèle est accepté et répond, au coût le plus bas. */
   test(model: string): Promise<TestResult>;

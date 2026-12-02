@@ -447,6 +447,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
     // n'appellent pas le même écran.
     const [mesures, setMesures] = useState<MesureSynthese[] | null>(null);
     const [mesuresErreur, setMesuresErreur] = useState<string | null>(null);
+    const [demandesMcp, setDemandesMcp] = useState<Api.DemandesMcp | null>(null);
 
     const [quotas, setQuotas] = useState<QuotasReponse | null>(null);
     const [quotasErreur, setQuotasErreur] = useState<string | null>(null);
@@ -526,6 +527,10 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
         Api.fetchMesures()
             .then(m => { if (vivant) setMesures(m); })
             .catch(e => { if (vivant) setMesuresErreur(describeError(e)); });
+        // Un renseignement : s'il ne vient pas, la table des mesures reste.
+        Api.fetchDemandesMcp()
+            .then(d => { if (vivant) setDemandesMcp(d); })
+            .catch(() => { if (vivant) setDemandesMcp(null); });
         return () => { vivant = false; };
     }, [section]);
 
@@ -1951,6 +1956,23 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
                         {mesuresErreur && (
                             <p className="text-xs font-semibold text-erreur">{mesuresErreur}</p>
+                        )}
+
+                        {!!demandesMcp?.lancees && (
+                            <div className="rounded-xl border border-bord bg-surface p-5">
+                                <div className="flex items-baseline justify-between gap-4">
+                                    <span className="text-sm font-semibold text-texte">Demandes de Claude (MCP)</span>
+                                    <span className="text-micro text-second">24 dernières heures</span>
+                                </div>
+                                <p className="mt-1 text-xs tabular-nums text-second">
+                                    {demandesMcp.lancees} lancée{demandesMcp.lancees > 1 ? 's' : ''}, {demandesMcp.finies} finie{demandesMcp.finies > 1 ? 's' : ''},{' '}
+                                    <span className={demandesMcp.echouees ? 'text-erreur font-semibold' : ''}>
+                                        {demandesMcp.echouees} échouée{demandesMcp.echouees > 1 ? 's' : ''}
+                                    </span>
+                                    {demandesMcp.enCours ? `, ${demandesMcp.enCours} en cours` : ''}.
+                                    {' '}Une demande échouée ou perdue n'a pas toujours de ligne dans la table ci-dessous : elle se compte ici.
+                                </p>
+                            </div>
                         )}
 
                         {!mesures && !mesuresErreur && (

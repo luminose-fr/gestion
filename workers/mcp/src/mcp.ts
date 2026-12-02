@@ -35,7 +35,7 @@ export const VERSIONS = [VERSION_MODERNE, ...VERSIONS_HERITEES];
  * des modèles servis sous la même 1.5.0 que la veille n'apparaissaient pas dans
  * Cowork, alors que les instructions, elles, étaient à jour.
  */
-const SERVEUR = { name: 'luminose-google-ads', title: 'Luminose — Google Ads, Tag Manager, corpus, console et modèles IA', version: '1.6.0' };
+const SERVEUR = { name: 'luminose-google-ads', title: 'Luminose — Google Ads, Tag Manager, corpus, console et modèles IA', version: '1.7.0' };
 
 const INSTRUCTIONS =
   "Le compte Google Ads de Luminose. Lire : ads_requete exécute du GAQL sur le compte Luminose par défaut ; " +
@@ -59,7 +59,10 @@ const INSTRUCTIONS =
   "rang), series_reordonner (l'ordre complet d'une série). Ne rien y écrire que Florent n'a pas demandé. " +
   "Les modèles d'IA réglés dans la console se listent avec ia_modeles_lister, et s'interrogent un par un avec ia_demander — " +
   "un deuxième avis, une relecture par un autre modèle — avec les clés de la console, que ce serveur ne voit pas. Chaque " +
-  "appel dépense des crédits, la console le plafonne sur 24 heures, et le modèle ne lit que ce qu'on lui envoie.";
+  "appel dépense des crédits, la console le plafonne sur 24 heures, et le modèle ne lit que ce qu'on lui envoie. Les demandes " +
+  "s'exécutent en différé : pour un long document ou un modèle qui raisonne, déposer le document (ia_piece_deposer), lancer " +
+  "(ia_demander, attendre = false, avec une cle), relire avec ia_resultat. Après une coupure, relancer avec la même cle : rien " +
+  "n'est payé deux fois. ia_journal dit ce qu'est devenu un appel.";
 
 const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const META_CAPACITES = 'io.modelcontextprotocol/clientCapabilities';

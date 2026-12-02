@@ -26,7 +26,7 @@ const lireDetail = (detail: unknown): string =>
 export const appelerConsole = async <T>(
   env: Env,
   chemin: string,
-  options: { methode?: 'GET' | 'POST' | 'PATCH'; corps?: unknown } = {},
+  options: { methode?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; corps?: unknown } = {},
 ): Promise<T> => {
   const jeton = env.CONSOLE_JETON?.trim();
   if (!jeton) {

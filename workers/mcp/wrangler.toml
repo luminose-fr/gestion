@@ -94,6 +94,8 @@ GTM_ECRITURES_MAX_JOUR = "20"
 # glissantes, est leur seule borne de volume. Absent ou illisible, l'écriture est fermée ; la lecture continue.
 CONSOLE_URL = "https://gestion.luminose.fr"
 CONTENUS_ECRITURES_MAX_JOUR = "60"
+# ia_demander attend la réponse au plus 150 s, puis rend le numéro (SPEC §7.1) : le client MCP abandonne à 230 s.
+IA_ATTENTE_S = "150"
 
 [observability]
 enabled = true

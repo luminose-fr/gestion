@@ -102,8 +102,10 @@ describe('PorteService.confirmation', () => {
 });
 
 describe('aucune adresse ne mène aux entrées (SPEC §14.3)', () => {
-  it('l’export par défaut ne change pas : fetch et scheduled, et rien d’autre', () => {
-    expect(Object.keys(worker).sort()).toEqual(['fetch', 'scheduled']);
+  // `queue` (v3.15, §7.1) : la file des demandes du serveur MCP aux modèles. Elle ne
+  // reçoit qu'un numéro, n'a pas d'adresse, et ne touche pas à la base des clients.
+  it('l’export par défaut ne change pas : fetch, scheduled, la file des demandes, et rien d’autre', () => {
+    expect(Object.keys(worker).sort()).toEqual(['fetch', 'queue', 'scheduled']);
   });
 
   it.each(['/v1/questionnaires', '/v1/questionnaires/lien', '/service/v1/confirmations', '/v1/essai', '/api/essai', '/api/portes/questionnaire'])(

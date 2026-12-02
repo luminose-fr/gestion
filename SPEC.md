@@ -1,4 +1,4 @@
-# SPEC v3.14 — gestion.luminose.fr
+# SPEC v3.15 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -251,6 +251,13 @@
 > recalculé par gestion ; pas de code à 100 % : un code qui laisserait moins de 1 € est refusé) ; la facture brouillon d'un
 > stage dans Qonto, une fois le stage passé, du montant payé ; le questionnaire de l'étape 1
 > rattaché à l'inscription par la clé de son envoi. Migration `0015_codes_promo_facture_stage.sql`.
+> **v3.15 (02/12/2026)** : les demandes du serveur MCP aux modèles passent en différé (§7.1).
+> Le 02/12, deux relectures par un modèle qui raisonne ont dépassé les 230 s du client MCP sans
+> laisser de trace. Une demande devient un travail rangé en base (`ia_demandes`), exécuté par
+> une file Cloudflare Queues ; `ia_demander` attend au plus 150 s puis rend un numéro, relu par
+> `ia_resultat`. Une clé d'idempotence, des pièces déposées une fois (`ia_pieces`), l'effort de
+> raisonnement et la longueur de réponse, un journal sans contenu. Contenus et réponses effacés
+> 24 heures après. Migration `0020_ia_demandes.sql`.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -1631,6 +1638,64 @@ qui lui sont propres (`workers/api/src/routes/ia-mcp.ts`), et jamais `/api/ai/ch
   sur 24 heures, refus (429), rien ne part ; un plafond illisible ferme la route.
 
 Décision : `workers/mcp/decisions/2026-12-02-modeles-ia.md`.
+
+### 7.1 Les demandes aux modèles, en différé — NORMATIF (v3.15)
+
+**Pourquoi.** Le client MCP abandonne une requête au bout de 230 s, et un modèle qui raisonne
+sur 60 000 caractères en prend 90 à plus de 230. Tenir la demande dans la requête MCP, c'est
+perdre la réponse — et, le 02/12, ne pas même savoir si l'appel avait tourné ou été facturé.
+
+**Le choix d'exécution : Cloudflare Queues.** Vérifié le 02/12/2026 : Queues est ouvert au plan
+gratuit (10 000 opérations par jour, une demande en coûte trois ; rétention 24 heures), et un
+consommateur a **15 minutes** de temps réel par message — le temps d'un modèle qui raisonne
+longtemps. Le message ne porte que le numéro de la demande (128 Ko au plus par message) : le
+contenu reste en base. Le Durable Object avec alarme (même durée) était l'alternative ; la file
+l'emporte parce qu'elle sépare d'elle-même chaque demande dans sa propre invocation, sans état à
+tenir, et que le consommateur vit dans le Worker de la console, là où sont les clés (§5.5).
+`waitUntil` est exclu : sa durée est trop courte pour un modèle qui raisonne. Liaison `IA_FILE`,
+files `luminose-ia` et `luminose-ia-recette`, `max_batch_size = 1`. Absente, une demande est
+refusée (409) en le disant ; rien d'autre ne change.
+
+**Le travail** (`ia_demandes`, migration 0020) : numéro, création, début, fin, modèle,
+fournisseur, statut — `en_attente`, `en_cours`, `finie`, `echouee`, `expiree` —, paramètres,
+contenu, réponse, jetons (entrée, sortie, raisonnement quand le fournisseur le donne), coût,
+durée, identifiant de génération du fournisseur, erreur, clé d'idempotence. Le consommateur ne
+prend une demande qu'en la faisant passer de `en_attente` à `en_cours` en une écriture : une
+livraison répétée par la file ne rappelle jamais le fournisseur. Une demande restée en attente
+ou en cours plus de 20 minutes devient `expiree`.
+
+**Les routes**, ouvertes au jeton du serveur (liste fermée, §7) :
+
+- `POST /api/ai/mcp` crée la demande et la met en file ; elle rend son numéro. Une `cle`
+  déjà vue dans les 24 heures rend la même demande, sans second appel au fournisseur ;
+- `GET /api/ai/mcp/demandes/:numero` — statut, réponse si elle est prête, jetons, coût, durée ;
+- `GET /api/ai/mcp/journal?depuis=` — les demandes des 24 dernières heures (7 jours au plus),
+  sans contenu ; un coût OpenRouter manquant s'y complète par l'identifiant de génération ;
+- `POST`, `GET` et `DELETE /api/ai/mcp/pieces` — des pièces de texte déposées une fois, rangées
+  dans `ia_pieces`, effacées 24 heures après leur dépôt. Une demande les cite par identifiant :
+  elles se placent, dans l'ordre donné, devant le prompt (ou devant le premier message de
+  l'utilisateur), sous la forme `==== <titre> ====` puis le texte. Une pièce inconnue ou
+  expirée fait refuser la demande.
+
+**Les bornes.** La taille se mesure après l'assemblage des pièces : `MCP_IA_TAILLE_MAX`
+caractères (200 000 par défaut). Les plafonds de 24 heures comptent une demande dès sa création,
+échecs compris, et sa dépense quand elle est connue.
+
+**L'effort et la longueur.** `effort` (`bas`, `moyen`, `haut`) devient chez OpenRouter
+`reasoning: { effort: low | medium | high }` ; `max_tokens` passe tel quel chez OpenRouter,
+OpenAI (`max_completion_tokens`) et Anthropic. Ce qu'un adaptateur ne sait pas transmettre ne
+part pas, et la réponse le dit (« effort non transmis : fournisseur X »). Sans ces paramètres,
+rien ne change.
+
+**La conservation.** Le contenu de la demande et la réponse sont effacés 24 heures après la fin
+du travail ; la ligne reste, sans contenu, pour le journal. Les pièces de même. La purge passe à
+chaque nouvelle demande, à chaque lecture du journal, et chaque jour avec la veille (§5.7). Les
+journaux du Worker ne portent jamais le contenu d'une demande ni d'une pièce : un numéro et un
+statut, au plus.
+
+**La mesure.** Chaque demande terminée s'écrit aussi dans `mesures_ia` sous l'action `MCP` ;
+Réglages → Coûts et durées montre, à la ligne MCP, les demandes lancées, finies et échouées
+des 24 dernières heures.
 
 **La base des clients (v3.0)** a ses propres portes et ses propres règles d'accès (§14.5). La
 liste fermée du serveur MCP ne change pas : aucune route des clients n'y entre, et son refus

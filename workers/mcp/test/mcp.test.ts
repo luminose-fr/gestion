@@ -110,6 +110,7 @@ describe('époque moderne (2026-07-28)', () => {
     expect(result.instructions).toMatch(/contenus_deplacer \(changer un contenu de série/);
     expect(result.instructions).toMatch(/series_reordonner \(l'ordre complet d'une série\)/);
     expect(result.instructions).toMatch(/ia_modeles_lister.*ia_demander/);
+    expect(result.instructions).toMatch(/ia_piece_deposer.*ia_resultat.*même cle.*ia_journal/);
   });
 
   it('tools/list publie les outils de lecture puis d’écriture, sans dialecte explicite', async () => {
@@ -132,20 +133,21 @@ describe('époque moderne (2026-07-28)', () => {
         'corpus_index', 'corpus_lire', 'corpus_contexte', 'corpus_modifier', 'corpus_decision_ajouter', 'corpus_deployer',
         'contenus_lister', 'contenus_lire', 'series_lister', 'contenus_creer', 'contenus_modifier', 'contenus_brouillon_ecrire',
         'series_regrouper', 'contenus_deplacer', 'series_reordonner',
-        'ia_modeles_lister', 'ia_demander',
+        'ia_modeles_lister', 'ia_resultat', 'ia_journal', 'ia_pieces_lister',
+        'ia_demander', 'ia_piece_deposer', 'ia_piece_supprimer',
       ]);
     // Destructeurs (décision du 09/11/2026) : ce qui lève une exclusion ou retire un élément d'une annonce, ce qui rouvre une
     // dépense, et ce qui peut effacer un texte ou une valeur. Claude demande à chaque appel.
     const retraits = [
       'ads_reactiver', 'ads_liste_negatifs_retirer', 'ads_liste_dissocier', 'ads_negatifs_retirer', 'ads_elements_dissocier',
-      'corpus_modifier', 'contenus_modifier', 'contenus_brouillon_ecrire',
+      'corpus_modifier', 'contenus_modifier', 'contenus_brouillon_ecrire', 'ia_piece_supprimer',
     ];
     for (const outil of result.tools) {
       expect(outil.inputSchema.type).toBe('object');
       expect(outil.inputSchema.$schema).toBeUndefined();
       expect(outil.annotations.readOnlyHint, outil.name)
         .toBe(['ads_lister_comptes', 'ads_requete', 'gtm_conteneur', 'gtm_lire', 'gtm_verifier_conversions', 'corpus_index', 'corpus_lire', 'corpus_contexte',
-          'contenus_lister', 'contenus_lire', 'series_lister', 'ia_modeles_lister'].includes(outil.name));
+          'contenus_lister', 'contenus_lire', 'series_lister', 'ia_modeles_lister', 'ia_resultat', 'ia_journal', 'ia_pieces_lister'].includes(outil.name));
       expect(outil.annotations.destructiveHint, outil.name).toBe(retraits.includes(outil.name));
     }
     // Les info-bulles (06/10/2026) : le nom de l'interface française, et l'ancien, `accroches`, accepté pendant la transition.
