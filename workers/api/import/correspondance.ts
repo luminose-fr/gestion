@@ -20,6 +20,18 @@ export const LIBELLES_TYPES: Record<string, string> = {
   'Séance à distance': 'seance_distance',
   'Séance enfant': 'seance_enfant',
   'Séance de breathwork holotropique': 'seance_breathwork',
+  // Les libellés d'avant, relevés au premier export réel (02/12/2026) : les types
+  // de Calendly ont changé de nom au fil des ans, la séance est restée la même.
+  // « Première séance » n'est pas un type à part : c'est une séance, la première.
+  'Luminose - Rencontre': 'rencontre',
+  'Le Seuil - La rencontre': 'rencontre',
+  'Luminose - Rencontre - Découvrir le breathwork': 'rencontre_breathwork',
+  "Séance d'hypnose": 'seance',
+  'Première séance': 'seance',
+  'Première séance à distance': 'seance_distance',
+  "Séance d'hypnose enfant": 'seance_enfant',
+  'Première séance enfant': 'seance_enfant',
+  'Séance de respiration holotropique': 'seance_breathwork',
 };
 
 /**
