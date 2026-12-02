@@ -37,6 +37,14 @@ export const SCRIPT_PAIEMENT = String.raw`
   const brut = (statut, texte) => { $('brut-paiement').textContent = 'HTTP ' + statut + (texte ? '\n' + texte : ' (corps vide)'); };
   const dire = (id, texte) => { $(id).textContent = texte; };
   const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+  // « jusqu’à 15 h 30 aujourd’hui », « jusqu’au 3 décembre à 15 h 30 » — à l'heure de Paris.
+  const jusquA = (iso) => {
+    const d = new Date(iso);
+    const jour = (x) => x.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+    const heure = d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', minute: '2-digit' }).replace(':', ' h ');
+    return jour(d) === jour(new Date()) ? 'jusqu’à ' + heure + ' aujourd’hui'
+      : 'jusqu’au ' + d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }) + ' à ' + heure;
+  };
   const euros = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
   const appeler = async (chemin, corps) => {
@@ -68,7 +76,10 @@ export const SCRIPT_PAIEMENT = String.raw`
     const f = document.createElement('iframe');
     f.src = url;
     f.title = 'Paiement par carte (Stancer)';
-    f.style.cssText = 'width:100%;max-width:30rem;height:42rem;border:0;display:block';
+    // Sans cadre, toute la largeur de la colonne, et assez haute pour que le formulaire et la
+    // validation de la banque tiennent sans être coupés quand Stancer n'annonce pas sa hauteur
+    // (Safari sur iPhone) ; sinon, la hauteur annoncée.
+    f.style.cssText = 'width:100%;height:min(860px,92vh);border:0;border-radius:12px;background:#fff;display:block';
     $(cadre).replaceChildren(f);
     let fini = false;
     const conclure = () => {
@@ -83,7 +94,7 @@ export const SCRIPT_PAIEMENT = String.raw`
     window.addEventListener('message', (e) => {
       if (e.origin !== 'https://payment.stancer.com' || e.source !== f.contentWindow || !e.data) return;
       journal.textContent += (e.data.status || '?') + (e.data.paymentStatus ? ' (' + e.data.paymentStatus + ')' : '') + '\n';
-      if (e.data.height) f.style.height = Math.min(1200, Number(e.data.height) + 20) + 'px';
+      if (e.data.height) f.style.height = Math.max(560, Math.min(1200, Number(e.data.height) + 24)) + 'px';
       if (e.data.status === 'finished' || e.data.status === 'error') conclure();
     });
     (async () => {
@@ -174,7 +185,7 @@ export const SCRIPT_PAIEMENT = String.raw`
     if (!r.json || r.json.ok !== true) { dire('stage-etat', 'Refus : ' + (r.json ? r.json.motif : 'panne')); $('stage-envoyer').disabled = false; return; }
     reference = r.json.inscription;
     if (r.json.paiement.mode === 'aucun') { dire('stage-etat', 'Stage gratuit : inscription confirmée.'); return; }
-    dire('stage-etat', 'Place gardée jusqu’à ' + r.json.retenue_jusqua + ' — ' + euros(r.json.montant_centimes) + '. Payez dans la fenêtre, ou ouvrez la page de Stancer.');
+    dire('stage-etat', 'Votre place est gardée ' + jusquA(r.json.retenue_jusqua) + ' — ' + euros(r.json.montant_centimes) + '. Payez ci-dessus, ou ouvrez la page de Stancer.');
     integrer(r.json.paiement.url_paiement, 'stage-cadre', $('stage-payer'), verifierInscription,
       () => etatDe('/v1/inscriptions/etat', { inscription: reference }));
   });
@@ -207,9 +218,9 @@ export const SECTION_PAIEMENT = `
     <div class="piege" aria-hidden="true"><label for="stage-site_web">Site web</label><input id="stage-site_web" tabindex="-1" autocomplete="off"></div>
     <button type="submit" id="stage-envoyer">S’inscrire</button>
   </form>
+  <p id="stage-etat"></p>
   <div id="stage-cadre"></div>
   <p><a id="stage-payer" hidden>Ouvrir la page de Stancer (repli)</a></p>
-  <p id="stage-etat"></p>
 </section>
 <h2>Messages de Stancer</h2>
 <pre id="stancer-messages"></pre>
