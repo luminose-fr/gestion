@@ -16,6 +16,7 @@ import { lienDePaiement } from '../src/clients/paiements';
 import { rendreLesPlaces } from '../src/clients/portes/inscription';
 import { relancerLesVerifications, facturerLesSeancesPassees } from '../src/clients/stancer';
 import { messageDeSeance } from '../src/clients/messages-seances';
+import { messageDInscription } from '../src/clients/messages-inscriptions';
 
 const SITE = 'https://recette.luminose.fr';
 const PAGE = 'https://essai-recette.luminose.fr/';
@@ -431,6 +432,9 @@ describe('les codes promo d’un stage', () => {
     expect(base.query('SELECT statut, montant_centimes FROM inscriptions')[0]).toEqual({ statut: 'confirmee', montant_centimes: 0 });
     expect(compter(base, 'ordres', "modele_cle = 'inscription_confirmation'")).toBe(1);
     expect(compter(base, 'ordres', "sorte = 'facture.qonto.creer'")).toBe(0);
+    // Le message part bien : rien à payer n'est pas « pas payé ».
+    const cle = base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'inscription_confirmation'")[0].cle_unicite;
+    expect(await messageDInscription(env.CLIENTS, String(cle), Date.now())).toMatchObject({ destinataire: { email: 'emilie.martin@example.org' } });
   });
 });
 

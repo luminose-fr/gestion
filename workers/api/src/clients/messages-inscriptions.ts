@@ -79,7 +79,8 @@ export const messageDInscription = async (db: D1Database, cleUnicite: string, ma
   const paye = Number(i.paye) > 0;
   const vivante = ['retenue', 'payee', 'confirmee'].includes(String(i.statut));
   const aLieu = {
-    inscription_confirmation: vivante && paye,
+    // Rien à payer — stage gratuit, code promo à 100 % (02/12/2026) : confirmée sans paiement.
+    inscription_confirmation: vivante && (paye || Number(i.montant) === 0),
     inscription_paiement_attente: i.statut === 'retenue' && i.mode_paiement === 'virement' && !paye,
     inscription_annulation: i.statut === 'annulee',
     evenement_infos: vivante,
