@@ -1,4 +1,4 @@
-# SPEC v3.12 — gestion.luminose.fr
+# SPEC v3.13 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -233,13 +233,19 @@
 > paiement d'un stage par Stripe, en direct, au montant fixé par gestion ; l'annonce signée de
 > Stripe, les filets, l'état payé dans la console. Migration clients 0014.
 > **v3.11 (02/12/2026)** : le serveur MCP interroge les modèles de la console (§7). Claude Code
-> **v3.12 (02/12/2026)** : tout le paiement en ligne chez Stancer, en direct (§14.6.6) —
-> Florent : « Stancer est moins cher, et ça m'intéresse de tout regrouper ». Gestion appelle
-> Stancer lui-même (plus de Make) pour une séance comme pour un stage ; Stripe quitte le parcours.
 > ou Cowork envoie une demande à un modèle nommé du catalogue, avec les clés de la console, qui
 > n'en sortent pas. Deux routes propres au jeton du serveur — lister les modèles de texte,
 > envoyer une demande —, mesurées sous l'action `MCP` et plafonnées sur 24 heures ; `/api/ai/chat`
 > lui reste fermé. Décision : `workers/mcp/decisions/2026-12-02-modeles-ia.md`.
+> **v3.12 (02/12/2026)** : le crédit OpenRouter dans Réglages → Quotas (ex-« Hébergement »),
+> à la demande de Florent. Le solde du compte, qu'OpenRouter ne rend qu'à une clé de GESTION,
+> posée à part dans Connexions (`openrouter_gestion`, un service : elle n'appelle aucun
+> modèle) ; la consommation de la clé des modèles — jour, semaine, mois — et ce qu'il reste de
+> sa limite, si elle en a une. Route `GET /api/quotas/openrouter` : les clés partent chez
+> OpenRouter et nulle part ailleurs (§5.5) ; l'échec de l'une des deux lectures n'efface pas l'autre.
+> **v3.13 (02/12/2026)** : tout le paiement en ligne chez Stancer, en direct (§14.6.6) —
+> Florent : « Stancer est moins cher, et ça m'intéresse de tout regrouper ». Gestion appelle
+> Stancer lui-même (plus de Make) pour une séance comme pour un stage ; Stripe quitte le parcours.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -3640,7 +3646,7 @@ que l'empreinte (`SERVICE_JETON_EMPREINTE`), comme pour le serveur MCP (§7). Fa
 tout porteur est refusé. Le jeton n'ouvre que la confirmation d'un ordre. Make ne s'adresse
 jamais à `gestion.luminose.fr`.
 
-~~Stripe y annonce les paiements aboutis (`/service/v1/stripe`).~~ **v3.12** : Stripe quitte le
+~~Stripe y annonce les paiements aboutis (`/service/v1/stripe`).~~ **v3.13** : Stripe quitte le
 parcours (§14.6.6) et la route disparaît ; ce qui suit vaudrait pour une annonce signée à venir
 (les webhooks de Stancer). Pas de jeton : l'annonce est
 signée. La porte transmet le corps tel qu'il est arrivé, borné en taille, sans le lire ni le
@@ -3926,7 +3932,7 @@ celle où l'on revient après avoir payé un stage. Jeton d'usage
 révoque aussi celui-ci. Absente, aucun lien ne se fabrique. En recette, la page d'essai : le site de
 recette est inerte et bloque Stancer.
 
-**Tout passe par Stancer, en direct** (v3.12, 02/12/2026 — Florent : « Stancer est moins cher,
+**Tout passe par Stancer, en direct** (v3.13, 02/12/2026 — Florent : « Stancer est moins cher,
 et ça m'intéresse de tout regrouper »). Jusque-là, Make créait et relisait les paiements de
 Stancer (ordres `paiement.stancer.*`) et les stages passaient par Stripe ; ces chemins sont
 retirés. Gestion parle à l'API v2 de Stancer (`src/stancer-api.ts`) : `POST /v2/customers/`,
@@ -4855,7 +4861,10 @@ sur Safari.
    chemin de code propre à l'app, hormis sa page de connexion (§17.2).
 2. **Elle se construit sur le Mac** (`LuminoseApp/construire.sh`), à côté de ce dépôt dont elle
    embarque `apps/manager/dist`. L'interface, elle, se construit sur la VM (`--interface`).
-3. **La recette seule** jusqu'à l'étape M4 (§17.4).
+3. **La production** depuis le 02/12/2026 (Florent : « Il faudrait que l'app soit reliée à la
+   production. Je n'ai pas d'intérêt à l'utiliser en recette. ») ; une construction de recette
+   reste possible pour les essais (`LUMINOSE_ENV=recette`). Tant que la base des clients n'est
+   pas reliée en production (S4), l'app y montre l'éditorial, et la pratique le dit.
 4. **Elle se met à jour seule**, sur chaque Mac où elle est installée (Florent, 01/12/2026 :
    « je vais mettre à jour l'app alors qu'elle sera installée sur mes 2 Macs »). `publier.sh`
    construit, signe et met en ligne une version sur Cloudflare Pages (`luminose-app.pages.dev`,
@@ -4947,7 +4956,7 @@ sur Safari.
    (gardées chiffrées dans la copie), et le détail des séances et des fiches qu'ils nomment, quatre
    appels à la fois au plus. Quand une famille bouge, elle relit ce qu'elle en avait **avant**
    de prévenir la page. Les recherches de personnes, en POST (§15.2, règle 3), restent en ligne.
-6. **Facultatif** : sans la liaison `CHANGEMENTS` (la production, jusqu'à M4), rien n'est signalé,
+6. **Facultatif** : sans la liaison `CHANGEMENTS` (posée en production le 02/12/2026), rien n'est signalé,
    l'abonnement répond 409, et l'app relit au réseau comme avant.
 
 ## Annexe A — Schéma D1

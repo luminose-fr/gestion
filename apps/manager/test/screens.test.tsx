@@ -118,6 +118,12 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
+/** Le crédit OpenRouter tel que la route le rend : solde du compte et consommation de la clé. */
+const SOLDE = {
+  gestionPosee: true, compte: { credite: 50, consomme: 37.65, solde: 12.35 }, compteErreur: null,
+  clePosee: true, cle: { libelle: 'console', limite: null, reste: null, reinitialisation: null, jour: 0.42, semaine: 3.1, mois: 9.8 }, cleErreur: null,
+};
+
 describe('espace Réglages', () => {
   const props = {
     aiModels: MODELS,
@@ -260,13 +266,26 @@ describe('espace Réglages', () => {
    * invisible le conseil le plus utile de l'application (§ refus.ts).
    */
   it('affiche la commande à taper quand le jeton manque', async () => {
-    vi.stubGlobal('fetch', async () => new Response(
-      JSON.stringify({ error: 'Aucun jeton d’analytics Cloudflare. Posez-le en secret : npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN (portée « Account Analytics: Read »).' }),
-      { status: 409 },
-    ));
+    vi.stubGlobal('fetch', async (url: string) => String(url).includes('/quotas/openrouter')
+      ? new Response(JSON.stringify(SOLDE), { status: 200 })
+      : new Response(
+        JSON.stringify({ error: 'Aucun jeton d’analytics Cloudflare. Posez-le en secret : npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN (portée « Account Analytics: Read »).' }),
+        { status: 409 },
+      ));
 
     const { findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
     expect(await findByText(/CLOUDFLARE_ANALYTICS_TOKEN/)).toBeTruthy();
+    // Le crédit OpenRouter se lit quand même : l'échec de Cloudflare ne l'emporte pas.
+    expect(await findByText('12,35 $')).toBeTruthy();
+  });
+
+  it('sans clé de gestion OpenRouter, Quotas dit où la poser, et la consommation de la clé se lit', async () => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(String(url).includes('/quotas/openrouter')
+      ? { ...SOLDE, gestionPosee: false, compte: null }
+      : { postes: [], depuis: '2026-12-02T00:00:00Z', seuilsReleves: '2026-09-01' }), { status: 200 }));
+    const { findByText, container } = render(<SettingsSpace {...(props as any)} section="quotas" />);
+    expect(await findByText(/ligne « OpenRouter \(clé de gestion, pour le solde\) »/)).toBeTruthy();
+    expect(container.textContent).toContain('Consommé : 0,42 $ aujourd\'hui');
   });
 
   it('range le catalogue sous ses adaptateurs', () => {

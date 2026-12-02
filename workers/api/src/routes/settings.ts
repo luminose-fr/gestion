@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   anthropic: 'Anthropic (Claude en direct)',
   qonto: 'Qonto (factures)',
   stancer: 'Stancer (paiements en ligne)',
+  openrouter_gestion: 'OpenRouter (clé de gestion, pour le solde)',
 };
 
 /**
@@ -34,9 +35,12 @@ const LABELS: Record<string, string> = {
  * endroit, avec la même règle du sens unique : Qonto, pour les factures
  * brouillon des séances (29/11/2026). Ils n'apparaissent dans aucun choix de
  * modèle — le drapeau `service` le dit au front. Stancer s'y ajoute le
- * 02/12/2026 (SPEC §14.6.6) : sa clé secrète, pour les séances et les stages.
+ * 02/12/2026 (SPEC §14.6.6) : sa clé secrète, pour les séances et les stages. Le
+ * même jour, la clé de GESTION d'OpenRouter : elle n'appelle aucun modèle, elle
+ * lit le solde du compte pour Réglages → Quotas, ce que la clé des modèles ne
+ * peut pas.
  */
-const SERVICES = ['qonto', 'stancer'];
+const SERVICES = ['qonto', 'stancer', 'openrouter_gestion'];
 const CONNUS = [...PROVIDER_IDS, ...SERVICES];
 
 /**

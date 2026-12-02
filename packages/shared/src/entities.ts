@@ -206,6 +206,37 @@ export interface QuotaPoste {
   note?: string | null;
 }
 
+/**
+ * Le crédit OpenRouter, lu chez OpenRouter (Réglages → Quotas, 02/12/2026).
+ *
+ * Deux lectures, et deux clés : le SOLDE du compte (`/credits`) n'est rendu
+ * qu'à une clé de GESTION, que Florent pose à part, dans Connexions ; la clé
+ * ordinaire, celle des modèles, ne dit que sa propre consommation et, si
+ * Florent lui a fixé une limite, ce qu'il en reste (`/key`). Les deux sont
+ * facultatives et indépendantes : l'une qui échoue n'efface pas l'autre.
+ * Montants en dollars, tels qu'OpenRouter les donne.
+ */
+export interface SoldeOpenRouter {
+  /** Une clé de gestion est posée : `compte` ou `compteErreur` en dit le résultat. */
+  gestionPosee: boolean;
+  compte: { credite: number; consomme: number; solde: number } | null;
+  compteErreur: string | null;
+  /** La clé des modèles est posée : `cle` ou `cleErreur` en dit le résultat. */
+  clePosee: boolean;
+  cle: {
+    libelle: string | null;
+    /** `null` : pas de limite fixée à la clé. */
+    limite: number | null;
+    reste: number | null;
+    /** `daily`, `weekly`, `monthly`, ou `null` : la limite ne se remet pas à zéro. */
+    reinitialisation: string | null;
+    jour: number;
+    semaine: number;
+    mois: number;
+  } | null;
+  cleErreur: string | null;
+}
+
 export interface QuotasReponse {
   postes: QuotaPoste[];
   /** Début de la fenêtre observée, en UTC — c'est là que les compteurs repartent. */

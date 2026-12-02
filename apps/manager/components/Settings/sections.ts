@@ -44,7 +44,9 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'providers', groupe: 'Console', label: 'Connexions', sousTitre: 'Les accès aux services tiers : IA, Qonto, Google. Écriture seule — rien ne revient', icon: KeyRound },
     { id: 'etat',      groupe: 'Console', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
     { id: 'securite',  groupe: 'Console', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
-    { id: 'quotas',    groupe: 'Console', label: 'Hébergement', sousTitre: 'La consommation du jour, face au plan gratuit', icon: Cloud },
+    // « Quotas » (02/12/2026, demande de Florent) : ex-« Hébergement », depuis que le
+    // crédit OpenRouter s'y lit à côté des plafonds de Cloudflare.
+    { id: 'quotas',    groupe: 'Console', label: 'Quotas', sousTitre: 'Le crédit OpenRouter, et la consommation du jour face au plan gratuit Cloudflare', icon: Cloud },
     { id: 'backup',    groupe: 'Console', label: 'Export éditorial', sousTitre: 'Les contenus, les séries, le corpus : un fichier JSON', icon: Download },
     { id: 'apparence', groupe: 'Console', label: 'Apparence',               sousTitre: 'Le thème : celui de l’appareil, clair ou sombre', icon: SunMoon },
 ];
