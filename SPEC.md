@@ -3926,8 +3926,13 @@ recette est inerte et bloque Stripe comme Stancer.
   d'un autre usage, une séance annulée ou qui n'attend rien ; `recu` si elle est réglée ; `pret`
   et l'adresse de Stancer si une tentative de ce montant existe ; sinon `en_preparation`, et
   l'ordre `paiement.stancer.creer` (clé `stancer.creer:<séance>:<n>`, un seul en cours, cinq au
-  plus) part chez Make **tout de suite**. `adresse_requise` vaut toujours faux : la facture n'en a
-  pas besoin, et la route de l'adresse n'est pas ouverte.
+  plus) part chez Make **tout de suite**. **`adresse_requise`** (choix de Florent du 02/12/2026,
+  option a) : vrai quand la séance a une fiche sans aucune adresse — Qonto refuse la facture d'un
+  client sans adresse de facturation. Rien ne part alors chez Stancer : la page demande l'adresse,
+  et `POST /v1/paiement-seance/adresse` `{ cle, jeton, adresse, code_postal, ville, pays }` la
+  range sur la fiche — **champs vides seulement** (§14.4), dans une seule instruction : un rejeu,
+  ou une fiche complétée entre-temps, n'écrit rien — puis lance la préparation du paiement
+  (`{ ok: true, paiement: "en_preparation" }`). Même jeton, mêmes refus que l'ouverture.
 - Make crée le client et le paiement (`/v2/payment_intents`), puis confirme avec
   `resultat` : `identifiant_externe`, `url_paiement`, `client_externe`, `montant_centimes`.
   Gestion range la tentative (`paiements`, `cree`, `url_paiement`) **si le montant est celui de
