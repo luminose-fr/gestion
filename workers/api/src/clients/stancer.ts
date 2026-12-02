@@ -299,7 +299,7 @@ const codeDeFacture = (e: unknown) => e instanceof Refus ? `refus_${REFUS_FACTUR
  * quand Stancer confirmait un paiement.
  *
  * **Une séance payée à l'avance se facture une fois passée, à sa date**
- * (proposition du 02/12/2026, en attente de Florent) : Qonto refuse une
+ * (choix de Florent du 02/12/2026, « Après la séance ») : Qonto refuse une
  * prestation datée dans le futur. Le paiement, lui, est enregistré tout de
  * suite ; la facture attend dans un ordre `facture.qonto.creer` (objet : la
  * séance), échu à la fin de la séance, que le passage planifié traite

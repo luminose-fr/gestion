@@ -3901,7 +3901,13 @@ ligne » : **Copier le lien de paiement** (il ne paie que cette séance, à son 
 vaut deux mois), puis l'état de la dernière tentative — commencé, payée en ligne, manqué. Les
 e-mails portent le lien par `{{lien_paiement}}` (vide hors d'une séance payable). Une séance payée
 en ligne passe d'elle-même « payée », et sa facture brouillon se crée dans Qonto (comme le faisait
-Make), au mieux : sans clé, le bouton de la facture reste là. Une inscription payée en ligne passe
+Make), au mieux : sans clé, le bouton de la facture reste là. **Une séance payée à l'avance se
+facture une fois passée** (choix de Florent du 02/12/2026, « Après la séance » : Qonto refuse une
+prestation datée dans le futur) : le paiement est enregistré tout de suite, et un ordre
+`facture.qonto.creer` (objet : la séance, clé `facture:seance:<séance>`) attend la fin de la
+séance ; le passage planifié le traite, deux par passage (`facturerLesSeancesPassees`). Déjà
+facturée par le bouton : `fait`. Un refus de Qonto ne se représente pas : `echec`, une alerte, et
+Florent la crée à la main ; une panne se représente, cinq fois au plus. Une inscription payée en ligne passe
 « payée » et reçoit `inscription_confirmation`. Florent est prévenu (alerte `alerte_paiement`,
 §14.6.4).
 
