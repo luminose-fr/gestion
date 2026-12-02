@@ -29,7 +29,13 @@ export const VERSIONS_HERITEES = ['2025-11-25', '2025-06-18', '2025-03-26'];
 export const VERSIONS = [VERSION_MODERNE, ...VERSIONS_HERITEES];
 
 // `name` ne change pas : c'est l'identifiant sous lequel les clients ont enregistré le serveur.
-const SERVEUR = { name: 'luminose-google-ads', title: 'Luminose — Google Ads, Tag Manager, corpus et console', version: '1.5.0' };
+/**
+ * `version` change avec la liste des outils : un client qui garde `tools/list` en
+ * cache s'en sert pour savoir qu'il doit la relire. Le 02/12/2026, les deux outils
+ * des modèles servis sous la même 1.5.0 que la veille n'apparaissaient pas dans
+ * Cowork, alors que les instructions, elles, étaient à jour.
+ */
+const SERVEUR = { name: 'luminose-google-ads', title: 'Luminose — Google Ads, Tag Manager, corpus, console et modèles IA', version: '1.6.0' };
 
 const INSTRUCTIONS =
   "Le compte Google Ads de Luminose. Lire : ads_requete exécute du GAQL sur le compte Luminose par défaut ; " +
