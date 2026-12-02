@@ -57,8 +57,12 @@ export const SCRIPT_PAIEMENT = String.raw`
   const nouvelleCle = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (o) => ALPHABET[o % 64]).join('');
 
   // 2. La page de Stancer, dans la page : une fenêtre intégrée, et le lien en repli. Stancer
-  //    dit où il en est par des messages (statut, hauteur) ; « finished » : on vérifie.
-  const integrer = (url, cadre, lien, apres) => {
+  //    dit où il en est par des messages (statut, hauteur) — mais Safari sur iPhone ne les
+  //    rend pas toujours (essai de Florent, 02/12/2026). La page ne compte donc pas sur eux :
+  //    tant que la fenêtre est ouverte, elle demande l'état du paiement toutes les quatre
+  //    secondes (sonder), et retire la fenêtre dès que c'est tranché. Les messages restent,
+  //    en plus : « finished » fait vérifier sans attendre.
+  const integrer = (url, cadre, lien, apres, sonder) => {
     lien.href = url;
     lien.hidden = false;
     const f = document.createElement('iframe');
@@ -66,13 +70,39 @@ export const SCRIPT_PAIEMENT = String.raw`
     f.title = 'Paiement par carte (Stancer)';
     f.style.cssText = 'width:100%;max-width:30rem;height:42rem;border:0;display:block';
     $(cadre).replaceChildren(f);
+    let fini = false;
+    const conclure = () => {
+      if (fini) return;
+      fini = true;
+      f.remove();
+      lien.hidden = true;
+      apres();
+      $(cadre).scrollIntoView({ block: 'center' });
+    };
     const journal = $('stancer-messages');
     window.addEventListener('message', (e) => {
       if (e.origin !== 'https://payment.stancer.com' || e.source !== f.contentWindow || !e.data) return;
       journal.textContent += (e.data.status || '?') + (e.data.paymentStatus ? ' (' + e.data.paymentStatus + ')' : '') + '\n';
       if (e.data.height) f.style.height = Math.min(1200, Number(e.data.height) + 20) + 'px';
-      if (e.data.status === 'finished' || e.data.status === 'error') apres();
+      if (e.data.status === 'finished' || e.data.status === 'error') conclure();
     });
+    (async () => {
+      for (let i = 0; i < 225 && !fini; i++) {
+        await attendre(4000);
+        if (fini) return;
+        const p = await sonder();
+        if (p === 'recu' || p === 'echoue') { journal.textContent += 'sondage : ' + p + '\n'; conclure(); }
+      }
+    })();
+  };
+
+  /** L'état d'un paiement, sans rien afficher : 'recu', 'echoue', 'en_cours', ou null. */
+  const etatDe = async (chemin, corps) => {
+    try {
+      const r = await fetch(PORTE + chemin, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+      const j = r.status === 200 ? await r.json() : null;
+      return j && j.ok === true ? j.paiement : null;
+    } catch { return null; }
   };
 
   // 3. Payer une séance.
@@ -111,7 +141,8 @@ export const SCRIPT_PAIEMENT = String.raw`
       }
       if (r.json.paiement === 'pret') {
         dire('seance-etat', 'Prêt : payez dans la fenêtre, ou ouvrez la page de Stancer.');
-        return integrer(r.json.url_paiement, 'seance-cadre', $('seance-payer'), verifierSeance);
+        return integrer(r.json.url_paiement, 'seance-cadre', $('seance-payer'), verifierSeance,
+          () => etatDe('/v1/paiement-seance/etat', { jeton }));
       }
       await attendre(2000);
     }
@@ -144,8 +175,12 @@ export const SCRIPT_PAIEMENT = String.raw`
     reference = r.json.inscription;
     if (r.json.paiement.mode === 'aucun') { dire('stage-etat', 'Stage gratuit : inscription confirmée.'); return; }
     dire('stage-etat', 'Place gardée jusqu’à ' + r.json.retenue_jusqua + ' — ' + euros(r.json.montant_centimes) + '. Payez dans la fenêtre, ou ouvrez la page de Stancer.');
-    integrer(r.json.paiement.url_paiement, 'stage-cadre', $('stage-payer'), verifierInscription);
+    integrer(r.json.paiement.url_paiement, 'stage-cadre', $('stage-payer'), verifierInscription,
+      () => etatDe('/v1/inscriptions/etat', { inscription: reference }));
   });
+
+  // Le retour de Stancer chargé DANS la fenêtre intégrée (lien « cliquez ici ») : on en sort.
+  if (retour === 'stancer' && window.top !== window.self) { window.top.location.href = location.href; return; }
 
   if (jeton) seance();
   else if (reference && retour === 'stancer') verifierInscription();
