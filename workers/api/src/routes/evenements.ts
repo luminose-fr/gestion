@@ -19,6 +19,8 @@ import {
   changerStatutInscription, encaisserInscription,
 } from '../clients/evenements';
 import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits } from '../clients/messages-inscriptions';
+import { creerFactureDInscription } from '../clients/factures';
+import { listeCodes, creerCode, modifierCode, normaliserCode, CODE_VALIDE, type ChampsCode } from '../clients/codes-promo';
 import { famille, corps, estUnicite, identifiant, instantIso, texte, iso } from './clients-commun';
 
 export const evenements = famille();
@@ -60,6 +62,9 @@ evenements.get('/:id', async (c) => {
       montantCentimes: i.montant_centimes, origine: i.origine, le: iso(i.created_at as number),
       paiement: i.paye_par ? { moyen: i.paye_par, le: iso(i.paye_le as number) } : null,
       questionnaire: i.questionnaire_id ? { id: i.questionnaire_id, etat: i.questionnaire_etat } : null,
+      codePromo: i.code_promo ?? null,
+      facture: typeof i.facture_qonto_id === 'string' && !i.facture_qonto_id.startsWith('en_cours:')
+        ? { numero: i.facture_qonto_numero ?? null } : null,
       personne: { clientId: i.client_id ?? null, prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
     })),
   });
@@ -228,4 +233,75 @@ inscriptions.post('/:id/paiement', async (c) => {
   if (await encaisserInscription(db, c.req.param('id'), moyen, Date.now())) return c.json({ id: c.req.param('id') });
   if (!(await inscriptionExiste(db, c.req.param('id')))) throw new Refus('Cette inscription n’existe pas.', 404);
   throw new Refus('Rien à encaisser : l’inscription est déjà payée, ou elle est annulée.', 409);
+});
+
+/** La facture brouillon d'un stage, à la demande (le passage planifié la crée aussi, le stage passé). */
+inscriptions.post('/:id/facture', async (c) => {
+  const f = await creerFactureDInscription(c.env, baseClients(c.env), c.req.param('id'), Date.now());
+  return c.json({ id: c.req.param('id'), numero: f.numero, bacASable: f.bacASable });
+});
+
+// ─── Les codes promo des stages (02/12/2026, §14.6.6) ───────────────────────
+
+const MESSAGE_CODE_PRIS = 'Ce code existe déjà.';
+const MESSAGE_CODE_FORME = 'Un code : de 2 à 40 lettres, chiffres, tirets ou soulignés, sans espace.';
+const MESSAGE_REDUCTION = 'Une réduction : en pourcentage (1 à 100) ou en euros, l’un des deux.';
+
+const ChampsDuCode = {
+  code: z.string().trim().min(1).max(60).optional(),
+  reductionPourcent: z.number().int().min(1).max(100).nullable().optional(),
+  reductionCentimes: z.number().int().min(1).max(10_000_000).nullable().optional(),
+  evenementId: identifiant.nullable().optional(),
+  finLe: instantIso.nullable().optional(),
+  utilisationsMax: z.number().int().min(1).max(10_000).nullable().optional(),
+  actif: z.boolean().optional(),
+};
+
+/** Le code mis en forme, et la réduction : l'une ou l'autre, jamais les deux. */
+const champsVerifies = (c: ChampsCode, creation: boolean): ChampsCode => {
+  const champs = { ...c };
+  if (champs.code !== undefined) {
+    champs.code = normaliserCode(champs.code);
+    if (!CODE_VALIDE.test(champs.code)) throw new Refus(MESSAGE_CODE_FORME, 400);
+  }
+  const p = champs.reductionPourcent, e = champs.reductionCentimes;
+  if (creation || p !== undefined || e !== undefined) {
+    if ((p ?? null) === null === ((e ?? null) === null)) throw new Refus(MESSAGE_REDUCTION, 400);
+    champs.reductionPourcent = p ?? null;
+    champs.reductionCentimes = e ?? null;
+  }
+  return champs;
+};
+
+const CODE_UNIQUE = /codes_promo\.code/;
+
+const codeEnSortie = (k: Record<string, unknown>) => ({
+  id: k.id, code: k.code, reductionPourcent: k.reduction_pourcent ?? null, reductionCentimes: k.reduction_centimes ?? null,
+  evenement: k.evenement_id ? { id: k.evenement_id, nom: k.evenement_nom ?? null, debut: iso(k.evenement_debut as number | null) } : null,
+  finLe: iso(k.fin_le as number | null), utilisationsMax: k.utilisations_max ?? null, utilisations: Number(k.utilisations ?? 0),
+  actif: Number(k.actif) === 1, creeLe: iso(k.created_at as number),
+});
+
+inscriptions.get('/codes-promo', async (c) => c.json({ codes: (await listeCodes(baseClients(c.env))).map(codeEnSortie) }));
+
+inscriptions.post('/codes-promo', async (c) => {
+  const champs = champsVerifies(await corps(c, z.strictObject({ ...ChampsDuCode, code: z.string().trim().min(1).max(60) })), true);
+  try {
+    const id = await creerCode(baseClients(c.env), champs as ChampsCode & { code: string }, Date.now());
+    return c.json({ id }, 201);
+  } catch (err) {
+    if (estUnicite(err, CODE_UNIQUE)) throw new Refus(MESSAGE_CODE_PRIS, 409);
+    throw err;
+  }
+});
+
+inscriptions.patch('/codes-promo/:id', async (c) => {
+  const champs = champsVerifies(await corps(c, z.strictObject(ChampsDuCode)), false);
+  try {
+    if (!(await modifierCode(baseClients(c.env), c.req.param('id'), champs, Date.now()))) throw new Refus('Ce code n’existe pas.', 404);
+  } catch (err) {
+    if (estUnicite(err, CODE_UNIQUE)) throw new Refus(MESSAGE_CODE_PRIS, 409);
+    throw err;
+  }
+  return c.json({ id: c.req.param('id') });
 });

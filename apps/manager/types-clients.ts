@@ -169,7 +169,22 @@ export type InscriptionVue = {
   paiement?: { moyen: 'stancer' | 'stripe' | 'virement' | 'especes' | 'zettle'; le: string | null } | null;
   /** Le questionnaire de la personne pour ce stage : de quoi l'ouvrir, et relu ou non (retours du 28/11, §4). */
   questionnaire?: { id: string; etat: 'relu' | 'non_relu' } | null;
+  /** Le code promo utilisé à l'inscription (02/12/2026). */
+  codePromo?: string | null;
+  /** La facture brouillon dans Qonto, une fois créée. */
+  facture?: { numero: string | null } | null;
 };
+/** Un code promo des stages (02/12/2026) : une réduction en pourcentage OU en euros. */
+export type CodePromo = {
+  id: string; code: string; reductionPourcent: number | null; reductionCentimes: number | null;
+  /** `null` : tous les stages. */
+  evenement: { id: string; nom: string | null; debut: string | null } | null;
+  finLe: string | null; utilisationsMax: number | null; utilisations: number; actif: boolean; creeLe: string;
+};
+export type ChampsCodePromo = Partial<{
+  code: string; reductionPourcent: number | null; reductionCentimes: number | null; evenementId: string | null;
+  finLe: string | null; utilisationsMax: number | null; actif: boolean;
+}>;
 /** Une inscription à encaisser, sur l'écran Paiements. */
 export type InscriptionAEncaisser = {
   id: string; statut: StatutInscription; modePaiement: 'carte' | 'virement' | null; retenueJusqua: string | null;

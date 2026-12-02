@@ -24,7 +24,7 @@
  */
 import {
   invalide, refuser, valider, champPiegeRempli,
-  inscription as schemaInscription, etatInscription as schemaEtat, type Reponse,
+  inscription as schemaInscription, etatInscription as schemaEtat, verificationCodePromo, type Reponse,
 } from '@luminose/contrat';
 import { isoDeParis } from '@luminose/pratique';
 import type { Env } from '../../env';
@@ -37,6 +37,9 @@ import { identite as identiteDeFiche } from '../fiches';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement } from '../stancer';
+import { conditionCode, lireCodeApplicable, montantApresCode, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
+import { rattachementALInscription, questionnaireDeLInscription, lotCompletionFiche } from '../sensible';
+import { inscrireMessageInscription } from '../messages-inscriptions';
 
 const HEURE = 3_600_000;
 const BORNE = 'commandes_inscription_max_jour';
@@ -86,11 +89,13 @@ const retourDe = (env: Env, reference: string): string => {
  *
  * 1. Le contrat, le champ piège, la base, le secret.
  * 2. UNE lecture groupée : l'interrupteur, l'évènement, la commande de cette
- *    clé, le délai de retenue. Une clé déjà vue rend son reçu, et l'adresse de
- *    son paiement.
- * 3. UN lot, qui décide : la commande — sous la borne du jour ET la dernière
- *    place, dans la transaction —, la fiche si aucune n'a cette clé,
- *    l'inscription retenue.
+ *    clé, le délai de retenue, le code promo. Une clé déjà vue rend son reçu,
+ *    et l'adresse de son paiement. Un code qui ne vaut pas : `code_invalide`.
+ * 3. UN lot, qui décide : la commande — sous la borne du jour, la dernière
+ *    place ET la dernière utilisation du code, dans la transaction —, la fiche
+ *    si aucune n'a cette clé, l'inscription retenue, le questionnaire de
+ *    l'étape d'avant qui la rejoint. Un montant nul (stage gratuit, code à
+ *    100 %) confirme l'inscription, et sa confirmation part.
  * 4. Le paiement chez Stancer, du prix de l'évènement ; sa tentative rangée.
  * 5. Après la réponse : une inscription sans fiche (deux fiches de cette clé,
  *    ou une inscription vivante déjà là) reste « à rapprocher », avec son alerte.
@@ -106,13 +111,17 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const db = exigerLaBase(env);
   const empreinte = await empreinteDe(env, r);
 
-  const [reglage, evenements, commande, retenue] = await db.batch([
+  const code = r.code_promo ? normaliserCode(r.code_promo) : null;
+  if (code !== null && !CODE_VALIDE.test(code)) return { reponse: refuser('code_invalide'), suite: rien };
+
+  const [reglage, evenements, commande, retenue, codes] = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare(`
       SELECT e.id, e.nom, e.debut, e.prix_centimes, e.places_totales, ${placesOccupees('e', '?2')} AS occupees
       FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`).bind(r.evenement, maintenant),
     lireCommande(db, 'publique', r.cle),
     db.prepare("SELECT valeur FROM reglages WHERE cle = 'retenue_carte_h'"),
+    code ? lireCodeApplicable(db, code, r.evenement, maintenant) : db.prepare('SELECT NULL AS code WHERE 0'),
   ]);
   if (Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return { reponse: refuser('ferme'), suite: rien };
   const deja = (commande.results?.[0] as CommandeVue | undefined) ?? null;
@@ -121,7 +130,9 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   if (!e) return { reponse: invalide(['evenement']), suite: rien };
   if (Number(e.occupees) >= Number(e.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
 
-  const montant = Math.max(0, Number(e.prix_centimes ?? 0));
+  const codeLu = (codes.results?.[0] as CodeLu | undefined) ?? null;
+  if (code !== null && !codeLu) return { reponse: refuser('code_invalide'), suite: rien };
+  const montant = codeLu ? montantApresCode(Number(e.prix_centimes ?? 0), codeLu).montant : Math.max(0, Number(e.prix_centimes ?? 0));
   const inscriptionId = newId();
   const reference = tirerReference();
   const fiche = identiteDeFiche(r.identite.prenom, r.identite.nom, r.identite.email);
@@ -143,7 +154,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       id: commandeId, porte: 'publique', cle: r.cle, sorte: 'inscription', objetType: 'inscription', objetId: inscriptionId,
       empreinte, recu, borne: BORNE,
     }, maintenant, `EXISTS (SELECT 1 FROM evenements e WHERE e.id = '${e.id.replace(/'/g, '')}' AND ${ouvert(maintenant)}
-      AND ${placesOccupees('e', String(Math.trunc(maintenant)))} < e.places_totales)`),
+      AND ${placesOccupees('e', String(Math.trunc(maintenant)))} < e.places_totales)${code ? ` AND ${conditionCode(code, e.id, maintenant)}` : ''}`),
     // 1. La fiche, si aucune n'a cette clé — et seulement si la commande est passée.
     db.prepare(`
       INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
@@ -155,32 +166,43 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
     //    la même, la porte n'apprend rien sur personne (règle 4).
     db.prepare(`
       INSERT INTO inscriptions (
-        id, evenement_id, client_id, statut, retenue_jusqua, mode_paiement, montant_centimes, reference,
+        id, evenement_id, client_id, statut, retenue_jusqua, mode_paiement, montant_centimes, code_promo, reference,
         identite_recue, liens_version, provenance, origine, created_at, updated_at)
       SELECT ?1, ?2,
         (SELECT c.id FROM clients c WHERE c.cle_client = ?3
           AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?3) = 1
           AND NOT EXISTS (SELECT 1 FROM inscriptions v WHERE v.evenement_id = ?2 AND v.client_id = c.id
             AND v.statut IN ('retenue', 'payee', 'confirmee'))),
-        ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, 'site', ?11, ?11
+        ?4, ?5, ?6, ?7, ?12, ?8, ?9, 1, ?10, 'site', ?11, ?11
       WHERE ${lie}`)
       .bind(inscriptionId, e.id, fiche.cleClient, montant > 0 ? 'retenue' : 'confirmee', montant > 0 ? retenueJusqua : null,
         montant > 0 ? 'carte' : null, montant, reference, JSON.stringify(r.identite),
-        r.provenance ? JSON.stringify(r.provenance) : null, maintenant),
+        r.provenance ? JSON.stringify(r.provenance) : null, maintenant, codeLu?.code ?? null),
+    // 3. Le questionnaire de l'étape d'avant, par la clé de son envoi.
+    ...(r.questionnaire_envoi
+      ? rattachementALInscription(db, { inscriptionId, cleEnvoi: r.questionnaire_envoi, evenementId: e.id }, maintenant, lie)
+      : []),
+    // 4. Rien à payer : l'inscription est confirmée, la personne le reçoit par e-mail.
+    ...(montant === 0
+      ? [inscrireMessageInscription(db, 'inscription_confirmation', inscriptionId, maintenant,
+        `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'confirmee')`)]
+      : []),
   ]);
 
   if (resultats[0].meta.changes !== 1) {
-    // Rien d'écrit : une clé vue entre-temps, la dernière place prise, ou la borne.
-    const [vue, apres] = await db.batch([
+    // Rien d'écrit : une clé vue entre-temps, la dernière place prise, la dernière utilisation du code, ou la borne.
+    const [vue, apres, codeApres] = await db.batch([
       lireCommande(db, 'publique', r.cle),
       db.prepare(`SELECT e.places_totales, ${placesOccupees('e', '?2')} AS occupees FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`)
         .bind(e.id, maintenant),
+      code ? lireCodeApplicable(db, code, e.id, maintenant) : db.prepare('SELECT NULL AS code WHERE 0'),
     ]);
     const commandeVue = (vue.results?.[0] as CommandeVue | undefined) ?? null;
     if (commandeVue) return { reponse: await rejouer(db, commandeVue, empreinte), suite: rien };
     const a = apres.results?.[0] as { places_totales: number; occupees: number } | undefined;
     if (!a) return { reponse: invalide(['evenement']), suite: rien };
     if (Number(a.occupees) >= Number(a.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
+    if (code && !codeApres.results?.[0]) return { reponse: refuser('code_invalide'), suite: rien };
     await alerteBorne(db, BORNE, maintenant).run();
     return { reponse: refuser('trop_de_demandes'), suite: rien };
   }
@@ -188,6 +210,11 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const suite = async () => {
     const n = await db.prepare('SELECT client_id FROM inscriptions WHERE id = ?1').bind(inscriptionId).first<{ client_id: string | null }>();
     if (n && n.client_id === null) await ouvrirAlerte(db, { sorte: 'a_rapprocher', objetType: 'inscription', objetId: inscriptionId }, Date.now()).run();
+    // Le questionnaire rattaché complète la fiche (champs vides) ; sinon, le passage planifié le reprendra.
+    if (r.questionnaire_envoi) {
+      const q = await questionnaireDeLInscription(db, inscriptionId);
+      if (q) await db.batch(lotCompletionFiche(db, q.id, Date.now()));
+    }
   };
   if (montant === 0) return { reponse: recu, suite };
 
@@ -217,6 +244,33 @@ const rejouer = async (db: D1Database, vue: CommandeVue, empreinte: string): Pro
   // Le paiement n'a pas pu être créé la première fois : une panne, comme alors.
   if (!p?.url_paiement) throw new Error('incident: inscription_sans_paiement');
   return { ...reponse, paiement: { mode: 'carte', url_paiement: p.url_paiement } } as Reponse;
+};
+
+// ─── Le code promo ──────────────────────────────────────────────────────────
+
+/**
+ * `POST /v1/inscriptions/code-promo` : ce que le code ferait pour ce stage, à
+ * cet instant. Rien n'est écrit ni gardé : l'inscription refera le calcul, et
+ * c'est elle qui décide. Deux lectures, en un aller-retour. Un stage fermé à
+ * l'inscription en ligne : `code_invalide`, comme un code faux — la porte ne
+ * dit rien de plus.
+ */
+export const verifierCodePromo = async (env: Env, envoi: unknown, maintenant: number): Promise<Reponse> => {
+  if (champPiegeRempli(envoi)) return invalide();
+  const v = valider(verificationCodePromo, envoi);
+  if (!v.valide) return v.refus;
+  const code = normaliserCode(v.donnees.code);
+  if (!CODE_VALIDE.test(code)) return refuser('code_invalide');
+  const db = exigerLaBase(env);
+  const [evenements, codes] = await db.batch([
+    db.prepare(`SELECT e.prix_centimes FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`).bind(v.donnees.evenement),
+    lireCodeApplicable(db, code, v.donnees.evenement, maintenant),
+  ]);
+  const e = evenements.results?.[0] as { prix_centimes: number | null } | undefined;
+  const k = codes.results?.[0] as CodeLu | undefined;
+  if (!e || !k) return refuser('code_invalide');
+  const { montant, reduction } = montantApresCode(Number(e.prix_centimes ?? 0), k);
+  return { ok: true, code, montant_centimes: montant, reduction_centimes: reduction };
 };
 
 // ─── Où en est le paiement ──────────────────────────────────────────────────

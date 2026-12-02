@@ -1,4 +1,4 @@
-# SPEC v3.13 — gestion.luminose.fr
+# SPEC v3.14 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -246,6 +246,11 @@
 > **v3.13 (02/12/2026)** : tout le paiement en ligne chez Stancer, en direct (§14.6.6) —
 > Florent : « Stancer est moins cher, et ça m'intéresse de tout regrouper ». Gestion appelle
 > Stancer lui-même (plus de Make) pour une séance comme pour un stage ; Stripe quitte le parcours.
+> **v3.14 (02/12/2026)** : avant la bascule, à la demande de Florent (§14.6.6) — les codes promo
+> des stages (onglet « Codes promo » de Stages, `POST /v1/inscriptions/code-promo`, montant
+> recalculé par gestion, un code à 100 % confirme sans paiement) ; la facture brouillon d'un
+> stage dans Qonto, une fois le stage passé, du montant payé ; le questionnaire de l'étape 1
+> rattaché à l'inscription par la clé de son envoi. Migration `0015_codes_promo_facture_stage.sql`.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4004,10 +4009,42 @@ annonce n'écrit rien ; un écart ouvre `paiement_ecart`.
 **Porte.** La route `/service/v1/stripe` disparaît avec Stripe. Deux limiteurs : `LIMITE_INSCRIPTIONS` (10/min) et `LIMITE_PAIEMENTS` (60/min, pour
 ouvrir un paiement et en demander l'état — la page redemande toutes les trois secondes).
 
-**Pas encore** : le code promo (contrat §3.3) ; le virement depuis le site ; le questionnaire
-joint à l'inscription (il passe par `POST /v1/questionnaires` avec `evenement`) ; la facture
-d'un stage (l'ordre `facture.qonto.creer` reste sans scénario) ; les webhooks de Stancer ;
-un remboursement.
+**Les codes promo** (v3.14, Florent, 02/12/2026 — les stages seulement, pas les séances).
+Table `codes_promo` (0015) : le code en capitales, une réduction en pourcentage OU en euros,
+un stage ou tous, une date de fin et un nombre d'utilisations facultatifs, actif ou non. Un
+code ne s'efface pas, il se désactive. La console les gère dans Stages → « Codes promo »
+(`GET`, `POST /api/inscriptions/codes-promo`, `PATCH /api/inscriptions/codes-promo/:id`).
+- `POST /v1/inscriptions/code-promo` `{ evenement, code }` → `{ ok, code, montant_centimes,
+  reduction_centimes }` ou `code_invalide` — un code faux, échu, désactivé, épuisé, d'un autre
+  stage, ou un stage fermé à l'inscription : la même réponse. Rien n'est écrit. Limite des
+  inscriptions (10/min) : un code ne se devine pas à coups d'essais.
+- `POST /v1/inscriptions` reçoit `code_promo` : gestion refait le calcul (le montant ne vient
+  jamais du navigateur) et décide la dernière utilisation DANS le lot qui garde la place.
+  L'inscription garde le texte du code (`inscriptions.code_promo`) et son montant réduit.
+- Une utilisation compte dès que la place est gardée (retenue, payée, confirmée) ; une place
+  rendue ou annulée ne compte plus.
+- Un montant nul — stage gratuit, code à 100 % — confirme l'inscription d'emblée, sans
+  Stancer ; sa confirmation (`inscription_confirmation`) part.
+
+**Le questionnaire de l'inscription** (v3.14). Le questionnaire d'un stage arrive à l'étape 1
+(`POST /v1/questionnaires` avec `evenement`), rattaché au stage, sans fiche (§14.4 : jamais
+par l'identité déclarée). L'étape 2 renvoie la CLÉ de cet envoi (`questionnaire_envoi`) :
+dans le lot de l'inscription, le questionnaire de cette clé — de ce stage, sans inscription,
+de moins d'un jour — prend l'inscription et sa fiche (`clients/sensible.ts`,
+`rattachementALInscription`), et la fiche reçoit ce qu'il apporte, champs vides seulement
+(son adresse, pour la facture). La clé ne prouve que d'avoir fait l'envoi.
+
+**La facture d'un stage** (v3.14). Comme celle d'une séance (§15.3) : un ordre
+`facture.qonto.creer` par inscription (objet `inscription`, clé `facture:inscription:<id>`),
+posé au paiement en ligne comme à l'encaissement à la main ; le passage planifié le traite une
+fois le stage terminé (`COALESCE(fin, debut)` passé), du montant RÉELLEMENT payé (code
+déduit). Ligne : le nom du stage (40 caractères), ses dates et sa ville ; prestation du
+premier au dernier jour ; TVA à 20 %. Un refus de Qonto (pas de fiche, pas d'adresse…) met
+l'ordre en échec et alerte Florent ; « ··· → Créer la facture brouillon » la crée à la main
+(`POST /api/inscriptions/:id/facture`). Un code à 100 % : rien à facturer.
+
+**Pas encore** : le virement depuis le site ; les webhooks de Stancer ; un remboursement
+(Florent, 02/12/2026 : pas avant la bascule).
 
 ### 14.7 Le temps
 

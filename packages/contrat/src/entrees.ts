@@ -38,6 +38,8 @@ export interface PortePublique {
   newsletter(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/inscriptions` (contrat §3.3) : la place gardée, le montant fixé par gestion, l'adresse du paiement chez Stancer. */
   inscrire(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/inscriptions/code-promo` : le montant après le code, ou `code_invalide`. Rien n'est écrit. */
+  codePromo(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/inscriptions/etat` : `recu`, `en_cours` ou `echoue`. */
   etatInscription(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance` (contrat §3.4) : le libellé, le montant, l'adresse de Stancer quand elle est prête. */

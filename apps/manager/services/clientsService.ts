@@ -21,7 +21,7 @@ import type {
   Seance, SeanceDetaillee, NotesSeance, PoseRendezVous, ModificationSeance,
   Evenement, EvenementDetaille, ChampsEvenement, Professionnel, ChampsProfessionnel,
   Reservation, ChampsType, PlageHoraire, Aujourdhui, JourAgenda, QuestionnaireSante, InscriptionAEncaisser,
-  Recents, LigneRecente, FiltresFiches, ValeurComptee,
+  Recents, LigneRecente, FiltresFiches, ValeurComptee, CodePromo, ChampsCodePromo,
 } from '../types-clients';
 
 /** Un refus ou une panne d'une route des clients. `champs` : les champs en défaut d'une entrée invalide. */
@@ -159,6 +159,16 @@ export const changerStatutInscription = (inscriptionId: string, statut: 'annulee
 /** Un stage payé en espèces ou par virement : le paiement, et l'ordre de la facture brouillon. */
 export const encaisserInscription = (inscriptionId: string, moyen: 'zettle' | 'especes' | 'virement') =>
   appel<{ id: string }>(`/inscriptions/${id(inscriptionId)}/paiement`, 'POST', { moyen });
+
+/** La facture brouillon d'un stage dans Qonto, à la demande (sinon, une fois le stage passé). */
+export const facturerInscription = (inscriptionId: string) =>
+  appel<{ id: string; numero: string | null; bacASable: boolean }>(`/inscriptions/${id(inscriptionId)}/facture`, 'POST');
+
+/** Les codes promo des stages (02/12/2026). */
+export const listeCodesPromo = () => appel<{ codes: CodePromo[] }>('/inscriptions/codes-promo');
+export const creerCodePromo = (champs: ChampsCodePromo & { code: string }) => appel<{ id: string }>('/inscriptions/codes-promo', 'POST', champs);
+export const modifierCodePromo = (codeId: string, champs: ChampsCodePromo) =>
+  appel<{ id: string }>(`/inscriptions/codes-promo/${id(codeId)}`, 'PATCH', champs);
 
 // ── Les professionnels ───────────────────────────────────────────────────
 

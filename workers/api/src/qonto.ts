@@ -213,26 +213,45 @@ export const clientQonto = async (cx: Connexion, connu: string | null, p: Person
 export const horsTaxe = (ttcCentimes: number, taux: string) =>
   (Math.round(ttcCentimes / (1 + Number(taux))) / 100).toFixed(2);
 
-export type Facture = { clientId: string; iban: string; jour: string; prestation: string; ttcCentimes: number };
+export type Ligne = { titre: string; description: string; tauxTva: string };
 
-/** Le corps de la facture brouillon d'une séance. `jour` et `prestation` : AAAA-MM-JJ, à Paris. */
-export const corpsFacture = (f: Facture) => ({
-  client_id: f.clientId,
-  status: 'draft',
-  issue_date: f.jour,
-  due_date: f.jour,
-  performance_start_date: f.prestation,
-  performance_end_date: f.prestation,
-  currency: 'EUR',
-  payment_methods: { iban: f.iban },
-  items: [{
-    title: LIGNE_SEANCE.titre,
-    description: LIGNE_SEANCE.description,
-    quantity: '1',
-    unit_price: { value: horsTaxe(f.ttcCentimes, LIGNE_SEANCE.tauxTva), currency: 'EUR' },
-    vat_rate: LIGNE_SEANCE.tauxTva,
-  }],
+export type Facture = {
+  clientId: string; iban: string; jour: string; prestation: string; ttcCentimes: number;
+  /** Le dernier jour de la prestation, s'il n'est pas le premier (un stage de deux jours). */
+  prestationFin?: string;
+  /** La ligne : celle d'une séance, par défaut. */
+  ligne?: Ligne;
+};
+
+/**
+ * La ligne d'un stage (02/12/2026) : son nom en intitulé — Qonto le coupe à 40
+ * caractères, comme Make —, ses dates en description. Même TVA qu'une séance.
+ */
+export const ligneDeStage = (nom: string, dates: string): Ligne => ({
+  titre: nom.replace(/\s+/g, ' ').trim().slice(0, 40), description: dates, tauxTva: LIGNE_SEANCE.tauxTva,
 });
+
+/** Le corps de la facture brouillon. `jour` et `prestation` : AAAA-MM-JJ, à Paris. */
+export const corpsFacture = (f: Facture) => {
+  const ligne = f.ligne ?? LIGNE_SEANCE;
+  return {
+    client_id: f.clientId,
+    status: 'draft',
+    issue_date: f.jour,
+    due_date: f.jour,
+    performance_start_date: f.prestation,
+    performance_end_date: f.prestationFin ?? f.prestation,
+    currency: 'EUR',
+    payment_methods: { iban: f.iban },
+    items: [{
+      title: ligne.titre,
+      description: ligne.description,
+      quantity: '1',
+      unit_price: { value: horsTaxe(f.ttcCentimes, ligne.tauxTva), currency: 'EUR' },
+      vat_rate: ligne.tauxTva,
+    }],
+  };
+};
 
 export const creerFactureBrouillon = async (cx: Connexion, f: Facture): Promise<{ id: string; numero: string | null }> => {
   const r = await appeler<{ client_invoice?: { id?: string; number?: string | null } }>(cx, 'facture', 'POST', '/v2/client_invoices', corpsFacture(f))

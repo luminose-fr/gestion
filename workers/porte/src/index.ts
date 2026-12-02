@@ -10,6 +10,7 @@
  *   POST    /v1/newsletter               → PortePublique.newsletter (§14.12)
  *   POST    /v1/inscriptions             → PortePublique.inscrire        (§14.6.6)
  *   POST    /v1/inscriptions/etat        → PortePublique.etatInscription
+ *   POST    /v1/inscriptions/code-promo  → PortePublique.codePromo
  *   POST    /v1/paiement-seance          → PortePublique.paiementSeance
  *   POST    /v1/paiement-seance/etat     → PortePublique.etatPaiementSeance
  *   POST    /v1/paiement-seance/adresse  → PortePublique.adressePaiementSeance
@@ -32,7 +33,7 @@ import type { Env } from './env.ts';
 import { introuvable, journaliser, panne } from './reponses.ts';
 import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
 import {
-  porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, PAIEMENT_SEANCE,
+  porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
   ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE,
 } from './publique.ts';
 import { porterService } from './service.ts';
@@ -43,6 +44,7 @@ export type { Env } from './env.ts';
 const PUBLIQUES = {
   '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER,
   '/v1/inscriptions': INSCRIPTION, '/v1/inscriptions/etat': ETAT_INSCRIPTION,
+  '/v1/inscriptions/code-promo': CODE_PROMO,
   '/v1/paiement-seance': PAIEMENT_SEANCE, '/v1/paiement-seance/etat': ETAT_PAIEMENT_SEANCE,
   '/v1/paiement-seance/adresse': ADRESSE_PAIEMENT_SEANCE,
 } as const;

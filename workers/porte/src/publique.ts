@@ -18,6 +18,7 @@ import {
   inscription as schemaInscription, etatInscription as schemaEtatInscription, paiementSeance as schemaPaiementSeance,
   etatPaiementSeance as schemaEtatPaiementSeance, reponseInscription, reponseEtatInscription, reponsePaiementSeance,
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
+  verificationCodePromo, reponseCodePromo,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
 import { entetesPublics, origineAdmise, origineARendre, originesAdmises } from './cors.ts';
@@ -103,6 +104,19 @@ export const INSCRIPTION: RoutePublique = {
   schema: schemaInscription,
   appeler: (g, envoi) => g.inscrire(envoi),
   reponse: reponseInscription,
+};
+
+/**
+ * `POST /v1/inscriptions/code-promo` : la limite des inscriptions (10 par
+ * minute et par adresse) — un code ne se devine pas à coups d'essais.
+ */
+export const CODE_PROMO: RoutePublique = {
+  nom: 'inscription',
+  limiteur: (env) => env.LIMITE_INSCRIPTIONS,
+  piege: true,
+  schema: verificationCodePromo,
+  appeler: (g, envoi) => g.codePromo(envoi),
+  reponse: reponseCodePromo,
 };
 
 /** `POST /v1/inscriptions/etat`. La même limite que les autres lectures d'un paiement. */

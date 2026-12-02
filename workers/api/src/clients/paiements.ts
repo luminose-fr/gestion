@@ -20,6 +20,18 @@ import { ouvrirAlerte } from './alertes';
 import { inscrireMessageInscription } from './messages-inscriptions';
 import { inscrireAlertePaiement } from './notifications';
 
+/**
+ * L'ordre de la facture brouillon d'un stage (Florent, 02/12/2026) : un par
+ * inscription, quel que soit le nombre de paiements. Le passage planifié ne
+ * le traite qu'une fois le stage terminé (`facturerApresLesStages`), du
+ * montant payé à ce moment-là.
+ */
+export const ordreFactureInscription = (db: D1Database, inscriptionId: string, maintenant: number, condition = '1') =>
+  inscrireOrdre(db, {
+    sorte: 'facture.qonto.creer', modeleCle: null, objetType: 'inscription', objetId: inscriptionId,
+    prevuLe: maintenant, cleUnicite: `facture:inscription:${inscriptionId}`,
+  }, maintenant, condition);
+
 const JOUR = 24 * 3_600_000;
 /** Un lien de paiement vaut deux mois : il se recalcule à chaque message qui le porte. */
 export const DUREE_LIEN_PAIEMENT_MS = 60 * JOUR;
@@ -105,11 +117,8 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
         `${passe} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut IN ('payee', 'confirmee'))`),
       ouvrirAlerte(db, { sorte: 'paiement_tardif', objetType: 'paiement', objetId: t.id }, maintenant,
         `${passe} AND NOT EXISTS (SELECT 1 FROM inscriptions WHERE id = '${t.inscription_id}' AND statut IN ('payee', 'confirmee'))`),
-      // La facture brouillon d'un stage attend son scénario, comme celle d'un encaissement à la main.
-      inscrireOrdre(db, {
-        sorte: 'facture.qonto.creer', modeleCle: null, objetType: 'paiement', objetId: t.id,
-        prevuLe: maintenant, cleUnicite: `facture:${t.id}`,
-      }, maintenant, passe),
+      // La facture brouillon du stage, une fois le stage passé (passage planifié, §14.6.6).
+      ordreFactureInscription(db, t.inscription_id, maintenant, passe),
     );
   }
   instructions.push(inscrireAlertePaiement(db, t.id, maintenant, passe));

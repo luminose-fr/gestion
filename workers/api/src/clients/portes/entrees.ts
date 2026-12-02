@@ -21,7 +21,7 @@ import type {
 import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
 import { confirmation } from './service';
-import { inscrire, etatInscription } from './inscription';
+import { inscrire, etatInscription, verifierCodePromo } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
 import { inscrireNewsletter } from './newsletter';
@@ -104,6 +104,15 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
       const { reponse, suite } = await inscrire(this.env, envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Ce que ferait un code promo : rien n'est écrit. */
+  async codePromo(envoi: unknown): Promise<Reponse> {
+    try {
+      return await verifierCodePromo(this.env, envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }

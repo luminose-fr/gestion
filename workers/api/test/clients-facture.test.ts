@@ -252,3 +252,52 @@ describe('ce que Qonto reçoit', () => {
     });
   });
 });
+
+// ─── La facture d'un stage (02/12/2026) ─────────────────────────────────────
+
+describe('la facture brouillon d’un stage', () => {
+  /** Un stage de deux jours, les 6 et 7 février 2027, à Toulouse. */
+  const D = Date.UTC(2027, 1, 6, 9, 0);
+  const F = Date.UTC(2027, 1, 7, 16, 0);
+  const inscrite = async (paye: number | null, champs: { client?: string | null; statut?: string } = {}) => {
+    await base.prepare(`INSERT INTO evenements (id, nom, type, debut, fin, ville, places_totales, prix_centimes, created_at, updated_at)
+      VALUES ('ev-1', 'Week-end de breathwork holotropique', 'respiration-holotropique', ?, ?, 'Toulouse', 12, 32000, 0, 0)`).bind(D, F).run();
+    await base.prepare(`INSERT INTO inscriptions (id, evenement_id, client_id, statut, montant_centimes, code_promo, reference, origine, created_at, updated_at)
+      VALUES ('i-1', 'ev-1', ?, ?, 27200, 'AMIS15', 'ref-essai-000000001', 'site', 0, 0)`)
+      .bind(champs.client === undefined ? 'client-a' : champs.client, champs.statut ?? 'payee').run();
+    if (paye !== null) {
+      await base.prepare(`INSERT INTO paiements (id, inscription_id, prestataire, reference, montant_centimes, statut, reussi_le, created_at, updated_at)
+        VALUES ('p-1', 'i-1', 'stancer', 'pi_essai', ?, 'reussi', 1, 0, 0)`).bind(paye).run();
+    }
+  };
+
+  it('du montant payé (code promo déduit), au nom du stage et à ses dates ; une seule fois', async () => {
+    await inscrite(27200);
+    const res = await appeler('POST', '/api/inscriptions/i-1/facture');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 'i-1', numero: 'F-2027-001', bacASable: true });
+    const facture = appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps;
+    expect(facture).toMatchObject({
+      status: 'draft', performance_start_date: '2027-02-06', performance_end_date: '2027-02-07',
+      items: [{ title: 'Week-end de breathwork holotropique', description: 'Du samedi 6 au dimanche 7 février 2027, Toulouse',
+        unit_price: { value: '226.67', currency: 'EUR' }, vat_rate: '0.2' }],
+    });
+    expect(base.query("SELECT facture_qonto_id, facture_qonto_numero FROM inscriptions WHERE id = 'i-1'")[0])
+      .toEqual({ facture_qonto_id: 'qi-1', facture_qonto_numero: 'F-2027-001' });
+    const lu = await (await appeler('GET', '/api/evenements/ev-1')).json() as any;
+    expect(lu.inscriptions[0]).toMatchObject({ codePromo: 'AMIS15', facture: { numero: 'F-2027-001' } });
+    const n = appels.length;
+    expect((await appeler('POST', '/api/inscriptions/i-1/facture')).status).toBe(409);
+    expect(appels.length).toBe(n);
+  });
+
+  it('rien de payé, pas de fiche, ou annulée : un refus, sans appeler Qonto', async () => {
+    await inscrite(null);
+    const sans = await appeler('POST', '/api/inscriptions/i-1/facture');
+    expect(sans.status).toBe(409);
+    expect(((await sans.json()) as any).error).toMatch(/Aucun paiement/);
+    await base.prepare("UPDATE inscriptions SET client_id = NULL WHERE id = 'i-1'").run();
+    expect(((await (await appeler('POST', '/api/inscriptions/i-1/facture')).json()) as any).error).toMatch(/aucune fiche/);
+    expect(appels).toEqual([]);
+  });
+});

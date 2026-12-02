@@ -24,8 +24,9 @@ import { inscrireOrdre } from './ordres';
 import { ouvrirAlerte } from './alertes';
 import { confirmerPaiement, marquerEchoue } from './paiements';
 import {
-  creerFactureDeSeance, MESSAGE_SEANCE_INTROUVABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, MESSAGE_NON_FACTURABLE,
-  MESSAGE_DEJA_FACTUREE, MESSAGE_FACTURE_EN_COURS,
+  creerFactureDeSeance, creerFactureDInscription, MESSAGE_SEANCE_INTROUVABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, MESSAGE_NON_FACTURABLE,
+  MESSAGE_DEJA_FACTUREE, MESSAGE_FACTURE_EN_COURS, MESSAGE_DEJA_FACTUREE_STAGE, MESSAGE_FACTURE_EN_COURS_STAGE,
+  MESSAGE_INSCRIPTION_INTROUVABLE, MESSAGE_INSCRIPTION_SANS_FICHE, MESSAGE_INSCRIPTION_ANNULEE, MESSAGE_INSCRIPTION_NON_PAYEE,
 } from './factures';
 import { Refus } from '../refus';
 import { MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_REFUSEE } from '../qonto';
@@ -38,6 +39,9 @@ import {
 const REFUS_FACTURE = [
   MESSAGE_SEANCE_INTROUVABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, MESSAGE_NON_FACTURABLE, MESSAGE_DEJA_FACTUREE,
   MESSAGE_FACTURE_EN_COURS, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_REFUSEE, 'Qonto refuse la fiche', 'Qonto refuse la facture', 'Qonto n’indique aucun compte',
+  // Ceux d'un stage, à la suite : les codes déjà vus gardent leur rang.
+  MESSAGE_INSCRIPTION_INTROUVABLE, MESSAGE_INSCRIPTION_SANS_FICHE, MESSAGE_INSCRIPTION_ANNULEE, MESSAGE_INSCRIPTION_NON_PAYEE,
+  MESSAGE_DEJA_FACTUREE_STAGE, MESSAGE_FACTURE_EN_COURS_STAGE,
 ];
 
 const MINUTE = 60_000;
@@ -170,7 +174,8 @@ export const facturerApresPaiement = async (env: Env, db: D1Database, seanceId: 
 
 /**
  * Le passage planifié : les factures de séances payées à l'avance, une fois la
- * séance passée. Deux par passage — un appel à Qonto en coûte trois. Faite, ou
+ * séance passée, et celles des stages, une fois le stage terminé — le montant
+ * est celui payé à ce moment-là. Deux par passage — un appel à Qonto en coûte trois. Faite, ou
  * déjà faite (le bouton de Florent a pu passer avant) : l'ordre est `fait`. Un
  * refus de Qonto ne se représente pas : `echec`, avec son code, et l'alerte
  * d'un message en échec — Florent la crée à la main. Une panne se représente
@@ -179,11 +184,14 @@ export const facturerApresPaiement = async (env: Env, db: D1Database, seanceId: 
 export const facturerLesSeancesPassees = async (env: Env, maintenant: number, limite = 2): Promise<number> => {
   const db = baseClients(env);
   const { results } = await db.prepare(`
-    SELECT id, objet_id, tentatives FROM ordres
-    WHERE sorte = 'facture.qonto.creer' AND objet_type = 'seance' AND etat = 'prevu' AND prevu_le <= ?1
+    SELECT id, objet_type, objet_id, tentatives FROM ordres
+    WHERE sorte = 'facture.qonto.creer' AND etat = 'prevu' AND prevu_le <= ?1
+      AND (objet_type = 'seance' OR (objet_type = 'inscription' AND EXISTS (
+        SELECT 1 FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+        WHERE i.id = ordres.objet_id AND COALESCE(e.fin, e.debut) <= ?1)))
     ORDER BY prevu_le LIMIT ?2`).bind(maintenant, limite).all();
   let faites = 0;
-  for (const o of results as { id: string; objet_id: string; tentatives: number }[]) {
+  for (const o of results as { id: string; objet_type: 'seance' | 'inscription'; objet_id: string; tentatives: number }[]) {
     const prise = await db.prepare(`UPDATE ordres SET tentatives = tentatives + 1, confie_le = ?2, updated_at = ?2
       WHERE id = ?1 AND etat = 'prevu' AND tentatives = ?3`).bind(o.id, maintenant, o.tentatives).run();
     if (prise.meta.changes !== 1) continue;
@@ -191,12 +199,14 @@ export const facturerLesSeancesPassees = async (env: Env, maintenant: number, li
       UPDATE ordres SET etat = ?2, motif = ?3, resultat = ?4, termine_le = ?5, updated_at = ?5 WHERE id = ?1 AND etat = 'prevu'`)
       .bind(o.id, etat, motif, resultat, maintenant);
     try {
-      const f = await creerFactureDeSeance(env, db, o.objet_id, maintenant);
+      const f = o.objet_type === 'inscription'
+        ? await creerFactureDInscription(env, db, o.objet_id, maintenant)
+        : await creerFactureDeSeance(env, db, o.objet_id, maintenant);
       await clore('fait', null, JSON.stringify({ identifiant_externe: f.id })).run();
       faites += 1;
     } catch (e) {
       const code = codeDeFacture(e);
-      if (e instanceof Refus && e.message.startsWith(MESSAGE_DEJA_FACTUREE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
+      if (e instanceof Refus && (e.message.startsWith(MESSAGE_DEJA_FACTUREE) || e.message === MESSAGE_DEJA_FACTUREE_STAGE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
       console.warn(`incident: facture_apres_seance ${code}`);
       if (e instanceof Refus || o.tentatives + 1 >= 5) {
         await db.batch([

@@ -22,7 +22,8 @@ import { isoDeParis } from '@luminose/pratique';
 import type { Env } from '../env';
 import { Refus } from '../refus';
 import { resolveApiKey } from '../keys';
-import { clientQonto, connexionQonto, creerFactureBrouillon, ibanDeLOrganisation } from '../qonto';
+import { clientQonto, connexionQonto, creerFactureBrouillon, ibanDeLOrganisation, ligneDeStage } from '../qonto';
+import { dates } from './messages-inscriptions';
 
 export const PRISE_EXPIREE_MS = 2 * 60_000;
 
@@ -102,3 +103,78 @@ export const creerFactureDeSeance = async (env: Env, db: D1Database, seanceId: s
     throw e;
   }
 };
+
+// ─── La facture d'un stage (02/12/2026) ─────────────────────────────────────
+
+export const MESSAGE_INSCRIPTION_INTROUVABLE = 'Cette inscription n’existe pas.';
+export const MESSAGE_INSCRIPTION_SANS_FICHE = 'Cette inscription n’est rattachée à aucune fiche : rattachez-la avant de la facturer.';
+export const MESSAGE_INSCRIPTION_NON_PAYEE = 'Aucun paiement n’est enregistré pour cette inscription : il n’y a rien à facturer.';
+export const MESSAGE_INSCRIPTION_ANNULEE = 'Une inscription annulée ne se facture pas.';
+
+type InscriptionLue = Omit<Lue, 'debut' | 'etat_paiement' | 'montant_centimes' | 'facture_paiement'> & {
+  statut: string; paye: number; evenement_nom: string; evenement_debut: number; evenement_fin: number | null; evenement_ville: string | null;
+};
+
+/**
+ * La facture brouillon d'un stage, du montant RÉELLEMENT payé (code promo
+ * déduit), comme celle d'une séance : la même prise, le même client Qonto, la
+ * même TVA ; la ligne porte le nom du stage et ses dates. Trois requêtes D1.
+ */
+export const creerFactureDInscription = async (env: Env, db: D1Database, inscriptionId: string, maintenant: number): Promise<FactureCreee> => {
+  const i = await db.prepare(`
+    SELECT i.client_id, i.statut, i.facture_qonto_id,
+      COALESCE((SELECT SUM(p.montant_centimes) FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi'), 0) AS paye,
+      e.nom AS evenement_nom, e.debut AS evenement_debut, e.fin AS evenement_fin, e.ville AS evenement_ville,
+      c.prenom, c.nom, c.email, c.adresse, c.code_postal, c.ville, c.pays, c.qonto_client_id
+    FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id
+    WHERE i.id = ?1`).bind(inscriptionId).first<InscriptionLue>();
+  if (!i) throw new Refus(MESSAGE_INSCRIPTION_INTROUVABLE, 404);
+  if (i.facture_qonto_id && !i.facture_qonto_id.startsWith('en_cours:')) throw new Refus(MESSAGE_DEJA_FACTUREE_STAGE, 409);
+  if (!i.client_id || i.prenom === null) throw new Refus(MESSAGE_INSCRIPTION_SANS_FICHE, 409);
+  if (i.statut === 'annulee') throw new Refus(MESSAGE_INSCRIPTION_ANNULEE, 409);
+  if (!(Number(i.paye) > 0)) throw new Refus(MESSAGE_INSCRIPTION_NON_PAYEE, 409);
+
+  const cx = connexionQonto(env, await resolveApiKey(env, 'qonto'));
+  const jeton = `en_cours:${maintenant}`;
+  const prise = await db.prepare(`UPDATE inscriptions SET facture_qonto_id = ?3, updated_at = ?2 WHERE id = ?1 AND ${LIBRE}`)
+    .bind(inscriptionId, maintenant, jeton).run();
+  if (prise.meta.changes !== 1) {
+    throw new Refus(i.facture_qonto_id?.startsWith('en_cours:') ? MESSAGE_FACTURE_EN_COURS_STAGE : MESSAGE_DEJA_FACTUREE_STAGE, 409);
+  }
+
+  try {
+    const [iban, client] = await Promise.all([
+      ibanDeLOrganisation(cx, env.QONTO_IBAN),
+      clientQonto(cx, i.qonto_client_id, {
+        prenom: i.prenom, nom: i.nom ?? '', email: i.email, adresse: i.adresse,
+        codePostal: i.code_postal, ville: i.ville, pays: i.pays,
+      }),
+    ]);
+    const debut = Number(i.evenement_debut);
+    const fin = i.evenement_fin === null ? debut : Number(i.evenement_fin);
+    const annee = isoDeParis(fin).slice(0, 4);
+    const quand = dates(debut, fin);
+    const description = `${quand.charAt(0).toUpperCase()}${quand.slice(1)} ${annee}${i.evenement_ville ? `, ${i.evenement_ville}` : ''}`;
+    const facture = await creerFactureBrouillon(cx, {
+      clientId: client.id, iban, jour: isoDeParis(maintenant).slice(0, 10),
+      prestation: isoDeParis(debut).slice(0, 10), prestationFin: isoDeParis(fin).slice(0, 10),
+      ttcCentimes: Number(i.paye), ligne: ligneDeStage(i.evenement_nom, description),
+    });
+    await db.batch([
+      db.prepare(`
+        UPDATE inscriptions SET facture_qonto_id = ?2, facture_qonto_numero = ?3, facture_creee_le = ?4, updated_at = ?4
+        WHERE id = ?1 AND facture_qonto_id = ?5`).bind(inscriptionId, facture.id, facture.numero, maintenant, jeton),
+      ...(client.nouveau
+        ? [db.prepare('UPDATE clients SET qonto_client_id = ?2, updated_at = ?3 WHERE id = ?1').bind(i.client_id, client.id, maintenant)]
+        : []),
+    ]);
+    return { ...facture, bacASable: cx.bacASable };
+  } catch (e) {
+    await db.prepare('UPDATE inscriptions SET facture_qonto_id = NULL, updated_at = ?2 WHERE id = ?1 AND facture_qonto_id = ?3')
+      .bind(inscriptionId, maintenant, jeton).run();
+    throw e;
+  }
+};
+
+export const MESSAGE_DEJA_FACTUREE_STAGE = 'Cette inscription a déjà sa facture dans Qonto.';
+export const MESSAGE_FACTURE_EN_COURS_STAGE = 'La facture de cette inscription est en train de se créer.';

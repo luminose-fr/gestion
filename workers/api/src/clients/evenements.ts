@@ -7,7 +7,7 @@
  */
 import { placesOccupees, conditionPlaces } from './decisions';
 import { newId } from '../db';
-import { inscrireOrdre } from './ordres';
+import { ordreFactureInscription } from './paiements';
 import { inscrireMessageInscription } from './messages-inscriptions';
 import { questionnaireInscriptionSql } from './sensible';
 
@@ -67,6 +67,7 @@ export const lireEvenement = async (
       FROM evenements e WHERE e.id = ?2 AND e.deleted_at IS NULL`).bind(maintenant, id),
     db.prepare(`
       SELECT i.id, i.statut, i.mode_paiement, i.retenue_jusqua, i.montant_centimes, i.origine, i.created_at,
+        i.code_promo, i.facture_qonto_id, i.facture_qonto_numero,
         (SELECT p.prestataire FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi' ORDER BY p.reussi_le DESC LIMIT 1) AS paye_par,
         (SELECT p.reussi_le FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi' ORDER BY p.reussi_le DESC LIMIT 1) AS paye_le,
         c.id AS client_id,
@@ -153,9 +154,8 @@ export const changerStatutInscription = async (
  *    déjà un paiement réussi ;
  * 2. une inscription « retenue » (place gardée en attendant le paiement)
  *    devient « payée » ;
- * 3. l'ordre de la facture brouillon (`facture.qonto.creer`), qui attend que
- *    Make sache la créer : il n'est remis à personne tant que la remise ne
- *    connaît que les e-mails.
+ * 3. l'ordre de la facture brouillon (`facture.qonto.creer`), que le passage
+ *    planifié crée dans Qonto une fois le stage passé (02/12/2026).
  *
  * `false` : rien d'écrit (absente, annulée, ou déjà payée).
  */
@@ -173,10 +173,7 @@ export const encaisserInscription = async (
       .bind(paiementId, inscriptionId, moyen, maintenant),
     db.prepare(`UPDATE inscriptions SET statut = 'payee', updated_at = ?2
       WHERE id = ?1 AND statut = 'retenue' AND EXISTS (SELECT 1 FROM paiements WHERE id = ?3)`).bind(inscriptionId, maintenant, paiementId),
-    inscrireOrdre(db, {
-      sorte: 'facture.qonto.creer', modeleCle: null, objetType: 'paiement', objetId: paiementId,
-      prevuLe: maintenant, cleUnicite: `facture:${paiementId}`,
-    }, maintenant, 'EXISTS (SELECT 1 FROM paiements WHERE id = ?5)'),
+    ordreFactureInscription(db, inscriptionId, maintenant, `EXISTS (SELECT 1 FROM paiements WHERE id = '${paiementId}')`),
     // Le paiement reçu confirme l'inscription à la personne (lot 07).
     inscrireMessageInscription(db, 'inscription_confirmation', inscriptionId, maintenant,
       `EXISTS (SELECT 1 FROM paiements WHERE id = '${paiementId}')`),

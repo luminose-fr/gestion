@@ -35,7 +35,7 @@ const libre = { limit: async () => ({ success: true }) };
 const envPorte = () => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
   GESTION_PUBLIQUE: new PortePublique(ctx(), env), GESTION_SERVICE: new PorteService(ctx(), env),
-  LIMITE_INSCRIPTIONS: libre, LIMITE_PAIEMENTS: libre,
+  LIMITE_INSCRIPTIONS: libre, LIMITE_PAIEMENTS: libre, LIMITE_QUESTIONNAIRES: libre,
 });
 
 const envoyer = async (chemin: string, envoi: unknown) => {
@@ -378,5 +378,112 @@ describe('le lien de paiement dans les messages', () => {
     base.query("UPDATE seances SET etat_paiement = 'offerte' WHERE id = 's1'");
     const offerte = await messageDeSeance(env, env.CLIENTS, `seance_confirmation:s1:${rev}`, MAINTENANT) as any;
     expect(offerte.valeurs.lien_paiement).toBe('');
+  });
+});
+
+// ─── Avant la bascule (02/12/2026) : codes promo, questionnaire, facture ─────
+
+const code = (id: string, champs: Record<string, unknown>) => {
+  const k = { code: 'AMIS', reduction_pourcent: null, reduction_centimes: null, evenement_id: null, fin_le: null, utilisations_max: null, actif: 1, ...champs };
+  base.query(`INSERT INTO codes_promo (id, code, reduction_pourcent, reduction_centimes, evenement_id, fin_le, utilisations_max, actif, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`, id, k.code, k.reduction_pourcent, k.reduction_centimes, k.evenement_id, k.fin_le, k.utilisations_max, k.actif);
+};
+
+describe('les codes promo d’un stage', () => {
+  beforeEach(async () => { await ajouterEvenement(base, 'ev1', 5, 16000); });
+
+  it('vérifier un code : le montant de gestion, rien d’écrit ; tapé en minuscules, il vaut', async () => {
+    code('k1', { code: 'AMIS15', reduction_pourcent: 15 });
+    expect((await envoyer('/v1/inscriptions/code-promo', { evenement: 'ev1', code: 'amis15' })).corps)
+      .toEqual({ ok: true, code: 'AMIS15', montant_centimes: 13600, reduction_centimes: 2400 });
+    expect((await envoyer('/v1/inscriptions/code-promo', { evenement: 'ev1', code: 'FAUX' })).corps).toEqual({ ok: false, motif: 'code_invalide' });
+    expect(compter(base, 'inscriptions') + compter(base, 'commandes')).toBe(0);
+  });
+
+  it('un code d’un autre stage, échu, désactivé ou épuisé : `code_invalide`', async () => {
+    await ajouterEvenement(base, 'ev2', 5, 16000);
+    code('k1', { code: 'AUTRE', reduction_centimes: 1000, evenement_id: 'ev2' });
+    code('k2', { code: 'ECHU', reduction_centimes: 1000, fin_le: MAINTENANT - 1 });
+    code('k3', { code: 'ETEINT', reduction_centimes: 1000, actif: 0 });
+    code('k4', { code: 'UNSEUL', reduction_centimes: 1000, utilisations_max: 1 });
+    for (const c of ['AUTRE', 'ECHU', 'ETEINT']) {
+      expect((await envoyer('/v1/inscriptions/code-promo', { evenement: 'ev1', code: c })).corps.motif).toBe('code_invalide');
+    }
+    expect((await envoyer('/v1/inscriptions', inscription({ code_promo: 'UNSEUL' }))).corps.montant_centimes).toBe(15000);
+    const second = await envoyer('/v1/inscriptions', inscription({ code_promo: 'UNSEUL', identite: { prenom: 'Lou', nom: 'Essai', email: 'lou@example.org' } }));
+    expect(second.corps).toEqual({ ok: false, motif: 'code_invalide' });
+    expect(compter(base, 'inscriptions')).toBe(1);
+  });
+
+  it('s’inscrire avec un code en pourcentage : Stancer reçoit le montant réduit, l’inscription garde le code', async () => {
+    code('k1', { code: 'AMIS15', reduction_pourcent: 15 });
+    const r = await envoyer('/v1/inscriptions', inscription({ code_promo: 'Amis15' }));
+    expect(r.corps).toMatchObject({ ok: true, montant_centimes: 13600, paiement: { mode: 'carte' } });
+    expect(creations()[0].corps.amount).toBe(13600);
+    expect(base.query('SELECT montant_centimes, code_promo FROM inscriptions')[0]).toEqual({ montant_centimes: 13600, code_promo: 'AMIS15' });
+  });
+
+  it('un code à 100 % : confirmée sans Stancer, et la confirmation part', async () => {
+    code('k1', { code: 'OFFERT', reduction_pourcent: 100 });
+    const r = await envoyer('/v1/inscriptions', inscription({ code_promo: 'OFFERT' }));
+    expect(r.corps).toMatchObject({ ok: true, montant_centimes: 0, paiement: { mode: 'aucun' } });
+    expect(appels).toEqual([]);
+    expect(base.query('SELECT statut, montant_centimes FROM inscriptions')[0]).toEqual({ statut: 'confirmee', montant_centimes: 0 });
+    expect(compter(base, 'ordres', "modele_cle = 'inscription_confirmation'")).toBe(1);
+    expect(compter(base, 'ordres', "sorte = 'facture.qonto.creer'")).toBe(0);
+  });
+});
+
+describe('le questionnaire de l’étape 1 rejoint l’inscription', () => {
+  const questionnaire = (cle: string, evenement = 'ev1') => ({
+    cle, contexte: 'groupe', version: 'complet', version_formulaire: 'essai-1', evenement,
+    identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' },
+    coordonnees: { adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais' },
+    reponses: [{ cle: 'essai.question', libelle: 'Question d’essai', reponse: 'Réponse.' }],
+    declaration: true, accord: { accepte: true, version: 1 },
+  });
+  beforeEach(async () => { await ajouterEvenement(base, 'ev1', 5, 16000); });
+
+  it('par la clé de son envoi : rattaché à l’inscription et à sa fiche, qui reçoit l’adresse', async () => {
+    const cleQ = nouvelleCle();
+    expect((await envoyer('/v1/questionnaires', questionnaire(cleQ))).corps).toEqual({ ok: true });
+    expect(base.query('SELECT client_id, inscription_id FROM questionnaires')[0]).toEqual({ client_id: null, inscription_id: null });
+    const r = await envoyer('/v1/inscriptions', inscription({ questionnaire_envoi: cleQ }));
+    expect(r.corps.ok).toBe(true);
+    const i = base.query('SELECT id, client_id, questionnaire_id FROM inscriptions')[0];
+    const q = base.query('SELECT id, client_id, inscription_id, fiche_completee_le FROM questionnaires')[0];
+    expect(i.questionnaire_id).toBe(q.id);
+    expect(q).toMatchObject({ client_id: i.client_id, inscription_id: i.id });
+    expect(q.fiche_completee_le).not.toBeNull();
+    expect(base.query('SELECT adresse, ville FROM clients WHERE id = ?', i.client_id)[0]).toEqual({ adresse: '1 rue des Lilas', ville: 'Villefranche-de-Lauragais' });
+  });
+
+  it('une clé inconnue, ou le questionnaire d’un autre stage : rien n’est rattaché, l’inscription passe', async () => {
+    await ajouterEvenement(base, 'ev2', 5, 16000);
+    const cleQ = nouvelleCle();
+    await envoyer('/v1/questionnaires', questionnaire(cleQ, 'ev2'));
+    expect((await envoyer('/v1/inscriptions', inscription({ questionnaire_envoi: cleQ }))).corps.ok).toBe(true);
+    expect((await envoyer('/v1/inscriptions', inscription({ questionnaire_envoi: nouvelleCle(), identite: { prenom: 'Lou', nom: 'Essai', email: 'lou@example.org' } }))).corps.ok).toBe(true);
+    expect(compter(base, 'inscriptions', 'questionnaire_id IS NOT NULL')).toBe(0);
+    expect(compter(base, 'questionnaires', 'inscription_id IS NOT NULL OR client_id IS NOT NULL')).toBe(0);
+  });
+});
+
+describe('la facture d’un stage payé en ligne', () => {
+  it('un ordre par inscription, traité une fois le stage passé (sans clé Qonto : en échec, Florent alerté)', async () => {
+    await ajouterEvenement(base, 'ev1', 2, 16000);
+    const r = await envoyer('/v1/inscriptions', inscription());
+    payer(String(r.corps.paiement.url_paiement).split('/').pop()!);
+    await envoyer('/v1/inscriptions/etat', { inscription: r.corps.inscription });
+    expect(base.query("SELECT objet_type, cle_unicite FROM ordres WHERE sorte = 'facture.qonto.creer'"))
+      .toEqual([{ objet_type: 'inscription', cle_unicite: `facture:inscription:${base.query('SELECT id FROM inscriptions')[0].id}` }]);
+    // Le stage n'a pas eu lieu : rien.
+    expect(await facturerLesSeancesPassees(env, Date.now())).toBe(0);
+    expect(base.query("SELECT etat FROM ordres WHERE sorte = 'facture.qonto.creer'")[0].etat).toBe('prevu');
+    // Passé : la facture se tente — ici sans clé Qonto, un refus, l'ordre en échec et l'alerte.
+    vi.setSystemTime(LUNDI_9H30 + HEURE);
+    expect(await facturerLesSeancesPassees(env, Date.now())).toBe(0);
+    expect(base.query("SELECT etat FROM ordres WHERE sorte = 'facture.qonto.creer'")[0].etat).toBe('echec');
+    expect(compter(base, 'alertes', "sorte = 'message_echec'")).toBe(1);
   });
 });

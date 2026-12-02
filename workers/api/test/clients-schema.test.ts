@@ -24,7 +24,9 @@ const TABLES_16 = ['seances_resumes'];
 const TABLES_S4 = ['effacements'];
 // Lot 07 (0013) : l'état d'un message pour un type — commun, adapté, coupé.
 const TABLES_07 = ['messages_etats'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07];
+// Les codes promo des stages (0015, 02/12/2026).
+const TABLES_15 = ['codes_promo'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });

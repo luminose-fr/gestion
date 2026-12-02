@@ -385,12 +385,50 @@ export const questionnairesDeLaFiche = (db: D1Database, clientId: string): D1Pre
  * 'relu' ou 'non_relu' — ; NULL quand aucun n'est arrivé. Rien d'autre.
  */
 export const questionnaireInscriptionSql = (i: string) => {
-  const dernier = `FROM questionnaires q WHERE q.evenement_id = ${i}.evenement_id AND q.client_id = ${i}.client_id ORDER BY q.created_at DESC LIMIT 1`;
+  // Celui que l'inscription porte (rattaché à l'envoi, §14.6.6), sinon le plus récent de la fiche pour ce stage.
+  const choisi = `COALESCE(${i}.questionnaire_id, (SELECT d.id FROM questionnaires d
+    WHERE d.evenement_id = ${i}.evenement_id AND d.client_id = ${i}.client_id ORDER BY d.created_at DESC LIMIT 1))`;
   return {
-    id: `(SELECT q.id ${dernier})`,
-    etat: `(SELECT CASE WHEN q.relu_le IS NULL THEN 'non_relu' ELSE 'relu' END ${dernier})`,
+    id: `(SELECT q.id FROM questionnaires q WHERE q.id = ${choisi})`,
+    etat: `(SELECT CASE WHEN q.relu_le IS NULL THEN 'non_relu' ELSE 'relu' END FROM questionnaires q WHERE q.id = ${choisi})`,
   };
 };
+
+/**
+ * Le questionnaire envoyé à l'étape d'avant rejoint l'inscription (Florent,
+ * 02/12/2026 ; §14.6.6). Le lien se fait par la CLÉ de l'envoi, que seule la
+ * page qui l'a fait connaît — jamais par l'identité déclarée. Le questionnaire
+ * doit porter ce stage, n'être rattaché à aucune inscription, et dater de
+ * moins d'un jour. Il prend alors la fiche de l'inscription s'il n'en avait
+ * pas : le passage planifié complète la fiche de ce qu'il apporte (adresse,
+ * profession…), champs vides seulement.
+ *
+ * Deux instructions du lot de l'inscription, liées à `condition` (la commande
+ * passée). `?1` : l'inscription ; `?2` : la clé de l'envoi ; `?3` : le stage ;
+ * `?4` : l'instant.
+ */
+export const rattachementALInscription = (
+  db: D1Database, p: { inscriptionId: string; cleEnvoi: string; evenementId: string }, maintenant: number, condition: string,
+): D1PreparedStatement[] => [
+  db.prepare(`
+    UPDATE questionnaires SET inscription_id = ?1,
+      client_id = COALESCE(client_id, (SELECT i.client_id FROM inscriptions i WHERE i.id = ?1)),
+      updated_at = ?4
+    WHERE id = (SELECT c.objet_id FROM commandes c
+        WHERE c.porte = 'publique' AND c.cle = ?2 AND c.sorte = 'questionnaire' AND c.objet_type = 'questionnaire')
+      AND evenement_id = ?3 AND inscription_id IS NULL AND created_at > ?4 - 86400000
+      AND ${condition}`).bind(p.inscriptionId, p.cleEnvoi, p.evenementId, maintenant),
+  db.prepare(`
+    UPDATE inscriptions SET questionnaire_id = (SELECT q.id FROM questionnaires q WHERE q.inscription_id = ?1 ORDER BY q.created_at DESC LIMIT 1),
+      updated_at = ?2
+    WHERE id = ?1 AND questionnaire_id IS NULL
+      AND EXISTS (SELECT 1 FROM questionnaires q WHERE q.inscription_id = ?1)`).bind(p.inscriptionId, maintenant),
+];
+
+/** Le questionnaire que l'inscription vient de recevoir, s'il a une fiche à compléter. */
+export const questionnaireDeLInscription = (db: D1Database, inscriptionId: string) =>
+  db.prepare(`SELECT q.id FROM questionnaires q WHERE q.inscription_id = ?1 AND q.client_id IS NOT NULL
+    AND q.fiche_completee_le IS NULL ORDER BY q.created_at DESC LIMIT 1`).bind(inscriptionId).first<{ id: string }>();
 
 // ─── Les notes d'une séance ─────────────────────────────────────────────────
 //

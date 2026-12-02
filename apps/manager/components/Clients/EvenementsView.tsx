@@ -26,6 +26,7 @@ import {
 } from './commun';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 import { MessagesDuStage } from './MessagesDuStage';
+import { CodesPromo } from './CodesPromo';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -69,7 +70,8 @@ const LigneEvenement: React.FC<{ e: Evenement; premiere: boolean }> = ({ e, prem
 
 export const ListeEvenements: React.FC = () => {
   const lecture = useLecture(() => Clients.listeEvenements(), []);
-  const [vue, setVue] = useState<'avenir' | 'passes'>('avenir');
+  const [vue, setVue] = useState<'avenir' | 'passes' | 'codes'>('avenir');
+  const [nouveauCode, setNouveauCode] = useState(false);
   if (lecture.phase !== 'prete') return <div className="mx-auto max-w-[1150px] px-4 py-5 md:px-8"><EtatLecture lecture={lecture} /></div>;
   const auj = aujourdhui();
   const tous = lecture.donnees.evenements;
@@ -80,10 +82,14 @@ export const ListeEvenements: React.FC = () => {
     <div className="mx-auto flex max-w-[1150px] flex-col gap-4 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
       <Bandeau
         onglets={<OngletsBarre libelle="Stages" actif={vue} onChange={setVue}
-          onglets={[{ id: 'avenir', libelle: 'À venir', compte: aVenir.length }, { id: 'passes', libelle: 'Passés', compte: passes.length }]} />}
-        actions={<Bouton onClick={() => aller('stages/nouveau')}>Nouveau stage</Bouton>}
+          onglets={[{ id: 'avenir', libelle: 'À venir', compte: aVenir.length }, { id: 'passes', libelle: 'Passés', compte: passes.length },
+            { id: 'codes', libelle: 'Codes promo' }]} />}
+        actions={vue === 'codes'
+          ? <Bouton onClick={() => setNouveauCode(true)}>Nouveau code</Bouton>
+          : <Bouton onClick={() => aller('stages/nouveau')}>Nouveau stage</Bouton>}
       />
-      {tous.length === 0 ? <Carte className="px-4 py-4"><p>Aucun stage pour l’instant.</p></Carte>
+      {vue === 'codes' ? <CodesPromo stages={tous} nouveau={nouveauCode} onFermerNouveau={() => setNouveauCode(false)} />
+        : tous.length === 0 ? <Carte className="px-4 py-4"><p>Aucun stage pour l’instant.</p></Carte>
         : liste.length === 0 ? <Carte className="px-4 py-4"><p>{vue === 'avenir' ? 'Aucun stage à venir.' : 'Aucun stage passé.'}</p></Carte>
           : <Carte as="div" className="overflow-hidden"><ul>{liste.map((e, i) => <LigneEvenement key={e.id} e={e} premiere={i === 0} />)}</ul></Carte>}
     </div>
@@ -262,10 +268,16 @@ const active = (i: InscriptionVue) => i.statut !== 'annulee' && i.statut !== 'ex
 const payee = (i: InscriptionVue) => !!i.paiement || i.statut === 'payee';
 
 /** Ce qu'on lit sous le nom : comment c'est payé, ou ce qui reste à faire. */
+/** Ce que l'inscription doit : son montant (code promo déduit), sinon le prix du stage. */
+const du = (i: InscriptionVue, prix: number | null) => i.montantCentimes ?? prix ?? 0;
+
 const detailPaiement = (i: InscriptionVue, prix: number | null) => {
-  if (i.paiement) return `Payé ${MOYENS[i.paiement.moyen] ?? i.paiement.moyen}${i.paiement.le ? ` le ${dateCourte(i.paiement.le)}` : ''}`;
-  if (i.statut === 'retenue') return `${i.modePaiement === 'carte' ? 'Par carte' : 'Par virement'}${i.retenueJusqua ? ` · retenue jusqu’au ${dateCourte(i.retenueJusqua)}` : ''}`;
-  if (i.statut === 'confirmee') return `Confirmée${i.origine === 'console' ? ' par vous' : ''}${(prix ?? 0) > 0 ? ' · à encaisser' : ''}`;
+  const code = i.codePromo ? ` · code ${i.codePromo}` : '';
+  const facture = i.facture ? ` · facture${i.facture.numero ? ` ${i.facture.numero}` : ' en brouillon'}` : '';
+  if (i.paiement) return `Payé ${MOYENS[i.paiement.moyen] ?? i.paiement.moyen}${i.paiement.le ? ` le ${dateCourte(i.paiement.le)}` : ''}${(i.montantCentimes ?? 0) > 0 && i.codePromo ? `, ${montantEnClair(i.montantCentimes ?? 0)}` : ''}${code}${facture}`;
+  if (i.codePromo && du(i, prix) === 0) return `Confirmée · code ${i.codePromo}, rien à payer`;
+  if (i.statut === 'retenue') return `${i.modePaiement === 'carte' ? 'Par carte' : 'Par virement'}${i.retenueJusqua ? ` · retenue jusqu’au ${dateCourte(i.retenueJusqua)}` : ''}${code}`;
+  if (i.statut === 'confirmee') return `Confirmée${i.origine === 'console' ? ' par vous' : ''}${du(i, prix) > 0 ? ' · à encaisser' : ''}${code}`;
   return INSCRIPTIONS[i.statut].libelle;
 };
 
@@ -331,7 +343,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
   const retenues = actives.filter((i) => i.statut === 'retenue' && !payee(i)).length;
   const aRelire = actives.filter((i) => i.questionnaire?.etat === 'non_relu').length;
   const pasRecu = e.questionnaireRequis ? actives.filter((i) => !i.questionnaire).length : 0;
-  const aEncaisser = actives.filter((i) => !payee(i) && (e.prixCentimes ?? 0) > 0).length;
+  const aEncaisser = actives.filter((i) => !payee(i) && du(i, e.prixCentimes) > 0).length;
   const motifComplet = `Complet : ${e.placesTotales === 1 ? 'la place est prise' : `les ${e.placesTotales} places sont prises`}. Une place se libère quand un inscrit passe à « annulée ».`;
   const basculer = (cle: string) => setMenu(menu === cle ? null : cle);
 
@@ -370,10 +382,13 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
             {e.inscriptions.length === 0 ? <p className="px-5 py-4 text-second">Aucun inscrit.</p> : (
               <ul>
                 {e.inscriptions.map((i, rang) => {
-                  const encaissable = !payee(i) && (i.statut === 'retenue' || i.statut === 'confirmee') && (e.prixCentimes ?? 0) > 0;
+                  const encaissable = !payee(i) && (i.statut === 'retenue' || i.statut === 'confirmee') && du(i, e.prixCentimes) > 0;
                   const nom = nomComplet(i.personne);
                   const autres = [
                     i.statut !== 'confirmee' && !payee(i) ? { id: 'confirmer', libelle: 'Confirmer l’inscription', onChoisir: () => void agir(() => Clients.changerStatutInscription(i.id, 'confirmee')) } : null,
+                    payee(i) && !i.facture && i.personne.clientId && i.statut !== 'annulee'
+                      ? { id: 'facturer', libelle: 'Créer la facture brouillon', aide: 'Dans Qonto ; sinon, elle se crée seule une fois le stage passé',
+                        onChoisir: () => void agir(() => Clients.facturerInscription(i.id)) } : null,
                     i.statut !== 'deconseillee' ? { id: 'deconseiller', libelle: 'Marquer déconseillée', onChoisir: () => void agir(() => Clients.changerStatutInscription(i.id, 'deconseillee')) } : null,
                     i.statut !== 'annulee' ? { id: 'desinscrire', libelle: 'Désinscrire', ton: 'erreur' as const, onChoisir: () => void agir(() => Clients.changerStatutInscription(i.id, 'annulee')) } : null,
                   ].filter((x): x is NonNullable<typeof x> => !!x);

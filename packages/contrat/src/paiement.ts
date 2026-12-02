@@ -22,10 +22,16 @@ export const ETATS_PAIEMENT = ['recu', 'en_cours', 'echoue'] as const;
 
 // ─── S'inscrire à un stage (contrat §3.3) ───────────────────────────────────
 
+/** Un code promo tel que la personne le tape : gestion le met en capitales. */
+export const codePromo = z.string().trim().regex(/^[A-Za-z0-9_-]{2,40}$/);
+
 /**
- * `POST /v1/inscriptions`. Dans ce lot : le paiement par carte seulement, et
- * sans questionnaire — celui d'un stage passe par `POST /v1/questionnaires`
- * avec `evenement` (SPEC §14.6.6, « Pas encore »).
+ * `POST /v1/inscriptions`. Le paiement par carte seulement. Le questionnaire
+ * d'un stage passe par `POST /v1/questionnaires` avec `evenement`, à l'étape
+ * d'avant ; `questionnaire_envoi` est la clé de cet envoi : elle rattache le
+ * questionnaire à l'inscription (SPEC §14.6.6) — elle ne prouve que d'avoir
+ * fait l'envoi, et ne dit rien de personne. `code_promo` : la réduction,
+ * recalculée par gestion ; un code qui ne vaut pas est refusé (`code_invalide`).
  */
 export const inscription = z.strictObject({
   cle,
@@ -33,6 +39,8 @@ export const inscription = z.strictObject({
   identite,
   coordonnees: coordonnees.optional(),
   questionnaire: z.null().optional(),
+  questionnaire_envoi: cle.optional(),
+  code_promo: codePromo.optional(),
   paiement: z.literal('carte'),
   provenance: z.strictObject({
     utm: z.record(z.string().max(30), z.string().max(200)).optional(),
@@ -60,6 +68,27 @@ export const reponseInscription = z.union([
     inscription: referenceInscription,
     montant_centimes: z.literal(0),
     paiement: z.strictObject({ mode: z.literal('aucun') }),
+  }),
+  refus,
+]);
+
+/**
+ * `POST /v1/inscriptions/code-promo` : ce que le code ferait, sans rien écrire
+ * ni garder de place. Le montant est celui de gestion ; un code à 100 % rend
+ * `0`, et l'inscription se confirme sans paiement.
+ */
+export const verificationCodePromo = z.strictObject({
+  evenement: idEvenement,
+  code: codePromo,
+  site_web: z.string().max(LONGUEURS.site_web).optional(),
+});
+
+export const reponseCodePromo = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    code: z.string().min(2).max(40),
+    montant_centimes: z.number().int().min(0),
+    reduction_centimes: z.number().int().min(0),
   }),
   refus,
 ]);

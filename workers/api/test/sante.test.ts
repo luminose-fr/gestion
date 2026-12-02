@@ -107,7 +107,7 @@ describe('encaisser un stage à la main (lot 8)', () => {
     expect((await encaisser('virement')).status).toBe(200);
     expect(base.query("SELECT prestataire, montant_centimes, statut FROM paiements WHERE inscription_id = 'ins'")).toEqual([{ prestataire: 'virement', montant_centimes: 15000, statut: 'reussi' }]);
     expect(base.query("SELECT statut FROM inscriptions WHERE id = 'ins'")[0].statut).toBe('payee');
-    expect(base.query("SELECT sorte, etat FROM ordres WHERE objet_type = 'paiement'")).toEqual([{ sorte: 'facture.qonto.creer', etat: 'prevu' }]);
+    expect(base.query("SELECT sorte, etat FROM ordres WHERE objet_type = 'inscription' AND sorte = 'facture.qonto.creer'")).toEqual([{ sorte: 'facture.qonto.creer', etat: 'prevu' }]);
     expect((await encaisser('especes')).status).toBe(409);
     expect(base.query('SELECT COUNT(*) AS n FROM paiements')[0].n).toBe(1);
   });
