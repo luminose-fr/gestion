@@ -77,6 +77,14 @@ export const SCRIPT_PAIEMENT = String.raw`
       }
       dire('seance-libelle', r.json.libelle + ' — ' + euros(r.json.montant_centimes));
       if (r.json.paiement === 'recu') { dire('seance-etat', 'Cette séance est déjà réglée.'); return; }
+      // La fiche n'a pas d'adresse : on la demande, et c'est son envoi qui lance le paiement.
+      if (r.json.adresse_requise) {
+        const a = await appeler('/v1/paiement-seance/adresse', {
+          cle: nouvelleCle(), jeton, adresse: '1 rue de l’Essai', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR',
+        });
+        if (!a.json || a.json.ok !== true) { dire('seance-etat', 'Adresse refusée : voir la réponse brute.'); return; }
+        dire('seance-etat', 'Adresse d’essai envoyée ; préparation du paiement…');
+      }
       if (r.json.paiement === 'pret') {
         dire('seance-etat', 'Prêt.');
         const a = $('seance-payer');

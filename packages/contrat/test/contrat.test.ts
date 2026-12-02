@@ -9,13 +9,13 @@ import {
   questionnaire, confirmation, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
   lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter, contactBrevo,
   dateAvecDecalage, dateSansHeure, cle,
-  inscription, paiementSeance, paiementStancerCreer, paiementStancerVerifier, reponseInscription, reponsePaiementSeance,
+  inscription, adressePaiementSeance, paiementSeance, paiementStancerCreer, paiementStancerVerifier, reponseInscription, reponsePaiementSeance,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
 const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo,
-  inscription, 'paiement-seance': paiementSeance, 'paiement-stancer-creer': paiementStancerCreer, 'paiement-stancer-verifier': paiementStancerVerifier } as const;
+  inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance, 'paiement-stancer-creer': paiementStancerCreer, 'paiement-stancer-verifier': paiementStancerVerifier } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));

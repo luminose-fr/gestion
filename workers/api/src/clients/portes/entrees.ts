@@ -22,7 +22,7 @@ import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
 import { confirmation, annonceStripe } from './service';
 import { inscrire, etatInscription } from './inscription';
-import { ouvrirPaiementSeance, etatPaiementSeance } from './paiement-seance';
+import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
 import { inscrireNewsletter } from './newsletter';
 import { signaler, FAMILLES_DU_SITE } from '../../changements';
@@ -124,6 +124,17 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
     try {
       const { reponse, suite } = await ouvrirPaiementSeance(this.env, envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** L'adresse de facturation, puis le paiement se prépare : l'ordre de Stancer part après la réponse. */
+  async adressePaiementSeance(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await adressePaiementSeance(this.env, envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
       return panne(erreur);

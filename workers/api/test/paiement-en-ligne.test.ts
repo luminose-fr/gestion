@@ -286,7 +286,7 @@ const remisA = (url: string) => appels.filter((a) => a.url === url).map((a) => J
 describe('payer une séance — POST /v1/paiement-seance', () => {
   let jeton: string;
   beforeEach(async () => {
-    ficheEssai(base, 'c1');
+    ficheEssai(base, 'c1', { adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais' });
     seanceEssai(base, 's1', 'c1');
     base.query("UPDATE seances SET montant_centimes = 8000 WHERE id = 's1'");
     jeton = await lienPaiement('s1');
@@ -350,6 +350,45 @@ describe('payer une séance — POST /v1/paiement-seance', () => {
     base.query("UPDATE seances SET etat_paiement = 'payee' WHERE id = 's1'");
     expect((await envoyer('/v1/paiement-seance', { jeton })).corps.paiement).toBe('recu');
     expect(compter(base, 'ordres')).toBe(0);
+  });
+});
+
+describe('l’adresse de facturation — POST /v1/paiement-seance/adresse (option a)', () => {
+  let jeton: string;
+  beforeEach(async () => {
+    ficheEssai(base, 'c1');
+    seanceEssai(base, 's1', 'c1');
+    base.query("UPDATE seances SET montant_centimes = 8000 WHERE id = 's1'");
+    jeton = await lienPaiement('s1');
+  });
+  const adresse = (champs: Record<string, unknown> = {}) => ({
+    cle: nouvelleCle(), jeton, adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR', ...champs,
+  });
+
+  it('une fiche sans adresse : la page la demande, et rien ne part chez Stancer avant', async () => {
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps).toMatchObject({ adresse_requise: true, paiement: 'en_preparation' });
+    expect(compter(base, 'ordres')).toBe(0);
+  });
+
+  it('l’adresse remplit la fiche, puis le paiement se prépare', async () => {
+    expect((await envoyer('/v1/paiement-seance/adresse', adresse())).corps).toEqual({ ok: true, paiement: 'en_preparation' });
+    expect(base.query("SELECT adresse, code_postal, ville, pays FROM clients WHERE id = 'c1'")[0])
+      .toEqual({ adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' });
+    expect(remisA(WEBHOOK_CREER)).toHaveLength(1);
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps).toMatchObject({ adresse_requise: false });
+  });
+
+  it('une fiche qui a déjà une adresse ne change pas (§14.4) ; la réponse est la même', async () => {
+    base.query("UPDATE clients SET ville = 'Toulouse' WHERE id = 'c1'");
+    expect((await envoyer('/v1/paiement-seance/adresse', adresse())).corps).toEqual({ ok: true, paiement: 'en_preparation' });
+    expect(base.query("SELECT adresse, ville FROM clients WHERE id = 'c1'")[0]).toEqual({ adresse: null, ville: 'Toulouse' });
+  });
+
+  it('un lien faux ; un champ piège rempli ; un pays mal écrit : refusés, rien d’écrit', async () => {
+    expect((await envoyer('/v1/paiement-seance/adresse', adresse({ jeton: 'abc.def' }))).corps).toEqual({ ok: false, motif: 'lien_invalide' });
+    expect((await envoyer('/v1/paiement-seance/adresse', adresse({ site_web: 'x' }))).corps.motif).toBe('invalide');
+    expect((await envoyer('/v1/paiement-seance/adresse', adresse({ pays: 'France' }))).corps.motif).toBe('invalide');
+    expect(base.query("SELECT adresse FROM clients WHERE id = 'c1'")[0].adresse).toBeNull();
   });
 });
 

@@ -81,17 +81,40 @@ export const etatPaiementSeance = paiementSeance;
 /**
  * La réussite : de quoi afficher la page (un libellé, le montant) et, quand
  * Stancer l'a rendue, l'adresse où payer. `recu` : la séance est déjà réglée.
- * `adresse_requise` reste faux : la facture n'exige pas d'adresse (§14.6.6).
+ * `adresse_requise` : la fiche n'a pas d'adresse, que Qonto exige pour la facture
+ * (§14.6.6) — la page la demande (`POST /v1/paiement-seance/adresse`) avant que le
+ * paiement ne se prépare.
  */
 export const reponsePaiementSeance = z.union([
   z.strictObject({
     ok: z.literal(true),
     libelle: z.string().min(1).max(200),
     montant_centimes: z.number().int().min(1),
-    adresse_requise: z.literal(false),
+    adresse_requise: z.boolean(),
     paiement: z.enum(['pret', 'en_preparation', 'recu']),
     url_paiement: z.url({ protocol: /^https$/ }).max(500).optional(),
   }),
+  refus,
+]);
+
+/**
+ * `POST /v1/paiement-seance/adresse` (contrat §3.4) : l'adresse de facturation,
+ * quand la fiche n'en a pas. Elle ne remplit que des champs vides : la porte ne
+ * modifie jamais une fiche existante (§14.4).
+ */
+export const adressePaiementSeance = z.strictObject({
+  cle,
+  jeton: reference,
+  adresse: z.string().max(LONGUEURS.adresse).regex(/\S/),
+  code_postal: z.string().max(LONGUEURS.code_postal).regex(/^[A-Za-z0-9 -]{2,12}$/),
+  ville: z.string().max(LONGUEURS.ville).regex(/\S/),
+  pays: z.string().regex(/^[A-Z]{2}$/),
+  site_web: z.string().max(LONGUEURS.site_web).optional(),
+});
+export type AdressePaiementSeance = z.infer<typeof adressePaiementSeance>;
+
+export const reponseAdressePaiementSeance = z.union([
+  z.strictObject({ ok: z.literal(true), paiement: z.literal('en_preparation') }),
   refus,
 ]);
 

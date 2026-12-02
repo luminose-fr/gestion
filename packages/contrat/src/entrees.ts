@@ -42,6 +42,8 @@ export interface PortePublique {
   etatInscription(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance` (contrat §3.4) : le libellé, le montant, l'adresse de Stancer quand elle est prête. */
   paiementSeance(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/paiement-seance/adresse` : l'adresse de facturation d'une fiche qui n'en a pas, puis le paiement se prépare. */
+  adressePaiementSeance(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/etat` : `recu`, `en_cours` ou `echoue`. */
   etatPaiementSeance(envoi: unknown): Promise<Reponse>;
 }

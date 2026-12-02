@@ -17,7 +17,7 @@ import {
   lectureCreneaux, inscriptionNewsletter, type PortePublique, type Reponse,
   inscription as schemaInscription, etatInscription as schemaEtatInscription, paiementSeance as schemaPaiementSeance,
   etatPaiementSeance as schemaEtatPaiementSeance, reponseInscription, reponseEtatInscription, reponsePaiementSeance,
-  reponseEtatPaiementSeance,
+  reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
 import { entetesPublics, origineAdmise, origineARendre, originesAdmises } from './cors.ts';
@@ -123,6 +123,16 @@ export const PAIEMENT_SEANCE: RoutePublique = {
   schema: schemaPaiementSeance,
   appeler: (g, envoi) => g.paiementSeance(envoi),
   reponse: reponsePaiementSeance,
+};
+
+/** `POST /v1/paiement-seance/adresse` : l'adresse de facturation, quand la fiche n'en a pas. */
+export const ADRESSE_PAIEMENT_SEANCE: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: true,
+  schema: schemaAdressePaiementSeance,
+  appeler: (g, envoi) => g.adressePaiementSeance(envoi),
+  reponse: reponseAdressePaiementSeance,
 };
 
 /** `POST /v1/paiement-seance/etat`. */

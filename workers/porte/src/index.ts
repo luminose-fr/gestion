@@ -12,6 +12,7 @@
  *   POST    /v1/inscriptions/etat        → PortePublique.etatInscription
  *   POST    /v1/paiement-seance          → PortePublique.paiementSeance
  *   POST    /v1/paiement-seance/etat     → PortePublique.etatPaiementSeance
+ *   POST    /v1/paiement-seance/adresse  → PortePublique.adressePaiementSeance
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
  *   POST    /service/v1/confirmations    → PorteService.confirmation
  *   POST    /service/v1/stripe           → PorteService.stripe (annonce signée, corps brut)
@@ -33,7 +34,7 @@ import { introuvable, journaliser, panne } from './reponses.ts';
 import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
 import {
   porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, PAIEMENT_SEANCE,
-  ETAT_PAIEMENT_SEANCE,
+  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE,
 } from './publique.ts';
 import { porterService, porterStripe } from './service.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
@@ -44,6 +45,7 @@ const PUBLIQUES = {
   '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER,
   '/v1/inscriptions': INSCRIPTION, '/v1/inscriptions/etat': ETAT_INSCRIPTION,
   '/v1/paiement-seance': PAIEMENT_SEANCE, '/v1/paiement-seance/etat': ETAT_PAIEMENT_SEANCE,
+  '/v1/paiement-seance/adresse': ADRESSE_PAIEMENT_SEANCE,
 } as const;
 
 export default {
