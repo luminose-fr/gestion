@@ -4060,7 +4060,8 @@ la tentative n'est pas un paiement : `paiement_ecart`.
   réponse. Un stage gratuit : `confirmee`, sans Stancer. Un rejeu rend le même reçu, et l'adresse
   de paiement relue sur la tentative. `retenue_jusqua` n'est plus rendu.
 - **Une inscription vaut sans paiement** (v3.16, Florent, 03/12/2026) : la place est gardée,
-  sans échéance, jusqu'au paiement ou à la désinscription. `paiement: "virement"` (le bouton « Je
+  sans échéance, jusqu'au paiement ou à la désinscription — y compris quand le stage est complet
+  et qu'une liste d'attente attend (Florent, 03/12/2026). `paiement: "virement"` (le bouton « Je
   paierai par virement » de l'étape 2, sous le RIB) enregistre l'inscription `retenue` en mode
   virement — c'est ce qui distingue un choix d'un abandon —, ne crée rien chez Stancer, rend
   `{ ok, inscription, montant_centimes, paiement: { mode: "virement" } }` et inscrit, dans le lot,
