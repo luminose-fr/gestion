@@ -199,7 +199,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     if (o.objet_type === 'seance' || o.objet_type === 'inscription') {
       const m = o.objet_type === 'seance'
         ? await messageDeSeance(env, db, o.cle_unicite, maintenant)
-        : await messageDInscription(db, o.cle_unicite, maintenant);
+        : await messageDInscription(env, db, o.cle_unicite, maintenant);
       if ('annuler' in m) {
         await db.batch(clore(db, o, 'annule', m.annuler, maintenant));
         bilan.annules += 1;

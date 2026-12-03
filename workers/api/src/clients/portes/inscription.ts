@@ -1,18 +1,24 @@
 /**
- * S'inscrire à un stage et le payer par carte (contrat §3.3 ; SPEC §14.6.6).
- * Depuis le 02/12/2026 (v3.11), le paiement passe par Stancer, comme celui
- * d'une séance : un seul prestataire (demande de Florent).
+ * S'inscrire à un stage et le payer (contrat §3.3 ; SPEC §14.6.6). Depuis le
+ * 02/12/2026 (v3.11), le paiement passe par Stancer, comme celui d'une
+ * séance : un seul prestataire (demande de Florent).
+ *
+ * **Une inscription vaut sans paiement** (Florent, 03/12/2026) : la place est
+ * gardée, par carte comme par virement, et ne s'échoit plus. Gestion relance
+ * la personne, puis signale à Florent qui contacter.
  *
  *   - `inscrire` — `POST /v1/inscriptions` : la place gardée (la dernière
- *     place se décide dans un lot, §14.4), puis le paiement créé chez Stancer,
- *     du prix de l'évènement — FIXÉ PAR GESTION —, et son adresse rendue ;
+ *     place se décide dans un lot, §14.4) ; par carte, le paiement créé chez
+ *     Stancer, du prix de l'évènement — FIXÉ PAR GESTION —, et son adresse
+ *     rendue ; par virement, le RIB part par e-mail, avec un lien pour payer
+ *     par carte ;
  *   - `etatInscription` — `POST /v1/inscriptions/etat` : la page de retour
  *     demande où en est le paiement ; s'il est encore attendu, gestion relit
  *     Stancer ;
- *   - `rendreLesPlaces` — passage planifié : une retenue par carte échue est
- *     rendue. Stancer ne documente pas l'annulation d'un paiement : un
- *     paiement abouti plus tard est enregistré et signalé (`paiement_tardif`),
- *     sans reprendre la place (§14.4).
+ *   - `payerInscription` — `POST /v1/inscriptions/paiement` : payer par le
+ *     lien des e-mails, sans redonner ses coordonnées ;
+ *   - `suivreLesInscriptions` — passage planifié : l'e-mail d'un paiement par
+ *     carte non abouti, le rappel, puis « À contacter ».
  *
  * **L'ordre des opérations** : la décision d'abord, le paiement ensuite —
  * Stancer ne sait pas annuler un paiement créé, et une place refusée ne doit
@@ -24,13 +30,13 @@
  */
 import {
   invalide, refuser, valider, champPiegeRempli,
-  inscription as schemaInscription, etatInscription as schemaEtat, verificationCodePromo, type Reponse,
+  inscription as schemaInscription, etatInscription as schemaEtat, verificationCodePromo, paiementInscription as schemaPaiement,
+  type Reponse,
 } from '@luminose/contrat';
-import { isoDeParis } from '@luminose/pratique';
 import type { Env } from '../../env';
 import { newId } from '../../db';
 import { baseClients, clientsReliee } from '../base';
-import { secretDesPortes } from '../jetons';
+import { secretDesPortes, verifierJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { placesOccupees } from '../decisions';
 import { identite as identiteDeFiche } from '../fiches';
@@ -39,10 +45,15 @@ import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement } from '../stancer';
 import { conditionCode, lireCodeApplicable, montantApresCode, laisseAPayer, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
 import { rattachementALInscription, questionnaireDeLInscription, lotCompletionFiche } from '../sensible';
-import { inscrireMessageInscription } from '../messages-inscriptions';
+import { inscrireMessageInscription, dates } from '../messages-inscriptions';
 
 const HEURE = 3_600_000;
+const JOUR = 24 * HEURE;
 const BORNE = 'commandes_inscription_max_jour';
+/** Au plus tant d'inscriptions non payées venues du site sur un même stage (0016). */
+const BORNE_RETENUES = 'retenues_site_max_evenement';
+/** Au-delà, on cesse de créer des paiements pour une même inscription : Florent regarde. */
+const CREATIONS_MAX = 5;
 const INTERRUPTEUR = "SELECT valeur FROM reglages WHERE cle = 'porte_publique_ouverte'";
 
 const exigerLaBase = (env: Env) => {
@@ -69,8 +80,17 @@ const ouvert = (maintenant: number) =>
 
 type Recu = {
   ok: true; inscription: string; montant_centimes: number;
-  retenue_jusqua?: string; paiement: { mode: 'carte' } | { mode: 'aucun' };
+  paiement: { mode: 'carte' } | { mode: 'virement' } | { mode: 'aucun' };
 };
+
+/**
+ * Les inscriptions non payées venues du site, sur l'évènement `e`, sous leur
+ * borne (une expression SQL) : une place se garde sans payer, un plaisantin ne
+ * doit pas pouvoir remplir un stage.
+ */
+const sousLaBorneDesRetenues = (e: string) => `(
+  (SELECT COUNT(*) FROM inscriptions x WHERE x.evenement_id = ${e} AND x.statut = 'retenue' AND x.origine = 'site')
+    < COALESCE((SELECT valeur FROM reglages WHERE cle = '${BORNE_RETENUES}'), 8))`;
 
 /** L'adresse où Stancer ramène la personne : la page d'inscription, la référence après le « # ». */
 const retourDe = (env: Env, reference: string): string => {
@@ -97,7 +117,10 @@ const retourDe = (env: Env, reference: string): string => {
  *    l'étape d'avant qui la rejoint. Un stage gratuit confirme l'inscription,
  *    et sa confirmation part. Un code qui laisserait moins de 1 € à payer ne
  *    s'applique pas (Florent, 02/12/2026 : pas de code à 100 %).
- * 4. Le paiement chez Stancer, du prix de l'évènement ; sa tentative rangée.
+ *    Par virement, l'e-mail « Paiement en attente » (RIB et lien pour payer par
+ *    carte) est inscrit dans le même lot. Sous la borne des inscriptions non
+ *    payées venues du site, elle aussi dans la décision.
+ * 4. Par carte : le paiement chez Stancer, du prix de l'évènement ; sa tentative rangée.
  * 5. Après la réponse : une inscription sans fiche (deux fiches de cette clé,
  *    ou une inscription vivante déjà là) reste « à rapprocher », avec son alerte.
  */
@@ -138,14 +161,17 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const inscriptionId = newId();
   const reference = tirerReference();
   const fiche = identiteDeFiche(r.identite.prenom, r.identite.nom, r.identite.email);
+  // `retenue_jusqua` ne rend plus la place (03/12/2026) : par carte, c'est l'instant où un
+  // paiement non abouti reçoit son e-mail ; par virement, celui de l'inscription.
   const retenueH = Number((retenue.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 1);
-  const retenueJusqua = maintenant + Math.max(0.25, retenueH) * HEURE;
+  const virement = r.paiement === 'virement';
+  const retenueJusqua = virement ? maintenant : maintenant + Math.max(0.25, retenueH) * HEURE;
   // Avant toute écriture : une page de retour absente est une panne, et rien n'est gardé.
-  const retour = montant > 0 ? retourDe(env, reference) : null;
+  const retour = montant > 0 && !virement ? retourDe(env, reference) : null;
 
-  const recu: Recu = montant > 0
-    ? { ok: true, inscription: reference, montant_centimes: montant, retenue_jusqua: isoDeParis(retenueJusqua), paiement: { mode: 'carte' } }
-    : { ok: true, inscription: reference, montant_centimes: 0, paiement: { mode: 'aucun' } };
+  const recu: Recu = montant === 0
+    ? { ok: true, inscription: reference, montant_centimes: 0, paiement: { mode: 'aucun' } }
+    : { ok: true, inscription: reference, montant_centimes: montant, paiement: { mode: virement ? 'virement' : 'carte' } };
   const commandeId = newId();
   const clientNeuf = newId();
   const lie = commandeExiste(`'${commandeId}'`);
@@ -156,7 +182,8 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       id: commandeId, porte: 'publique', cle: r.cle, sorte: 'inscription', objetType: 'inscription', objetId: inscriptionId,
       empreinte, recu, borne: BORNE,
     }, maintenant, `EXISTS (SELECT 1 FROM evenements e WHERE e.id = '${e.id.replace(/'/g, '')}' AND ${ouvert(maintenant)}
-      AND ${placesOccupees('e', String(Math.trunc(maintenant)))} < e.places_totales)${code ? ` AND ${conditionCode(code, e.id, maintenant)}` : ''}`),
+      AND ${placesOccupees('e', String(Math.trunc(maintenant)))} < e.places_totales
+      ${montant > 0 ? `AND ${sousLaBorneDesRetenues('e.id')}` : ''})${code ? ` AND ${conditionCode(code, e.id, maintenant)}` : ''}`),
     // 1. La fiche, si aucune n'a cette clé — et seulement si la commande est passée.
     db.prepare(`
       INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
@@ -178,7 +205,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
         ?4, ?5, ?6, ?7, ?12, ?8, ?9, 1, ?10, 'site', ?11, ?11
       WHERE ${lie}`)
       .bind(inscriptionId, e.id, fiche.cleClient, montant > 0 ? 'retenue' : 'confirmee', montant > 0 ? retenueJusqua : null,
-        montant > 0 ? 'carte' : null, montant, reference, JSON.stringify(r.identite),
+        montant > 0 ? (virement ? 'virement' : 'carte') : null, montant, reference, JSON.stringify(r.identite),
         r.provenance ? JSON.stringify(r.provenance) : null, maintenant, codeLu?.code ?? null),
     // 3. Le questionnaire de l'étape d'avant, par la clé de son envoi.
     ...(r.questionnaire_envoi
@@ -189,22 +216,32 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       ? [inscrireMessageInscription(db, 'inscription_confirmation', inscriptionId, maintenant,
         `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'confirmee')`)]
       : []),
+    // 5. Par virement : le RIB, et un lien pour payer par carte.
+    ...(montant > 0 && virement
+      ? [inscrireMessageInscription(db, 'inscription_paiement_attente', inscriptionId, maintenant,
+        `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'retenue')`)]
+      : []),
   ]);
 
   if (resultats[0].meta.changes !== 1) {
-    // Rien d'écrit : une clé vue entre-temps, la dernière place prise, la dernière utilisation du code, ou la borne.
+    // Rien d'écrit : une clé vue entre-temps, la dernière place prise, la dernière utilisation du code, ou une borne.
     const [vue, apres, codeApres] = await db.batch([
       lireCommande(db, 'publique', r.cle),
-      db.prepare(`SELECT e.places_totales, ${placesOccupees('e', '?2')} AS occupees FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`)
+      db.prepare(`SELECT e.places_totales, ${placesOccupees('e', '?2')} AS occupees, ${sousLaBorneDesRetenues('e.id')} AS sous_la_borne
+        FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`)
         .bind(e.id, maintenant),
       code ? lireCodeApplicable(db, code, e.id, maintenant) : db.prepare('SELECT NULL AS code WHERE 0'),
     ]);
     const commandeVue = (vue.results?.[0] as CommandeVue | undefined) ?? null;
     if (commandeVue) return { reponse: await rejouer(db, commandeVue, empreinte), suite: rien };
-    const a = apres.results?.[0] as { places_totales: number; occupees: number } | undefined;
+    const a = apres.results?.[0] as { places_totales: number; occupees: number; sous_la_borne: number } | undefined;
     if (!a) return { reponse: invalide(['evenement']), suite: rien };
     if (Number(a.occupees) >= Number(a.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
     if (code && !codeApres.results?.[0]) return { reponse: refuser('code_invalide'), suite: rien };
+    if (montant > 0 && Number(a.sous_la_borne) !== 1) {
+      await alerteBorne(db, BORNE_RETENUES, maintenant).run();
+      return { reponse: refuser('trop_de_demandes'), suite: rien };
+    }
     await alerteBorne(db, BORNE, maintenant).run();
     return { reponse: refuser('trop_de_demandes'), suite: rien };
   }
@@ -218,9 +255,10 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       if (q) await db.batch(lotCompletionFiche(db, q.id, Date.now()));
     }
   };
-  if (montant === 0) return { reponse: recu, suite };
+  if (montant === 0 || virement) return { reponse: recu, suite };
 
-  // La place est gardée : le paiement, maintenant. Une panne ici laisse la retenue se rendre seule.
+  // La place est gardée : le paiement, maintenant. Une panne ici laisse l'inscription
+  // retenue, sans paiement : elle reçoit l'e-mail d'un paiement non abouti, avec son lien.
   const fichee = await db.prepare(`SELECT c.id, c.stancer_customer_id FROM inscriptions i LEFT JOIN clients c ON c.id = i.client_id WHERE i.id = ?1`)
     .bind(inscriptionId).first<{ id: string | null; stancer_customer_id: string | null }>();
   const nom = net(`${r.identite.prenom} ${r.identite.nom}`);
@@ -310,22 +348,175 @@ export const etatInscription = async (env: Env, envoi: unknown, maintenant: numb
   return { ok: true, paiement: 'en_cours' };
 };
 
-// ─── Rendre les places ──────────────────────────────────────────────────────
+// ─── Payer par le lien ──────────────────────────────────────────────────────
+
+type Payee = {
+  id: string; reference: string; statut: string; liens_version: number; client_id: string | null; identite_recue: string | null;
+  montant: number; paye: number; evenement: string; debut: number; fin: number | null; deleted_at: number | null;
+  prenom: string | null; nom: string | null; email: string | null; stancer_customer_id: string | null;
+};
+type TentativeVue = { id: string; statut: string; montant_centimes: number; url_paiement: string | null; n: number };
 
 /**
- * Le passage planifié : les retenues par carte échues — délai de grâce passé,
- * sans paiement réussi — deviennent `expiree`. Leur tentative reste `cree` :
- * le passage continue de la relire chez Stancer, et un paiement abouti après
- * coup s'enregistre, sans la place (`paiement_tardif`). Dix par passage.
+ * `POST /v1/inscriptions/paiement` (03/12/2026) : payer une inscription par
+ * carte sans redonner ses coordonnées — par le jeton du lien des e-mails, ou
+ * par la référence que la page tient juste après un paiement manqué. Aucune
+ * coordonnée ne se modifie ici.
+ *
+ * Deux allers-retours au plus avant Stancer : une lecture groupée
+ * (l'interrupteur, le délai, l'inscription, sa dernière tentative), puis, pour
+ * une inscription expirée ou annulée, la place reprise — s'il en reste, en
+ * une instruction qui décide la dernière place.
  */
-export const rendreLesPlaces = async (env: Env, maintenant: number, limite = 10): Promise<number> => {
+export const payerInscription = async (env: Env, envoi: unknown, maintenant: number): Promise<Reponse> => {
+  const v = valider(schemaPaiement, envoi);
+  if (!v.valide) return v.refus;
+  const db = exigerLaBase(env);
+  const jeton = 'jeton' in v.donnees ? await verifierJeton(env, v.donnees.jeton, 'paiement_inscription', maintenant) : null;
+  if ('jeton' in v.donnees && !jeton) return refuser('lien_invalide');
+  const ou = jeton ? 'i.id = ?1' : 'i.reference = ?1';
+  const cle = jeton ? jeton.objet : (v.donnees as { inscription: string }).inscription;
+
+  const [reglage, delai, lues, tentatives] = await db.batch([
+    db.prepare(INTERRUPTEUR),
+    db.prepare("SELECT valeur FROM reglages WHERE cle = 'retenue_carte_h'"),
+    db.prepare(`
+      SELECT i.id, i.reference, i.statut, i.liens_version, i.client_id, i.identite_recue,
+        COALESCE(i.montant_centimes, e.prix_centimes, 0) AS montant,
+        COALESCE((SELECT SUM(p.montant_centimes) FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi'), 0) AS paye,
+        e.nom AS evenement, e.debut, e.fin, e.deleted_at, c.prenom, c.nom, c.email, c.stancer_customer_id
+      FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id
+      WHERE ${ou}`).bind(cle),
+    db.prepare(`
+      SELECT p.id, p.statut, p.montant_centimes, p.url_paiement,
+        (SELECT COUNT(*) FROM paiements q WHERE q.inscription_id = p.inscription_id AND q.prestataire = 'stancer') AS n
+      FROM paiements p JOIN inscriptions i ON i.id = p.inscription_id
+      WHERE ${ou} AND p.prestataire = 'stancer'
+      ORDER BY (p.statut = 'reussi') DESC, p.created_at DESC LIMIT 1`).bind(cle),
+  ]);
+  if (Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return refuser('ferme');
+  const i = lues.results?.[0] as Payee | undefined;
+  // Un jeton d'une ancienne version des liens, un stage passé ou retiré : le même refus qu'un lien faux.
+  if (!i || (jeton && Number(i.liens_version) !== jeton.version)) return refuser('lien_invalide');
+  if (i.deleted_at !== null || Number(i.debut) <= maintenant || i.statut === 'deconseillee') return refuser('lien_invalide');
+  const montant = Math.max(0, Number(i.montant));
+  const libelle = `${i.evenement} — ${dates(Number(i.debut), i.fin === null ? null : Number(i.fin))}`.slice(0, 200);
+  const base = { ok: true as const, inscription: i.reference, libelle, montant_centimes: montant };
+  if (Number(i.paye) > 0 || i.statut === 'payee' || montant === 0) return { ...base, paiement: 'recu' };
+
+  if (i.statut === 'expiree' || i.statut === 'annulee') {
+    // La place reprise, s'il en reste — et si la fiche n'a pas déjà une autre inscription vivante à ce stage.
+    const retenueH = Number((delai.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 1);
+    const r = await db.prepare(`
+      UPDATE inscriptions SET statut = 'retenue', mode_paiement = 'carte', retenue_jusqua = ?3, updated_at = ?2
+      WHERE id = ?1 AND statut IN ('expiree', 'annulee')
+        AND EXISTS (SELECT 1 FROM evenements e WHERE e.id = inscriptions.evenement_id AND e.deleted_at IS NULL
+          AND e.places_totales IS NOT NULL AND ${placesOccupees('e', '?2')} < e.places_totales)
+        AND (client_id IS NULL OR NOT EXISTS (SELECT 1 FROM inscriptions v WHERE v.evenement_id = inscriptions.evenement_id
+          AND v.client_id = inscriptions.client_id AND v.id <> inscriptions.id AND v.statut IN ('retenue', 'payee', 'confirmee')))`)
+      .bind(i.id, maintenant, maintenant + Math.max(0.25, retenueH) * HEURE).run();
+    if (r.meta.changes !== 1) return refuser('journee_complete');
+  }
+
+  const t = (tentatives.results?.[0] as TentativeVue | undefined) ?? null;
+  // Une tentative prête, de ce montant : la page y envoie la personne.
+  if (t?.statut === 'cree' && t.url_paiement && Number(t.montant_centimes) === montant) {
+    return { ...base, paiement: 'pret', url_paiement: t.url_paiement };
+  }
+  const essais = Number(t?.n ?? 0);
+  let recue: { prenom?: string; nom?: string; email?: string } = {};
+  try { recue = JSON.parse(String(i.identite_recue ?? '{}')); } catch { /* sans identité reçue */ }
+  const nom = net(`${i.prenom ?? recue.prenom ?? ''} ${i.nom ?? recue.nom ?? ''}`);
+  const email = String(i.email ?? recue.email ?? '').trim();
+  // Trop d'essais, ou personne à qui rattacher le paiement : la page dit d'appeler Florent.
+  if (essais >= CREATIONS_MAX || !nom || !email) return refuser('ferme');
+  const p = await preparerPaiement(env, db, {
+    seanceId: null, inscriptionId: i.id, clientId: i.client_id, stancerClientId: i.stancer_customer_id,
+    nom, email, montantCentimes: montant, description: net(`Inscription : ${i.evenement} — ${nom}`),
+    commande: i.reference.replace(/[^A-Za-z0-9]/g, ''), retour: retourDe(env, i.reference), essai: essais,
+  }, maintenant);
+  return { ...base, paiement: 'pret', url_paiement: p.url };
+};
+
+// ─── Suivre les inscriptions non payées ─────────────────────────────────────
+
+/** L'heure de Paris, de 0 à 23. */
+const heureDeParis = (instant: number) =>
+  // En anglais : le français écrit « 11 h », que `Number` ne lit pas.
+  Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(instant));
+
+/** Un réglage lu dans l'instruction : sa valeur, ou celle par défaut. */
+const reglageSql = (cle: string, defaut: number) => `COALESCE((SELECT valeur FROM reglages WHERE cle = '${cle}'), ${defaut})`;
+
+/**
+ * L'instant d'une étape, en SQL, sur l'inscription `i` et son évènement `e` :
+ * le plus tôt de « tant d'heures après l'inscription » et « tant d'heures
+ * avant le stage » — jamais moins d'un jour après l'inscription. Un délai à 0
+ * ne compte pas ; les deux à 0, l'étape n'a pas lieu (`NULL`).
+ */
+const instantDe = (apresInscription: string, avantStage: string) => `(CASE
+    WHEN ${apresInscription} <= 0 AND ${avantStage} <= 0 THEN NULL
+    ELSE MAX(i.created_at + ${JOUR}, MIN(
+      CASE WHEN ${apresInscription} > 0 THEN i.created_at + ${apresInscription} * ${HEURE} ELSE 9e15 END,
+      CASE WHEN ${avantStage} > 0 THEN e.debut - ${avantStage} * ${HEURE} ELSE 9e15 END))
+  END)`;
+
+/** Une inscription retenue, sans paiement réussi, d'un stage à venir. */
+const sansPaiement = (maintenant: string) => `
+  i.statut = 'retenue' AND e.deleted_at IS NULL AND e.debut > ${maintenant}
+  AND NOT EXISTS (SELECT 1 FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi')`;
+
+/**
+ * Le passage planifié (03/12/2026). Une inscription ne perd plus sa place ;
+ * à la place, trois étapes, chacune une instruction bornée à dix :
+ *
+ * 1. **Le paiement par carte non abouti** : `retenue_carte_h` après
+ *    l'inscription (délai de grâce compris), l'e-mail qui porte le lien de
+ *    paiement et le RIB — une fois.
+ * 2. **Le rappel** (`inscription_relance`) : au plus tôt de J+3 et J-7 du
+ *    stage (réglables), une fois. Seulement entre l'heure des rappels et
+ *    21 h, à Paris : un e-mail ne part pas dans la nuit.
+ * 3. **« À contacter »** : au plus tôt de J+7 et J-5 (réglables), une alerte
+ *    — qui ne se rouvre pas une fois que Florent l'a résolue.
+ *
+ * La tentative Stancer d'une inscription reste relue par le filet : un
+ * paiement abouti tard passe l'inscription à « payée », et ce qui attendait
+ * s'annule au départ (le message revérifie qu'il a lieu d'être).
+ */
+export const suivreLesInscriptions = async (env: Env, maintenant: number, limite = 10): Promise<number> => {
   const db = baseClients(env);
-  const r = await db.prepare(`
-    UPDATE inscriptions SET statut = 'expiree', updated_at = ?1
-    WHERE id IN (
-      SELECT i.id FROM inscriptions i
-      WHERE i.statut = 'retenue' AND i.mode_paiement = 'carte' AND i.retenue_jusqua < ?2
-        AND NOT EXISTS (SELECT 1 FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi')
-      ORDER BY i.retenue_jusqua LIMIT ?3)`).bind(maintenant, maintenant - GRACE_RETENUE_MS, limite).run();
-  return r.meta.changes ?? 0;
+  const ordre = (modele: string, condition: string) => db.prepare(`
+    INSERT INTO ordres (id, sorte, modele_cle, objet_type, objet_id, prevu_le, etat, cle_unicite, tentatives, created_at, updated_at)
+    SELECT lower(hex(randomblob(16))), 'message.email', '${modele}', 'inscription', i.id, ?1, 'prevu', '${modele}:' || i.id, 0, ?1, ?1
+    FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+    WHERE ${sansPaiement('?1')} AND ${condition}
+      AND NOT EXISTS (SELECT 1 FROM ordres o WHERE o.cle_unicite = '${modele}:' || i.id)
+    ORDER BY i.created_at LIMIT ${Math.trunc(limite)}
+    ON CONFLICT DO NOTHING`).bind(maintenant);
+
+  const heure = heureDeParis(maintenant);
+  const premiere = await db.prepare(`SELECT ${reglageSql('rappel_heure', 8)} AS h`).first<{ h: number }>();
+  const deJour = heure >= Number(premiere?.h ?? 8) && heure < 21;
+  const relance = instantDe(reglageSql('relance_inscription_h', 72), reglageSql('relance_avant_stage_h', 168));
+  const contact = instantDe(reglageSql('a_contacter_inscription_h', 168), reglageSql('a_contacter_avant_stage_h', 120));
+
+  const resultats = await db.batch([
+    ordre('inscription_paiement_carte', `i.mode_paiement = 'carte' AND i.retenue_jusqua < ?1 - ${GRACE_RETENUE_MS}`),
+    ...(deJour ? [ordre('inscription_relance', `${relance} IS NOT NULL AND ${relance} <= ?1`)] : []),
+    db.prepare(`
+      INSERT INTO alertes (id, sorte, objet_type, objet_id, resolue_le, created_at, updated_at)
+      SELECT lower(hex(randomblob(16))), 'a_contacter', 'inscription', i.id, NULL, ?1, ?1
+      FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+      WHERE ${sansPaiement('?1')} AND ${contact} IS NOT NULL AND ${contact} <= ?1
+        AND NOT EXISTS (SELECT 1 FROM alertes a WHERE a.sorte = 'a_contacter' AND a.objet_type = 'inscription' AND a.objet_id = i.id)
+      ORDER BY i.created_at LIMIT ${Math.trunc(limite)}
+      ON CONFLICT DO NOTHING`).bind(maintenant),
+    // Payée, désinscrite ou stage passé : « À contacter » n'a plus lieu d'être.
+    db.prepare(`
+      UPDATE alertes SET resolue_le = ?1, updated_at = ?1
+      WHERE sorte = 'a_contacter' AND objet_type = 'inscription' AND resolue_le IS NULL
+        AND NOT EXISTS (SELECT 1 FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+          WHERE i.id = alertes.objet_id AND ${sansPaiement('?1')})`).bind(maintenant),
+  ]);
+  return resultats.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
 };

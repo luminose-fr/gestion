@@ -168,6 +168,9 @@ describe('les données de départ', () => {
       alerte_reservation: 3, alerte_annulation: 3, alerte_questionnaire: 3, alerte_echec: 3,
       // Le paiement en ligne (0014_paiement_en_ligne.sql).
       commandes_inscription_max_jour: 30, alerte_paiement: 3,
+      // Une inscription vaut sans paiement (0016_inscriptions_sans_paiement.sql).
+      relance_inscription_h: 72, relance_avant_stage_h: 168, a_contacter_inscription_h: 168, a_contacter_avant_stage_h: 120,
+      retenues_site_max_evenement: 8,
     });
     expect(compter(base, 'textes_versions')).toBe(0);
     expect(compter(base, 'horaires_dates')).toBe(0);
@@ -291,11 +294,15 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
     }
   });
 
-  it('les modèles naissent avec les textes de départ (0012, 0013), versionnés par clé, canal et cible', async () => {
-    expect(base.query("SELECT cle, canal, cible FROM messages_modeles ORDER BY cle, canal")).toEqual([
+  it('les modèles naissent avec les textes de départ (0012, 0013, 0016), versionnés par clé, canal et cible', async () => {
+    expect(base.query("SELECT cle, canal, cible FROM messages_modeles ORDER BY cle, canal, version")).toEqual([
       { cle: 'inscription_annulation', canal: 'email', cible: 'commun' },
       { cle: 'inscription_confirmation', canal: 'email', cible: 'commun' },
       { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
+      // 0016 : la version 2 ne dit plus « 7 jours », et porte le lien pour payer par carte.
+      { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
+      { cle: 'inscription_paiement_carte', canal: 'email', cible: 'commun' },
+      { cle: 'inscription_relance', canal: 'email', cible: 'commun' },
       { cle: 'seance_confirmation', canal: 'sms', cible: 'commun' },
       { cle: 'seance_deplacement', canal: 'email', cible: 'commun' },
       { cle: 'seance_deplacement', canal: 'sms', cible: 'commun' },

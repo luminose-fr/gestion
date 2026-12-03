@@ -20,6 +20,8 @@ import {
 } from '../clients/evenements';
 import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits } from '../clients/messages-inscriptions';
 import { creerFactureDInscription } from '../clients/factures';
+import { lienDePaiementInscription } from '../clients/paiements';
+import { secretDesPortes } from '../clients/jetons';
 import { listeCodes, creerCode, modifierCode, normaliserCode, CODE_VALIDE, type ChampsCode } from '../clients/codes-promo';
 import { famille, corps, estUnicite, identifiant, instantIso, texte, iso } from './clients-commun';
 
@@ -63,6 +65,8 @@ evenements.get('/:id', async (c) => {
       paiement: i.paye_par ? { moyen: i.paye_par, le: iso(i.paye_le as number) } : null,
       questionnaire: i.questionnaire_id ? { id: i.questionnaire_id, etat: i.questionnaire_etat } : null,
       codePromo: i.code_promo ?? null,
+      aContacter: Number(i.a_contacter) === 1,
+      relanceeLe: iso(i.relancee_le as number | null),
       facture: typeof i.facture_qonto_id === 'string' && !i.facture_qonto_id.startsWith('en_cours:')
         ? { numero: i.facture_qonto_numero ?? null } : null,
       personne: { clientId: i.client_id ?? null, prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
@@ -233,6 +237,41 @@ inscriptions.post('/:id/paiement', async (c) => {
   if (await encaisserInscription(db, c.req.param('id'), moyen, Date.now())) return c.json({ id: c.req.param('id') });
   if (!(await inscriptionExiste(db, c.req.param('id')))) throw new Refus('Cette inscription n’existe pas.', 404);
   throw new Refus('Rien à encaisser : l’inscription est déjà payée, ou elle est annulée.', 409);
+});
+
+/**
+ * Le lien de paiement d'une inscription (03/12/2026) : `<PAGE_INSCRIPTION>#paiement=<jeton>`,
+ * à copier dans un message. Rangé nulle part ; il ne paie que cette inscription, à son
+ * montant, vaut deux mois et pas au-delà du stage. Une instruction.
+ */
+inscriptions.post('/:id/lien-paiement', async (c) => {
+  const db = baseClients(c.env);
+  if (!secretDesPortes(c.env)) throw new Refus('Le secret des liens n’est pas configuré dans cet environnement (PORTES_SECRET).', 409);
+  const id = c.req.param('id');
+  const i = await db.prepare(`
+    SELECT i.statut, i.liens_version, e.debut, COALESCE(i.montant_centimes, e.prix_centimes, 0) AS montant,
+      EXISTS (SELECT 1 FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi') AS paye
+    FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id WHERE i.id = ?1`).bind(id)
+    .first<{ statut: string; liens_version: number; debut: number; montant: number; paye: number }>();
+  if (!i) throw new Refus('Cette inscription n’existe pas.', 404);
+  if (Number(i.paye) === 1 || i.statut === 'payee' || i.statut === 'deconseillee' || Number(i.montant) <= 0) {
+    throw new Refus('Cette inscription n’attend pas de paiement : réglée, gratuite ou déconseillée.', 409);
+  }
+  if (Number(i.debut) <= Date.now()) throw new Refus('Le stage a commencé : le lien ne servirait plus.', 409);
+  const lien = await lienDePaiementInscription(c.env, id, Number(i.liens_version ?? 1), Number(i.debut), Date.now());
+  if (!lien) throw new Refus('La page d’inscription n’est pas configurée dans cet environnement (PAGE_INSCRIPTION).', 409);
+  return c.json({ lien });
+});
+
+/** « Contactée » : l'alerte « À contacter » se résout, et ne se rouvrira pas. Une instruction. */
+inscriptions.post('/:id/contactee', async (c) => {
+  const db = baseClients(c.env);
+  const r = await db.prepare(`
+    UPDATE alertes SET resolue_le = ?2, updated_at = ?2
+    WHERE sorte = 'a_contacter' AND objet_type = 'inscription' AND objet_id = ?1 AND resolue_le IS NULL`)
+    .bind(c.req.param('id'), Date.now()).run();
+  if ((r.meta.changes ?? 0) === 0 && !(await inscriptionExiste(db, c.req.param('id')))) throw new Refus('Cette inscription n’existe pas.', 404);
+  return c.json({ id: c.req.param('id') });
 });
 
 /** La facture brouillon d'un stage, à la demande (le passage planifié la crée aussi, le stage passé). */

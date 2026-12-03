@@ -1,4 +1,4 @@
-# SPEC v3.15 — gestion.luminose.fr
+# SPEC v3.16 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -252,6 +252,9 @@
 > stage dans Qonto, une fois le stage passé, du montant payé ; le questionnaire de l'étape 1
 > rattaché à l'inscription par la clé de son envoi. Migration `0015_codes_promo_facture_stage.sql`.
 > **v3.15 (02/12/2026)** : les demandes du serveur MCP aux modèles passent en différé (§7.1).
+> **v3.16 (03/12/2026)** : une inscription à un stage vaut sans paiement — la place ne s'échoit
+> plus ; virement choisi depuis le site, lien de paiement propre à l'inscription, rappel puis
+> « À contacter », délais réglables (§14.4, §14.6.3, §14.6.6).
 > Le 02/12, deux relectures par un modèle qui raisonne ont dépassé les 230 s du client MCP sans
 > laisser de trace. Une demande devient un travail rangé en base (`ia_demandes`), exécuté par
 > une file Cloudflare Queues ; `ia_demander` attend au plus 150 s puis rend un numéro, relu par
@@ -3591,9 +3594,9 @@ WHERE NOT EXISTS (
   déplacement, la séance déplacée étant exclue de la comparaison et sa borne recalculée.
 - **La dernière place.** L'inscription ne s'écrit que si le nombre de places occupées est
   inférieur aux places de l'évènement. Occupe une place, **à l'instant de la décision** : une
-  inscription `payee` ou `confirmee` ; une `retenue` par virement ; une `retenue` par carte dont
-  le délai n'est pas passé. Une retenue par carte échue ne compte plus, que la tâche planifiée
-  l'ait déjà marquée ou non.
+  inscription `payee`, `confirmee` ou `retenue` — par carte comme par virement. **Depuis le
+  03/12/2026 (v3.16), une retenue ne s'échoit plus** : une inscription vaut sans paiement, et
+  seule une désinscription (`annulee`) rend la place. `expiree` ne vient plus que du passé.
 - **Un créneau libéré.** Un seul lot vérifie le lien (valable, non échu), que la séance de la
   personne est toujours prévue et n'a pas bougé depuis l'envoi, que tout l'intervalle visé est
   libre, marge comprise ; puis prend le créneau (`… WHERE pris_par IS NULL`), déplace la séance,
@@ -3650,9 +3653,9 @@ un champ piège, et une limite de fréquence par adresse hachée (liaison `ratel
 limite est approchée et comptée par centre de données : elle écarte le bruit, elle ne borne rien.
 **Les vraies bornes sont dans gestion**, et ce sont des réglages : un nombre de commandes
 acceptées par jour et par sorte ; un nombre d'e-mails et de SMS déclenchables par jour ; un nombre
-de places retenues par virement en même temps sur une journée — la retenue la plus longue, donc
-la plus coûteuse à l'abus. Au-delà, la commande est refusée (`trop_de_demandes`) ou l'ordre
-retenu, et une alerte est levée.
+d'inscriptions non payées venues du site sur un même stage (`retenues_site_max_evenement`, 8 —
+une place se garde sans payer depuis la v3.16, c'est la plus coûteuse à l'abus). Au-delà, la
+commande est refusée (`trop_de_demandes`) ou l'ordre retenu, et une alerte est levée.
 
 Ses réponses n'ont que trois formes : réussite, refus avec un motif d'une liste fermée (les deux
 en 200), panne (5xx). Une base non reliée est une panne. La page qui reçoit une panne affiche le
@@ -3662,7 +3665,7 @@ téléphone de Florent.
 compris depuis un téléphone. Coupée, toute commande reçoit le refus `ferme`.
 
 **Les liens envoyés aux personnes** — remplir un questionnaire, prendre un créneau libéré, payer
-une séance — portent un jeton signé par gestion : l'usage, l'objet, une échéance, une version.
+une séance ou un stage — portent un jeton signé par gestion : l'usage, l'objet, une échéance, une version.
 Rien n'en est rangé : le jeton se recalcule quand un message doit le porter, et se révoque en
 changeant la version de l'objet. Un jeton n'ouvre que son usage, sur son objet. Le voir ne le
 consomme pas ; c'est l'état de l'objet — créneau pris, séance payée — qui dit s'il sert encore.
@@ -3958,10 +3961,15 @@ du dépôt). Ce qui s'en déduit pour la base et l'envoi :
   seconde confirmation — rien si la case était décochée — et ses rappels, toujours.
   L'annulation part désormais aussi par SMS, si son texte existe (aucun n'est posé).
 - **Les stages** : `inscription_confirmation` quand un paiement est encaissé ;
-  `inscription_paiement_attente` quand Florent inscrit quelqu'un « par virement » (la place est
-  retenue `retenue_virement_h`) ; `inscription_annulation` quand une inscription passe à
-  annulée. Clé : `<message>:<inscription>`, une fois chacun. Au départ, l'inscription doit être
-  dans l'état attendu, et le stage à venir (sauf l'annulation).
+  `inscription_paiement_attente` quand une personne choisit le virement, sur le site ou par
+  Florent (le RIB, et le lien pour payer par carte) ; `inscription_paiement_carte` quand un
+  paiement par carte commencé sur le site n'a pas abouti au bout de `retenue_carte_h` (le lien de
+  paiement, et le RIB) ; `inscription_relance`, le rappel d'une inscription toujours pas payée
+  (v3.16, §14.6.6) ; `inscription_annulation` quand une inscription passe à annulée. Clé :
+  `<message>:<inscription>`, une fois chacun. Au départ, l'inscription doit être dans l'état
+  attendu — retenue et sans paiement réussi pour les trois messages d'attente —, et le stage à
+  venir (sauf l'annulation). `{{lien_paiement}}` : le lien de l'inscription (§14.6.6), vide —
+  et sa ligne retirée — pour une inscription qui n'attend rien.
 - **« Écrire aux inscrits »** : les infos pratiques, rangées comme une version de
   `evenement_infos` sur la cible de l'évènement, puis un ordre par inscrit vivant (retenu,
   payé, confirmé), clé `evenement_infos:<inscription>:<version>`. Le brouillon part du dernier
@@ -3997,7 +4005,8 @@ d'un client sans adresse de facturation** (vu en recette le 02/12/2026) : un cli
 
 **Un lien, deux pages.** `PAGE_PAIEMENT` est la page du site qui paie une séance : celle du lien
 (`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où l'on revient de Stancer ; `PAGE_INSCRIPTION`,
-celle où l'on revient après avoir payé un stage. Jeton d'usage
+celle où l'on revient après avoir payé un stage, et celle du lien de paiement d'une inscription
+(`#paiement=<jeton>`, usage `paiement_inscription`, §14.6.6). Jeton d'usage
 `paiement` (§14.5), objet la séance, version `liens_version` — révoquer les liens d'une séance
 révoque aussi celui-ci. Absente, aucun lien ne se fabrique. En recette, les pages du site de recette
 (`recette.luminose.fr/payer-seance.html`, `…/respiration-holotropique/inscription-etape-2.html`) :
@@ -4046,13 +4055,49 @@ la tentative n'est pas un paiement : `paiement_ecart`.
   ne documente pas l'annulation d'un paiement : une place refusée ne laisse ainsi aucun paiement
   derrière elle. La réponse porte `paiement: { mode: "carte", url_paiement }` (le
   `secret_stripe` du contrat disparaît : aucun appelant en production) ; le retour mène à
-  `<PAGE_INSCRIPTION>?retour=stancer#inscription=<référence>`. La place est gardée
-  `retenue_carte_h`. La fiche n'est rattachée que si elle est seule de sa clé et sans inscription
-  vivante à ce stage ; sinon « à rapprocher », même réponse. Un stage gratuit : `confirmee`, sans
-  Stancer. Un rejeu rend le même reçu, et l'adresse de paiement relue sur la tentative.
+  `<PAGE_INSCRIPTION>?retour=stancer#inscription=<référence>`. La fiche n'est rattachée que si
+  elle est seule de sa clé et sans inscription vivante à ce stage ; sinon « à rapprocher », même
+  réponse. Un stage gratuit : `confirmee`, sans Stancer. Un rejeu rend le même reçu, et l'adresse
+  de paiement relue sur la tentative. `retenue_jusqua` n'est plus rendu.
+- **Une inscription vaut sans paiement** (v3.16, Florent, 03/12/2026) : la place est gardée,
+  sans échéance, jusqu'au paiement ou à la désinscription. `paiement: "virement"` (le bouton « Je
+  paierai par virement » de l'étape 2, sous le RIB) enregistre l'inscription `retenue` en mode
+  virement — c'est ce qui distingue un choix d'un abandon —, ne crée rien chez Stancer, rend
+  `{ ok, inscription, montant_centimes, paiement: { mode: "virement" } }` et inscrit, dans le lot,
+  `inscription_paiement_attente`. **La borne** : une inscription payante n'est décidée que sous
+  `retenues_site_max_evenement` inscriptions `retenue` venues du site sur ce stage ; au-delà,
+  `trop_de_demandes` et l'alerte `borne_atteinte`.
 - `POST /v1/inscriptions/etat` : gestion relit le paiement chez Stancer.
-- Le passage planifié rend les places par carte échues (dix minutes de grâce). La tentative reste
-  relue : un paiement abouti plus tard s'enregistre, alerte `paiement_tardif`, sans la place.
+- **Le lien de paiement d'une inscription** : `<PAGE_INSCRIPTION>#paiement=<jeton>`, jeton
+  d'usage `paiement_inscription` (§14.5), objet l'inscription, version `liens_version` ; il vaut
+  deux mois et pas au-delà du début du stage. Il part dans les e-mails d'attente
+  (`{{lien_paiement}}`) et se copie dans la console (« ··· → Copier le lien de paiement »,
+  `POST /api/inscriptions/:id/lien-paiement`). `POST /v1/inscriptions/paiement` `{ jeton }` — ou
+  `{ inscription }`, la référence, pour « Réessayer » juste après un paiement manqué — rend
+  `{ ok, inscription, libelle, montant_centimes, paiement: "pret" | "recu", url_paiement? }` :
+  **aucune coordonnée ne se redemande ni ne se modifie**. `lien_invalide` pour un jeton faux,
+  révoqué, d'un autre usage, un stage passé ou retiré, une inscription déconseillée ; `recu` si
+  elle est réglée ou gratuite. Une inscription `expiree` ou `annulee` **reprend sa place s'il en
+  reste** (une instruction qui décide la dernière place, et refuse si la fiche a déjà une autre
+  inscription vivante à ce stage), sinon `journee_complete`. Puis la tentative Stancer de ce
+  montant si elle existe, sinon un paiement créé à l'instant (cinq au plus ; au-delà, `ferme`).
+  Le retour de Stancer est celui de l'inscription (`#inscription=<référence>`).
+- **Le passage planifié suit les inscriptions non payées** (`suivreLesInscriptions`) — une
+  inscription `retenue`, sans paiement réussi, d'un stage à venir — en trois instructions
+  bornées à dix : (1) par carte, `retenue_carte_h` après l'inscription et dix minutes de grâce,
+  `inscription_paiement_carte` ; (2) `inscription_relance` au plus tôt de
+  `relance_inscription_h` (72) après l'inscription et `relance_avant_stage_h` (168) avant le
+  stage, seulement entre `rappel_heure` et 21 h à Paris ; (3) l'alerte `a_contacter` au plus tôt
+  de `a_contacter_inscription_h` (168) et `a_contacter_avant_stage_h` (120). Jamais moins d'un
+  jour après l'inscription ; un délai à 0 ne compte pas, les deux à 0 coupent l'étape. Chaque
+  étape une fois par inscription : l'alerte ne se rouvre pas une fois résolue. Elle se résout
+  d'elle-même quand l'inscription est payée, désinscrite, ou le stage passé ; sinon par Florent
+  (« ··· → Marquer contactée », `POST /api/inscriptions/:id/contactee`). Elle se voit sur la ligne
+  de la personne dans le stage, et dans « À traiter » d'Aujourd'hui (« Contacter : paiement non
+  reçu », vers le stage). Les délais se règlent dans Réglages → Règles (« Inscriptions aux stages
+  non payées ») ; la borne, dans les limites de sécurité.
+- Un paiement abouti après une désinscription s'enregistre, alerte `paiement_tardif`, sans la
+  place.
 
 **Le filet** (passage planifié) : une tentative Stancer restée `cree`, de moins de sept jours, est
 relue chez Stancer — toutes les cinq minutes la première heure, puis toutes les demi-heures, cinq
@@ -4112,8 +4157,8 @@ premier au dernier jour ; TVA à 20 %. Un refus de Qonto (pas de fiche, pas d'ad
 l'ordre en échec et alerte Florent ; « ··· → Créer la facture brouillon » la crée à la main
 (`POST /api/inscriptions/:id/facture`). Un stage gratuit : rien à facturer.
 
-**Pas encore** : le virement depuis le site ; les webhooks de Stancer ; un remboursement
-(Florent, 02/12/2026 : pas avant la bascule).
+**Pas encore** : les webhooks de Stancer ; un remboursement (Florent, 02/12/2026 : pas avant la
+bascule).
 
 ### 14.7 Le temps
 
@@ -4130,7 +4175,7 @@ l'ordre en échec et alerte Florent ; « ··· → Créer la facture brouillon 
 - Dans le contrat, une date voyage avec son décalage (`2026-12-17T09:30:00+01:00`).
 - **Les tâches planifiées se partagent les déclencheurs.** Le plan gratuit en donne cinq par
   compte, recette comprise : un déclencheur porte plusieurs tâches — relever les ordres échus,
-  libérer les places dont la retenue est passée, comparer gestion et l'agenda. Partager un
+  suivre les inscriptions non payées, comparer gestion et l'agenda. Partager un
   déclencheur ne réduit pas le travail : chaque passage traite un nombre borné d'ordres et laisse
   le reste au suivant.
 
@@ -4610,8 +4655,8 @@ sert qu'en local et en recette, sur des données fictives.
 11. **Ce qui change l'intervalle d'une séance prévue passe par la décision d'agenda** : son
     début, mais aussi sa durée et son type — la marge d'un type compte dans ce qu'elle occupe.
 12. **Une place ne se reprend que par sa décision** : toute inscription qui revient à un statut
-    occupant une place, d'où qu'elle vienne — annulée, déconseillée, expirée, retenue par carte
-    échue —, repasse par l'écriture unique de la dernière place.
+    occupant une place, d'où qu'elle vienne — annulée, déconseillée, expirée —, repasse par
+    l'écriture unique de la dernière place ; le lien de paiement d'une inscription aussi (§14.6.6).
 13. **Une séance ou une inscription sans fiche se voit quand même** (« à rapprocher »), avec le
     prénom et le nom reçus — pas l'adresse ni le téléphone. Une séance sans type montre son
     libellé d'origine. Une séance qui bloque l'agenda ne disparaît jamais d'une liste.
@@ -4646,6 +4691,7 @@ traces d'envoi vers Brevo et la comptabilité — un envoi qui en porte un est r
 | Route | Ce qu'elle fait |
 | :--- | :--- |
 | `GET /api/seances?du=&au=` | les séances de la période (62 jours au plus), tous statuts, **avec ou sans fiche, avec ou sans type** (règle 13) : heure, durée, type, statut, paiement, mode, et le prénom et le nom de la personne. **Une instruction.** |
+| `POST /api/inscriptions/:id/lien-paiement`, `POST /api/inscriptions/:id/contactee` | le lien de paiement d'une inscription, à copier (rangé nulle part ; 409 pour une inscription réglée, gratuite, déconseillée ou un stage commencé), et « Marquer contactée », qui résout l'alerte `a_contacter` (v3.16, §14.6.6). Une instruction chacune. `GET /api/evenements/:id` porte, par inscrit, `aContacter` et `relanceeLe`. |
 | `POST /api/inscriptions/:id/paiement` | encaisser à la main un stage payé en espèces ou par virement (décision de Florent du 28/11/2026 ; le paiement en ligne passe par Stancer, §14.6.6). Un lot : le paiement `reussi` au montant de l'inscription (sinon au prix du stage), une place « retenue » passe « payée », et l'ordre `facture.qonto.creer` de la facture brouillon — inscrit, mais remis à personne tant que la remise à Make ne connaît que les e-mails. Une seule fois par inscription. |
 | `GET` / `PATCH /api/evenements/:id` — `jours` | un stage sur plusieurs jours, chacun avec ses heures (retours du 28/11/2026, §4 ; `0005_evenements_jours.sql`). La route reçoit les jours, les range, en tire `debut` (premier début) et `fin` (dernière fin) — ce que lisent les listes, les places et le site — et garde le détail en JSON ; un seul jour vide la colonne. Chaque inscrit porte aussi l'état de son questionnaire pour ce stage (`questionnaire: { id, etat }`), lu par `clients/sensible.ts`, et rien d'autre. |
 | `GET /api/seances/creneaux?type=&du=&au=&sauf=` | les heures libres d'un type pour poser ou déplacer un rendez-vous (retours du 28/11/2026, §5) : le calcul du site (`creneauxLibres`, horaires, dates d'exception, séances prévues, agenda Google), sans sa fenêtre de réservation en ligne — comme l'Agenda ; `sauf`, la séance qu'on déplace, ne s'occupe pas elle-même. Dans la fenêtre du site, les mêmes heures que le site : un test le vérifie. 62 jours au plus. |

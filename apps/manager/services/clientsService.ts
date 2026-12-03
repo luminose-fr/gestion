@@ -160,6 +160,13 @@ export const changerStatutInscription = (inscriptionId: string, statut: 'annulee
 export const encaisserInscription = (inscriptionId: string, moyen: 'zettle' | 'especes' | 'virement') =>
   appel<{ id: string }>(`/inscriptions/${id(inscriptionId)}/paiement`, 'POST', { moyen });
 
+/** Le lien de paiement d'une inscription (03/12/2026) : à copier dans un message. Rien n'est rangé. */
+export const lienPaiementInscription = (inscriptionId: string) =>
+  appel<{ lien: string }>(`/inscriptions/${id(inscriptionId)}/lien-paiement`, 'POST');
+/** « Contactée » : l'inscription sort de « À contacter ». */
+export const inscriptionContactee = (inscriptionId: string) =>
+  appel<{ id: string }>(`/inscriptions/${id(inscriptionId)}/contactee`, 'POST');
+
 /** La facture brouillon d'un stage dans Qonto, à la demande (sinon, une fois le stage passé). */
 export const facturerInscription = (inscriptionId: string) =>
   appel<{ id: string; numero: string | null; bacASable: boolean }>(`/inscriptions/${id(inscriptionId)}/facture`, 'POST');

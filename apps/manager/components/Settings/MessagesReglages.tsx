@@ -101,7 +101,11 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
     seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,
     seance_annulation: <>Un e-mail et un SMS partent {g('quand vous annulez un rendez-vous')}, si « Prévenir la personne » est cochée.</>,
     inscription_confirmation: <>Un e-mail part {g('quand le paiement d’une inscription est reçu')}.</>,
-    inscription_paiement_attente: <>Un e-mail part {g('quand vous inscrivez quelqu’un qui paiera par virement')} : les coordonnées bancaires, la place retenue.</>,
+    inscription_paiement_attente: <>Un e-mail part {g('quand une personne choisit le virement')}, sur le site ou dans la console : les coordonnées bancaires, et le lien pour payer par carte.</>,
+    inscription_paiement_carte: <>Un e-mail part {g(`${(r.retenue_carte_h ?? 1) >= 24 ? enJours(r.retenue_carte_h) : `${r.retenue_carte_h ?? 1} h`} après un paiement par carte commencé et non abouti`)} sur le site : le lien de paiement, et les coordonnées bancaires. {regles}</>,
+    inscription_relance: (r.relance_inscription_h ?? 0) > 0 || (r.relance_avant_stage_h ?? 0) > 0
+      ? <>Un e-mail part {g(`${(r.relance_inscription_h ?? 0) > 0 ? `${enJours(r.relance_inscription_h)} après l’inscription` : ''}${(r.relance_inscription_h ?? 0) > 0 && (r.relance_avant_stage_h ?? 0) > 0 ? ', ou ' : ''}${(r.relance_avant_stage_h ?? 0) > 0 ? `${enJours(r.relance_avant_stage_h)} avant le stage si c’est plus tôt` : ''}`)}, si l’inscription n’est toujours pas payée. {regles}</>
+      : <>Le rappel de paiement des stages est coupé dans Règles. {regles}</>,
     inscription_annulation: <>Un e-mail part {g('quand une inscription est annulée')}.</>,
   };
   return <p className="font-charte text-courant">{phrases[m.cle] ?? m.quand}</p>;
@@ -123,7 +127,7 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     lieu: surPlace ? ADRESSE : 'en visio : https://meet.google.com/abc-defg-hij',
     visio: surPlace ? '' : 'https://meet.google.com/abc-defg-hij',
     montant: montant > 0 ? `${(montant / 100).toLocaleString('fr-FR')} €` : '',
-    lien_paiement: '',
+    lien_paiement: montant > 0 ? 'https://www.luminose.fr/…#paiement=…' : '',
     coordonnees_bancaires: page.coordonneesBancaires,
     reglement_sur_place: surPlace ? 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.' : '',
     mon_telephone: page.telephone,

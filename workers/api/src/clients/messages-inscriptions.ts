@@ -9,11 +9,15 @@
  * qu'il a encore lieu d'être. Une clé par effet : une inscription ne reçoit
  * qu'une confirmation, qu'un « paiement en attente », qu'une annulation.
  */
+import type { Env } from '../env';
 import { inscrireOrdre } from './ordres';
+import { lienDePaiementInscription } from './paiements';
 import { CLE_INFOS } from './messages';
 import { euros } from './messages-seances';
 
-export type ModeleInscription = 'inscription_confirmation' | 'inscription_paiement_attente' | 'inscription_annulation' | typeof CLE_INFOS;
+export type ModeleInscription =
+  | 'inscription_confirmation' | 'inscription_paiement_attente' | 'inscription_paiement_carte' | 'inscription_relance'
+  | 'inscription_annulation' | typeof CLE_INFOS;
 
 /**
  * La clé d'un ordre d'inscription. Les infos pratiques portent la version du
@@ -23,7 +27,7 @@ const cle = (modele: ModeleInscription, inscriptionId: string, version?: number)
   `${modele}:${inscriptionId}${version !== undefined ? `:${version}` : ''}`;
 
 export const lireCleInscription = (cleUnicite: string): { modele: ModeleInscription; inscriptionId: string; version: number | null } | null => {
-  const m = /^(inscription_confirmation|inscription_paiement_attente|inscription_annulation|evenement_infos):([^:]+)(?::(\d+))?$/.exec(cleUnicite);
+  const m = /^(inscription_confirmation|inscription_paiement_attente|inscription_paiement_carte|inscription_relance|inscription_annulation|evenement_infos):([^:]+)(?::(\d+))?$/.exec(cleUnicite);
   return m ? { modele: m[1] as ModeleInscription, inscriptionId: m[2], version: m[3] ? Number(m[3]) : null } : null;
 };
 
@@ -59,12 +63,14 @@ export type MessageDInscription =
  * instructions pour les infos pratiques, dont le texte est celui de la
  * version envoyée).
  */
-export const messageDInscription = async (db: D1Database, cleUnicite: string, maintenant: number): Promise<MessageDInscription> => {
+export const messageDInscription = async (
+  env: Pick<Env, 'PAGE_INSCRIPTION' | 'PORTES_SECRET'>, db: D1Database, cleUnicite: string, maintenant: number,
+): Promise<MessageDInscription> => {
   const c = lireCleInscription(cleUnicite);
   if (!c) return { annuler: 'objet_absent' };
   const [lu, infos] = await db.batch([
     db.prepare(`
-      SELECT i.id, i.statut, i.mode_paiement, i.identite_recue, COALESCE(i.montant_centimes, e.prix_centimes, 0) AS montant,
+      SELECT i.id, i.statut, i.mode_paiement, i.identite_recue, i.liens_version, COALESCE(i.montant_centimes, e.prix_centimes, 0) AS montant,
         COALESCE((SELECT SUM(p.montant_centimes) FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi'), 0) AS paye,
         e.id AS evenement_id, e.nom AS evenement, e.debut, e.fin, e.ville, e.deleted_at, c.prenom, c.nom, c.email, c.telephone
       FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id
@@ -82,6 +88,8 @@ export const messageDInscription = async (db: D1Database, cleUnicite: string, ma
     // Rien à payer — stage gratuit, code promo à 100 % (02/12/2026) : confirmée sans paiement.
     inscription_confirmation: vivante && (paye || Number(i.montant) === 0),
     inscription_paiement_attente: i.statut === 'retenue' && i.mode_paiement === 'virement' && !paye,
+    inscription_paiement_carte: i.statut === 'retenue' && i.mode_paiement === 'carte' && !paye,
+    inscription_relance: i.statut === 'retenue' && !paye,
     inscription_annulation: i.statut === 'annulee',
     evenement_infos: vivante,
   }[c.modele];
@@ -99,6 +107,12 @@ export const messageDInscription = async (db: D1Database, cleUnicite: string, ma
   };
   const montant = Number(i.montant);
   const reste = Math.max(0, montant - Number(i.paye));
+  // Le lien de paiement (03/12/2026) : pour une inscription qui attend son paiement, dans un
+  // environnement qui en fabrique. Sinon vide : sa ligne disparaît.
+  const attend = c.modele !== 'inscription_annulation' && c.modele !== 'inscription_confirmation'
+    && ['retenue', 'confirmee'].includes(String(i.statut)) && reste > 0;
+  const lien = attend
+    ? (await lienDePaiementInscription(env, String(i.id), Number(i.liens_version ?? 1), Number(i.debut), maintenant)) ?? '' : '';
   const texte = infos.results?.[0] as { objet: string | null; corps: string } | undefined;
   if (c.modele === CLE_INFOS && !texte) return { annuler: 'modele_absent' };
   return {
@@ -110,6 +124,7 @@ export const messageDInscription = async (db: D1Database, cleUnicite: string, ma
       lieu: i.ville ? `à ${i.ville}` : '',
       montant: montant > 0 ? euros(montant) : '',
       reste_a_payer: reste > 0 ? euros(reste) : '',
+      lien_paiement: lien,
     },
     ...(texte ? { texteInfos: texte } : {}),
   };
@@ -118,7 +133,9 @@ export const messageDInscription = async (db: D1Database, cleUnicite: string, ma
 // ─── L'onglet Messages d'un stage ───────────────────────────────────────────
 
 /** Les messages automatiques d'un stage, dans l'ordre de `MESSAGES`. */
-const AUTOMATIQUES = ['inscription_confirmation', 'inscription_paiement_attente', 'inscription_annulation'] as const;
+const AUTOMATIQUES = [
+  'inscription_confirmation', 'inscription_paiement_attente', 'inscription_paiement_carte', 'inscription_relance', 'inscription_annulation',
+] as const;
 
 /**
  * Ce que l'onglet Messages d'un stage montre (maquette StageMessages) : pour

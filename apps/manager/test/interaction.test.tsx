@@ -280,7 +280,7 @@ describe('la console des clients — évènements', () => {
     await waitFor(() => expect(vue.container.textContent).toContain('Ève Dupont'));
     const texte = vue.container.textContent ?? '';
     expect(texte).toContain('Place retenue');
-    expect(texte).toContain('Par virement · retenue jusqu’au');
+    expect(texte).toContain('Par virement, en attente');
     expect(texte).toContain('Non relu');
     expect(texte).toContain('Pas reçu');
     expect(vue.container.querySelector('select[id^="statut-"]')).toBeNull();

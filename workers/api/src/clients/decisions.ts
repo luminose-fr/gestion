@@ -295,17 +295,15 @@ export const changerSeance = async (db: D1Database, ch: ChangementSeance, mainte
 // ─── Prendre une place ──────────────────────────────────────────────────────
 
 /**
- * Occupe une place, À L'INSTANT DE LA DÉCISION (§14.4) : une inscription payée
- * ou confirmée ; une retenue par virement, échue ou non — elle attend que
- * Florent tranche ; une retenue par carte dont le délai n'est pas passé. Une
- * retenue par carte échue ne compte plus, que la tâche planifiée l'ait déjà
- * marquée expirée ou non : l'instant est un paramètre (?1), jamais l'horloge de
- * la base, pour que la règle se teste.
+ * Occupe une place (§14.4) : une inscription payée, confirmée ou retenue —
+ * retenue en attendant son paiement, par carte comme par virement. Depuis le
+ * 03/12/2026, une retenue ne s'échoit plus : l'inscription vaut sans paiement,
+ * et seul Florent (désinscrire) rend la place. `maintenant` reste lu par
+ * l'expression : ses appelants le lient, et une liaison sans emploi est une
+ * erreur pour D1.
  */
 export const occupeUnePlace = (i: string, maintenant: string) => `(
-    ${i}.statut IN ('payee', 'confirmee')
-    OR (${i}.statut = 'retenue' AND ${i}.mode_paiement = 'virement')
-    OR (${i}.statut = 'retenue' AND ${i}.mode_paiement = 'carte' AND ${i}.retenue_jusqua > ${maintenant})
+    ${i}.statut IN ('payee', 'confirmee', 'retenue') AND ${maintenant} IS NOT NULL
   )`;
 
 /** Le nombre de places occupées de l'évènement `e`, à l'instant `maintenant` (une expression SQL). */
@@ -390,9 +388,8 @@ export const prendrePlace = (
 
 /**
  * Remettre une inscription à « confirmée » (règle 12 du chapitre 15). Si elle
- * occupe déjà une place à cet instant — payée, confirmée, retenue par virement,
- * retenue par carte dans son délai —, elle la garde : simple changement de
- * statut. Sinon — annulée, déconseillée, expirée, retenue par carte échue —,
+ * occupe déjà une place — payée, confirmée, retenue —, elle la garde : simple
+ * changement de statut. Sinon — annulée, déconseillée, expirée —,
  * elle doit la reprendre, et c'est la décision de la dernière place : l'écriture
  * n'a lieu que si l'évènement n'est pas supprimé, a un nombre de places, et en a
  * une de libre. Une seule instruction. L'index des inscriptions vivantes refuse

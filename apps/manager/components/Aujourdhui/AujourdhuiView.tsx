@@ -178,13 +178,15 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
     e.preventDefault();
     liens[Math.min(liens.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
   };
+  const contacter = a.aContacter ?? [];
+  const total = a.aTraiter.length + contacter.length;
   return (
     <section aria-labelledby="titre-a-traiter" className="flex flex-col gap-2">
       <div className="flex items-baseline gap-3">
-        <Etiquette as="h2" id="titre-a-traiter">À traiter{a.aTraiter.length ? ` · ${a.aTraiter.length}` : ''}</Etiquette>
-        {a.aTraiter.length > 1 && <Secondaire>du plus en retard au plus lointain</Secondaire>}
+        <Etiquette as="h2" id="titre-a-traiter">À traiter{total ? ` · ${total}` : ''}</Etiquette>
+        {total > 1 && <Secondaire>du plus en retard au plus lointain</Secondaire>}
       </div>
-      {a.aTraiter.length === 0 ? (
+      {total === 0 ? (
         <Carte className="px-4 py-4"><p>Tout est à jour. Rien ne vous attend ici.</p></Carte>
       ) : (
         <Carte as="div" className="overflow-hidden">
@@ -199,10 +201,21 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
                 <span aria-hidden="true" className="hidden text-second md:inline">›</span>
               </a>
             ))}
+            {/* Une inscription non payée : le geste (« Marquer contactée ») se fait dans le stage. */}
+            {contacter.map((c, i) => (
+              <a key={`contacter-${c.inscriptionId}`} href={`#stages/${encodeURIComponent(c.evenementId)}`} className={cx(
+                'flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-survole md:flex-nowrap', (i > 0 || a.aTraiter.length > 0) && 'border-t border-bord', FOCUS_DEDANS,
+              )}>
+                <span className="w-full font-semibold md:w-72 md:flex-none">Contacter : paiement non reçu</span>
+                <span className="min-w-0 flex-1 truncate">{nomComplet(c.personne)}</span>
+                <span className="text-secondaire text-second">{c.evenement}, le {jourEnLettres(c.debut)}</span>
+                <span aria-hidden="true" className="hidden text-second md:inline">›</span>
+              </a>
+            ))}
           </div>
         </Carte>
       )}
-      {a.aTraiter.length > 1 && <Secondaire className="hidden md:block">↑ ↓ pour parcourir · ↵ pour ouvrir. Une ligne disparaît quand son geste est fait.</Secondaire>}
+      {total > 1 && <Secondaire className="hidden md:block">↑ ↓ pour parcourir · ↵ pour ouvrir. Une ligne disparaît quand son geste est fait.</Secondaire>}
     </section>
   );
 };

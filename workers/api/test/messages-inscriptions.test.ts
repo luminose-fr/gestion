@@ -47,12 +47,12 @@ describe('les messages d’une inscription', () => {
     await inscrireMessageInscription(base, 'inscription_paiement_attente', 'i1', MAINTENANT).run();
     await releverLesOrdres(env, MAINTENANT);
     expect(remis).toHaveLength(1);
-    expect(remis[0].objet).toBe('[Recette] Votre place est retenue : Stage de printemps');
+    expect(remis[0].objet).toBe('[Recette] Votre place est gardée : Stage de printemps');
     expect(remis[0].texte).toContain('Coordonnées bancaires : IBAN FR76 0000 · BIC TEST');
     expect(remis[0].texte).toContain('virement de 240 €');
     expect(await encaisserInscription(base, 'i1', 'virement', MAINTENANT + HEURE)).toBe(true);
     await releverLesOrdres(env, MAINTENANT + HEURE);
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Votre place est retenue : Stage de printemps', '[Recette] Votre inscription : Stage de printemps']);
+    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Votre place est gardée : Stage de printemps', '[Recette] Votre inscription : Stage de printemps']);
     expect(remis[1].texte).toContain('du samedi 5 au dimanche 6 juin, à Toulouse');
   });
 
@@ -105,7 +105,8 @@ describe('les messages d’une inscription', () => {
       ['evenement_infos', 'Paul', 'echec'], ['evenement_infos', 'Émilie', 'confie_a_make'],
     ]);
     expect(vu!.automatiques.map((a) => [a.cle, a.source])).toEqual([
-      ['inscription_confirmation', 'commun'], ['inscription_paiement_attente', 'commun'], ['inscription_annulation', 'commun'],
+      ['inscription_confirmation', 'commun'], ['inscription_paiement_attente', 'commun'], ['inscription_paiement_carte', 'commun'],
+      ['inscription_relance', 'commun'], ['inscription_annulation', 'commun'],
     ]);
     expect(vu!.infos).toMatchObject({ objet: 'Infos pratiques', depuisUnAutre: false, version: 1 });
     // Un autre stage du même type part du dernier envoi.

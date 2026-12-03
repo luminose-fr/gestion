@@ -21,7 +21,7 @@ import type {
 import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
 import { confirmation } from './service';
-import { inscrire, etatInscription, verifierCodePromo } from './inscription';
+import { inscrire, etatInscription, verifierCodePromo, payerInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
 import { inscrireNewsletter } from './newsletter';
@@ -121,6 +121,17 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async etatInscription(envoi: unknown): Promise<Reponse> {
     try {
       const reponse = await etatInscription(this.env, envoi, Date.now());
+      signaler(this.env, this.ctx, FAMILLES_DU_SITE);
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Payer une inscription par le lien reçu (03/12/2026) : une place reprise se voit dans la console. */
+  async paiementInscription(envoi: unknown): Promise<Reponse> {
+    try {
+      const reponse = await payerInscription(this.env, envoi, Date.now());
       signaler(this.env, this.ctx, FAMILLES_DU_SITE);
       return reponse;
     } catch (erreur) {

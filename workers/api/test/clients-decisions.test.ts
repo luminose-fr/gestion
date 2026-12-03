@@ -225,13 +225,11 @@ describe('NORMATIF — la dernière place', () => {
     expect((await inscrire(inscription({ id: 'z', clientId: null }))).faite).toBe(true);
   });
 
-  it('une retenue par carte échue ne compte pas, même restée « retenue »', async () => {
+  it('une retenue par carte ne s’échoit plus : la place reste prise sans paiement (03/12/2026)', async () => {
     await ajouterEvenement(base, 'journee', 1);
     await inscrire(inscription({ statut: 'retenue', modePaiement: 'carte', retenueJusqua: MAINTENANT + HEURE }));
-    // Pendant le délai : la place est prise.
     expect((await inscrire(inscription({ clientId: 'client-b' }), MAINTENANT + 30 * MINUTE)).faite).toBe(false);
-    // Délai passé, la tâche planifiée n'est pas encore passée : la place est libre.
-    expect((await inscrire(inscription({ clientId: 'client-b' }), MAINTENANT + 2 * HEURE)).faite).toBe(true);
+    expect((await inscrire(inscription({ clientId: 'client-b' }), MAINTENANT + 30 * 24 * HEURE)).faite).toBe(false);
   });
 
   it('une retenue par virement compte, délai passé ou non', async () => {

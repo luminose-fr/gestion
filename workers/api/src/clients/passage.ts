@@ -1,8 +1,8 @@
 /**
  * Le passage planifié des portes (SPEC §14.6, §14.7) : relever les ordres,
  * reprendre les fiches à compléter, purger les reçus, réécrire dans l'agenda
- * les séances dont l'écriture a échoué, rendre les places gardées par carte et
- * échues, relire les paiements en attente (§14.6.6) — chacun dans une limite,
+ * les séances dont l'écriture a échoué, suivre les inscriptions non payées
+ * (e-mails, rappel, « À contacter »), relire les paiements en attente (§14.6.6) — chacun dans une limite,
  * le reste au passage suivant.
  *
  * Sans `CLIENTS` — la production jusqu'à la phase S4 —, il ne fait rien et ne
@@ -18,7 +18,7 @@ import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
 import { reprendreLesAgendas } from './agenda-seances';
 import { relancerLesVerifications, facturerLesSeancesPassees, facturerApresPaiement } from './stancer';
-import { rendreLesPlaces } from './portes/inscription';
+import { suivreLesInscriptions } from './portes/inscription';
 
 /** Combien de fiches un passage reprend au plus : un lot chacune. */
 const FICHES_PAR_PASSAGE = 5;
@@ -68,10 +68,10 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
   } catch {
     console.error('incident: passage_agendas');
   }
-  // Le paiement en ligne (§14.6.6) : les places gardées par carte et échues sont rendues ;
-  // les paiements Stancer restés en attente sont relus ; les ordres de paiement, représentés.
+  // Le paiement en ligne (§14.6.6) : les inscriptions non payées sont suivies (une place ne
+  // s'échoit plus, 03/12/2026) ; les paiements Stancer restés en attente sont relus.
   try {
-    bilan.places = await rendreLesPlaces(env, maintenant);
+    bilan.places = await suivreLesInscriptions(env, maintenant);
   } catch {
     console.error('incident: passage_places');
   }

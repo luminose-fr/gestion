@@ -26,7 +26,10 @@ export const ETATS_PAIEMENT = ['recu', 'en_cours', 'echoue'] as const;
 export const codePromo = z.string().trim().regex(/^[A-Za-z0-9_-]{2,40}$/);
 
 /**
- * `POST /v1/inscriptions`. Le paiement par carte seulement. Le questionnaire
+ * `POST /v1/inscriptions`. `paiement` : `carte` — la page de Stancer suit —
+ * ou `virement` (03/12/2026) — l'inscription est enregistrée, la personne
+ * reçoit le RIB et un lien pour payer par carte. Dans les deux cas la place est
+ * gardée, sans échéance : une inscription vaut sans paiement. Le questionnaire
  * d'un stage passe par `POST /v1/questionnaires` avec `evenement`, à l'étape
  * d'avant ; `questionnaire_envoi` est la clé de cet envoi : elle rattache le
  * questionnaire à l'inscription (SPEC §14.6.6) — elle ne prouve que d'avoir
@@ -41,7 +44,7 @@ export const inscription = z.strictObject({
   questionnaire: z.null().optional(),
   questionnaire_envoi: cle.optional(),
   code_promo: codePromo.optional(),
-  paiement: z.literal('carte'),
+  paiement: z.enum(['carte', 'virement']),
   provenance: z.strictObject({
     utm: z.record(z.string().max(30), z.string().max(200)).optional(),
   }).optional(),
@@ -50,18 +53,25 @@ export const inscription = z.strictObject({
 export type Inscription = z.infer<typeof inscription>;
 
 /**
- * La réussite : la référence de l'inscription, le montant fixé par gestion,
- * l'échéance de la place gardée et l'adresse du paiement chez Stancer.
+ * La réussite : la référence de l'inscription, le montant fixé par gestion et,
+ * par carte, l'adresse du paiement chez Stancer ; par virement, rien de plus.
  * Un stage gratuit n'a rien à payer : `paiement.mode` vaut `aucun`, et
- * l'inscription est confirmée d'emblée.
+ * l'inscription est confirmée d'emblée. `retenue_jusqua` n'est plus rendu
+ * (03/12/2026 : la place ne s'échoit plus) ; il reste lu, pour un rejeu.
  */
 export const reponseInscription = z.union([
   z.strictObject({
     ok: z.literal(true),
     inscription: referenceInscription,
     montant_centimes: z.number().int().min(1),
-    retenue_jusqua: dateAvecDecalage,
+    retenue_jusqua: dateAvecDecalage.optional(),
     paiement: z.strictObject({ mode: z.literal('carte'), url_paiement: z.url({ protocol: /^https$/ }).max(500) }),
+  }),
+  z.strictObject({
+    ok: z.literal(true),
+    inscription: referenceInscription,
+    montant_centimes: z.number().int().min(1),
+    paiement: z.strictObject({ mode: z.literal('virement') }),
   }),
   z.strictObject({
     ok: z.literal(true),
@@ -98,6 +108,31 @@ export const etatInscription = z.strictObject({ inscription: referenceInscriptio
 
 export const reponseEtatInscription = z.union([
   z.strictObject({ ok: z.literal(true), paiement: z.enum(ETATS_PAIEMENT) }),
+  refus,
+]);
+
+/**
+ * `POST /v1/inscriptions/paiement` (03/12/2026) : payer une inscription par
+ * carte, sans redonner ses coordonnées. Par le lien des e-mails (`jeton`, lu
+ * après le « # ») ou, juste après un paiement manqué, par la référence que la
+ * page tient déjà (`inscription`). Une inscription expirée ou annulée reprend
+ * sa place s'il en reste ; sinon `journee_complete`.
+ */
+export const paiementInscription = z.union([
+  z.strictObject({ jeton: reference }),
+  z.strictObject({ inscription: referenceInscription }),
+]);
+
+/** La réussite : la référence (pour suivre le paiement), un libellé, le montant, et l'adresse de Stancer. */
+export const reponsePaiementInscription = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    inscription: referenceInscription,
+    libelle: z.string().min(1).max(200),
+    montant_centimes: z.number().int().min(0),
+    paiement: z.enum(['pret', 'recu']),
+    url_paiement: z.url({ protocol: /^https$/ }).max(500).optional(),
+  }),
   refus,
 ]);
 

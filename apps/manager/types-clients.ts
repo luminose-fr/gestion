@@ -139,6 +139,8 @@ export type Aujourdhui = {
   journee: SeanceDuJour[];
   prochaine: SeanceDuJour | null;
   aTraiter: ATraiter[];
+  /** Les inscriptions à un stage restées sans paiement au-delà du délai réglé (03/12/2026). */
+  aContacter?: { inscriptionId: string; evenementId: string; evenement: string; debut: string; personne: { prenom: string | null; nom: string | null } }[];
 };
 
 /** Les notes d'une séance : un seul texte Markdown (retour de Florent du 27/11/2026). */
@@ -173,6 +175,10 @@ export type InscriptionVue = {
   codePromo?: string | null;
   /** La facture brouillon dans Qonto, une fois créée. */
   facture?: { numero: string | null } | null;
+  /** Restée sans paiement au-delà du délai réglé : Florent la contacte (03/12/2026). */
+  aContacter?: boolean;
+  /** Le rappel de paiement, s'il est parti. */
+  relanceeLe?: string | null;
 };
 /** Un code promo des stages (02/12/2026) : une réduction en pourcentage OU en euros. */
 export type CodePromo = {

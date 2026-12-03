@@ -71,6 +71,9 @@ export const lireEvenement = async (
         (SELECT p.prestataire FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi' ORDER BY p.reussi_le DESC LIMIT 1) AS paye_par,
         (SELECT p.reussi_le FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi' ORDER BY p.reussi_le DESC LIMIT 1) AS paye_le,
         c.id AS client_id,
+        EXISTS (SELECT 1 FROM alertes a WHERE a.sorte = 'a_contacter' AND a.objet_type = 'inscription' AND a.objet_id = i.id
+          AND a.resolue_le IS NULL) AS a_contacter,
+        (SELECT MAX(o.created_at) FROM ordres o WHERE o.cle_unicite = 'inscription_relance:' || i.id) AS relancee_le,
         ${questionnaireInscriptionSql('i').id} AS questionnaire_id,
         ${questionnaireInscriptionSql('i').etat} AS questionnaire_etat,
         COALESCE(c.prenom, json_extract(i.identite_recue, '$.prenom')) AS personne_prenom,

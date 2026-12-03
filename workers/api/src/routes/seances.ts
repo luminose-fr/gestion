@@ -193,6 +193,11 @@ seances.get('/aujourdhui', async (c) => {
       ...lu.aRelire.map((s) => ({ sorte: 'questionnaire' as const, s })),
       ...lu.aRattacher.map((s) => ({ sorte: 'rattacher' as const, s })),
     ].sort((a, b) => Number(a.s.debut) - Number(b.s.debut)).map(({ sorte, s }) => ({ sorte, seance: enLigne(s) })),
+    // Les inscriptions à contacter (03/12/2026) : le stage le plus proche d'abord.
+    aContacter: lu.aContacter.map((i) => ({
+      inscriptionId: i.id, evenementId: i.evenement_id, evenement: i.evenement, debut: iso(i.debut as number),
+      personne: { prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
+    })),
   });
 });
 

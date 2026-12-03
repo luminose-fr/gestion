@@ -276,7 +276,8 @@ const detailPaiement = (i: InscriptionVue, prix: number | null) => {
   const facture = i.facture ? ` · facture${i.facture.numero ? ` ${i.facture.numero}` : ' en brouillon'}` : '';
   if (i.paiement) return `Payé ${MOYENS[i.paiement.moyen] ?? i.paiement.moyen}${i.paiement.le ? ` le ${dateCourte(i.paiement.le)}` : ''}${(i.montantCentimes ?? 0) > 0 && i.codePromo ? `, ${montantEnClair(i.montantCentimes ?? 0)}` : ''}${code}${facture}`;
   if (i.codePromo && du(i, prix) === 0) return `Confirmée · code ${i.codePromo}, rien à payer`;
-  if (i.statut === 'retenue') return `${i.modePaiement === 'carte' ? 'Par carte' : 'Par virement'}${i.retenueJusqua ? ` · retenue jusqu’au ${dateCourte(i.retenueJusqua)}` : ''}${code}`;
+  // Une place retenue ne s'échoit plus (03/12/2026) : on dit le mode choisi, et si le rappel est parti.
+  if (i.statut === 'retenue') return `${i.modePaiement === 'carte' ? 'Par carte, pas encore payé' : 'Par virement, en attente'}${i.relanceeLe ? ` · rappel envoyé le ${dateCourte(i.relanceeLe)}` : ''}${code}`;
   if (i.statut === 'confirmee') return `Confirmée${i.origine === 'console' ? ' par vous' : ''}${du(i, prix) > 0 ? ' · à encaisser' : ''}${code}`;
   return INSCRIPTIONS[i.statut].libelle;
 };
@@ -311,6 +312,8 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
   const [refusInscription, setRefusInscription] = useState<string | null>(null);
   const [supprimer, setSupprimer] = useState(false);
   const [refusSuppression, setRefusSuppression] = useState<string | null>(null);
+  /** Le lien de paiement copié (`copie`), ou à sélectionner quand le presse-papiers est refusé. */
+  const [lienCopie, setLienCopie] = useState<{ id: string; lien: string } | null>(null);
   const initiale = React.useMemo(() => (lecture.phase === 'prete' ? depuis(lecture.donnees) : null), [lecture.phase === 'prete' ? lecture.donnees : null]);
 
   if (lecture.phase !== 'prete' || !initiale) return <div className="mx-auto max-w-[1150px] px-4 py-5 md:px-8"><EtatLecture lecture={lecture} /></div>;
@@ -389,6 +392,15 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
                     payee(i) && !i.facture && i.personne.clientId && i.statut !== 'annulee'
                       ? { id: 'facturer', libelle: 'Créer la facture brouillon', aide: 'Dans Qonto ; sinon, elle se crée seule une fois le stage passé',
                         onChoisir: () => void agir(() => Clients.facturerInscription(i.id)) } : null,
+                    !payee(i) && active(i) && du(i, e.prixCentimes) > 0
+                      ? { id: 'lien', libelle: 'Copier le lien de paiement', aide: 'Par carte, sans redonner ses coordonnées',
+                        onChoisir: () => void agir(async () => {
+                          const { lien } = await Clients.lienPaiementInscription(i.id);
+                          // Le presse-papiers peut être refusé : le lien s'affiche alors à sélectionner.
+                          try { await navigator.clipboard.writeText(lien); setLienCopie({ id: i.id, lien: 'copie' }); } catch { setLienCopie({ id: i.id, lien }); }
+                        }) } : null,
+                    i.aContacter ? { id: 'contactee', libelle: 'Marquer contactée', aide: 'Elle sort de « À contacter »',
+                      onChoisir: () => void agir(() => Clients.inscriptionContactee(i.id)) } : null,
                     i.statut !== 'deconseillee' ? { id: 'deconseiller', libelle: 'Marquer déconseillée', onChoisir: () => void agir(() => Clients.changerStatutInscription(i.id, 'deconseillee')) } : null,
                     i.statut !== 'annulee' ? { id: 'desinscrire', libelle: 'Désinscrire', ton: 'erreur' as const, onChoisir: () => void agir(() => Clients.changerStatutInscription(i.id, 'annulee')) } : null,
                   ].filter((x): x is NonNullable<typeof x> => !!x);
@@ -399,8 +411,14 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
                           ? <a className={cx('self-start rounded-controle font-semibold text-texte hover:text-marque', FOCUS)} href={`#clients/${encodeURIComponent(i.personne.clientId)}`}>{nom}</a>
                           : <span className="font-semibold">{nom} <Pastille ton="alerte">À rattacher</Pastille></span>}
                         <Secondaire>{detailPaiement(i, e.prixCentimes)}</Secondaire>
+                        {lienCopie?.id === i.id && (lienCopie.lien === 'copie'
+                          ? <Secondaire>Lien de paiement copié.</Secondaire>
+                          : <Champ id={`lien-paiement-${i.id}`} label="Lien de paiement" value={lienCopie.lien} readOnly onFocus={(ev) => ev.currentTarget.select()} />)}
                       </span>
-                      <span className="w-32"><PastilleStatut i={i} /></span>
+                      <span className="flex w-32 flex-col items-start gap-1">
+                        <PastilleStatut i={i} />
+                        {i.aContacter && !payee(i) && <Pastille ton="erreur">À contacter</Pastille>}
+                      </span>
                       <span className="w-32">
                         {i.questionnaire
                           ? <a href={`#clients/questionnaire/${encodeURIComponent(i.questionnaire.id)}`} className={cx('rounded-full', FOCUS)}>
@@ -431,7 +449,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
               </ul>
             )}
           </Carte>
-          <Secondaire>« Encaisser » enregistre un paiement par carte (Zettle), en espèces ou par virement. « ··· » : changer le statut, désinscrire. Une place retenue se libère seule à son échéance.</Secondaire>
+          <Secondaire>« Encaisser » enregistre un paiement par carte (Zettle), en espèces ou par virement. « ··· » : copier le lien de paiement, changer le statut, désinscrire. Une place retenue reste gardée jusqu’au paiement ou jusqu’à ce que vous désinscriviez la personne ; un rappel part, puis elle passe « À contacter » (délais dans Réglages → Règles).</Secondaire>
         </>
       )}
 

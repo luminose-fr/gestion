@@ -260,8 +260,9 @@ export const jeuDEssai = (dateReference: string): JeuDEssai => {
     // Par virement : elle compte, son délai passé ou non.
     inscription('essai-inscription-virement', 'essai-evenement-une-place', 'essai-client-jeanluc', 'retenue', 'ESSAI-UP-03',
       { mode_paiement: 'virement', retenue_jusqua: maintenant + 120 * HEURE }),
-    // Par carte, délai passé : elle ne compte plus, même restée « retenue » (§14.4).
-    inscription('essai-inscription-carte-echue', 'essai-evenement-une-place', 'essai-client-oenone', 'retenue', 'ESSAI-UP-04',
+    // Expirée avant le 03/12/2026 (une retenue par carte s'échoyait alors) : elle ne compte plus ;
+    // son lien de paiement reprendrait la place s'il en reste (§14.6.6).
+    inscription('essai-inscription-carte-echue', 'essai-evenement-une-place', 'essai-client-oenone', 'expiree', 'ESSAI-UP-04',
       { mode_paiement: 'carte', retenue_jusqua: maintenant - HEURE }),
     inscription('essai-inscription-complet-1', 'essai-evenement-complet', 'essai-client-jp', 'confirmee', 'ESSAI-CO-01'),
     inscription('essai-inscription-complet-2', 'essai-evenement-complet', 'essai-client-eve', 'confirmee', 'ESSAI-CO-02'),

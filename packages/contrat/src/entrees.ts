@@ -42,6 +42,8 @@ export interface PortePublique {
   codePromo(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/inscriptions/etat` : `recu`, `en_cours` ou `echoue`. */
   etatInscription(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/inscriptions/paiement` : payer une inscription par le lien reçu, sans redonner ses coordonnées. */
+  paiementInscription(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance` (contrat §3.4) : le libellé, le montant, l'adresse de Stancer quand elle est prête. */
   paiementSeance(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/adresse` : l'adresse de facturation d'une fiche qui n'en a pas, puis le paiement se prépare. */

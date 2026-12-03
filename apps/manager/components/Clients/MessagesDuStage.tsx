@@ -19,6 +19,8 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 const MESSAGES: Record<string, { libelle: string; quand: string }> = {
   inscription_confirmation: { libelle: 'Confirmation d’inscription', quand: 'quand le paiement est reçu' },
   inscription_paiement_attente: { libelle: 'Paiement en attente', quand: 'inscription par virement' },
+  inscription_paiement_carte: { libelle: 'Paiement par carte non abouti', quand: 'paiement par carte commencé, non abouti' },
+  inscription_relance: { libelle: 'Rappel de paiement', quand: 'inscription toujours pas payée' },
   inscription_annulation: { libelle: 'Annulation', quand: 'si l’inscription est annulée' },
   evenement_infos: { libelle: 'Infos pratiques', quand: 'écrites par vous' },
 };

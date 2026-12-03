@@ -32,6 +32,8 @@ const OPTIONS = {
   heure: O(...Array.from({ length: 14 }, (_, i): OptionValeur => [i + 7, `${i + 7} h`])),
   carte: O([1, '1 heure'], [2, '2 heures'], [6, '6 heures'], [12, '12 heures'], [24, '1 jour']),
   virement: O([24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [120, '5 jours'], [168, '7 jours'], [336, '14 jours']),
+  // Une inscription non payée (03/12/2026) : le rappel et « À contacter », en jours.
+  stage: O([0, 'jamais'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [120, '5 jours'], [168, '7 jours'], [240, '10 jours'], [336, '14 jours']),
   attente: O([12, '12 heures'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [168, '1 semaine']),
   relance: O([5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 h']),
   garde: O([168, '7 jours'], [336, '14 jours'], [720, '30 jours'], [2160, '90 jours']),
@@ -105,7 +107,8 @@ const SectionPhrases: React.FC<{ titre: string; children: React.ReactNode }> = (
 
 // ─── Les règles ─────────────────────────────────────────────────────────────
 
-const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'retenue_carte_h', 'retenue_virement_h',
+const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'retenue_carte_h',
+  'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
   'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max'] as const;
 
 const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
@@ -129,10 +132,20 @@ const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> =
           {' '}<a href="#reglages/messages" className="font-semibold text-marque underline-offset-[3px] hover:underline">Leurs textes, dans Messages</a>
         </Secondaire>
       </SectionPhrases>
-      <SectionPhrases titre="Place retenue en attendant le paiement">
-        <Phrase>Par carte, la place reste retenue <Liste r={r} cle="retenue_carte_h" libelle="Place retenue, par carte" options={OPTIONS.carte} />.</Phrase>
-        <Phrase>Par virement, la place reste retenue <Liste r={r} cle="retenue_virement_h" libelle="Place retenue, par virement" options={OPTIONS.virement} horsListe={enJoursPleins} />.</Phrase>
-        <Secondaire className="pt-1">Passé ce délai sans paiement, la place est libérée.</Secondaire>
+      <SectionPhrases titre="Inscriptions aux stages non payées">
+        <Secondaire className="pb-1">Une inscription garde sa place sans paiement, jusqu’à ce que vous désinscriviez la personne.</Secondaire>
+        <Phrase>Un paiement par carte commencé sur le site et non abouti reçoit un e-mail (lien de paiement et coordonnées bancaires) <Liste r={r} cle="retenue_carte_h" libelle="E-mail d’un paiement par carte non abouti" options={OPTIONS.carte} /> après.</Phrase>
+        {r.existe('relance_inscription_h') && <>
+          <Phrase>
+            Un rappel de paiement part <Liste r={r} cle="relance_inscription_h" libelle="Rappel, après l’inscription" options={OPTIONS.stage} horsListe={enJoursPleins} /> après l’inscription,
+            ou <Liste r={r} cle="relance_avant_stage_h" libelle="Rappel, avant le stage" options={OPTIONS.stage} horsListe={enJoursPleins} /> avant le stage si c’est plus tôt.
+          </Phrase>
+          <Phrase>
+            L’inscription passe « À contacter » <Liste r={r} cle="a_contacter_inscription_h" libelle="À contacter, après l’inscription" options={OPTIONS.stage} horsListe={enJoursPleins} /> après l’inscription,
+            ou <Liste r={r} cle="a_contacter_avant_stage_h" libelle="À contacter, avant le stage" options={OPTIONS.stage} horsListe={enJoursPleins} /> avant le stage si c’est plus tôt.
+          </Phrase>
+          <Secondaire className="pt-1">Jamais moins d’un jour après l’inscription. Le rappel part entre l’heure des rappels et 21 h. « À contacter » apparaît dans Aujourd’hui et sur la ligne de la personne, dans le stage.</Secondaire>
+        </>}
       </SectionPhrases>
       <SectionPhrases titre="Liste d’attente">
         <Phrase>Un créneau libéré est proposé s’il commence dans <Liste r={r} cle="liste_attente_creneau_min_h" libelle="Délai minimum d’un créneau libéré" options={OPTIONS.attente} /> ou plus.</Phrase>
@@ -147,7 +160,7 @@ const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> =
 // ─── Les limites de sécurité (sous Réception du site) ──────────────────────
 
 const CLES_LIMITES = ['commandes_questionnaire_max_jour', 'commandes_reservation_max_jour', 'emails_max_jour',
-  'ordre_relance_min', 'ordre_tentatives_max', 'recus_garde_h'] as const;
+  'ordre_relance_min', 'ordre_tentatives_max', 'recus_garde_h', 'retenues_site_max_evenement'] as const;
 
 const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
   const r = useReglages(reservation, CLES_LIMITES, onEnregistre);
@@ -172,6 +185,16 @@ const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
             {quota('commandes_reservation_max_jour', 'Réservations')}
             {quota('emails_max_jour', 'E-mails confiés à Make')}
           </div>
+          {r.existe('retenues_site_max_evenement') && (
+            <div className="pb-2">
+              <Etiquette as="h3" className="pb-1 pt-4">Inscriptions non payées</Etiquette>
+              <Phrase className="justify-between">
+                <label htmlFor="reglage-retenues_site_max_evenement">Venues du site, sur un même stage, au plus</label>
+                <Compteur id="reglage-retenues_site_max_evenement" libelle="Inscriptions non payées venues du site, par stage" min={0} max={1000}
+                  valeur={r.valeur('retenues_site_max_evenement')} onChange={r.poser('retenues_site_max_evenement')} modifie={r.modifie('retenues_site_max_evenement')} />
+              </Phrase>
+            </div>
+          )}
           <div className="pb-2">
             <Etiquette as="h3" className="pb-1 pt-4">Ordres non confirmés</Etiquette>
             <Phrase>

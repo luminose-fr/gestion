@@ -644,7 +644,6 @@ describe('NORMATIF — une place ne se prend que par sa décision', () => {
     ['annulée', 'annulee', ''],
     ['déconseillée', 'deconseillee', ''],
     ['expirée', 'expiree', ''],
-    ['retenue par carte échue', 'retenue', ", 'carte', 1"],
   ])('le retour d’une inscription %s quand la place a été reprise → 409', async (_, statut, champs) => {
     await poserInscription('ancienne', 'a', statut, champs);
     expect((await inscrire('b')).status).toBe(201);
@@ -689,7 +688,8 @@ describe('NORMATIF — une place ne se prend que par sa décision', () => {
     await poserInscription('v', 'a', 'retenue', ", 'virement', 1");
     await poserInscription('k', 'b', 'retenue', ", 'carte', 1");
     const { evenements } = await json(await appeler('GET', '/api/evenements'));
-    expect(evenements[0]).toMatchObject({ id: 'ev', placesTotales: 4, placesOccupees: 1, placesLibres: 3 });
+    // Une retenue ne s'échoit plus (03/12/2026) : par virement comme par carte, elle occupe sa place.
+    expect(evenements[0]).toMatchObject({ id: 'ev', placesTotales: 4, placesOccupees: 2, placesLibres: 2 });
     expect((await appeler('GET', '/api/evenements/ev')).status).toBe(200);
   });
 
@@ -771,7 +771,8 @@ describe('Les réglages de la réservation', () => {
     const lu = await json(await appeler('GET', '/api/messages'));
     const avant = lu.messages as { cle: string; variables: string[]; canaux: string[] }[];
     expect(avant.map((m) => m.cle)).toEqual(['seance_confirmation', 'seance_paiement_rappel', 'seance_rappel', 'questionnaire_accuse',
-      'seance_deplacement', 'seance_annulation', 'inscription_confirmation', 'inscription_paiement_attente', 'inscription_annulation']);
+      'seance_deplacement', 'seance_annulation', 'inscription_confirmation', 'inscription_paiement_attente', 'inscription_paiement_carte',
+      'inscription_relance', 'inscription_annulation']);
     expect((lu.textes as { cle: string; canal: string }[]).some((t) => t.cle === 'seance_rappel' && t.canal === 'email')).toBe(false);
     expect(avant[0].variables).toContain('quand');
     const ecrire = (version: number, corps: string) => appeler('PUT', '/api/messages/seance_rappel', { objet: 'Rappel — {{quand}}', corps, version });
@@ -821,7 +822,7 @@ describe('Les réglages de la réservation', () => {
     const apres = (await json(await appeler('GET', '/api/messages')));
     expect(apres.miseEnPage).toMatchObject({ version: 1, valeurs: { signatureTitre: 'Accompagnement · Luminose', couleur: '#335B3E' } });
     // La mise en page n'est pas un message : elle n'est pas dans la liste.
-    expect(apres.messages).toHaveLength(9);
+    expect(apres.messages).toHaveLength(11);
     expect((apres.textes as { cle: string }[]).some((t) => t.cle === 'mise_en_page')).toBe(false);
   });
 

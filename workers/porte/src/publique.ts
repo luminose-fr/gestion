@@ -17,6 +17,7 @@ import {
   lectureCreneaux, inscriptionNewsletter, type PortePublique, type Reponse,
   inscription as schemaInscription, etatInscription as schemaEtatInscription, paiementSeance as schemaPaiementSeance,
   etatPaiementSeance as schemaEtatPaiementSeance, reponseInscription, reponseEtatInscription, reponsePaiementSeance,
+  paiementInscription as schemaPaiementInscription, reponsePaiementInscription,
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
   verificationCodePromo, reponseCodePromo,
 } from '@luminose/contrat';
@@ -127,6 +128,19 @@ export const ETAT_INSCRIPTION: RoutePublique = {
   schema: schemaEtatInscription,
   appeler: (g, envoi) => g.etatInscription(envoi),
   reponse: reponseEtatInscription,
+};
+
+/**
+ * `POST /v1/inscriptions/paiement` (03/12/2026) : payer une inscription par le
+ * lien reçu. La limite des paiements : la page le demande une fois, puis l'état.
+ */
+export const PAIEMENT_INSCRIPTION: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: false,
+  schema: schemaPaiementInscription,
+  appeler: (g, envoi) => g.paiementInscription(envoi),
+  reponse: reponsePaiementInscription,
 };
 
 /** `POST /v1/paiement-seance` (contrat §3.4). */

@@ -1,7 +1,7 @@
 /**
  * L'écran Aujourd'hui (refonte de la console, lot 3 — docs/refonte/01, §3).
  *
- * Une lecture groupée, en UN aller-retour de six instructions, chacune
+ * Une lecture groupée, en UN aller-retour de sept instructions, chacune
  * bornée : son nombre de requêtes ne dépend pas du volume (CLAUDE.md, « Pas
  * de N+1 »).
  *
@@ -20,6 +20,10 @@
  *
  * - « Rattacher la réservation » (lot 8) : une séance reçue sans fiche ; elle
  *   sort quand elle est rattachée, depuis l'écran Rattacher.
+ *
+ * - « Contacter » (03/12/2026) : une inscription à un stage restée sans
+ *   paiement au-delà du délai réglé ; elle mène au stage, où « Marquer
+ *   contactée » la fait sortir — comme un paiement, une désinscription.
  *
  * Les autres alertes entreront avec leurs écrans : une ligne qui mène à une
  * impasse apprend à ne plus lire la liste.
@@ -57,14 +61,16 @@ const FIN = `(s.debut + s.duree_min * 60000)`;
 /** Un questionnaire non relu se signale une semaine avant sa séance. */
 export const JOURS_DU_QUESTIONNAIRE = 7;
 
-export type LectureAujourdhui = { journee: Brut[]; prochaine: Brut | null; aClore: Brut[]; notes: Brut[]; aRelire: Brut[]; aRattacher: Brut[] };
+export type LectureAujourdhui = {
+  journee: Brut[]; prochaine: Brut | null; aClore: Brut[]; notes: Brut[]; aRelire: Brut[]; aRattacher: Brut[]; aContacter: Brut[];
+};
 
 /**
  * `du`–`au` : la journée affichée (le lendemain midi s'y ajoute le soir, c'est
  * l'appelant qui le décide). `maintenant` sépare le passé de l'avenir.
  */
 export const lireAujourdhui = async (db: D1Database, du: number, au: number, maintenant: number): Promise<LectureAujourdhui> => {
-  const [journee, prochaine, aClore, notes, aRelire, aRattacher] = await db.batch([
+  const [journee, prochaine, aClore, notes, aRelire, aRattacher, aContacter] = await db.batch([
     db.prepare(`
       SELECT ${SEANCE}, ${etatQuestionnaireSql('s')} AS questionnaire, ${notesEcritesSql('s')} AS notes_ecrites
       ${JOINTURES}
@@ -98,6 +104,16 @@ export const lireAujourdhui = async (db: D1Database, du: number, au: number, mai
       ${JOINTURES}
       WHERE s.client_id IS NULL AND s.statut <> 'annulee' AND s.debut >= ?1
       ORDER BY s.debut, s.id LIMIT ${LIGNES_PAR_SORTE}`).bind(maintenant - JOURS_DES_SEANCES_PREVUES * 86_400_000),
+    // Une inscription « À contacter » : retenue, sans paiement, d'un stage à venir.
+    db.prepare(`
+      SELECT i.id, e.id AS evenement_id, e.nom AS evenement, e.debut, a.created_at AS depuis,
+        COALESCE(c.prenom, json_extract(i.identite_recue, '$.prenom')) AS personne_prenom,
+        COALESCE(c.nom, json_extract(i.identite_recue, '$.nom')) AS personne_nom
+      FROM alertes a JOIN inscriptions i ON i.id = a.objet_id JOIN evenements e ON e.id = i.evenement_id
+        LEFT JOIN clients c ON c.id = i.client_id
+      WHERE a.sorte = 'a_contacter' AND a.objet_type = 'inscription' AND a.resolue_le IS NULL
+        AND i.statut = 'retenue' AND e.deleted_at IS NULL AND e.debut > ?1
+      ORDER BY e.debut, i.id LIMIT ${LIGNES_PAR_SORTE}`).bind(maintenant),
   ]);
   return {
     journee: journee.results as Brut[],
@@ -106,6 +122,7 @@ export const lireAujourdhui = async (db: D1Database, du: number, au: number, mai
     notes: notes.results as Brut[],
     aRelire: aRelire.results as Brut[],
     aRattacher: aRattacher.results as Brut[],
+    aContacter: aContacter.results as Brut[],
   };
 };
 

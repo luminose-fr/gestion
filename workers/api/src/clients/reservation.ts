@@ -21,6 +21,10 @@ export const REGLAGES_CONNUS = [
   'rappel_paiement_avant_h',
   // Le paiement en ligne (§14.6.6) : la borne des inscriptions du site, l'alerte d'un paiement reçu.
   'commandes_inscription_max_jour', 'alerte_paiement',
+  // Une inscription vaut sans paiement (03/12/2026) : le rappel, « À contacter », la borne
+  // des inscriptions non payées venues du site sur un même stage.
+  'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
+  'retenues_site_max_evenement',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

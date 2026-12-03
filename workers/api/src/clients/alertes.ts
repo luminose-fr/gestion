@@ -23,7 +23,9 @@ export type SorteAlerte =
   /** Un paiement abouti après que la place a été rendue (0014). */
   | 'paiement_tardif'
   /** Un montant, une devise ou un environnement qui ne sont pas ceux de la tentative (0014). */
-  | 'paiement_ecart';
+  | 'paiement_ecart'
+  /** Une inscription restée sans paiement au-delà du délai réglé : Florent la contacte (0016). */
+  | 'a_contacter';
 
 export type ObjetAlerte = { sorte: SorteAlerte; objetType: string; objetId: string };
 

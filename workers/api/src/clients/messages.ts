@@ -46,7 +46,7 @@ export const CHAMPS = {
 export type Champ = keyof typeof CHAMPS;
 
 const RDV: Champ[] = ['prenom', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
-const STAGE: Champ[] = ['prenom', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'coordonnees_bancaires', 'mon_telephone'];
+const STAGE: Champ[] = ['prenom', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'lien_paiement', 'coordonnees_bancaires', 'mon_telephone'];
 
 /**
  * Les messages, dans l'ordre où ils arrivent dans une relation. Volontairement
@@ -91,7 +91,17 @@ export const MESSAGES = [
   },
   {
     cle: 'inscription_paiement_attente', groupe: 'stage', libelle: 'Paiement en attente', canaux: ['email'],
-    quand: 'inscription par virement : les coordonnées bancaires, la place retenue',
+    quand: 'inscription par virement : les coordonnées bancaires, et le lien pour payer par carte',
+    variables: STAGE,
+  },
+  {
+    cle: 'inscription_paiement_carte', groupe: 'stage', libelle: 'Paiement par carte non abouti', canaux: ['email'],
+    quand: 'paiement par carte commencé sur le site et non abouti : le lien de paiement, et les coordonnées bancaires',
+    variables: STAGE,
+  },
+  {
+    cle: 'inscription_relance', groupe: 'stage', libelle: 'Rappel de paiement', canaux: ['email'],
+    quand: 'inscription toujours pas payée, au délai réglé dans Règles',
     variables: STAGE,
   },
   {

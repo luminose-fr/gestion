@@ -36,9 +36,8 @@ const JOUR = 24 * 3_600_000;
 /** Un lien de paiement vaut deux mois : il se recalcule à chaque message qui le porte. */
 export const DUREE_LIEN_PAIEMENT_MS = 60 * JOUR;
 /**
- * Le délai de grâce d'une retenue par carte : la personne qui a validé son
- * paiement à la dernière minute ne perd pas sa place pour le temps que met
- * Stripe à l'annoncer. La tâche qui rend les places attend autant.
+ * Le délai de grâce d'un paiement par carte commencé : le temps que Stancer
+ * l'annonce, avant que la personne reçoive l'e-mail d'un paiement non abouti.
  */
 export const GRACE_RETENUE_MS = 10 * 60_000;
 
@@ -57,6 +56,24 @@ export const lienDePaiement = async (
   const page = env.PAGE_PAIEMENT?.trim();
   if (!page || !/^https?:\/\//.test(page) || !secretDesPortes(env)) return null;
   const jeton = await signerJeton(env, { usage: 'paiement', objet: seanceId, echeance: maintenant + DUREE_LIEN_PAIEMENT_MS, version: liensVersion });
+  return `${page.replace(/#.*$/, '')}#paiement=${jeton}`;
+};
+
+/**
+ * Le lien de paiement d'une inscription à un stage (03/12/2026) :
+ * `<PAGE_INSCRIPTION>#paiement=<jeton>`, ou `null` si cet environnement n'en
+ * fabrique pas. Le jeton (usage `paiement_inscription`) n'ouvre que le
+ * paiement de cette inscription, à cette version de ses liens ; il vaut deux
+ * mois, et pas au-delà du début du stage.
+ */
+export const lienDePaiementInscription = async (
+  env: Pick<Env, 'PAGE_INSCRIPTION' | 'PORTES_SECRET'>, inscriptionId: string, liensVersion: number, debut: number, maintenant: number,
+): Promise<string | null> => {
+  const page = env.PAGE_INSCRIPTION?.trim();
+  if (!page || !/^https?:\/\//.test(page) || !secretDesPortes(env)) return null;
+  const echeance = Math.min(maintenant + DUREE_LIEN_PAIEMENT_MS, debut);
+  if (echeance <= maintenant) return null;
+  const jeton = await signerJeton(env, { usage: 'paiement_inscription', objet: inscriptionId, echeance, version: liensVersion });
   return `${page.replace(/#.*$/, '')}#paiement=${jeton}`;
 };
 
@@ -108,11 +125,11 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
   }
   if (t.inscription_id) {
     instructions.push(
-      // La place tient tant que la retenue n'est pas rendue, délai de grâce compris.
+      // Une retenue ne s'échoit plus (03/12/2026) : tant que Florent ne l'a pas
+      // désinscrite, l'inscription retenue passe payée.
       db.prepare(`
         UPDATE inscriptions SET statut = 'payee', updated_at = ?2
-        WHERE id = ?1 AND statut = 'retenue' AND (mode_paiement = 'virement' OR retenue_jusqua > ?2 - ${GRACE_RETENUE_MS})
-          AND ${passe}`).bind(t.inscription_id, maintenant),
+        WHERE id = ?1 AND statut = 'retenue' AND ${passe}`).bind(t.inscription_id, maintenant),
       inscrireMessageInscription(db, 'inscription_confirmation', t.inscription_id, maintenant,
         `${passe} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut IN ('payee', 'confirmee'))`),
       ouvrirAlerte(db, { sorte: 'paiement_tardif', objetType: 'paiement', objetId: t.id }, maintenant,
