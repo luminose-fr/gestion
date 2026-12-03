@@ -3999,8 +3999,10 @@ d'un client sans adresse de facturation** (vu en recette le 02/12/2026) : un cli
 (`<PAGE_PAIEMENT>#paiement=<jeton>`) et celle où l'on revient de Stancer ; `PAGE_INSCRIPTION`,
 celle où l'on revient après avoir payé un stage. Jeton d'usage
 `paiement` (§14.5), objet la séance, version `liens_version` — révoquer les liens d'une séance
-révoque aussi celui-ci. Absente, aucun lien ne se fabrique. En recette, la page d'essai : le site de
-recette est inerte et bloque Stancer.
+révoque aussi celui-ci. Absente, aucun lien ne se fabrique. En recette, les pages du site de recette
+(`recette.luminose.fr/payer-seance.html`, `…/respiration-holotropique/inscription-etape-2.html`) :
+depuis le 03/12/2026, il affiche la page de paiement de Stancer (en cadre), et la clé de
+test de la recette n'y débite rien.
 
 **Tout passe par Stancer, en direct** (v3.13, 02/12/2026 — Florent : « Stancer est moins cher,
 et ça m'intéresse de tout regrouper »). Jusque-là, Make créait et relisait les paiements de

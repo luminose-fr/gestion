@@ -220,7 +220,7 @@ export type Env = {
   /**
    * La page de paiement d'une séance (SPEC §14.6.6) : celle du lien
    * (`<PAGE_PAIEMENT>#paiement=<jeton>`), et celle où Stancer ramène la
-   * personne. En recette, la page d'essai ; en production, celle du site.
+   * personne. En recette comme en production, celle du site.
    * ABSENTE : aucun lien de paiement ne se fabrique — le bouton de la séance
    * le dit, et `{{lien_paiement}}` reste vide.
    */
@@ -229,7 +229,7 @@ export type Env = {
   /**
    * La page d'inscription à un stage, où Stancer ramène la personne après le
    * paiement (`<PAGE_INSCRIPTION>?retour=stancer#inscription=<référence>`). En
-   * recette, la page d'essai ; en production, l'étape 2 du site. ABSENTE :
+   * recette comme en production, l'étape 2 du site. ABSENTE :
    * s'inscrire à un stage payant est une panne pour la page.
    */
   PAGE_INSCRIPTION?: string;

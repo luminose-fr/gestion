@@ -56,7 +56,7 @@ describe('NORMATIF — la recette', () => {
     expect(r.routes).toEqual(['gestion-recette.luminose.fr/api/*', 'gestion-recette.luminose.fr/auth/*']);
     expect(r.crons).toEqual([DECLENCHEURS.passage]);
     expect(r.workersDev).toBe(false);
-    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr', PAGE_PAIEMENT: 'https://essai-recette.luminose.fr/', PAGE_INSCRIPTION: 'https://essai-recette.luminose.fr/' });
+    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr', PAGE_PAIEMENT: 'https://recette.luminose.fr/payer-seance.html', PAGE_INSCRIPTION: 'https://recette.luminose.fr/respiration-holotropique/inscription-etape-2.html' });
   });
 
   it('a ses deux bases, chacune avec ses migrations ; pas de R2, et Workers AI pour le résumé des séances (§16)', () => {
