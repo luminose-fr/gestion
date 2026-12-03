@@ -123,7 +123,14 @@ const vide = (): Rapport => Object.fromEntries(Object.keys(RUBRIQUES).map((r) =>
  * saisir. Lève `SchemaInvalide` (lire.ts) ou `Chevauchement` : dans les deux
  * cas, rien n'est rendu, donc rien ne peut être écrit.
  */
-export const transformer = (exp: Export, maintenant: number): Transformation => {
+/**
+ * Le découpage prénom / nom que Florent a corrigé à la main (03/12/2026), par
+ * identifiant de fiche : il passe avant la règle du premier mot. Il vit dans le
+ * dossier privé (`noms.json`), jamais dans le dépôt : ce sont de vrais noms.
+ */
+export type NomsCorriges = Record<string, { prenom: string; nom: string }>;
+
+export const transformer = (exp: Export, maintenant: number, noms: NomsCorriges = {}): Transformation => {
   const rapport = vide();
   rapport.proprietesEnPlus.push(...verifierSchemas(exp).enPlus);
 
@@ -172,9 +179,10 @@ export const transformer = (exp: Export, maintenant: number): Transformation => 
   for (const p of pages('clients')) {
     const nomComplet = ((lc(p, 'Nom') as string) ?? '').trim();
     const mots = nomComplet.split(/\s+/).filter(Boolean);
-    if (mots.length >= 3) rapport.nomsTroisMots.push(p.id);
-    const prenom = mots[0] ?? '';
-    const nom = mots.slice(1).join(' ');
+    const corrige = noms[p.id];
+    if (mots.length >= 3 && !corrige) rapport.nomsTroisMots.push(p.id);
+    const prenom = corrige ? corrige.prenom.trim() : mots[0] ?? '';
+    const nom = corrige ? corrige.nom.trim() : mots.slice(1).join(' ');
     const email = lc(p, 'Email') as string | null;
     if (!email) rapport.sansAdresse.push(p.id);
     else if (!ADRESSE.test(normaliserEmail(email))) rapport.adressesInvalides.push(p.id);

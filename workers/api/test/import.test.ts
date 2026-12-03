@@ -17,7 +17,7 @@ import { comparer } from '../import/verifier';
 import { dossierPrive, cheminPrive, DossierRefuse } from '../import/prive';
 import { exporter, API } from '../import/notion';
 import { appliquer, argsLocaux, wranglerLocal, lireBase, type Executer } from '../import/appliquer';
-import { lireArguments, preparer } from '../import/outil';
+import { lireArguments, preparer, lireNoms } from '../import/outil';
 import { TYPES } from '../import/correspondance';
 
 const RACINE = resolve(import.meta.dirname, '..', '..', '..');
@@ -47,6 +47,19 @@ describe('Transformer — les clients', () => {
     expect(ligne(t, 'clients', 'c-emilie')).toMatchObject({ prenom: 'Émilie', nom: 'Martin', nom_recherche: 'emilie martin' });
     expect(ligne(t, 'clients', 'c-trois')).toMatchObject({ prenom: 'Marie', nom: 'Claire Dupont' });
     expect(t.rapport.nomsTroisMots).toEqual(['c-trois']);
+  });
+
+  it('un découpage corrigé à la main (noms.json) passe avant le premier mot, et la fiche ne se liste plus', () => {
+    const t = transformer(exportFictif(), MAINTENANT, { 'c-trois': { prenom: 'Marie Claire', nom: 'Dupont' } });
+    expect(ligne(t, 'clients', 'c-trois')).toMatchObject({ prenom: 'Marie Claire', nom: 'Dupont', nom_recherche: 'marie claire dupont' });
+    expect(t.rapport.nomsTroisMots).toEqual([]);
+  });
+
+  it('noms.json mal formé : l’outil s’arrête ; absent : aucun découpage corrigé', () => {
+    const d = dossierPrive(join(temporaire(), 'noms'));
+    expect(lireNoms(d)).toEqual({});
+    writeFileSync(cheminPrive(d, 'noms.json'), JSON.stringify({ 'c-trois': { prenom: '', nom: 'Dupont' } }));
+    expect(() => lireNoms(d)).toThrow(/prénom et un nom/);
   });
 
   it('la clé par packages/pratique ; deux fiches de même clé : listées ensemble', () => {

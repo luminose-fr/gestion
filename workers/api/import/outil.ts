@@ -17,7 +17,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { cheminPrive, dossierPrive, DOSSIER_PAR_DEFAUT } from './prive.ts';
 import { exporter } from './notion.ts';
-import { transformer, rapportEnTexte, type Transformation } from './transformer.ts';
+import { transformer, rapportEnTexte, type Transformation, type NomsCorriges } from './transformer.ts';
 import { enSql, disparues, lignesImportees } from './ecrire.ts';
 import { appliquer, lireBase, argsLocaux, environnementSansReseau } from './appliquer.ts';
 import { comparer, ecartsEnTexte } from './verifier.ts';
@@ -41,10 +41,23 @@ export const lireArguments = (args: string[]): { commande: Commande; dossier: st
 
 const lireExport = (dossier: string): Export => JSON.parse(readFileSync(cheminPrive(dossier, 'export.json'), 'utf8'));
 
+/** Les noms découpés à la main (`noms.json` du dossier privé), s'il y en a. Un fichier mal formé arrête tout. */
+export const lireNoms = (dossier: string): NomsCorriges => {
+  const chemin = cheminPrive(dossier, 'noms.json');
+  if (!existsSync(chemin)) return {};
+  const noms = JSON.parse(readFileSync(chemin, 'utf8')) as NomsCorriges;
+  for (const [id, n] of Object.entries(noms)) {
+    if (typeof n?.prenom !== 'string' || !n.prenom.trim() || typeof n.nom !== 'string') {
+      throw new Error(`noms.json : la ligne ${id} doit porter un prénom et un nom.`);
+    }
+  }
+  return noms;
+};
+
 /** Prépare l'import : le SQL et le rapport, dans le dossier privé. Rend la transformation. */
 export const preparer = (dossier: string, maintenant: number): Transformation => {
   const exp = lireExport(dossier);
-  const t = transformer(exp, maintenant);
+  const t = transformer(exp, maintenant, lireNoms(dossier));
   const precedentes = cheminPrive(dossier, 'importees.json');
   if (existsSync(precedentes)) t.rapport.disparues.push(...disparues(JSON.parse(readFileSync(precedentes, 'utf8')), t));
   writeFileSync(cheminPrive(dossier, 'import.sql'), enSql(t), { mode: 0o600 });
@@ -84,7 +97,7 @@ const principal = async (args: string[]) => {
     }
     case 'verifier': {
       const exp = lireExport(dossier);
-      const t = transformer(exp, Date.now());
+      const t = transformer(exp, Date.now(), lireNoms(dossier));
       const ecarts = comparer(t, exp, lireBase(dossier), Date.now());
       console.log(ecartsEnTexte(ecarts));
       if (ecarts.length) process.exitCode = 1;

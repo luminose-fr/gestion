@@ -5860,7 +5860,7 @@ l'identifiant de sa page Notion (§14.9).
 
 | Notion | Gestion |
 | :--- | :--- |
-| Nom | `prenom` (premier mot) et `nom` (le reste) — les fiches de trois mots ou plus sont listées pour vérification |
+| Nom | `prenom` (premier mot) et `nom` (le reste) — les fiches de trois mots ou plus sont listées pour vérification ; le découpage que Florent corrige à la main (`noms.json` du dossier privé, par identifiant de page, jamais dans le dépôt — 03/12/2026) passe avant, et la fiche ne se liste plus |
 | Genre, Date de naissance, Email, Phone, Profession | `clients` (`civilite`, `date_naissance`, `email`, `telephone`, `profession`) |
 | Adresse, Code postal, Ville, Pays | `clients` (« France - FR » → `FR`) |
 | Origine, Google Ads Keyword | `clients.origine`, `clients.mot_cle_google_ads` |
