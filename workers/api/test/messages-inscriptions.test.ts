@@ -9,6 +9,7 @@ import { MAINTENANT, HEURE } from './helpers/clients';
 import { releverLesOrdres } from '../src/clients/ordres';
 import { encaisserInscription, changerStatutInscription } from '../src/clients/evenements';
 import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits, dates } from '../src/clients/messages-inscriptions';
+import { lireAujourdhui } from '../src/clients/aujourdhui';
 
 let env: any;
 let base: any;
@@ -41,14 +42,50 @@ describe('les messages d’une inscription', () => {
     expect(dates(DEBUT, DEBUT + HEURE)).toBe('samedi 5 juin');
   });
 
+  it('garde-fou du 06/12 : sans IBAN, « Paiement en attente » ne part pas, attend dans « À traiter », puis part quand l’IBAN est saisi', async () => {
+    await inscrireMessageInscription(base, 'inscription_paiement_attente', 'i1', MAINTENANT).run();
+    await inscrireMessageInscription(base, 'inscription_annulation', 'i1', MAINTENANT).run();
+    await releverLesOrdres(env, MAINTENANT);
+    // Le message du virement est tenu à l'écart ; les autres passent (ici, l'annulation s'annule d'elle-même).
+    expect(remis).toHaveLength(0);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE modele_cle = 'inscription_paiement_attente'"))
+      .toEqual([{ etat: 'prevu', motif: 'coordonnees_bancaires_absentes' }]);
+    const vu = await lireAujourdhui(base, MAINTENANT, MAINTENANT + 24 * HEURE, MAINTENANT);
+    expect(vu.virementsEnAttente.map((v) => [v.id, v.evenement])).toEqual([['i1', 'Stage de printemps']]);
+
+    executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+      VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"iban":"FR76 3000 6000 0112 3456 7890 189","bic":"AGRIFRPP"}', 0, 0)`);
+    await releverLesOrdres(env, MAINTENANT + HEURE);
+    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Votre place est gardée : Stage de printemps']);
+    const apres = await lireAujourdhui(base, MAINTENANT, MAINTENANT + 24 * HEURE, MAINTENANT + HEURE);
+    expect(apres.virementsEnAttente).toEqual([]);
+  });
+
+  it('sans IBAN, les autres messages partent, sans la ligne du virement', async () => {
+    executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+      VALUES ('t-relance', 'inscription_relance', 'email', 'commun', 9, 'Rappel', 'Bonjour {{prenom}},
+
+{{faits}}
+
+Par virement : {{coordonnees_bancaires}}
+À bientôt.', 0, 0)`);
+    await inscrireMessageInscription(base, 'inscription_relance', 'i1', MAINTENANT).run();
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis).toHaveLength(1);
+    expect(remis[0].texte).not.toMatch(/virement/i);
+    expect(remis[0].texte).toContain('Évènement : Stage de printemps\nDate : Du samedi 5 au dimanche 6 juin\nLieu : Toulouse\nReste à payer : 240 €');
+  });
+
   it('recette 4 — par virement : « Paiement en attente » avec les coordonnées ; puis la confirmation au rapprochement du paiement', async () => {
     executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
-      VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"coordonneesBancaires":"IBAN FR76 0000 · BIC TEST"}', 0, 0)`);
+      VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"iban":"FR76 3000 6000 0112 3456 7890 189","bic":"AGRIFRPP"}', 0, 0)`);
     await inscrireMessageInscription(base, 'inscription_paiement_attente', 'i1', MAINTENANT).run();
     await releverLesOrdres(env, MAINTENANT);
     expect(remis).toHaveLength(1);
     expect(remis[0].objet).toBe('[Recette] Votre place est gardée : Stage de printemps');
-    expect(remis[0].texte).toContain('Coordonnées bancaires : IBAN FR76 0000 · BIC TEST');
+    // La ligne des coordonnées devient l'encadré du virement (06/12/2026) : IBAN, BIC, objet.
+    expect(remis[0].texte).toContain('Par virement\nIBAN : FR76 3000 6000 0112 3456 7890 189\nBIC : AGRIFRPP\nObjet du virement : ');
+    expect(remis[0].html).toMatch(/IBAN <span[^>]*>FR76 3000 6000 0112 3456 7890 189<\/span>/);
     expect(remis[0].texte).toContain('virement de 240 €');
     expect(await encaisserInscription(base, 'i1', 'virement', MAINTENANT + HEURE)).toBe(true);
     await releverLesOrdres(env, MAINTENANT + HEURE);

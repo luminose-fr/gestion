@@ -7,7 +7,7 @@
  * moment, et ne se range nulle part.
  */
 import { messageEmail, messageSms, type MessageEmail, type MessageSms, type SorteOrdre } from '@luminose/contrat';
-import { composerCourriel, composerSms, lireMiseEnPage, telephoneInternational } from '@luminose/pratique';
+import { composerCourriel, composerSms, coordonneesBancaires, familleDuMessage, lireMiseEnPage, telephoneInternational } from '@luminose/pratique';
 import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
@@ -15,7 +15,7 @@ import { ouvrirAlerte, alerteBorne } from './alertes';
 import { lireIdentite, destinataireDepuis, CIBLE_DU_QUESTIONNAIRE } from './sensible';
 import { messageDeSeance, type Canal } from './messages-seances';
 import { messageDInscription } from './messages-inscriptions';
-import { CLE_INFOS, CLE_MISE_EN_PAGE, lireTexteInstruction, resoudreTexte } from './messages';
+import { CLE_INFOS, CLE_MISE_EN_PAGE, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES, lireTexteInstruction, resoudreTexte } from './messages';
 import { inscrireAlerteEchec } from './notifications';
 
 export type NouvelOrdre = {
@@ -89,6 +89,18 @@ export const configurationDesRemises = (env: Env, canal: Canal = 'email'): Confi
   return ADRESSE_UNIQUE.test(detournement) ? { webhook, secret, detournement } : 'detournement_absent';
 };
 
+/**
+ * Vrai quand la mise en page en service n'a pas de coordonnées bancaires : ni
+ * IBAN, ni l'ancienne ligne unique. Le gabarit relit la même chose en
+ * TypeScript (`lireMiseEnPage`) ; ce fragment ne sert qu'à trier la file.
+ */
+const SANS_COORDONNEES = `NOT EXISTS (
+  SELECT 1 FROM (
+    SELECT corps FROM messages_modeles
+    WHERE cle = '${CLE_MISE_EN_PAGE}' AND canal = 'email' AND cible = 'commun' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1
+  ) p WHERE json_valid(p.corps)
+    AND COALESCE(NULLIF(trim(json_extract(p.corps, '$.iban')), ''), NULLIF(trim(json_extract(p.corps, '$.coordonneesBancaires')), '')) IS NOT NULL)`;
+
 /** Au-delà, une confirmation par SMS n'a plus de sens : la personne a déjà eu l'e-mail. */
 const PEREMPTION_CONFIRMATION_SMS_MS = JOUR;
 
@@ -150,15 +162,22 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
   if (!actifs.length) return { ...bilan, attente: configurations.email as RaisonAttente };
   const db = baseClients(env);
 
-  const [reglages, dus] = await db.batch([
+  // Le message du virement, sans coordonnées bancaires, attend (garde-fou du 06/12/2026) :
+  // marqué pour « À traiter », et tenu hors de la lecture, pour qu'une file de ces messages
+  // en attente ne prenne pas la place des autres.
+  const [, reglages, dus] = await db.batch([
+    db.prepare(`
+      UPDATE ordres SET motif = ?3, updated_at = ?1
+      WHERE ${SANS_COORDONNEES} AND sorte = 'message.email' AND modele_cle = ?2 AND etat = 'prevu' AND prevu_le <= ?1 AND motif IS NOT ?3`)
+      .bind(maintenant, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES),
     db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('ordre_tentatives_max')"),
     db.prepare(`
       SELECT id, sorte, modele_cle, objet_type, objet_id, cle_unicite, etat, tentatives, prevu_le FROM ordres
       WHERE sorte IN (SELECT value FROM json_each(?3)) AND (
-        (etat = 'prevu' AND prevu_le <= ?1)
+        (etat = 'prevu' AND prevu_le <= ?1 AND NOT (modele_cle IS ?4 AND ${SANS_COORDONNEES}))
         OR (etat = 'confie_a_make' AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
       )
-      ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite, JSON.stringify(actifs.map((c) => CANAUX[c].sorte))),
+      ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite, JSON.stringify(actifs.map((c) => CANAUX[c].sorte)), MESSAGE_DU_VIREMENT),
   ]);
   const tentativesMax = Number((reglages.results as { valeur: number }[])[0]?.valeur ?? 5);
 
@@ -232,8 +251,17 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       if (o.etat === 'prevu') bilan.annules += 1; else bilan.enEchec += 1;
       continue;
     }
+    // Garde-fou du 06/12/2026 : « Votre place est gardée, le temps de votre virement »
+    // sans coordonnées bancaires laisserait la personne sans moyen de payer. Il ne part
+    // pas ; il attend, et « À traiter » dit pourquoi (motif lu par `lireAujourdhui`).
+    // Saisies dans Réglages, il part au passage suivant.
+    if (canal === 'email' && o.modele_cle === MESSAGE_DU_VIREMENT && !miseEnPage.iban) {
+      await db.prepare(`UPDATE ordres SET motif = ?2, updated_at = ?3 WHERE id = ?1 AND etat = 'prevu' AND motif IS NOT ?2`)
+        .bind(o.id, MOTIF_SANS_COORDONNEES, maintenant).run();
+      continue;
+    }
     const nom = `${vu.destinataire.prenom} ${vu.destinataire.nom}`.trim();
-    const tout = { coordonnees_bancaires: miseEnPage.coordonneesBancaires, mon_telephone: miseEnPage.telephone, prenom: vu.destinataire.prenom, ...valeurs };
+    const tout = { coordonnees_bancaires: coordonneesBancaires(miseEnPage), mon_telephone: miseEnPage.telephone, prenom: vu.destinataire.prenom, ...valeurs };
     let message: MessageEmail | MessageSms | null = null;
     if (canal === 'sms') {
       const texte = composerSms(modele!.corps, tout, miseEnPage.finSms);
@@ -244,7 +272,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       };
       message = messageSms.safeParse(sms).success ? sms : null;
     } else {
-      const compose = modele ? composer(modele, tout, miseEnPage) : null;
+      const compose = modele ? composer(modele, tout, miseEnPage, familleDuMessage(o.modele_cle)) : null;
       const email: MessageEmail | null = compose && compose.objet ? {
         ordre: o.id,
         type: 'message.email',

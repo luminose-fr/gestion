@@ -1,0 +1,12 @@
+Objet : [Recette] Nouvelle réservation : Séance individuelle, mar. 15 déc. à 14 h
+Notification : [Recette] Nouvelle réservation : Séance individuelle, mar. 15 déc. à 14 h — Camille Martin vient de réserver sur le site.
+
+Nouvelle réservation
+
+Camille Martin vient de réserver sur le site.
+
+Personne : Camille Martin
+Pour : Séance individuelle, mardi 15 décembre à 14 h, sur place
+À faire : À rattacher à une fiche, ou en créer une
+
+Ouvrir la séance : https://gestion-recette.luminose.fr/#agenda/seance-essai

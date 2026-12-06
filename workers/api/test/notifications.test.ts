@@ -50,19 +50,29 @@ describe('une réservation du site prévient Florent', () => {
     const notif = appels.filter((a) => a.url === WEBHOOK);
     expect(notif).toHaveLength(1);
     expect((notif[0].init.headers as Record<string, string>)[EN_TETE_SECRET_MAKE]).toBe('secret-make-de-test');
+    // L'objet porte l'essentiel ; la phrase, qui ; le HTML, le gabarit des alertes (06/12/2026).
     expect(notif[0].corps).toEqual({
       ordre: o.id, type: 'notification.florent',
-      titre: '[Recette] Nouvelle réservation',
-      texte: 'Émilie Martin a réservé : Séance, lundi 11 janvier à 9 h 30.',
+      titre: '[Recette] Nouvelle réservation : Séance, lun. 11 janv. à 9 h 30',
+      texte: 'Émilie Martin vient de réserver sur le site.',
+      html: expect.stringContaining('Luminose · console'),
       canaux: { email: true, iphone: true },
     });
+    const html = notif[0].corps.html as string;
+    expect(html).toContain('>Nouvelle réservation</h1>');
+    expect(html).toContain('>Émilie Martin</td>');
+    // Le bouton ouvre la séance, pas l'accueil de la console.
+    expect(html).toContain(`href="https://gestion-recette.luminose.fr/#agenda/${o.objet_id}"`);
+    expect(html).toContain('>Ouvrir la séance</a>');
   });
 
   it('en production, le titre ne porte pas la marque de la recette', async () => {
     env.ENVIRONNEMENT = 'production';
     const { suite } = await reserver(env, reservation(), MAINTENANT);
     await suite();
-    expect(appels.find((a) => a.url === WEBHOOK)?.corps.titre).toBe('Nouvelle réservation');
+    const corps = appels.find((a) => a.url === WEBHOOK)?.corps;
+    expect(corps.titre).toBe('Nouvelle réservation : Séance, lun. 11 janv. à 9 h 30');
+    expect(corps.html).toContain('href="https://gestion.luminose.fr/#agenda/');
   });
 
   it('sans webhook : l’ordre est inscrit, rien n’est appelé, la réservation passe', async () => {
@@ -147,11 +157,16 @@ describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => 
     await questionnaire(env, envoiComplet(), MAINTENANT);
     await releverLesNotifications(env, MAINTENANT);
     const corps = appels.find((a) => a.url === WEBHOOK)!.corps;
-    expect(corps.titre).toBe('[Recette] Questionnaire reçu');
-    expect(corps.texte).toBe('Émilie Martin a envoyé son questionnaire de santé. Il est à relire dans la console.');
+    expect(corps.titre).toBe('[Recette] Questionnaire de santé reçu : Émilie Martin');
+    expect(corps.texte).toMatch(/^Émilie Martin vient de l’envoyer\. Il est à relire/);
+    expect(corps.html).toContain('Aucune réponse de santé n’est écrite dans cet e-mail.');
+    expect(corps.html).toMatch(/href="https:\/\/gestion-recette\.luminose\.fr\/#clients\/questionnaire\/[^"]+"[^>]*>Ouvrir le questionnaire/);
     // Ni réponse, ni information libre, ni date de naissance.
     const envoi = envoiComplet() as any;
-    for (const r of envoi.reponses ?? []) expect(JSON.stringify(corps)).not.toContain(String(r.reponse));
+    // Ce qu'on lit : l'objet, la phrase, le texte de l'e-mail (sans ses balises ni ses styles).
+    const lu = `${corps.titre} ${corps.texte} ${String(corps.html).replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ')}`;
+    const mot = (t: string) => new RegExp(`(^|[^\\p{L}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu');
+    for (const r of envoi.reponses ?? []) expect(lu).not.toMatch(mot(String(r.reponse)));
   });
 
   it('un message en échec : l’alerte, quel message, pour qui', async () => {
@@ -167,7 +182,9 @@ describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => 
     await releverLesOrdres(env, MAINTENANT + 16 * MINUTE);
     await releverLesNotifications(env, MAINTENANT + 16 * MINUTE);
     const alerte = appels.find((a) => a.url === WEBHOOK)!.corps;
-    expect(alerte.titre).toBe('[Recette] Un message n’est pas parti');
-    expect(alerte.texte).toBe('L’e-mail de confirmation pour Zoé Essai n’a pas pu partir. Voir « À traiter » dans la console.');
+    expect(alerte.titre).toBe('[Recette] Message non parti : Confirmation, Zoé Essai');
+    expect(alerte.texte).toBe('L’e-mail « Confirmation » pour Zoé Essai n’a pas pu partir.');
+    expect(alerte.html).toContain('Make n’a jamais confirmé l’envoi');
+    expect(alerte.html).toContain('#agenda/s1"');
   });
 });

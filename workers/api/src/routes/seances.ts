@@ -198,6 +198,11 @@ seances.get('/aujourdhui', async (c) => {
       inscriptionId: i.id, evenementId: i.evenement_id, evenement: i.evenement, debut: iso(i.debut as number),
       personne: { prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
     })),
+    // Les messages du virement retenus faute de coordonnées bancaires (06/12/2026).
+    virementsEnAttente: lu.virementsEnAttente.map((i) => ({
+      inscriptionId: i.id, evenementId: i.evenement_id, evenement: i.evenement, debut: iso(i.debut as number),
+      personne: { prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
+    })),
   });
 });
 

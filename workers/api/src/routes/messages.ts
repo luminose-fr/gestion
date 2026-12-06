@@ -5,6 +5,7 @@
  * changer l'état d'un message pour un type ; relire les versions.
  */
 import { z } from 'zod';
+import { ibanValide, bicValide } from '@luminose/pratique';
 import { baseClients } from '../clients/base';
 import {
   CIBLE, CLES_MESSAGES, changerEtat, ecrireMessage, ecrireMiseEnPage, lireMessages, lireVersions, messageDe,
@@ -63,9 +64,13 @@ const MiseEnPage = z.strictObject({
     mention: z.string().trim().max(300),
     lienTexte: z.string().trim().max(120),
     lienAdresse: z.union([z.literal(''), z.string().trim().max(300).regex(/^https:\/\/[^\s"'<>]+$/, 'L’adresse du lien commence par https://.')]),
+    email: z.union([z.literal(''), z.string().trim().max(200).regex(/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/, 'L’adresse e-mail du pied n’est pas lisible.')]),
     finSms: z.string().trim().max(120),
     telephone: z.string().trim().max(40),
-    coordonneesBancaires: z.string().trim().max(300),
+    // L'IBAN et le BIC, séparés depuis le 06/12/2026 : vérifiés ici, parce qu'une faute
+    // de frappe enverrait l'argent d'une personne nulle part.
+    iban: z.union([z.literal(''), z.string().trim().max(60).refine(ibanValide, 'Cet IBAN n’est pas valide : vérifiez-le, un signe à la fois.')]),
+    bic: z.union([z.literal(''), z.string().trim().max(20).refine(bicValide, 'Le BIC s’écrit en 8 ou 11 signes.')]),
   }),
   version: z.number().int().min(0),
 });

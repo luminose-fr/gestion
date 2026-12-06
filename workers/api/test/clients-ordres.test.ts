@@ -79,7 +79,8 @@ describe('remettre : le message composé au départ, et détourné hors producti
       ordre: id, type: 'message.email',
       destinataire: { nom: 'Zoé Essai', email: DETOURNEMENT },
       objet: "[Recette] Accusé d'essai pour Zoé",
-      texte: "Texte d'essai — accusé de réception, Zoé.\n\nSecond paragraphe <d'essai>.",
+      // Le texte, à plat, puis le pied : qui écrit, et pourquoi on reçoit ce message.
+      texte: expect.stringMatching(/^Texte d'essai — accusé de réception, Zoé\.\n\nSecond paragraphe <d'essai>\.\n\n—\nFlorent Jaouali\n[\s\S]*parce que vous avez pris rendez-vous\.$/),
       html: expect.stringContaining('<!DOCTYPE html>'),
       pieces: [],
     });
@@ -109,7 +110,7 @@ describe('remettre : le message composé au départ, et détourné hors producti
     await unOrdre();
     await relever();
     expect(appels[0].corps.html).toContain('Titre réglé');
-    expect(appels[0].corps.html).toContain('border-top:4px solid #335B3E');
+    expect(appels[0].corps.html).toMatch(/font-style:italic;[^"]*color:#335B3E">Florent</);
   });
 
   it('une valeur insérée est échappée dans le HTML', () => {

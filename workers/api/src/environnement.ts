@@ -17,6 +17,15 @@ const ORIGINES: Record<Exclude<NomEnvironnement, 'local'>, string> = {
   recette: 'https://gestion-recette.luminose.fr',
 };
 
+/**
+ * L'adresse de la console, pour un lien qui sort d'elle (le bouton d'une
+ * alerte, la description d'un rendez-vous). En local, le serveur de Vite.
+ */
+export const origineConsole = (env: Pick<Env, 'ENVIRONNEMENT'>): string => {
+  const nom = nomEnvironnement(env);
+  return nom === 'local' ? 'http://localhost:7860' : ORIGINES[nom];
+};
+
 /** La production est la cible par défaut : un Worker sans déclaration en est une. */
 export const nomEnvironnement = (env: Pick<Env, 'ENVIRONNEMENT'>): NomEnvironnement =>
   env.ENVIRONNEMENT ?? 'production';

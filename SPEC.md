@@ -1,4 +1,4 @@
-# SPEC v3.16 — gestion.luminose.fr
+# SPEC v3.17 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -255,6 +255,11 @@
 > **v3.16 (03/12/2026)** : une inscription à un stage vaut sans paiement — la place ne s'échoit
 > plus ; virement choisi depuis le site, lien de paiement propre à l'inscription, rappel puis
 > « À contacter », délais réglables (§14.4, §14.6.3, §14.6.6).
+> **v3.17 (06/12/2026)** : la mise en page des e-mails aux personnes et des alertes de Florent,
+> d'après son brief et ses deux maquettes (§14.6.7) — l'encadré des faits, les liens d'action en
+> boutons, l'encadré du virement (IBAN et BIC, deux réglages), le pied qui dit pourquoi on reçoit
+> le message ; l'alerte compacte dont l'objet dit l'essentiel et dont le bouton ouvre l'objet ;
+> trois garde-fous (IBAN absent, téléphone et fin des SMS vides, longueur d'un SMS). Aucune migration.
 > Le 02/12, deux relectures par un modèle qui raisonne ont dépassé les 230 s du client MCP sans
 > laisser de trace. Une demande devient un travail rangé en base (`ia_demandes`), exécuté par
 > une file Cloudflare Queues ; `ia_demander` attend au plus 150 s puis rend un numéro, relu par
@@ -4160,6 +4165,61 @@ l'ordre en échec et alerte Florent ; « ··· → Créer la facture brouillon 
 
 **Pas encore** : les webhooks de Stancer ; un remboursement (Florent, 02/12/2026 : pas avant la
 bascule).
+
+#### 14.6.7 La mise en page des e-mails et des alertes — v3.17, brief de Florent (06/12/2026)
+
+Constat sur trois e-mails de recette du 03/12 : le logo très grand, les faits noyés dans une
+phrase, un lien de paiement de cinq lignes, l'alerte réduite à une phrase et « Ouvrir la
+console ». Les textes ne changent pas ici (Florent les saisit dans Réglages › Messages) : c'est
+l'habillage. **Un seul gabarit pour les messages aux personnes** (`composerCourriel`), **un seul
+pour les alertes** (`composerAlerte`), tous deux dans `@luminose/pratique` ; aucun message n'a
+son HTML à lui. Leurs rendus de référence, HTML et texte, sont gardés dans
+`packages/pratique/test/references/` : un changement du gabarit se relit dans leur différence.
+
+- **L'e-mail aux personnes**, 600 px au plus : le logo (150 px) sur le fond pâle, la carte
+  blanche (coins de 20 px, filet, sans barre de couleur), le texte, puis le pied hors de la carte :
+  le nom (Georgia italique), le titre, le téléphone, l'e-mail et le site des réglages, et **une
+  ligne qui dit pourquoi on reçoit le message**, selon sa famille. Tableaux, styles en ligne,
+  Helvetica ou Arial, `lang="fr"`, `role="presentation"`, `color-scheme: light`, une seule image.
+- **La famille** se lit sur la clé du message (`familleDuMessage`) : `seance_*` et
+  `questionnaire_*` → rendez-vous ; `inscription_*` et `evenement_*` → inscription ; `creneau_*`
+  → créneau libéré (aucun message encore).
+- **`{{faits}}`**, seul sur sa ligne, rend l'encadré des faits : rendez-vous → Rendez-vous, Date,
+  Lieu, Montant ; inscription → Évènement, Date, Lieu, Reste à payer ; créneau libéré → Votre
+  rendez-vous, Créneau libéré. Une ligne sans valeur n'apparaît pas ; sans `{{faits}}`, pas de
+  bloc. En texte : « Nom : valeur ».
+- **Un champ de lien seul sur sa ligne devient un bouton** (pilule, pleine largeur, 50 px) et
+  son adresse n'est jamais affichée : `{{lien_paiement}}` → « Payer 90 € par carte » (le montant
+  dû) et « Paiement sécurisé par Stancer. » ; `{{lien_deplacement}}` → « Voir et prendre ce
+  créneau » ; `{{questionnaire}}` → sa phrase, « Remplir le questionnaire de santé », « Moins de
+  5 minutes. ». Au milieu d'une phrase, un lien souligné au libellé court. Une adresse écrite en
+  clair devient un lien, affichée sans `https://`.
+- **La ligne qui porte `{{coordonnees_bancaires}}`** rend l'encadré du virement : « Par
+  virement », l'IBAN et le BIC en chasse fixe, « Objet du virement : » le nom de la personne et la
+  date (`objet_virement`, composé au départ). **IBAN et BIC sont deux réglages** de la mise en
+  page (`iban`, `bic`), vérifiés à l'enregistrement (clé ISO 13616) ; l'ancienne ligne
+  `coordonneesBancaires` se relit une dernière fois en IBAN et BIC. S'y ajoute `email` (le pied).
+  La mise en page est du JSON versionné (§14.6.5) : **aucune migration**.
+- **L'aperçu** de la boîte de réception est la première phrase après « Bonjour… », jamais une
+  adresse. **La version texte** garde tout, à plat, pied compris.
+- **L'alerte pour Florent** (§14.6.4) : « Luminose · console », le titre (le type d'alerte), une
+  phrase, deux à quatre faits (Personne, Pour, À faire…), un bouton qui ouvre l'objet — la séance
+  `#agenda/<id>`, le questionnaire `#clients/questionnaire/<id>`, le stage `#stages/<id>` —, et
+  pour un questionnaire « Aucune réponse de santé n'est écrite dans cet e-mail. ». **L'objet porte
+  l'essentiel** : « Nouvelle réservation : Séance, mar. 15 déc. à 14 h », « Paiement reçu : 80 €,
+  Camille Martin ». L'ordre remis à Make porte `titre` (l'objet), `texte` (la phrase : la
+  notification de l'iPhone reprend les deux) et `html` ; le scénario envoie ce HTML tel quel. Le
+  nom est complet (Florent, 06/12). Le préfixe « [Recette] » reste.
+- **Garde-fous** : (1) sans IBAN, `inscription_paiement_attente` ne part pas — l'ordre reste
+  `prevu`, motif `coordonnees_bancaires_absentes`, tenu hors de la lecture pour ne pas prendre la
+  place des autres ; « À traiter » en fait une ligne « Saisir l'IBAN » qui mène à la mise en page,
+  et le message part au passage qui suit la saisie ; Réglages le signale. Dans les autres
+  messages, la ligne du virement disparaît. (2) Téléphone ou fin des SMS vides : Réglages le
+  signale. (3) Un texte de SMS se compte sur un exemple long ; au-delà d'un SMS (160 caractères,
+  70 si un signe sort de l'alphabet GSM), la console prévient et nomme les signes en cause. Elle
+  n'empêche pas.
+- **Pas encore** : l'alerte « Annulation » (§14.6.4) attend ses textes et son évènement ; le
+  message « Créneau libéré » n'existe pas (le gabarit sait déjà le mettre en page).
 
 ### 14.7 Le temps
 

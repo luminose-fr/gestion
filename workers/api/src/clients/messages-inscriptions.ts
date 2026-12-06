@@ -13,7 +13,7 @@ import type { Env } from '../env';
 import { inscrireOrdre } from './ordres';
 import { lienDePaiementInscription } from './paiements';
 import { CLE_INFOS } from './messages';
-import { euros } from './messages-seances';
+import { euros, objetVirement } from './messages-seances';
 
 export type ModeleInscription =
   | 'inscription_confirmation' | 'inscription_paiement_attente' | 'inscription_paiement_carte' | 'inscription_relance'
@@ -125,6 +125,7 @@ export const messageDInscription = async (
       montant: montant > 0 ? euros(montant) : '',
       reste_a_payer: reste > 0 ? euros(reste) : '',
       lien_paiement: lien,
+      objet_virement: objetVirement(prenom, destinataire.nom, Number(i.debut)),
     },
     ...(texte ? { texteInfos: texte } : {}),
   };

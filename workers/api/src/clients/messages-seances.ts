@@ -124,6 +124,22 @@ export const quand = (instant: number) => {
   return `${jour} à ${Number(p.hour)} h${p.minute === '00' ? '' : ` ${p.minute}`}`;
 };
 
+/** « 14 décembre », à Paris : la date de l'objet d'un virement. */
+export const jourEtMois = (instant: number) =>
+  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(instant);
+
+/** « mar. 15 déc. à 14 h », à Paris : l'objet d'une alerte, qui se lit dans une liste. */
+export const quandCourt = (instant: number) => {
+  const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(instant);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(instant).map((x) => [x.type, x.value]));
+  return `${jour} à ${Number(p.hour)} h${p.minute === '00' ? '' : ` ${p.minute}`}`;
+};
+
+/** Ce que la personne écrit en objet de son virement : son nom, et la date. */
+export const objetVirement = (prenom: string, nom: string, instant: number) =>
+  `${`${prenom} ${nom}`.replace(/\s+/g, ' ').trim()}, ${jourEtMois(instant)}`;
+
 export type MessageDeSeance =
   | { annuler: string }
   | { destinataire: { prenom: string; nom: string; email: string | null; telephone: string | null }; valeurs: Record<string, string> };
@@ -187,6 +203,8 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
       reglement_sur_place: s.mode === 'sur_place' || s.mode === null ? REGLEMENT_SUR_PLACE : '',
       questionnaire,
       enregistrement: c.modele === 'seance_confirmation' && s.nature === 'rencontre' ? ENREGISTREMENT : '',
+      // Hors des textes : l'encadré du virement le reprend (06/12/2026).
+      objet_virement: objetVirement(prenom, (s.nom ?? recue.nom ?? '').toString(), debut),
     },
   };
 };

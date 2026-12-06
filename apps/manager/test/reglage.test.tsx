@@ -161,14 +161,33 @@ describe('Réglages › Messages (lot 07)', () => {
       textes: [{ cle: 'seance_confirmation', canal: 'email', cible: 'commun', version: 1, objet: 'Confirmation', corps: 'Virement : {{coordonnees_bancaires}}', modifieLe: 1 }],
     }));
     const ecrire = vi.spyOn(ClientsMessages, 'ecrireMiseEnPage').mockResolvedValue({ version: 4 });
-    const { getByText, getByLabelText, container } = render(<MessagesReglages />);
+    const { getByText, getByLabelText, queryByText, container } = render(<MessagesReglages />);
     await waitFor(() => expect(getByText('Signature et pied')).toBeTruthy());
-    // Sans coordonnées, la ligne disparaît ; saisies, elles apparaissent.
+    // Sans coordonnées, la ligne disparaît, et Réglages le signale ; saisies, elles deviennent l'encadré du virement.
     expect(container.querySelector('iframe')?.getAttribute('srcdoc')).not.toContain('Virement');
-    fireEvent.change(getByLabelText('Coordonnées bancaires'), { target: { value: 'IBAN FR76 0000' } });
-    expect(container.querySelector('iframe')?.getAttribute('srcdoc')).toContain('Virement : IBAN FR76 0000');
+    expect(getByText('Pas d’IBAN.')).toBeTruthy();
+    expect(getByText('Pas de téléphone.')).toBeTruthy();
+    expect(getByText('Pas de fin de SMS.')).toBeTruthy();
+    fireEvent.change(getByLabelText('IBAN'), { target: { value: 'FR76 3000 6000 0112 3456 7890 189' } });
+    fireEvent.change(getByLabelText('BIC'), { target: { value: 'AGRIFRPP' } });
+    const apercu = container.querySelector('iframe')?.getAttribute('srcdoc') ?? '';
+    expect(apercu).toContain('Par virement</b>');
+    expect(apercu).toContain('FR76 3000 6000 0112 3456 7890 189');
+    expect(queryByText('Pas d’IBAN.')).toBeNull();
     fireEvent.click(getByText('Enregistrer'));
-    await waitFor(() => expect(ecrire).toHaveBeenCalledWith({ ...MISE_EN_PAGE_DEFAUT, coordonneesBancaires: 'IBAN FR76 0000' }, 3));
+    await waitFor(() => expect(ecrire).toHaveBeenCalledWith({ ...MISE_EN_PAGE_DEFAUT, iban: 'FR76 3000 6000 0112 3456 7890 189', bic: 'AGRIFRPP' }, 3));
+  });
+
+  it('un SMS qui dépasse avec un exemple long : la console prévient, et nomme les signes hors alphabet', async () => {
+    window.location.hash = '#reglages/messages/mise-en-page';
+    vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES({
+      textes: [{ cle: 'seance_rappel', canal: 'sms', cible: 'commun', version: 1, objet: '', modifieLe: 1,
+        corps: 'Bonjour {{prenom}}, je vous rappelle notre rendez-vous : {{seance}}, {{quand}}. Un empêchement ? Prévenez-moi.' }],
+    }));
+    const { getByText, findByText } = render(<MessagesReglages />);
+    await waitFor(() => expect(getByText('SMS de rappel')).toBeTruthy());
+    expect(await findByText(/Plus d’un SMS/)).toBeTruthy();
+    expect(getByText(/« ê »/)).toBeTruthy();
   });
 
   it('mes alertes : réduites à une ligne, « Modifier » les ouvre et les enregistre', async () => {

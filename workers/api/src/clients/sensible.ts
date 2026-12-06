@@ -160,6 +160,20 @@ export const rattachementALaSeance = (db: D1Database, q: Pick<QuestionnaireRecu,
 /** Ce que l'accusé de réception sait du destinataire : l'identité envoyée. */
 export type DestinataireQuestionnaire = { prenom: string; nom: string; email: string | null };
 
+/**
+ * Ce que l'alerte d'un questionnaire reçu peut dire (brief du 06/12/2026) : qui
+ * l'a envoyé, et pour quelle séance ou quel stage — jamais une réponse. Une
+ * instruction ; `null` : il n'existe plus.
+ */
+export const lireQuestionnairePourAlerte = (db: D1Database, id: string) =>
+  db.prepare(`
+    SELECT q.identite, s.id AS seance_id, s.debut AS seance_debut, s.statut AS seance_statut, t.libelle AS type,
+      e.id AS evenement_id, e.nom AS evenement, e.debut AS evenement_debut
+    FROM questionnaires q
+    LEFT JOIN seances s ON s.id = q.seance_id LEFT JOIN types_seance t ON t.id = s.type_seance_id
+    LEFT JOIN inscriptions i ON i.id = q.inscription_id LEFT JOIN evenements e ON e.id = i.evenement_id
+    WHERE q.id = ?1`).bind(id).first<Record<string, string | number | null>>();
+
 /** L'identité envoyée avec un questionnaire : une instruction, pour qu'une lecture groupée la porte. */
 export const lireIdentite = (db: D1Database, id: string) =>
   db.prepare('SELECT identite FROM questionnaires WHERE id = ?1').bind(id);

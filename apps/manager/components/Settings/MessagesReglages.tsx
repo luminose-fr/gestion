@@ -17,7 +17,7 @@
  * une version, et une version périmée (enregistrée ailleurs) est refusée.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { composerCourriel, composerSms, segmentsSms, COULEURS_ACCENT, type MiseEnPage } from '@luminose/pratique';
+import { composerCourriel, composerSms, coordonneesBancaires, familleDuMessage, segmentsSms, signesHorsSms, COULEURS_ACCENT, type MiseEnPage } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, Secondaire, TitreCarte, FOCUS, CLASSES_TITRE_ZONE, CLASSES_LIBELLE, GRAISSE_MOYENNE } from '../charte';
 import { BarreEnregistrer, Positions } from '../charte/reglage';
 import { Tag } from '../charte/tags';
@@ -127,8 +127,9 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     lieu: surPlace ? ADRESSE : 'en visio : https://meet.google.com/abc-defg-hij',
     visio: surPlace ? '' : 'https://meet.google.com/abc-defg-hij',
     montant: montant > 0 ? `${(montant / 100).toLocaleString('fr-FR')} €` : '',
-    lien_paiement: montant > 0 ? 'https://www.luminose.fr/…#paiement=…' : '',
-    coordonnees_bancaires: page.coordonneesBancaires,
+    lien_paiement: montant > 0 ? 'https://www.luminose.fr/inscription/#paiement=exemple' : '',
+    coordonnees_bancaires: coordonneesBancaires(page),
+    objet_virement: 'Camille Martin, 14 décembre',
     reglement_sur_place: surPlace ? 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.' : '',
     mon_telephone: page.telephone,
     questionnaire: type?.questionnaire ? 'Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://luminose.fr/#r=…' : '',
@@ -140,13 +141,28 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
 };
 
 /**
+ * Un exemple long (garde-fou du 06/12/2026) : un prénom composé, un type au
+ * nom long, une date longue. Un SMS qui tient avec Camille peut déborder avec
+ * Marie-Bénédicte : c'est sur celui-ci que la console compte.
+ */
+const exemplesLongs = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, string> => ({
+  ...exemples(page, type),
+  prenom: 'Marie-Bénédicte',
+  seance: type && type.libelle.length > 40 ? type.libelle : 'Séance de breathwork holotropique individuelle',
+  jour: 'mercredi 30 décembre',
+  quand: 'mercredi 30 décembre à 18 h 30',
+  evenement: 'Journée de breathwork holotropique en groupe à Montesquieu',
+  dates: 'du samedi 26 au dimanche 27 septembre',
+});
+
+/**
  * L'e-mail tel qu'il partira : le même gabarit que la remise à Make
  * (`composerCourriel`). Le cadre est isolé (`sandbox`, sans script), et sa
  * hauteur suit son contenu. Un e-mail reste clair, même dans le thème sombre.
  */
-export const ApercuEmail: React.FC<{ objet: string; corps: string; valeurs: Record<string, string>; page: MiseEnPage }> = ({ objet, corps, valeurs, page }) => {
+export const ApercuEmail: React.FC<{ cle: string; objet: string; corps: string; valeurs: Record<string, string>; page: MiseEnPage }> = ({ cle, objet, corps, valeurs, page }) => {
   const cadre = useRef<HTMLIFrameElement>(null);
-  const compose = useMemo(() => composerCourriel({ objet, corps }, valeurs, page), [objet, corps, valeurs, page]);
+  const compose = useMemo(() => composerCourriel({ objet, corps }, valeurs, page, familleDuMessage(cle)), [cle, objet, corps, valeurs, page]);
   const ajuster = () => {
     const doc = cadre.current?.contentDocument;
     if (cadre.current && doc?.documentElement) cadre.current.style.height = `${doc.documentElement.scrollHeight}px`;
@@ -154,24 +170,42 @@ export const ApercuEmail: React.FC<{ objet: string; corps: string; valeurs: Reco
   return (
     <div className="flex flex-col gap-2">
       <p className="text-secondaire"><span className="font-semibold">Objet</span> · {compose.objet || <span className="text-second">sans objet</span>}</p>
+      {compose.entree && <p className="text-secondaire text-second">Aperçu dans la boîte de réception · {compose.entree}</p>}
       <iframe ref={cadre} title="Aperçu de l’e-mail" sandbox="allow-same-origin" srcDoc={compose.html} onLoad={ajuster}
         className="h-96 w-full rounded-carte border border-bord" />
     </div>
   );
 };
 
-const ApercuSms: React.FC<{ corps: string; valeurs: Record<string, string>; page: MiseEnPage }> = ({ corps, valeurs, page }) => {
+/**
+ * Ce que le SMS donnera, et ce qu'il coûtera (garde-fou du 06/12/2026) : la
+ * longueur se compte sur un exemple long, et la console prévient au-delà d'un
+ * SMS — plus de 160 caractères, ou 70 dès qu'un signe sort de l'alphabet de
+ * base des SMS. Elle prévient, elle n'empêche pas.
+ */
+export const ApercuSms: React.FC<{ corps: string; valeurs: Record<string, string>; valeursLongues?: Record<string, string>; page: MiseEnPage }> = ({ corps, valeurs, valeursLongues, page }) => {
   if (!corps.trim()) return <Secondaire>Texte vide : ce SMS ne part pas.</Secondaire>;
   const texte = composerSms(corps, valeurs, page.finSms);
-  const compte = segmentsSms(texte);
+  const long = composerSms(corps, valeursLongues ?? valeurs, page.finSms);
+  const compte = segmentsSms(long);
+  const signes = signesHorsSms(long);
+  const limite = compte.unicode ? 70 : 160;
   return (
     <div className="flex flex-col gap-1">
       <p className="whitespace-pre-wrap rounded-carte border border-bord bg-surface px-3 py-2">{texte}</p>
-      <Secondaire>
-        {compte.caracteres} caractères, {compte.segments} SMS
-        {compte.unicode ? ' — un signe hors de l’alphabet SMS (ê, ô, œ, apostrophe courbe…) fait passer tout le texte à 70 caractères par SMS.' : '.'}
-        {' '}Expéditeur : « Luminose ».
-      </Secondaire>
+      {compte.segments > 1 ? (
+        <p role="status" className="rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
+          <span className="font-semibold">Plus d’un SMS : {compte.segments} SMS facturés.</span>{' '}
+          Avec un exemple long, {compte.caracteres} caractères pour {limite} par SMS
+          {compte.unicode ? ` — à cause de ${signes.map((c) => `« ${c} »`).join(', ')}, hors de l’alphabet des SMS, la limite tombe de 160 à 70.` : '.'}
+        </p>
+      ) : (
+        <Secondaire>
+          Avec un exemple long : {compte.caracteres} caractères sur {limite}, 1 SMS
+          {compte.unicode ? ` — ${signes.map((c) => `« ${c} »`).join(', ')} hors de l’alphabet des SMS : la limite est de 70.` : '.'}
+        </Secondaire>
+      )}
+      <Secondaire>Expéditeur : « Luminose ».</Secondaire>
     </div>
   );
 };
@@ -403,6 +437,7 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
     ? cibleVenue ?? (communs.find((x) => !x.type?.offert) ?? communs[0])?.cible : choisi))?.type;
   const page = d.miseEnPage.valeurs;
   const valeursExemple = useMemo(() => exemples(page, typeAffiche), [page, typeAffiche]);
+  const valeursLongues = useMemo(() => exemplesLongs(page, typeAffiche), [page, typeAffiche]);
 
   const adapter = (cible: string) => {
     // Le texte commun comme point de départ, pour chaque canal.
@@ -564,8 +599,8 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
             <Secondaire>exemple : {typeAffiche?.libelle ?? (m.groupe === 'stage' ? 'Stage' : 'Séance')} · Camille</Secondaire>
           </div>
           {canal === 'email'
-            ? <ApercuEmail objet={courant.objet} corps={courant.corps} valeurs={valeursExemple} page={page} />
-            : <ApercuSms corps={courant.corps} valeurs={valeursExemple} page={page} />}
+            ? <ApercuEmail cle={m.cle} objet={courant.objet} corps={courant.corps} valeurs={valeursExemple} page={page} />
+            : <ApercuSms corps={courant.corps} valeurs={valeursExemple} valeursLongues={valeursLongues} page={page} />}
         </div>
       </div>
 
@@ -666,6 +701,7 @@ const EXEMPLES_MISE_EN_PAGE = [
   { cle: 'seance_confirmation', libelle: 'Confirmation · Séance' },
   { cle: 'seance_paiement_rappel', libelle: 'Rappel de paiement · Séance' },
   { cle: 'inscription_confirmation', libelle: 'Confirmation d’inscription · Stage' },
+  { cle: 'inscription_paiement_attente', libelle: 'Paiement en attente · Stage' },
 ] as const;
 
 const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> = ({ d, recharger }) => {
@@ -679,6 +715,7 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
   useGardeQuitter(modifiee);
   const type = d.types.find((t) => t.lieu === 'sur_place' && !t.offert);
   const valeurs = useMemo(() => exemples(page, type), [page, type]);
+  const valeursLongues = useMemo(() => exemplesLongs(page, type), [page, type]);
   const poser = (k: keyof MiseEnPage, v: string) => { setRefus(null); setSaisie({ ...page, [k]: v }); };
   const champ = (k: keyof MiseEnPage, label: string, aide?: string, className?: string) => (
     <Champ id={`mise-en-page-${k}`} label={label} aide={aide} value={page[k]} onChange={(e) => poser(k, e.target.value)}
@@ -722,14 +759,34 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
             {champ('mention', 'Ligne de plus', 'Vide : rien ne s’affiche.', 'sm:col-span-2')}
             {champ('lienTexte', 'Lien du pied')}
             {champ('lienAdresse', 'Adresse du lien', 'Commence par https://')}
+            {champ('email', 'E-mail du pied', 'Affiché sous la signature. Vide : rien.', 'sm:col-span-2')}
           </Carte>
           <Carte as="section" aria-labelledby="mep-valeurs" className="flex flex-col gap-3.5 px-5 py-4">
             <TitreCarte id="mep-valeurs">Ce que les textes reprennent</TitreCarte>
-            {champ('coordonneesBancaires', 'Coordonnées bancaires', 'Saisies une fois, ici : l’étiquette « Coordonnées bancaires » les reprend dans chaque texte. Vide : sa ligne disparaît.')}
-            {champ('telephone', 'Mon téléphone', 'Repris par l’étiquette « Mon téléphone ».')}
+            {!page.iban && (
+              <p role="status" className="rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
+                <span className="font-semibold">Pas d’IBAN.</span> Le message « Paiement en attente » d’un stage ne part pas : il attend dans « À traiter ». Dans les autres messages, la ligne du virement disparaît.
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[1fr_12rem]">
+              {champ('iban', 'IBAN', 'Vérifié à l’enregistrement.')}
+              {champ('bic', 'BIC', '8 ou 11 signes.')}
+            </div>
+            <Secondaire>L’étiquette « Coordonnées bancaires » les reprend dans un encadré : l’IBAN, le BIC, et l’objet du virement (le nom de la personne et la date).</Secondaire>
+            {!page.telephone && (
+              <p role="status" className="rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
+                <span className="font-semibold">Pas de téléphone.</span> L’étiquette « Mon téléphone » laisse sa ligne vide, et le pied des e-mails n’en a pas.
+              </p>
+            )}
+            {champ('telephone', 'Mon téléphone', 'Repris par l’étiquette « Mon téléphone » et dans le pied des e-mails.')}
           </Carte>
           <Carte as="section" aria-labelledby="mep-sms" className="flex flex-col gap-3.5 px-5 py-4">
             <div className="flex items-baseline gap-2"><TitreCarte id="mep-sms" className="flex-1">SMS</TitreCarte><Secondaire>expéditeur « Luminose »</Secondaire></div>
+            {!page.finSms && (
+              <p role="status" className="rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
+                <span className="font-semibold">Pas de fin de SMS.</span> Personne ne peut répondre à un SMS envoyé au nom de « Luminose » : sans votre numéro ici, la personne n’a aucun moyen de vous joindre.
+              </p>
+            )}
             {champ('finSms', 'Fin de chaque SMS', 'On ne peut pas répondre à un SMS envoyé au nom de « Luminose » : gardez-y votre numéro. Vide : rien n’est ajouté.')}
           </Carte>
           <BarreEnregistrer modifications={modifiee ? 1 : 0} enCours={enCours} refus={refus}
@@ -749,12 +806,12 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
             </Choix>
           </div>
           {texteExemple
-            ? <ApercuEmail objet={texteExemple.objet} corps={texteExemple.corps} valeurs={valeurs} page={page} />
+            ? <ApercuEmail cle={exemple} objet={texteExemple.objet} corps={texteExemple.corps} valeurs={valeurs} page={page} />
             : <Secondaire>Ce message n’a pas encore de texte commun.</Secondaire>}
           {smsExemple && (
             <Carte className="flex flex-col gap-1 px-3.5 py-3">
               <Etiquette as="span">SMS de rappel</Etiquette>
-              <ApercuSms corps={smsExemple.corps} valeurs={valeurs} page={page} />
+              <ApercuSms corps={smsExemple.corps} valeurs={valeurs} valeursLongues={valeursLongues} page={page} />
             </Carte>
           )}
         </div>

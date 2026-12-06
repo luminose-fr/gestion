@@ -32,6 +32,14 @@ export const segmentsSms = (texte: string): { caracteres: number; segments: numb
 };
 
 /**
+ * Les signes d'un texte qui le font passer en Unicode (« ê », « ’ », « — »…),
+ * sans doublon, dans l'ordre où ils apparaissent : c'est ce que l'écran nomme
+ * pour que Florent sache quoi remplacer, s'il le veut.
+ */
+export const signesHorsSms = (texte: string): string[] =>
+  [...new Set([...texte].filter((c) => !GSM_BASE.has(c) && !GSM_EXTENSION.has(c)))];
+
+/**
  * Un numéro saisi par une personne → `+33612345678`, ou `null`.
  *
  * Un numéro qui commence par un zéro est lu comme français : c'est le cas de

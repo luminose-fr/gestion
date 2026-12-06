@@ -9,10 +9,15 @@
  */
 export { normaliserEmail, normaliserNom, nomRecherche, cleClient } from './client.ts';
 export { instantDeParis, isoDeParis, jourDeParis, jourDeLaSemaine, jourSuivant, instantDepuisIso, instantDuRappel } from './temps.ts';
-export { segmentsSms, telephoneInternational, composerSms } from './sms.ts';
+export { segmentsSms, telephoneInternational, composerSms, signesHorsSms } from './sms.ts';
 export { creneauxLibres, verifierCreneau } from './creneaux.ts';
 export type { TypeDeSeance, Plage, Horaires, Occupation, DemandeDeCreneaux, VerdictDeCreneau } from './creneaux.ts';
 export { quiPrevenir } from './attente.ts';
 export type { CreneauLibere, SeanceEnAttente, ReglagesAttente } from './attente.ts';
-export { composerCourriel, lireMiseEnPage, retirerLignesVides, MISE_EN_PAGE_DEFAUT, COULEURS_ACCENT } from './courriel.ts';
-export type { MiseEnPage } from './courriel.ts';
+export {
+  composerCourriel, lireMiseEnPage, retirerLignesVides, MISE_EN_PAGE_DEFAUT, COULEURS_ACCENT, COULEURS_COURRIEL,
+  familleDuMessage, faitsDuMessage, coordonneesBancaires, ibanLisible, ibanValide, bicValide, entreeDe,
+} from './courriel.ts';
+export type { MiseEnPage, Famille, Fait, Courriel } from './courriel.ts';
+export { composerAlerte } from './alerte.ts';
+export type { Alerte, FaitAlerte } from './alerte.ts';

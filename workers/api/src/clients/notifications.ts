@@ -27,15 +27,20 @@
  *     que remise. Le jour où le webhook sera posé quelque part, il ne doit pas
  *     déverser l'arriéré.
  *
- * Le texte : un prénom, un nom, un type de séance, une date. **Jamais de donnée
- * de santé** (contrat §4.1) — d'un questionnaire, seulement qu'il est arrivé :
+ * Le texte (gabarit des alertes, brief du 06/12/2026) : l'objet porte
+ * l'essentiel, pour tout lire sans ouvrir ; deux à quatre faits ; un bouton
+ * qui ouvre l'objet concerné. Un nom complet (décision de Florent du 06/12),
+ * un type de séance, une date. **Jamais de donnée de santé** (contrat §4.1) — d'un questionnaire, seulement qu'il est arrivé :
  * un écran verrouillé se lit, un e-mail se transfère.
  */
 import type { Env } from '../env';
 import { baseClients } from './base';
 import { inscrireOrdre, EN_TETE_SECRET_MAKE } from './ordres';
-import { quand } from './messages-seances';
-import { lireIdentite, destinataireDepuis } from './sensible';
+import { composerAlerte, type Alerte } from '@luminose/pratique';
+import { euros, jour, quand, quandCourt } from './messages-seances';
+import { destinataireDepuis, lireQuestionnairePourAlerte } from './sensible';
+import { messageDe } from './messages';
+import { origineConsole } from '../environnement';
 
 const MINUTE = 60_000;
 const DELAI_REMISE_MS = 10_000;
@@ -44,9 +49,13 @@ export const PEREMPTION_MS = 2 * 3_600_000;
 
 export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement';
 
-/** Ce que Make reçoit (contrat §4.1) : un titre, un texte court, les canaux voulus. */
+/**
+ * Ce que Make reçoit (contrat §4.1) : l'objet (`titre`), une phrase (`texte`)
+ * — les deux que la notification de l'iPhone affiche —, le HTML de l'e-mail
+ * (gabarit des alertes, 06/12/2026) et les canaux voulus.
+ */
 export type NotificationFlorent = {
-  ordre: string; type: 'notification.florent'; titre: string; texte: string;
+  ordre: string; type: 'notification.florent'; titre: string; texte: string; html: string;
   canaux: { email: boolean; iphone: boolean };
 };
 
@@ -77,7 +86,7 @@ export const inscrireAlerteEchec = (db: D1Database, ordreId: string, maintenant:
 export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maintenant: number, condition?: string) =>
   inscrireAlerte(db, 'paiement', paiementId, maintenant, condition);
 
-type Configuration = { webhook: string; secret: string; recette: boolean };
+type Configuration = { webhook: string; secret: string; recette: boolean; origine: string };
 
 /**
  * Sans webhook ni secret, rien ne part et rien ne casse : l'ordre se périme.
@@ -87,7 +96,7 @@ export const configurationDesNotifications = (env: Env): Configuration | null =>
   const webhook = env.MAKE_WEBHOOK_NOTIFICATION_FLORENT?.trim();
   const secret = env.MAKE_SECRET?.trim();
   if (!webhook || !/^https:\/\//.test(webhook) || !secret) return null;
-  return { webhook, secret, recette: env.ENVIRONNEMENT !== 'production' };
+  return { webhook, secret, recette: env.ENVIRONNEMENT !== 'production', origine: origineConsole(env) };
 };
 
 const qui = (prenom: unknown, nom: unknown) => `${prenom ?? ''} ${nom ?? ''}`.replace(/\s+/g, ' ').trim();
@@ -96,75 +105,148 @@ const identiteRecue = (brute: unknown): { prenom?: string; nom?: string } => {
   try { return JSON.parse(String(brute ?? '{}')); } catch { return {}; }
 };
 
-/** Le texte d'une réservation, depuis la séance du moment. `null` : la séance n'est plus à annoncer. */
-export const composerReservation = async (db: D1Database, seanceId: string, recette: boolean) => {
+/**
+ * Où l'alerte se compose : en recette, l'objet porte « [Recette] » ; le bouton
+ * ouvre la console de l'environnement, sur l'objet concerné.
+ */
+export type Lieu = { recette: boolean; origine: string };
+
+/** Ce que Make reçoit d'une alerte composée : l'objet, la phrase (pour l'iPhone), le HTML. */
+type Composee = { titre: string; texte: string; html: string };
+
+const habiller = (a: Alerte, ou: Lieu): Composee => {
+  const c = composerAlerte(a, ou.recette);
+  return { titre: c.objet, texte: c.phrase, html: c.html };
+};
+
+const MODE: Record<string, string> = { visio: 'en visio', appel: 'par téléphone', sur_place: 'sur place' };
+const lien = (ou: Lieu, ancre: string) => `${ou.origine}/#${ancre}`;
+
+/**
+ * Une réservation, depuis la séance du moment. `null` : la séance n'est plus à
+ * annoncer. L'objet dit quoi et quand ; le nom, qui, est dans la phrase.
+ */
+export const composerReservation = async (db: D1Database, seanceId: string, ou: Lieu) => {
   const s = await db.prepare(`
-    SELECT s.statut, s.debut, s.mode, s.identite_recue, t.libelle AS type, c.prenom, c.nom
+    SELECT s.statut, s.debut, s.mode, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
     WHERE s.id = ?1`).bind(seanceId).first<Record<string, string | number | null>>();
   if (!s || s.statut !== 'prevue') return null;
   const recue = identiteRecue(s.identite_recue);
-  const mode = s.mode === 'visio' ? ', en visio' : s.mode === 'appel' ? ', par téléphone' : '';
-  return {
-    titre: `${recette ? '[Recette] ' : ''}Nouvelle réservation`,
-    texte: `${qui(s.prenom ?? recue.prenom, s.nom ?? recue.nom) || 'Quelqu’un'} a réservé : ${s.type ?? 'une séance'}, ${quand(Number(s.debut))}${mode}.`,
-  };
+  const nom = qui(s.prenom ?? recue.prenom, s.nom ?? recue.nom) || 'Quelqu’un';
+  const type = String(s.type ?? 'Séance');
+  const debut = Number(s.debut);
+  return habiller({
+    titre: 'Nouvelle réservation',
+    precision: `${type}, ${quandCourt(debut)}`,
+    phrase: `${nom} vient de réserver sur le site.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: `${type}\n${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}` },
+      ...(s.client_id ? [] : [{ nom: 'À faire', etiquette: 'À rattacher', valeur: 'à une fiche, ou en créer une' }]),
+    ],
+    bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(seanceId)}`) },
+  }, ou);
 };
 
-/** Un questionnaire reçu : qui, et rien de ce qu'il dit. `null` : il n'existe plus (effacé). */
-const composerQuestionnaire = async (db: D1Database, questionnaireId: string, recette: boolean) => {
-  const vu = destinataireDepuis(await lireIdentite(db, questionnaireId).first());
-  if (!vu) return null;
-  return {
-    titre: `${recette ? '[Recette] ' : ''}Questionnaire reçu`,
-    texte: `${qui(vu.destinataire?.prenom, vu.destinataire?.nom) || 'Quelqu’un'} a envoyé son questionnaire de santé. Il est à relire dans la console.`,
-  };
+/** Un questionnaire reçu : qui, et pour quoi — rien de ce qu'il dit. `null` : il n'existe plus (effacé). */
+const composerQuestionnaire = async (db: D1Database, questionnaireId: string, ou: Lieu) => {
+  const q = await lireQuestionnairePourAlerte(db, questionnaireId);
+  const vu = destinataireDepuis(q);
+  if (!q || !vu) return null;
+  const nom = qui(vu.destinataire?.prenom, vu.destinataire?.nom) || 'Quelqu’un';
+  const seance = q.seance_id !== null && q.seance_statut !== 'annulee';
+  const pour = seance ? `${q.type ?? 'Séance'}\n${quand(Number(q.seance_debut))}`
+    : q.evenement_id !== null ? `${q.evenement}\n${jour(Number(q.evenement_debut))}` : '';
+  const avant = seance ? `avant le ${jour(Number(q.seance_debut))}` : q.evenement_id !== null ? `avant le ${jour(Number(q.evenement_debut))}` : '';
+  return habiller({
+    titre: 'Questionnaire de santé reçu',
+    precision: nom,
+    phrase: `${nom} vient de l’envoyer. Il est à relire${seance ? ' avant la séance' : q.evenement_id !== null ? ' avant le stage' : ''}.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: pour },
+      { nom: 'À faire', etiquette: 'À relire', valeur: avant },
+    ],
+    bouton: { libelle: 'Ouvrir le questionnaire', adresse: lien(ou, `clients/questionnaire/${encodeURIComponent(questionnaireId)}`) },
+    note: 'Aucune réponse de santé n’est écrite dans cet e-mail.',
+  }, ou);
 };
 
 /**
  * Un paiement en ligne abouti : qui, pour quoi, combien. Payé après que la
  * place a été rendue, le titre le dit : Florent rembourse ou réinscrit.
  */
-const composerPaiement = async (db: D1Database, paiementId: string, recette: boolean) => {
+const composerPaiement = async (db: D1Database, paiementId: string, ou: Lieu) => {
   const p = await db.prepare(`
-    SELECT p.statut, p.montant_centimes, p.prestataire, s.debut, i.statut AS inscription_statut, e.nom AS evenement,
+    SELECT p.statut, p.montant_centimes, p.prestataire, p.seance_id, s.debut, t.libelle AS type,
+      i.statut AS inscription_statut, e.id AS evenement_id, e.nom AS evenement, e.debut AS evenement_debut,
       COALESCE(cs.prenom, ci.prenom, json_extract(s.identite_recue, '$.prenom'), json_extract(i.identite_recue, '$.prenom')) AS prenom,
       COALESCE(cs.nom, ci.nom, json_extract(s.identite_recue, '$.nom'), json_extract(i.identite_recue, '$.nom')) AS nom
     FROM paiements p
-    LEFT JOIN seances s ON s.id = p.seance_id LEFT JOIN clients cs ON cs.id = s.client_id
+    LEFT JOIN seances s ON s.id = p.seance_id LEFT JOIN clients cs ON cs.id = s.client_id LEFT JOIN types_seance t ON t.id = s.type_seance_id
     LEFT JOIN inscriptions i ON i.id = p.inscription_id LEFT JOIN clients ci ON ci.id = i.client_id
     LEFT JOIN evenements e ON e.id = i.evenement_id
     WHERE p.id = ?1`).bind(paiementId).first<Record<string, string | number | null>>();
   if (!p || p.statut !== 'reussi') return null;
-  const montant = `${(Number(p.montant_centimes) / 100).toLocaleString('fr-FR', { minimumFractionDigits: Number(p.montant_centimes) % 100 ? 2 : 0 })} €`;
-  const pourQuoi = p.evenement ? `« ${p.evenement} »` : p.debut !== null ? `la séance du ${quand(Number(p.debut))}` : 'un paiement';
+  const montant = euros(Number(p.montant_centimes));
+  const nom = qui(p.prenom, p.nom) || 'Quelqu’un';
   const tardif = p.evenement !== null && !['payee', 'confirmee'].includes(String(p.inscription_statut));
-  return {
-    titre: `${recette ? '[Recette] ' : ''}${tardif ? 'Paiement arrivé après la place rendue' : 'Paiement reçu'}`,
-    texte: `${qui(p.prenom, p.nom) || 'Quelqu’un'} a payé ${montant} pour ${pourQuoi}.${tardif ? ' La place n’est plus gardée : à rembourser ou à réinscrire.' : ''}`,
-  };
-};
-
-const LIBELLES: Record<string, string> = {
-  seance_confirmation: 'de confirmation', seance_rappel: 'de rappel', seance_annulation: 'd’annulation',
-  questionnaire_accuse: 'd’accusé de réception',
+  const pour = p.evenement !== null ? `${p.evenement}\n${jour(Number(p.evenement_debut))}`
+    : p.debut !== null ? `${p.type ?? 'Séance'}\n${quand(Number(p.debut))}` : '';
+  const ancre = p.evenement_id !== null ? `stages/${encodeURIComponent(String(p.evenement_id))}`
+    : p.seance_id !== null ? `agenda/${encodeURIComponent(String(p.seance_id))}` : 'paiements';
+  return habiller({
+    titre: tardif ? 'Paiement après la place rendue' : 'Paiement reçu',
+    precision: `${montant}, ${nom}`,
+    phrase: `${nom} a payé ${montant} en ligne.${tardif ? ' Sa place n’était plus gardée.' : ''}`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: pour },
+      { nom: 'Montant', valeur: montant },
+      ...(tardif ? [{ nom: 'À faire', etiquette: 'À régler', valeur: 'rembourser, ou réinscrire' }] : []),
+    ],
+    bouton: { libelle: p.evenement_id !== null ? 'Ouvrir le stage' : p.seance_id !== null ? 'Ouvrir la séance' : 'Ouvrir les paiements', adresse: lien(ou, ancre) },
+  }, ou);
 };
 
 /** Un message parti en échec : lequel, pour qui. `null` : l'ordre n'est plus en échec. */
-const composerEchec = async (db: D1Database, ordreId: string, recette: boolean) => {
+const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
   const o = await db.prepare(`
-    SELECT o.etat, o.sorte, o.modele_cle, c.prenom, c.nom, s.identite_recue
-    FROM ordres o LEFT JOIN seances s ON o.objet_type = 'seance' AND s.id = o.objet_id LEFT JOIN clients c ON c.id = s.client_id
+    SELECT o.etat, o.sorte, o.modele_cle, o.objet_type, o.objet_id, o.motif, e.id AS evenement_id,
+      COALESCE(cs.prenom, ci.prenom, json_extract(s.identite_recue, '$.prenom'), json_extract(i.identite_recue, '$.prenom')) AS prenom,
+      COALESCE(cs.nom, ci.nom, json_extract(s.identite_recue, '$.nom'), json_extract(i.identite_recue, '$.nom')) AS nom
+    FROM ordres o
+    LEFT JOIN seances s ON o.objet_type = 'seance' AND s.id = o.objet_id LEFT JOIN clients cs ON cs.id = s.client_id
+    LEFT JOIN inscriptions i ON o.objet_type = 'inscription' AND i.id = o.objet_id LEFT JOIN clients ci ON ci.id = i.client_id
+    LEFT JOIN evenements e ON e.id = i.evenement_id
     WHERE o.id = ?1`).bind(ordreId).first<Record<string, string | null>>();
   if (!o || o.etat !== 'echec') return null;
-  const recue = identiteRecue(o.identite_recue);
-  const canal = o.sorte === 'message.sms' ? 'Le SMS' : 'L’e-mail';
-  const pour = qui(o.prenom ?? recue.prenom, o.nom ?? recue.nom);
-  return {
-    titre: `${recette ? '[Recette] ' : ''}Un message n’est pas parti`,
-    texte: `${canal} ${LIBELLES[o.modele_cle ?? ''] ?? ''}${pour ? ` pour ${pour}` : ''} n’a pas pu partir. Voir « À traiter » dans la console.`
-      .replace(/\s+/g, ' '),
-  };
+  const canal = o.sorte === 'message.sms' ? 'SMS' : 'E-mail';
+  const libelle = messageDe(o.modele_cle ?? '')?.libelle ?? (o.modele_cle === 'evenement_infos' ? 'Infos pratiques' : 'Message');
+  const nom = qui(o.prenom, o.nom);
+  const ancre = o.objet_type === 'seance' ? `agenda/${encodeURIComponent(String(o.objet_id))}`
+    : o.evenement_id ? `stages/${encodeURIComponent(o.evenement_id)}` : 'aujourdhui';
+  return habiller({
+    titre: 'Message non parti',
+    precision: `${libelle}${nom ? `, ${nom}` : ''}`,
+    phrase: `${canal === 'SMS' ? 'Le SMS' : 'L’e-mail'} « ${libelle} »${nom ? ` pour ${nom}` : ''} n’a pas pu partir.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Message', valeur: `${canal} · ${libelle}` },
+      { nom: 'Raison', valeur: RAISONS_ECHEC[o.motif ?? ''] ?? '' },
+      { nom: 'À faire', etiquette: 'À vérifier', valeur: 'prévenir la personne autrement' },
+    ],
+    bouton: { libelle: o.objet_type === 'seance' ? 'Ouvrir la séance' : o.evenement_id ? 'Ouvrir le stage' : 'Ouvrir « Aujourd’hui »', adresse: lien(ou, ancre) },
+  }, ou);
+};
+
+/** Les motifs d'échec, en clair : des codes, jamais un texte venu de dehors. */
+const RAISONS_ECHEC: Record<string, string> = {
+  sans_confirmation: 'Make n’a jamais confirmé l’envoi',
+  sans_destinataire: 'pas d’adresse ou de numéro lisible',
+  message_coupe: 'message coupé après sa remise',
+  objet_absent: 'la séance ou l’inscription n’existe plus',
 };
 
 const evenementDe = (cleUnicite: string): Evenement | null => {
@@ -215,15 +297,15 @@ export const releverLesNotifications = async (
     // Un réglage absent vaut « les deux » : c'était le comportement d'avant les réglages.
     const masque = evenement ? (masques[`alerte_${evenement}`] ?? 3) : 0;
     let motif: string | null = null;
-    let message: { titre: string; texte: string } | null = null;
+    let message: Composee | null = null;
     if (!evenement) motif = 'evenement_inconnu';
     else if (maintenant - Number(o.prevu_le) > PEREMPTION_MS) motif = 'perimee';
     else if ((masque & 3) === 0) motif = 'alerte_coupee';
     else {
-      message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, configuration.recette)
-        : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, configuration.recette)
-          : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, configuration.recette)
-            : await composerEchec(db, o.objet_id, configuration.recette);
+      message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, configuration)
+        : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, configuration)
+          : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, configuration)
+            : await composerEchec(db, o.objet_id, configuration);
       if (!message) motif = 'objet_change';
     }
     if (!message) {

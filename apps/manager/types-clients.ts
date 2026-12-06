@@ -141,6 +141,8 @@ export type Aujourdhui = {
   aTraiter: ATraiter[];
   /** Les inscriptions à un stage restées sans paiement au-delà du délai réglé (03/12/2026). */
   aContacter?: { inscriptionId: string; evenementId: string; evenement: string; debut: string; personne: { prenom: string | null; nom: string | null } }[];
+  /** Les messages du virement retenus faute de coordonnées bancaires (06/12/2026). */
+  virementsEnAttente?: { inscriptionId: string; evenementId: string; evenement: string; debut: string; personne: { prenom: string | null; nom: string | null } }[];
 };
 
 /** Les notes d'une séance : un seul texte Markdown (retour de Florent du 27/11/2026). */

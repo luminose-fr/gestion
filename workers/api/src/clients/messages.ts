@@ -42,11 +42,13 @@ export const CHAMPS = {
   evenement: 'Nom de l’évènement',
   dates: 'Dates',
   reste_a_payer: 'Reste à payer',
+  // Seul sur sa ligne, l'encadré des faits du message : quoi, quand, où, combien (06/12/2026).
+  faits: 'Les faits (encadré)',
 } as const;
 export type Champ = keyof typeof CHAMPS;
 
-const RDV: Champ[] = ['prenom', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
-const STAGE: Champ[] = ['prenom', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'lien_paiement', 'coordonnees_bancaires', 'mon_telephone'];
+const RDV: Champ[] = ['prenom', 'faits', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
+const STAGE: Champ[] = ['prenom', 'faits', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'lien_paiement', 'coordonnees_bancaires', 'mon_telephone'];
 
 /**
  * Les messages, dans l'ordre où ils arrivent dans une relation. Volontairement
@@ -128,6 +130,14 @@ export const CLE_INFOS = 'evenement_infos';
  * version périmée. Son corps est du JSON (`MiseEnPage`), relu sans confiance.
  */
 export const CLE_MISE_EN_PAGE = 'mise_en_page';
+
+/**
+ * Le message qui donne les coordonnées bancaires (« Votre place est gardée, le
+ * temps de votre virement ») : sans elles, il ne part pas (garde-fou du
+ * 06/12/2026) ; l'ordre attend, marqué de ce motif, et « À traiter » le dit.
+ */
+export const MESSAGE_DU_VIREMENT = 'inscription_paiement_attente';
+export const MOTIF_SANS_COORDONNEES = 'coordonnees_bancaires_absentes';
 
 /** `commun`, `type:<id>`, `format:<type d'évènement>`, `evenement:<id>`. */
 export const CIBLE = /^(commun|type:[\w-]{1,64}|format:[\w-]{1,64}|evenement:[\w-]{1,64})$/;

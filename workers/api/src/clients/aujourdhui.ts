@@ -1,7 +1,7 @@
 /**
  * L'écran Aujourd'hui (refonte de la console, lot 3 — docs/refonte/01, §3).
  *
- * Une lecture groupée, en UN aller-retour de sept instructions, chacune
+ * Une lecture groupée, en UN aller-retour de huit instructions, chacune
  * bornée : son nombre de requêtes ne dépend pas du volume (CLAUDE.md, « Pas
  * de N+1 »).
  *
@@ -25,6 +25,11 @@
  *   paiement au-delà du délai réglé ; elle mène au stage, où « Marquer
  *   contactée » la fait sortir — comme un paiement, une désinscription.
  *
+ * - « Saisir les coordonnées bancaires » (06/12/2026) : le message « Votre
+ *   place est gardée, le temps de votre virement » ne part pas sans elles ;
+ *   la ligne mène à Réglages › Messages › Mise en page, et sort quand l'IBAN y
+ *   est — le message part alors au passage suivant.
+ *
  * Les autres alertes entreront avec leurs écrans : une ligne qui mène à une
  * impasse apprend à ne plus lire la liste.
  *
@@ -32,6 +37,7 @@
  * (04, §4) — les deux fragments viennent de `sensible.ts`.
  */
 import { etatQuestionnaireSql, notesEcritesSql } from './sensible';
+import { MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES } from './messages';
 
 type Brut = Record<string, unknown>;
 
@@ -63,6 +69,8 @@ export const JOURS_DU_QUESTIONNAIRE = 7;
 
 export type LectureAujourdhui = {
   journee: Brut[]; prochaine: Brut | null; aClore: Brut[]; notes: Brut[]; aRelire: Brut[]; aRattacher: Brut[]; aContacter: Brut[];
+  /** Les messages du virement qui attendent les coordonnées bancaires. */
+  virementsEnAttente: Brut[];
 };
 
 /**
@@ -70,7 +78,7 @@ export type LectureAujourdhui = {
  * l'appelant qui le décide). `maintenant` sépare le passé de l'avenir.
  */
 export const lireAujourdhui = async (db: D1Database, du: number, au: number, maintenant: number): Promise<LectureAujourdhui> => {
-  const [journee, prochaine, aClore, notes, aRelire, aRattacher, aContacter] = await db.batch([
+  const [journee, prochaine, aClore, notes, aRelire, aRattacher, aContacter, virements] = await db.batch([
     db.prepare(`
       SELECT ${SEANCE}, ${etatQuestionnaireSql('s')} AS questionnaire, ${notesEcritesSql('s')} AS notes_ecrites
       ${JOINTURES}
@@ -114,6 +122,17 @@ export const lireAujourdhui = async (db: D1Database, du: number, au: number, mai
       WHERE a.sorte = 'a_contacter' AND a.objet_type = 'inscription' AND a.resolue_le IS NULL
         AND i.statut = 'retenue' AND e.deleted_at IS NULL AND e.debut > ?1
       ORDER BY e.debut, i.id LIMIT ${LIGNES_PAR_SORTE}`).bind(maintenant),
+    // Un message du virement retenu faute de coordonnées bancaires, pour une inscription
+    // qui l'attend toujours (sinon, il s'annulera de lui-même une fois l'IBAN saisi).
+    db.prepare(`
+      SELECT i.id, e.id AS evenement_id, e.nom AS evenement, e.debut,
+        COALESCE(c.prenom, json_extract(i.identite_recue, '$.prenom')) AS personne_prenom,
+        COALESCE(c.nom, json_extract(i.identite_recue, '$.nom')) AS personne_nom
+      FROM ordres o JOIN inscriptions i ON i.id = o.objet_id JOIN evenements e ON e.id = i.evenement_id
+        LEFT JOIN clients c ON c.id = i.client_id
+      WHERE o.sorte = 'message.email' AND o.modele_cle = ?2 AND o.etat = 'prevu' AND o.motif = ?3
+        AND i.statut = 'retenue' AND e.deleted_at IS NULL AND e.debut > ?1
+      ORDER BY e.debut, i.id LIMIT ${LIGNES_PAR_SORTE}`).bind(maintenant, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES),
   ]);
   return {
     journee: journee.results as Brut[],
@@ -123,6 +142,7 @@ export const lireAujourdhui = async (db: D1Database, du: number, au: number, mai
     aRelire: aRelire.results as Brut[],
     aRattacher: aRattacher.results as Brut[],
     aContacter: aContacter.results as Brut[],
+    virementsEnAttente: virements.results as Brut[],
   };
 };
 

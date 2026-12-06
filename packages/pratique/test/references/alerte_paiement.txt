@@ -1,0 +1,12 @@
+Objet : [Recette] Paiement reçu : 80 €, Camille Martin
+Notification : [Recette] Paiement reçu : 80 €, Camille Martin — Camille Martin a payé 80 € en ligne.
+
+Paiement reçu
+
+Camille Martin a payé 80 € en ligne.
+
+Personne : Camille Martin
+Pour : Séance individuelle, mardi 15 décembre à 14 h
+Montant : 80 €
+
+Ouvrir la séance : https://gestion-recette.luminose.fr/#agenda/seance-essai
