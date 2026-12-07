@@ -24,6 +24,7 @@ import { confirmation } from './service';
 import { inscrire, etatInscription, verifierCodePromo, payerInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
+import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
 import { signaler, FAMILLES_DU_SITE } from '../../changements';
 
@@ -165,6 +166,26 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
     try {
       const { reponse, suite } = await etatPaiementSeance(this.env, envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Ce que propose le lien d'un créneau libéré (§14.6.8). Une lecture : rien n'est écrit. */
+  async creneauLibere(envoi: unknown): Promise<Reponse> {
+    try {
+      return await lireCreneauLibere(this.env, envoi, Date.now());
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Avancer son rendez-vous : l'agenda, les messages, l'alerte et la cascade après la réponse. */
+  async confirmerCreneauLibere(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await confirmerCreneauLibere(this.env, envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
       return panne(erreur);

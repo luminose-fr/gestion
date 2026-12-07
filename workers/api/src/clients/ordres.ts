@@ -15,6 +15,7 @@ import { ouvrirAlerte, alerteBorne } from './alertes';
 import { lireIdentite, destinataireDepuis, CIBLE_DU_QUESTIONNAIRE } from './sensible';
 import { messageDeSeance, type Canal } from './messages-seances';
 import { messageDInscription } from './messages-inscriptions';
+import { messageDeCreneau, MESSAGE_CRENEAU } from './liberation';
 import { CLE_INFOS, CLE_MISE_EN_PAGE, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES, lireTexteInstruction, resoudreTexte } from './messages';
 import { inscrireAlerteEchec } from './notifications';
 
@@ -193,7 +194,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       continue;
     }
     // Une confirmation par SMS restée en attente (webhook posé plus tard) ne part plus.
-    if (canal === 'sms' && o.etat === 'prevu' && (o.modele_cle === 'seance_confirmation' || o.modele_cle === 'seance_deplacement')
+    if (canal === 'sms' && o.etat === 'prevu' && (o.modele_cle === 'seance_confirmation' || o.modele_cle === 'seance_deplacement' || o.modele_cle === 'seance_avancee')
       && maintenant - Number(o.prevu_le) > PEREMPTION_CONFIRMATION_SMS_MS) {
       await db.batch(clore(db, o, 'annule', 'perime', maintenant));
       bilan.annules += 1;
@@ -216,9 +217,10 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     let vu: { destinataire: { prenom: string; nom: string; email: string | null; telephone?: string | null } | null } | null;
     let retenu = resoudreTexte(texteLu.results as { cible: string; etat: string | null; objet: string | null; corps: string | null }[]);
     if (o.objet_type === 'seance' || o.objet_type === 'inscription') {
-      const m = o.objet_type === 'seance'
-        ? await messageDeSeance(env, db, o.cle_unicite, maintenant)
-        : await messageDInscription(env, db, o.cle_unicite, maintenant);
+      const m = o.objet_type === 'inscription' ? await messageDInscription(env, db, o.cle_unicite, maintenant)
+        // Un créneau libéré (§14.6.8) : l'ordre désigne la séance qu'il propose d'avancer.
+        : o.modele_cle === MESSAGE_CRENEAU ? await messageDeCreneau(env, db, o.cle_unicite, maintenant)
+          : await messageDeSeance(env, db, o.cle_unicite, maintenant);
       if ('annuler' in m) {
         await db.batch(clore(db, o, 'annule', m.annuler, maintenant));
         bilan.annules += 1;

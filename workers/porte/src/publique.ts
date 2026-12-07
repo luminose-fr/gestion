@@ -20,6 +20,7 @@ import {
   paiementInscription as schemaPaiementInscription, reponsePaiementInscription,
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
   verificationCodePromo, reponseCodePromo,
+  lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
 import { entetesPublics, origineAdmise, origineARendre, originesAdmises } from './cors.ts';
@@ -32,7 +33,7 @@ export const DELAI_MS = 10_000;
 
 export type RoutePublique = {
   /** La clé de la limite de fréquence ; jamais le nom d'une table. */
-  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement';
+  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau';
   limiteur: (env: Env) => Limiteur | undefined;
   piege: boolean;
   schema: Parameters<typeof valider>[0];
@@ -171,6 +172,26 @@ export const ETAT_PAIEMENT_SEANCE: RoutePublique = {
   schema: schemaEtatPaiementSeance,
   appeler: (g, envoi) => g.etatPaiementSeance(envoi),
   reponse: reponseEtatPaiementSeance,
+};
+
+/** `POST /v1/creneau-libere` : ce que propose le lien d'un créneau libéré. Une lecture. */
+export const CRENEAU_LIBERE: RoutePublique = {
+  nom: 'creneau',
+  limiteur: (env) => env.LIMITE_LIENS,
+  piege: false,
+  schema: lectureCreneauLibere,
+  appeler: (g, envoi) => g.creneauLibere(envoi),
+  reponse: reponseCreneauLibere,
+};
+
+/** `POST /v1/creneau-libere/confirmer` : avancer son rendez-vous, premier arrivé, premier servi. */
+export const CONFIRMER_CRENEAU: RoutePublique = {
+  nom: 'creneau',
+  limiteur: (env) => env.LIMITE_LIENS,
+  piege: false,
+  schema: confirmationCreneauLibere,
+  appeler: (g, envoi) => g.confirmerCreneauLibere(envoi),
+  reponse: reponseCreneauLibere,
 };
 
 export const porterPublique = async (requete: Request, env: Env, route: RoutePublique): Promise<Response> => {

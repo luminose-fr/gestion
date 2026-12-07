@@ -22,7 +22,7 @@ import type { Env } from '../env';
 import { empreinteHmac } from './jetons';
 
 export type Porte = 'publique' | 'service';
-export type SorteCommande = 'questionnaire' | 'confirmation' | 'reservation' | 'inscription';
+export type SorteCommande = 'questionnaire' | 'confirmation' | 'reservation' | 'inscription' | 'deplacement';
 
 const JOUR = 24 * 3_600_000;
 const HEURE = 3_600_000;

@@ -24,7 +24,7 @@ import { secretDesPortes, signerJeton } from './jetons';
 
 const HEURE = 3_600_000;
 
-export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation' | 'seance_paiement_rappel' | 'seance_deplacement';
+export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation' | 'seance_paiement_rappel' | 'seance_deplacement' | 'seance_avancee';
 export type Canal = 'email' | 'sms';
 
 /** Un SMS porte le préfixe `sms:` : la clé d'unicité vaut pour toutes les sortes. */
@@ -33,7 +33,7 @@ const cle = (modele: ModeleSeance, seanceId: string, revision: number, canal: Ca
 
 /** Lire la clé d'un ordre de séance : le canal, le modèle, la séance, la révision. `null` : ce n'en est pas un. */
 export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeance; seanceId: string; revision: number } | null => {
-  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation|seance_paiement_rappel|seance_deplacement):(.+):(\d+)$/.exec(cleUnicite);
+  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation|seance_paiement_rappel|seance_deplacement|seance_avancee):(.+):(\d+)$/.exec(cleUnicite);
   return m ? { canal: m[1] ? 'sms' : 'email', modele: m[2] as ModeleSeance, seanceId: m[3], revision: Number(m[4]) } : null;
 };
 
@@ -61,12 +61,12 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
   const [lu, reglage, mouvement] = await db.batch([
     db.prepare('SELECT id, statut, revision, debut, origine, montant_centimes, etat_paiement FROM seances WHERE id = ?1').bind(seanceId),
     db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h')"),
-    db.prepare('SELECT nature, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
+    db.prepare('SELECT nature, par, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
   ]);
   const s = lu.results?.[0] as { id: string; statut: string; revision: number; debut: number; origine: string; montant_centimes: number; etat_paiement: string } | undefined;
   if (!s || s.origine === 'import') return 0;
   const r = Object.fromEntries((reglage.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
-  const m = mouvement.results?.[0] as { nature: string; revision: number; prevenir: number } | undefined;
+  const m = mouvement.results?.[0] as { nature: string; par: string; revision: number; prevenir: number } | undefined;
   const objet = { objetType: 'seance', objetId: s.id };
   const revision = Number(s.revision);
   const instructions: D1PreparedStatement[] = [];
@@ -82,6 +82,9 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
     const deplacee = m?.nature === 'deplacee' && Number(m.revision) === revision;
     for (const canal of ['email', 'sms'] as const) {
       if (!deplacee) inscrire(canal, 'seance_confirmation', maintenant);
+      // Avancé par la personne elle-même, sur un créneau libéré (§14.6.8) : « Votre rendez-vous
+      // est bien déplacé », et non « Comme convenu ». Toujours : c'est elle qui l'a demandé.
+      else if (m!.par === 'personne') inscrire(canal, 'seance_avancee', maintenant);
       else if (Number(m!.prevenir) === 1) inscrire(canal, 'seance_deplacement', maintenant);
       const avantH = r[`rappel_${canal}_avant_h`] ?? (canal === 'email' ? 72 : 48);
       if (avantH > 0 && utile(aHeureFixe(avantH))) inscrire(canal, 'seance_rappel', aHeureFixe(avantH));
@@ -105,6 +108,11 @@ const REGLEE = ['payee', 'attente_especes', 'offerte', 'annulee'];
 
 const ADRESSE = 'au 2 avenue de Verdun, Le Moulin de Barrelles, 31290 Villefranche-de-Lauragais';
 const ENREGISTREMENT = 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.';
+
+/** Le lieu d'un rendez-vous, dans une phrase : « au 2 avenue de Verdun… », « en visio : … ». */
+export const lieuDuRendezVous = (mode: unknown, visioUrl: unknown) => mode === 'visio'
+  ? (visioUrl ? `en visio : ${visioUrl}` : 'en visio (le lien vous sera envoyé)')
+  : mode === 'appel' ? 'par téléphone : je vous appelle au numéro que vous m’avez donné' : ADRESSE;
 
 const REGLEMENT_SUR_PLACE = 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.';
 
@@ -176,9 +184,7 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   if (!prenom) return { destinataire: { prenom: '', nom: '', email: null, telephone: null }, valeurs: {} };
 
   const debut = Number(s.debut);
-  const lieu = s.mode === 'visio'
-    ? (s.visio_url ? `en visio : ${s.visio_url}` : 'en visio (le lien vous sera envoyé)')
-    : s.mode === 'appel' ? 'par téléphone : je vous appelle au numéro que vous m’avez donné' : ADRESSE;
+  const lieu = lieuDuRendezVous(s.mode, s.visio_url);
 
   let questionnaire = '';
   const origine = env.ORIGINE_SITE?.trim();

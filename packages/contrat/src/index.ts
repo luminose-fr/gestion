@@ -13,6 +13,7 @@ export * from './questionnaire.ts';
 export * from './reservation.ts';
 export * from './newsletter.ts';
 export * from './paiement.ts';
+export * from './creneau.ts';
 export * from './make.ts';
 export * from './valider.ts';
 export type * from './entrees.ts';

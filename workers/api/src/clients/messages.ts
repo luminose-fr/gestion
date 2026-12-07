@@ -44,6 +44,9 @@ export const CHAMPS = {
   reste_a_payer: 'Reste à payer',
   // Seul sur sa ligne, l'encadré des faits du message : quoi, quand, où, combien (06/12/2026).
   faits: 'Les faits (encadré)',
+  // Un créneau libéré (§14.6.8) : le créneau proposé, et le bouton qui mène à la page.
+  quand_propose: 'Créneau libéré (jour et heure)',
+  lien_deplacement: 'Lien pour prendre le créneau',
 } as const;
 export type Champ = keyof typeof CHAMPS;
 
@@ -79,6 +82,16 @@ export const MESSAGES = [
   {
     cle: 'seance_deplacement', groupe: 'rdv', libelle: 'Déplacement', canaux: ['email', 'sms'],
     quand: 'quand vous changez le jour ou l’heure, si « Prévenir la personne » est cochée',
+    variables: RDV,
+  },
+  {
+    cle: 'creneau_libere', groupe: 'rdv', libelle: 'Créneau libéré', canaux: ['email'],
+    quand: 'quand un créneau se libère avant un rendez-vous en liste d’attente : à toutes les personnes concernées en même temps',
+    variables: ['prenom', 'faits', 'seance', 'quand', 'quand_propose', 'lieu', 'lien_deplacement', 'mon_telephone'],
+  },
+  {
+    cle: 'seance_avancee', groupe: 'rdv', libelle: 'Rendez-vous avancé', canaux: ['email', 'sms'],
+    quand: 'quand la personne avance elle-même son rendez-vous sur un créneau libéré',
     variables: RDV,
   },
   {

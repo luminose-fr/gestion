@@ -50,6 +50,10 @@ export interface PortePublique {
   adressePaiementSeance(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/etat` : `recu`, `en_cours` ou `echoue`. */
   etatPaiementSeance(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/creneau-libere` : ce que le lien d'un créneau libéré propose. Rien n'est écrit. */
+  creneauLibere(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/creneau-libere/confirmer` : avancer le rendez-vous, si le créneau est encore libre. */
+  confirmerCreneauLibere(envoi: unknown): Promise<Reponse>;
 }
 
 export interface PorteService {

@@ -22,10 +22,11 @@ import type { Env } from '../env';
 
 /**
  * Ce qu'un lien peut ouvrir : remplir le questionnaire d'une séance (S2a), payer
- * une séance, payer une inscription à un stage (§14.6.6). Un jeton de l'un
+ * une séance, payer une inscription à un stage (§14.6.6), avancer un rendez-vous
+ * sur un créneau libéré (§14.6.8 — objet `<créneau>:<séance>`). Un jeton de l'un
  * n'ouvre jamais l'autre.
  */
-export type UsageJeton = 'questionnaire' | 'paiement' | 'paiement_inscription';
+export type UsageJeton = 'questionnaire' | 'paiement' | 'paiement_inscription' | 'creneau';
 
 export type ContenuJeton = {
   usage: UsageJeton;

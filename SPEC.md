@@ -1,4 +1,4 @@
-# SPEC v3.17 — gestion.luminose.fr
+# SPEC v3.18 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -260,6 +260,11 @@
 > boutons, l'encadré du virement (IBAN et BIC, deux réglages), le pied qui dit pourquoi on reçoit
 > le message ; l'alerte compacte dont l'objet dit l'essentiel et dont le bouton ouvre l'objet ;
 > trois garde-fous (IBAN absent, téléphone et fin des SMS vides, longueur d'un SMS). Aucune migration.
+> **v3.18 (07/12/2026)** : le créneau libéré, d'après le parcours de Florent du 06/12 (§14.6.8) —
+> l'e-mail « Un créneau s'est libéré plus tôt » à toutes les personnes concernées en même temps,
+> la page du site qui lit sans rien changer, la confirmation au premier arrivé, la cascade,
+> l'alerte « Rendez-vous avancé ». La liste d'attente ne propose plus qu'un rendez-vous du même
+> type et de la même durée (§14.7.1). Migration `0017_creneaux_liberes.sql`.
 > Le 02/12, deux relectures par un modèle qui raisonne ont dépassé les 230 s du client MCP sans
 > laisser de trace. Une demande devient un travail rangé en base (`ia_demandes`), exécuté par
 > une file Cloudflare Queues ; `ia_demander` attend au plus 150 s puis rend un numéro, relu par
@@ -3981,7 +3986,7 @@ du dépôt). Ce qui s'en déduit pour la base et l'envoi :
   envoi du stage, sinon du dernier stage du même type. L'onglet Messages du stage montre la
   source de chaque texte, le nombre d'envois et le journal (quand, quoi, à qui, état) — jamais
   le texte envoyé.
-- **Pas encore** : « Créneau libéré » (liste d'attente), le questionnaire de santé d'un stage
+- **Pas encore** : le questionnaire de santé d'un stage
   (aucun lien de questionnaire n'existe pour une inscription), « M'envoyer un essai », le
   journal des envois sur la fiche d'une personne.
 
@@ -4230,8 +4235,48 @@ son HTML à lui. Leurs rendus de référence, HTML et texte, sont gardés dans
   moins de 48 h, « À décider : séance due, sauf force majeure » — est composée et réglée
   (`alerte_annulation`), mais **aucun chemin ne l'inscrit** : seule la console annule, et Florent
   ne s'alerte pas de son propre geste. Elle attend une annulation par la personne.
-- **Pas encore** : le message « Créneau libéré » et sa page (parcours du 06/12) ; le gabarit sait
-  déjà le mettre en page.
+- Le message « Créneau libéré » et sa page : §14.6.8 (v3.18).
+
+#### 14.6.8 Le créneau libéré — v3.18, parcours de Florent (06/12/2026)
+
+Un rendez-vous est annulé ou déplacé : le créneau qu'il rend est proposé aux personnes qui
+attendent, et la première qui confirme avance son rendez-vous. **NORMATIF** pour les huit règles :
+
+1. **Ouvrir la page ne change rien.** `POST /v1/creneau-libere` est une lecture : ni clé, ni
+   commande. Une messagerie qui ouvre les liens d'un e-mail toute seule ne prend pas le créneau.
+2. **Le premier clic sur « Confirmer le changement » gagne**, tranché en une instruction
+   (`POST /v1/creneau-libere/confirmer`, une commande de sorte `deplacement`, avec sa clé) : le
+   lien vaut, la séance est prévue et à la révision de l'envoi, le créneau n'est pas pris, commence
+   à `liste_attente_creneau_min_h` ou plus, et tout l'intervalle visé — marge comprise — est libre.
+   Puis, dans le même lot : le mouvement (`deplacee`, `par = 'personne'`), le créneau pris
+   (`pris_par`), la séance déplacée (révision + 1, agenda `a_ecrire`), l'alerte. Le second lit
+   « pris ».
+3. **Tous en même temps** : un e-mail à chaque personne concernée, au même instant — liste
+   d'attente cochée, même type, même durée, rendez-vous plus tard (`quiPrevenir`, §14.7.1, avec
+   son plafond). Pas de SMS.
+4. **La cascade** : le créneau que la gagnante rend se libère comme un autre et se propose à celles
+   qui restent. **Une proposition par créneau et par personne** : la clé de l'ordre,
+   `creneau_libere:<créneau>:<séance>:<révision>`, le garantit ; une libération rejouée ne double
+   rien (le créneau porte l'identifiant du mouvement qui l'a rendu).
+5. **Le lien ne vaut que pour ce rendez-vous et ce créneau** : jeton d'usage `creneau`, objet
+   `<créneau>:<séance>`, version = révision de la séance à l'envoi, échéance = son début. Il meurt
+   quand le créneau est pris ou passé, ou quand le rendez-vous change. Une proposition pas encore
+   partie s'annule au départ dans les mêmes cas.
+6. **Après la confirmation** : l'alerte « Rendez-vous avancé » part aussitôt (`alerte_avance`,
+   masque comme les autres) ; l'agenda Google suit ; une fois d'accord, l'e-mail et le SMS
+   `seance_avancee`. Les autres ne reçoivent rien de plus.
+7. **La règle des 48 h ne joue pas** : la personne avance son rendez-vous sur une proposition.
+8. **Un texte à part** pour ce déplacement : « Votre rendez-vous est bien déplacé au {{quand}},
+   {{lieu}}. » — celui de Florent commence par « Comme convenu ».
+
+**Les états de la page**, chacun avec sa phrase sur le site : `propose` (« Aujourd'hui » et
+« Nouveau créneau », le type, la durée, le lieu ; `paiement_url` si la séance n'est pas réglée et
+le nouveau créneau à moins de 3 jours), `deplace`, `pris`, `expire` (passé ou trop proche),
+`change` ; un lien abîmé, le refus `lien_invalide` ; la porte fermée, `ferme`.
+
+**Ce qui libère un créneau** : un déplacement ou une annulation dans la console, et le
+déplacement par la personne (la cascade). Le lien du bouton est `<PAGE_CRENEAU>#creneau=<jeton>` ;
+sans `PAGE_CRENEAU`, la proposition s'annule au départ (`lien_absent`).
 
 ### 14.7 Le temps
 
@@ -4321,7 +4366,9 @@ sa date de réservation, sa case de liste d'attente et son statut ; les réglage
 
 **Personne** si le créneau commence dans moins de `creneauMinH` ; sinon les séances `prevue`, en
 liste d'attente, qui commencent **après** ce créneau **et** dans `seanceMinH` ou plus, et dont
-l'occupation tient dans le créneau (`occupationMin ≤ dureeMin`). Les deux seuils sont
+l'occupation tient dans le créneau (`occupationMin ≤ dureeMin`) — et, depuis la v3.18, du **même
+type** et de la **même durée** que le rendez-vous qui l'occupait (`typeSeance`,
+`dureeSeanceMin`, quand le créneau les porte). Les deux seuils sont
 **compris** : à 48 heures exactement, on prévient. **Le plafond compte des personnes, pas des
 séances** : d'une même personne, seule sa réservation éligible la plus ancienne est gardée ; une
 séance sans fiche compte pour elle-même. Puis les `personnesMax` **réservées depuis le plus
@@ -5942,6 +5989,7 @@ n'est jamais retiré pour de bon (suppression logique), une suppression réelle 
 | `commandes` | `objet_type`, `objet_id` | l'objet créé (polymorphe, sans clé étrangère) | oui | **retirée par l'effacement** (S4), avec son reçu (§14.6) |
 | `ordres` | `objet_type`, `objet_id` | l'objet concerné (polymorphe) | non | **retiré par l'effacement** (S4) |
 | `alertes` | `objet_type`, `objet_id` | l'objet désigné (polymorphe) | non | **retirée par l'effacement** (S4) |
+| `creneaux_liberes` | `source_seance_id`, `pris_par` | la séance qui l'a rendu, celle qui l'a pris | oui | `SET NULL` : le créneau reste, détaché (v3.18) |
 
 Ces trois liens n'ont pas de clé étrangère : une commande, un ordre ou une alerte peut désigner
 un questionnaire, une séance, un ordre ou un réglage. Aucune cascade ne les atteint donc ; c'est
@@ -5960,6 +6008,13 @@ client** (`client_id` vide, « à rapprocher »), même s'il porte l'identité d
 effacée (`identite_recue`, `identite`), ou s'il ne lui est relié que par une séance ou une
 inscription retirée — il en est alors détaché, pas retiré. La règle 8 exige qu'il parte
 aussi : c'est l'effacement de la phase S4 qui le cherche et le retire, avec sa trace.
+
+**`creneaux_liberes` (v3.18, `0017_creneaux_liberes.sql`)** : un créneau rendu par un mouvement —
+`id` (celui du mouvement), `debut`, `fin` (marge comprise), `type_seance_id`, `duree_min`,
+`source_seance_id`, `pris_par`, `pris_le`. Aucune personne : des heures et deux liens vers des
+séances, détachés à l'effacement. Qui a été prévenu se lit dans les ordres
+(`creneau_libere:<créneau>:…`). La même migration ajoute la sorte de commande `deplacement`, le
+réglage `alerte_avance` et les textes `creneau_libere` (e-mail) et `seance_avancee` (e-mail, SMS).
 
 ## Annexe D — Correspondance Notion et Calendly → `luminose-clients` (v3.0)
 

@@ -10,12 +10,14 @@ import {
   lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter, contactBrevo,
   dateAvecDecalage, dateSansHeure, cle,
   inscription, adressePaiementSeance, paiementSeance, reponseInscription, reponsePaiementSeance,
+  lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
 const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo,
-  inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance } as const;
+  inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance,
+  'creneau-libere': lectureCreneauLibere, 'confirmer-creneau-libere': confirmationCreneauLibere } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));
@@ -205,5 +207,23 @@ describe('payer (SPEC §14.6.6) : le montant ne vient jamais du navigateur', () 
     expect(reponsePaiementSeance.safeParse(ok).success).toBe(true);
     expect(reponsePaiementSeance.safeParse({ ...ok, url_paiement: 'http://x.example.org' }).success).toBe(false);
     expect(reponsePaiementSeance.safeParse({ ...ok, prenom: 'Émilie' }).success).toBe(false);
+  });
+});
+
+describe('un créneau libéré (06/12/2026)', () => {
+  const ISO = '2026-12-17T10:00:00+01:00';
+  const RDV = { seance: 'Séance individuelle', duree_min: 75, lieu: '2 avenue de Verdun, 31290 Villefranche-de-Lauragais' };
+  it('chaque état a sa forme, et rien de plus', () => {
+    expect(reponseCreneauLibere.safeParse({ ok: true, etat: 'propose', actuel: ISO, propose: ISO, ...RDV }).success).toBe(true);
+    expect(reponseCreneauLibere.safeParse({ ok: true, etat: 'deplace', nouveau: ISO, ...RDV }).success).toBe(true);
+    expect(reponseCreneauLibere.safeParse({ ok: true, etat: 'pris', actuel: ISO }).success).toBe(true);
+    expect(reponseCreneauLibere.safeParse({ ok: true, etat: 'change' }).success).toBe(true);
+    // Un nom, un e-mail, l'identifiant de la séance : jamais.
+    expect(reponseCreneauLibere.safeParse({ ok: true, etat: 'pris', actuel: ISO, prenom: 'Émilie' }).success).toBe(false);
+    expect(reponseCreneauLibere.safeParse({ ok: true, etat: 'change', actuel: ISO }).success).toBe(false);
+  });
+  it('la confirmation porte une clé ; la lecture, non', () => {
+    expect(confirmationCreneauLibere.safeParse({ jeton: 'a.b' }).success).toBe(false);
+    expect(lectureCreneauLibere.safeParse({ jeton: 'a.b', cle: 'cle-essai-00000001-xyz' }).success).toBe(false);
   });
 });

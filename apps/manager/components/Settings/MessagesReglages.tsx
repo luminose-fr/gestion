@@ -99,6 +99,8 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
     seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h. {regles}</>,
     questionnaire_accuse: <>Un e-mail part {g('dès que le questionnaire de santé arrive')}. Il ne reprend aucune réponse.</>,
     seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,
+    creneau_libere: <>Un e-mail part {g('quand un rendez-vous est annulé ou déplacé')}, à toutes les personnes qui ont coché la liste d’attente et dont le rendez-vous du même type et de la même durée est plus tard. La première qui confirme prend le créneau. {regles}</>,
+    seance_avancee: <>Un e-mail et un SMS partent {g('quand une personne avance elle-même son rendez-vous')} sur un créneau libéré.</>,
     seance_annulation: <>Un e-mail et un SMS partent {g('quand vous annulez un rendez-vous')}, si « Prévenir la personne » est cochée.</>,
     inscription_confirmation: <>Un e-mail part {g('quand le paiement d’une inscription est reçu')}.</>,
     inscription_paiement_attente: <>Un e-mail part {g('quand une personne choisit le virement')}, sur le site ou dans la console : les coordonnées bancaires, et le lien pour payer par carte.</>,
@@ -137,6 +139,10 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     evenement: 'Stage de printemps',
     dates: 'du samedi 5 au dimanche 6 juin',
     reste_a_payer: '240 €',
+    quand_propose: 'jeudi 10 décembre à 14 h',
+    lien_deplacement: 'https://www.luminose.fr/rendez-vous/avancer.html#creneau=exemple',
+    rendez_vous_actuel: 'lundi 14 décembre à 9 h 30',
+    creneau_libere: 'jeudi 10 décembre à 14 h',
   };
 };
 
@@ -284,6 +290,7 @@ const ALERTES = [
   { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
   { cle: 'alerte_echec', libelle: 'Un e-mail ou un SMS qui n’a pas pu partir' },
   { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
+  { cle: 'alerte_avance', libelle: 'Un rendez-vous avancé par la personne (créneau libéré)' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
 ] as const;
 const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et iPhone'], [1, 'E-mail'], [2, 'iPhone'], [0, 'Rien']];

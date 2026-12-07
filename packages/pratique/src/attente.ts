@@ -13,6 +13,12 @@ export type CreneauLibere = {
     debut: number;
     /** L'intervalle rendu, marge comprise. */
     dureeMin: number;
+    /**
+     * Le type et la durée de la séance qui l'a rendu (Florent, 06/12/2026 :
+     * « même type et même durée de rendez-vous »). Absents, ils ne filtrent rien.
+     */
+    typeSeance?: string | null;
+    dureeSeanceMin?: number;
 };
 
 export type SeanceEnAttente = {
@@ -25,6 +31,9 @@ export type SeanceEnAttente = {
     reserveeLe: number;
     listeAttente: boolean;
     statut: string;
+    /** Son type et sa durée, sans la marge : comparés à ceux du créneau quand il les dit. */
+    typeSeance?: string | null;
+    dureeSeanceMin?: number;
 };
 
 export type ReglagesAttente = {
@@ -55,7 +64,9 @@ export const quiPrevenir = ({ creneau, seances, reglages, maintenant }: {
         && s.listeAttente
         && s.debut > creneau.debut
         && s.debut >= maintenant + reglages.seanceMinH * HEURE
-        && s.occupationMin <= creneau.dureeMin,
+        && s.occupationMin <= creneau.dureeMin
+        && (creneau.typeSeance === undefined || s.typeSeance === creneau.typeSeance)
+        && (creneau.dureeSeanceMin === undefined || s.dureeSeanceMin === creneau.dureeSeanceMin),
     ).sort(plusAncienne);
 
     // Le plafond compte des personnes : d'une même fiche, seule la plus ancienne

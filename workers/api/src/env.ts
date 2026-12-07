@@ -233,6 +233,14 @@ export type Env = {
    * s'inscrire à un stage payant est une panne pour la page.
    */
   PAGE_INSCRIPTION?: string;
+
+  /**
+   * La page du site où l'on avance son rendez-vous sur un créneau libéré
+   * (§14.6.8) : celle du bouton « Voir et prendre ce créneau »
+   * (`<PAGE_CRENEAU>#creneau=<jeton>`). ABSENTE : le message « Un créneau
+   * s'est libéré plus tôt » ne part pas — un e-mail sans son bouton ne sert à rien.
+   */
+  PAGE_CRENEAU?: string;
 };
 
 /** Qui appelle : la console, par son jeton de session, ou le serveur MCP, par le sien. */

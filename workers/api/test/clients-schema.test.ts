@@ -26,7 +26,9 @@ const TABLES_S4 = ['effacements'];
 const TABLES_07 = ['messages_etats'];
 // Les codes promo des stages (0015, 02/12/2026).
 const TABLES_15 = ['codes_promo'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15];
+/** Les créneaux libérés (0017_creneaux_liberes.sql, §14.6.8). */
+const TABLES_17 = ['creneaux_liberes'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });
@@ -171,6 +173,8 @@ describe('les données de départ', () => {
       // Une inscription vaut sans paiement (0016_inscriptions_sans_paiement.sql).
       relance_inscription_h: 72, relance_avant_stage_h: 168, a_contacter_inscription_h: 168, a_contacter_avant_stage_h: 120,
       retenues_site_max_evenement: 8,
+      // Le créneau libéré (0017_creneaux_liberes.sql).
+      alerte_avance: 3,
     });
     expect(compter(base, 'textes_versions')).toBe(0);
     expect(compter(base, 'horaires_dates')).toBe(0);
@@ -294,8 +298,10 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
     }
   });
 
-  it('les modèles naissent avec les textes de départ (0012, 0013, 0016), versionnés par clé, canal et cible', async () => {
+  it('les modèles naissent avec les textes de départ (0012, 0013, 0016, 0017), versionnés par clé, canal et cible', async () => {
     expect(base.query("SELECT cle, canal, cible FROM messages_modeles ORDER BY cle, canal, version")).toEqual([
+      // 0017 : le créneau libéré, et le rendez-vous que la personne avance elle-même.
+      { cle: 'creneau_libere', canal: 'email', cible: 'commun' },
       { cle: 'inscription_annulation', canal: 'email', cible: 'commun' },
       { cle: 'inscription_confirmation', canal: 'email', cible: 'commun' },
       { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
@@ -303,6 +309,8 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
       { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
       { cle: 'inscription_paiement_carte', canal: 'email', cible: 'commun' },
       { cle: 'inscription_relance', canal: 'email', cible: 'commun' },
+      { cle: 'seance_avancee', canal: 'email', cible: 'commun' },
+      { cle: 'seance_avancee', canal: 'sms', cible: 'commun' },
       { cle: 'seance_confirmation', canal: 'sms', cible: 'commun' },
       { cle: 'seance_deplacement', canal: 'email', cible: 'commun' },
       { cle: 'seance_deplacement', canal: 'sms', cible: 'commun' },

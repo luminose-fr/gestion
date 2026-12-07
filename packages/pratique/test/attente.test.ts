@@ -111,3 +111,19 @@ describe('quiPrevenir — le plafond et l’ordre', () => {
     expect(quiPrevenir({ creneau: CRENEAU, seances: [b, a], reglages: REGLAGES, maintenant: MAINTENANT })).toEqual(['a-seance', 'b-seance']);
   });
 });
+
+describe('quiPrevenir — le même rendez-vous (Florent, 06/12/2026)', () => {
+  const creneau = { ...CRENEAU, typeSeance: 'seance', dureeSeanceMin: 75 };
+  it('le créneau dit son type et sa durée : seules les séances du même type et de la même durée', () => {
+    const seances = [
+      seance({ id: 'meme', typeSeance: 'seance', dureeSeanceMin: 75 }),
+      seance({ id: 'autre_type', typeSeance: 'breathwork', dureeSeanceMin: 75 }),
+      seance({ id: 'plus_courte', typeSeance: 'seance', dureeSeanceMin: 60 }),
+    ];
+    expect(quiPrevenir({ creneau, seances, reglages: REGLAGES, maintenant: MAINTENANT })).toEqual(['meme']);
+  });
+  it('sans type ni durée dans le créneau, rien n’est filtré là-dessus', () => {
+    const seances = [seance({ id: 'x', typeSeance: 'breathwork', dureeSeanceMin: 60 })];
+    expect(quiPrevenir({ creneau: CRENEAU, seances, reglages: REGLAGES, maintenant: MAINTENANT })).toEqual(['x']);
+  });
+});

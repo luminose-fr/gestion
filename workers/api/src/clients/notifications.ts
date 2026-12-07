@@ -7,7 +7,9 @@
  *   - `reservation:<séance>` — une réservation faite sur le site ;
  *   - `questionnaire:<questionnaire>` — un questionnaire de santé reçu ;
  *   - `echec:<ordre>` — un e-mail ou un SMS qui n'est pas parti ;
- *   - `paiement:<paiement>` — un paiement en ligne abouti (§14.6.6).
+ *   - `paiement:<paiement>` — un paiement en ligne abouti (§14.6.6) ;
+ *   - `avance:<séance>:<révision>` — un rendez-vous avancé par la personne, sur
+ *     un créneau libéré (§14.6.8).
  *
  * Le masque `alerte_<évènement>` (1 e-mail, 2 iPhone, 3 les deux, 0 rien) se lit
  * **au départ** : un réglage changé vaut pour les alertes encore en attente.
@@ -47,7 +49,7 @@ const DELAI_REMISE_MS = 10_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
-export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation';
+export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance';
 
 /**
  * Ce que Make reçoit (contrat §4.1) : l'objet (`titre`), une phrase (`texte`)
@@ -59,7 +61,7 @@ export type NotificationFlorent = {
   canaux: { email: boolean; iphone: boolean };
 };
 
-const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance' };
+const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance' };
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
   inscrireOrdre(db, {
@@ -94,6 +96,18 @@ export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maint
  */
 export const inscrireAlerteAnnulation = (db: D1Database, seanceId: string, maintenant: number) =>
   inscrireAlerte(db, 'annulation', seanceId, maintenant, "EXISTS (SELECT 1 FROM seances WHERE id = ?5 AND statut = 'annulee')");
+
+/**
+ * L'alerte d'un rendez-vous avancé par la personne (§14.6.8). La clé porte la
+ * révision de la séance : une même personne peut avancer deux fois, sur deux
+ * créneaux. `condition` : celle du lot qui déplace (`?5` porte la séance).
+ */
+export const cleAlerteAvance = (seanceId: string, revision: number) => `avance:${seanceId}:${revision}`;
+export const inscrireAlerteAvance = (db: D1Database, seanceId: string, revision: number, maintenant: number, condition?: string) =>
+  inscrireOrdre(db, {
+    sorte: 'notification.florent', modeleCle: null, objetType: 'seance', objetId: seanceId,
+    prevuLe: maintenant, cleUnicite: cleAlerteAvance(seanceId, revision),
+  }, maintenant, condition);
 
 type Configuration = { webhook: string; secret: string; recette: boolean; origine: string };
 
@@ -288,6 +302,37 @@ export const composerAnnulation = async (db: D1Database, seanceId: string, ou: L
   }, ou);
 };
 
+/**
+ * Un rendez-vous avancé par la personne, sur un créneau libéré (§14.6.8) :
+ * qui, le nouveau rendez-vous, l'ancien. `null` : la séance a bougé depuis
+ * (annulée, déplacée encore) — l'alerte n'apprendrait plus rien de juste.
+ */
+export const composerAvance = async (db: D1Database, seanceId: string, revision: number, ou: Lieu) => {
+  const s = await db.prepare(`
+    SELECT s.statut, s.debut, s.revision, s.mode, s.identite_recue, t.libelle AS type, c.prenom, c.nom, m.ancien_debut, m.par
+    FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
+    LEFT JOIN seances_mouvements m ON m.id = (
+      SELECT id FROM seances_mouvements WHERE seance_id = s.id AND nature = 'deplacee' AND revision = ?2 ORDER BY created_at DESC, id DESC LIMIT 1)
+    WHERE s.id = ?1`).bind(seanceId, revision).first<Record<string, string | number | null>>();
+  if (!s || s.statut !== 'prevue' || Number(s.revision) !== revision || s.par !== 'personne' || s.ancien_debut === null) return null;
+  const recue = identiteRecue(s.identite_recue);
+  const nom = qui(s.prenom ?? recue.prenom, s.nom ?? recue.nom) || 'Quelqu’un';
+  const type = String(s.type ?? 'Séance');
+  const debut = Number(s.debut);
+  const ancien = Number(s.ancien_debut);
+  return habiller({
+    titre: 'Rendez-vous avancé',
+    precision: `${nom}, ${quandCourt(debut)}`,
+    phrase: `${nom} a pris un créneau libéré : son rendez-vous passe du ${quand(ancien)} au ${quand(debut)}.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Nouveau', valeur: `${type}\n${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}` },
+      { nom: 'Avant', valeur: quand(ancien) },
+    ],
+    bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(seanceId)}`) },
+  }, ou);
+};
+
 /** Les motifs d'échec, en clair : des codes, jamais un texte venu de dehors. */
 const RAISONS_ECHEC: Record<string, string> = {
   sans_confirmation: 'Make n’a jamais confirmé l’envoi',
@@ -298,7 +343,7 @@ const RAISONS_ECHEC: Record<string, string> = {
 
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
-  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' ? e : null;
+  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number; prevu_le: number };
@@ -353,7 +398,8 @@ export const releverLesNotifications = async (
         : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, configuration)
           : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, configuration)
             : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, configuration)
-              : await composerEchec(db, o.objet_id, configuration);
+              : evenement === 'avance' ? await composerAvance(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), configuration)
+                : await composerEchec(db, o.objet_id, configuration);
       if (!message) motif = 'objet_change';
     }
     if (!message) {
