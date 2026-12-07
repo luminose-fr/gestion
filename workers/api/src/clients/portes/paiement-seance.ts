@@ -45,6 +45,8 @@ type Lue = {
   identite_recue: string | null;
   /** 1 : la séance a une fiche, et cette fiche n'a aucune adresse — Qonto ne facturerait pas (§14.6.6). */
   sans_adresse: number;
+  /** Le mode de la séance, sinon le lieu de son type : `sur_place`, `visio`, `appel`, `visio_ou_appel`. */
+  lieu: string | null;
 };
 type Tentative = { id: string; reference: string; statut: string; montant_centimes: number; url_paiement: string | null; n: number };
 
@@ -65,6 +67,7 @@ const lire = async (env: Env, jeton: string, maintenant: number) => {
     db.prepare(INTERRUPTEUR),
     db.prepare(`
       SELECT s.id, s.statut, s.etat_paiement, s.montant_centimes, s.debut, s.liens_version, s.identite_recue, t.libelle AS type,
+        COALESCE(s.mode, t.lieu) AS lieu,
         c.id AS client_id, c.prenom, c.nom, c.email, c.stancer_customer_id,
         (c.id IS NOT NULL AND COALESCE(TRIM(c.adresse), '') = '' AND COALESCE(TRIM(c.code_postal), '') = ''
           AND COALESCE(TRIM(c.ville), '') = '') AS sans_adresse
@@ -123,7 +126,8 @@ export const ouvrirPaiementSeance = async (env: Env, envoi: unknown, maintenant:
   if (!l.ouverte) return { reponse: refuser('ferme'), suite: RIEN };
   const s = l.seance;
   if (!s) return { reponse: refuser('lien_invalide'), suite: RIEN };
-  const base = { ok: true as const, libelle: libelleDe(s), adresse_requise: Number(s.sans_adresse) === 1 };
+  // `sur_place` : la page n'y demande pas le pays de l'adresse, la France (Florent, 07/12/2026).
+  const base = { ok: true as const, libelle: libelleDe(s), adresse_requise: Number(s.sans_adresse) === 1, sur_place: s.lieu === 'sur_place' };
 
   if (s.etat_paiement === 'payee' || l.tentative?.statut === 'reussi') {
     return { reponse: { ...base, montant_centimes: Math.max(1, Number(l.tentative?.montant_centimes ?? s.montant_centimes)), paiement: 'recu' }, suite: RIEN };

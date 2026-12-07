@@ -4047,7 +4047,9 @@ la tentative n'est pas un paiement : `paiement_ecart`.
   `POST /v1/paiement-seance/adresse` `{ cle, jeton, adresse, code_postal, ville, pays }` la range
   sur la fiche — **champs vides seulement** (§14.4), dans une seule instruction : un rejeu, ou une
   fiche complétée entre-temps, n'écrit rien — et rend `{ ok: true, paiement: "en_preparation" }` ;
-  la page rouvre alors le paiement. Même jeton, mêmes refus que l'ouverture.
+  la page rouvre alors le paiement. Même jeton, mêmes refus que l'ouverture. **`sur_place`**
+  (Florent, 07/12/2026) : vrai quand la séance a lieu en présence (son mode, sinon le lieu de son
+  type) ; la page ne demande alors pas le pays, et envoie la France. À distance, elle le demande.
 - Le retour de Stancer (`<PAGE_PAIEMENT>?retour=stancer#paiement=<jeton>`) appelle
   `POST /v1/paiement-seance/etat` : gestion relit le paiement chez Stancer et rend `recu`,
   `en_cours` ou `echoue`. Payée, la séance reçoit sa facture (ci-dessus).

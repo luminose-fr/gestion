@@ -147,7 +147,9 @@ export const etatPaiementSeance = paiementSeance;
  * Stancer l'a rendue, l'adresse où payer. `recu` : la séance est déjà réglée.
  * `adresse_requise` : la fiche n'a pas d'adresse, que Qonto exige pour la facture
  * (§14.6.6) — la page la demande (`POST /v1/paiement-seance/adresse`) avant que le
- * paiement ne se prépare.
+ * paiement ne se prépare. `sur_place` : la séance a lieu en présence — la page
+ * n'y demande pas le pays de l'adresse, la France (Florent, 07/12/2026) ; à distance,
+ * elle le demande.
  */
 export const reponsePaiementSeance = z.union([
   z.strictObject({
@@ -155,6 +157,7 @@ export const reponsePaiementSeance = z.union([
     libelle: z.string().min(1).max(200),
     montant_centimes: z.number().int().min(1),
     adresse_requise: z.boolean(),
+    sur_place: z.boolean().optional(),
     paiement: z.enum(['pret', 'en_preparation', 'recu']),
     url_paiement: z.url({ protocol: /^https$/ }).max(500).optional(),
   }),

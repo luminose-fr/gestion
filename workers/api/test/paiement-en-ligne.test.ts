@@ -189,6 +189,15 @@ describe('l’adresse de facturation — POST /v1/paiement-seance/adresse', () =
     expect(appels).toEqual([]);
   });
 
+  it('la séance dit si elle a lieu en présence : son mode, sinon le lieu de son type', async () => {
+    const lieuDuType = base.query("SELECT t.lieu FROM seances s JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = 's1'")[0].lieu;
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps).toMatchObject({ sur_place: lieuDuType === 'sur_place' });
+    base.query("UPDATE seances SET mode = 'visio' WHERE id = 's1'");
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps).toMatchObject({ sur_place: false });
+    base.query("UPDATE seances SET mode = 'sur_place' WHERE id = 's1'");
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps).toMatchObject({ sur_place: true });
+  });
+
   it('l’adresse remplit la fiche ; rouverte, la page reçoit le paiement', async () => {
     expect((await envoyer('/v1/paiement-seance/adresse', adresse())).corps).toEqual({ ok: true, paiement: 'en_preparation' });
     expect(base.query("SELECT adresse, code_postal, ville, pays FROM clients WHERE id = 'c1'")[0])
