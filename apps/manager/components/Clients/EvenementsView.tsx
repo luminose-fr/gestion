@@ -104,7 +104,7 @@ type JourSaisi = { date: string; debut: number; fin: number };
 type Saisie = {
   nom: string; type: string; ville: string; jours: JourSaisi[];
   places: number | null; prix: string; questionnaireRequis: boolean; urlInscription: string; metaDescription: string;
-  htmlPermalink: string; htmlProgramme: string; htmlPrix: string; htmlLieuAdresse: string; htmlLieuInstructions: string;
+  htmlPermalink: string; htmlProgramme: string; htmlPrix: string; htmlConditions: string; htmlLieuAdresse: string; htmlLieuInstructions: string;
 };
 
 const minutes = (iso: string) => { const [h, m] = heure(iso).split(':').map(Number); return h * 60 + m; };
@@ -114,7 +114,7 @@ const HEURES = Array.from({ length: 27 }, (_, i) => 8 * 60 + i * 30).map((m) => 
 const SAISIE_VIDE: Saisie = {
   nom: '', type: 'respiration-holotropique', ville: '', jours: [{ date: aujourdhui(), debut: 10 * 60, fin: 17 * 60 }],
   places: 12, prix: '', questionnaireRequis: true, urlInscription: '', metaDescription: '',
-  htmlPermalink: '', htmlProgramme: '', htmlPrix: '', htmlLieuAdresse: '', htmlLieuInstructions: '',
+  htmlPermalink: '', htmlProgramme: '', htmlPrix: '', htmlConditions: '', htmlLieuAdresse: '', htmlLieuInstructions: '',
 };
 
 const depuis = (e: EvenementDetaille): Saisie => ({
@@ -122,7 +122,7 @@ const depuis = (e: EvenementDetaille): Saisie => ({
   jours: joursDe(e).map((j) => ({ date: jourDe(j.debut), debut: minutes(j.debut), fin: minutes(j.fin) })),
   places: e.placesTotales, prix: e.prixCentimes === null ? '' : String(e.prixCentimes / 100).replace('.', ','),
   questionnaireRequis: e.questionnaireRequis, urlInscription: e.urlInscription ?? '', metaDescription: e.metaDescription ?? '',
-  htmlPermalink: e.htmlPermalink ?? '', htmlProgramme: e.htmlProgramme ?? '', htmlPrix: e.htmlPrix ?? '', htmlLieuAdresse: e.htmlLieuAdresse ?? '', htmlLieuInstructions: e.htmlLieuInstructions ?? '',
+  htmlPermalink: e.htmlPermalink ?? '', htmlProgramme: e.htmlProgramme ?? '', htmlPrix: e.htmlPrix ?? '', htmlConditions: e.htmlConditions ?? '', htmlLieuAdresse: e.htmlLieuAdresse ?? '', htmlLieuInstructions: e.htmlLieuInstructions ?? '',
 });
 
 /** La saisie → ce que la route reçoit, ou la raison pour laquelle elle ne se lit pas. */
@@ -139,7 +139,7 @@ const versRoute = (s: Saisie): ChampsEvenement & { nom: string; debut: string } 
     nom: s.nom.trim(), type: texte(s.type), debut: jours[0].debut, fin: jours[jours.length - 1].fin, jours,
     ville: texte(s.ville), placesTotales: s.places, prixCentimes: prix, questionnaireRequis: s.questionnaireRequis,
     urlInscription: texte(s.urlInscription), metaDescription: texte(s.metaDescription),
-    htmlPermalink: texte(s.htmlPermalink), htmlProgramme: texte(s.htmlProgramme), htmlPrix: texte(s.htmlPrix),
+    htmlPermalink: texte(s.htmlPermalink), htmlProgramme: texte(s.htmlProgramme), htmlPrix: texte(s.htmlPrix), htmlConditions: texte(s.htmlConditions),
     htmlLieuAdresse: texte(s.htmlLieuAdresse), htmlLieuInstructions: texte(s.htmlLieuInstructions),
   };
 };
@@ -232,6 +232,7 @@ const FormulaireEvenement: React.FC<{
             <Champ {...champ('htmlPermalink')} label="Adresse de la page" />
             <ZoneTexte {...champ('htmlProgramme')} rows={6} label="Programme" />
             <ZoneTexte {...champ('htmlPrix')} rows={3} label="Prix" />
+            <ZoneTexte {...champ('htmlConditions')} rows={5} label="Conditions de paiement et d’annulation" />
             <ZoneTexte {...champ('htmlLieuAdresse')} rows={3} label="Lieu — adresse" />
             <ZoneTexte {...champ('htmlLieuInstructions')} rows={3} label="Lieu — instructions" />
           </div>

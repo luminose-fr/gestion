@@ -87,7 +87,7 @@ export const EVENEMENT: EvenementDetaille = {
   id: 'ev-1', nom: 'Journée d’essai — complète', type: 'respiration-holotropique', debut: '2027-01-16T10:00:00+01:00', fin: '2027-01-16T17:00:00+01:00',
   ville: 'Ville d’essai', placesTotales: 2, placesOccupees: 2, placesLibres: 0, prixCentimes: 9000, questionnaireRequis: true,
   urlInscription: null, publie: false, metaDescription: null, htmlPermalink: null, htmlProgramme: null, htmlPrix: null,
-  htmlLieuAdresse: null, htmlLieuInstructions: null,
+  htmlConditions: null, htmlLieuAdresse: null, htmlLieuInstructions: null,
   inscriptions: [{ id: 'ins-1', statut: 'confirmee', modePaiement: null, retenueJusqua: null, montantCentimes: 9000, origine: 'console', le: '2026-11-01T10:00:00+01:00', personne: { clientId: 'fiche-1', prenom: 'Émilie', nom: 'Martin' } }],
 };
 
@@ -99,7 +99,7 @@ export const PROFESSIONNEL: Professionnel = {
 
 export const routesChargeesC2b = () => {
   routesChargees();
-  const { inscriptions: _, metaDescription: __, htmlPermalink: ___, htmlProgramme: ____, htmlPrix: _____, htmlLieuAdresse: ______, htmlLieuInstructions: _______, ...liste } = EVENEMENT;
+  const { inscriptions: _, metaDescription: __, htmlPermalink: ___, htmlProgramme: ____, htmlPrix: _____, htmlConditions: ________, htmlLieuAdresse: ______, htmlLieuInstructions: _______, ...liste } = EVENEMENT;
   vi.spyOn(Clients, 'listeEvenements').mockResolvedValue({ evenements: [liste] });
   vi.spyOn(Clients, 'lireEvenement').mockResolvedValue(EVENEMENT);
   vi.spyOn(Clients, 'listeProfessionnels').mockResolvedValue({ professionnels: [PROFESSIONNEL] });

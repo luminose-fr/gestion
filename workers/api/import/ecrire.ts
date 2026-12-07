@@ -47,7 +47,7 @@ export const REGLES: Record<Table, Regle> = {
     conflits: [['id']],
     // `prix_centimes` n'en est pas : Notion n'a qu'un texte HTML, le prix se saisit dans gestion.
     pilotees: ['nom', 'type', 'debut', 'fin', 'ville', 'places_totales', 'questionnaire_requis', 'url_inscription', 'publie',
-      'meta_description', 'html_permalink', 'html_programme', 'html_prix', 'html_lieu_adresse', 'html_lieu_instructions', 'updated_at'],
+      'meta_description', 'html_permalink', 'html_programme', 'html_prix', 'html_conditions', 'html_lieu_adresse', 'html_lieu_instructions', 'updated_at'],
   },
   seances: {
     conflits: [['id']],

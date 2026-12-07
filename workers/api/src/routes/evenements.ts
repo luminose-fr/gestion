@@ -57,7 +57,7 @@ evenements.get('/:id', async (c) => {
   return c.json({
     ...enSortie(e),
     metaDescription: e.meta_description, htmlPermalink: e.html_permalink, htmlProgramme: e.html_programme,
-    htmlPrix: e.html_prix, htmlLieuAdresse: e.html_lieu_adresse, htmlLieuInstructions: e.html_lieu_instructions,
+    htmlPrix: e.html_prix, htmlConditions: e.html_conditions, htmlLieuAdresse: e.html_lieu_adresse, htmlLieuInstructions: e.html_lieu_instructions,
     jours: lireJours(e.jours),
     inscriptions: lu.inscriptions.map((i) => ({
       id: i.id, statut: i.statut, modePaiement: i.mode_paiement, retenueJusqua: iso(i.retenue_jusqua as number | null),
@@ -101,6 +101,7 @@ const CHAMPS = {
   htmlPermalink: html.optional(),
   htmlProgramme: html.optional(),
   htmlPrix: html.optional(),
+  htmlConditions: html.optional(),
   htmlLieuAdresse: html.optional(),
   htmlLieuInstructions: html.optional(),
   /** Plusieurs jours, chacun avec ses heures : `debut` et `fin` les suivent (premier début, dernière fin). */

@@ -4836,7 +4836,7 @@ traces d'envoi vers Brevo et la comptabilité — un envoi qui en porte un est r
 | :--- | :--- |
 | `GET /api/evenements` | tous, avec les places occupées et libres, calculées à l'instant (§14.4). **Une instruction.** |
 | `GET /api/evenements/:id` | l'évènement et ses inscriptions : personne, statut, mode de paiement, retenue. |
-| `POST /api/evenements`, `PATCH /api/evenements/:id` | nom, type, début, fin, ville, places, **prix** (`prixCentimes`), questionnaire demandé, adresse d'inscription extérieure, et les contenus HTML, non interprétés. `publie` ne se modifie pas ici. **Les places ne descendent pas sous le nombre de places occupées** : la condition est dans l'écriture ; refus 409. |
+| `POST /api/evenements`, `PATCH /api/evenements/:id` | nom, type, début, fin, ville, places, **prix** (`prixCentimes`), questionnaire demandé, adresse d'inscription extérieure, et les contenus HTML, non interprétés — dont `htmlConditions`, les modalités de paiement et d'annulation du stage (0018, Florent, 07/12/2026). `publie` ne se modifie pas ici. **Les places ne descendent pas sous le nombre de places occupées** : la condition est dans l'écriture ; refus 409. |
 | `DELETE /api/evenements/:id` | suppression logique, refusée s'il a une inscription — condition portée par l'écriture elle-même, pas par une lecture avant. |
 | `POST /api/evenements/:id/inscriptions` `{ clientId }` | inscrit une personne, `confirmee`, origine `console` : par la décision de la dernière place, qui exige aussi un évènement non supprimé. Refus 409 si la journée est complète, ou si la personne y est déjà. |
 | `PATCH /api/inscriptions/:id` `{ statut }` | `annulee`, `deconseillee` : une mise à jour. `confirmee` : par la décision de la dernière place quand l'inscription n'occupe pas de place à cet instant (règle 12) ; refus 409 si la journée est complète. |
@@ -6065,13 +6065,13 @@ l'identifiant de sa page Notion (§14.9).
 Pour les séances à venir, l'import inscrit aussi les rappels (phase S2 et suivantes) ; leur
 rendez-vous de l'agenda Google existe déjà, créé par Calendly, et leur est rattaché.
 
-### Évènements (18 propriétés)
+### Évènements (19 propriétés)
 
 | Notion | Gestion |
 | :--- | :--- |
 | Nom, Date, Type d'évènement, Ville, Places totales | `evenements` |
 | Clients | `inscriptions` |
-| Publié sur le site, Questionnaire de santé, URL Inscription, Meta description, cinq contenus HTML | `evenements` |
+| Publié sur le site, Questionnaire de santé, URL Inscription, Meta description, six contenus HTML (dont « HTML Conditions », les modalités de paiement et d'annulation du stage, 0018) | `evenements` |
 | Places libres | calculé |
 | cle | **non repris** |
 | — | `prix_centimes`, à renseigner à la main pour les évènements à venir |

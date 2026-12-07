@@ -336,7 +336,8 @@ export const transformer = (exp: Export, maintenant: number, noms: NomsCorriges 
       questionnaire_requis: le(p, 'Questionnaire de santé') ? 1 : 0, url_inscription: le(p, 'URL Inscription') as string | null,
       publie: le(p, 'Publié sur le site') ? 1 : 0, meta_description: le(p, 'Meta description') as string | null,
       html_permalink: le(p, 'HTML Permalink') as string | null, html_programme: le(p, 'HTML Programme') as string | null,
-      html_prix: le(p, 'HTML Prix') as string | null, html_lieu_adresse: le(p, 'HTML Lieu - adresse') as string | null,
+      html_prix: le(p, 'HTML Prix') as string | null, html_conditions: le(p, 'HTML Conditions') as string | null,
+      html_lieu_adresse: le(p, 'HTML Lieu - adresse') as string | null,
       html_lieu_instructions: le(p, 'HTML Lieu - instructions') as string | null, ...horodatage(p),
     });
     for (const client of (le(p, 'Clients') as string[]) ?? []) {

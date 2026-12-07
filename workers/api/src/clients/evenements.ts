@@ -28,6 +28,7 @@ export type ChampsEvenement = Partial<{
   htmlPermalink: string | null;
   htmlProgramme: string | null;
   htmlPrix: string | null;
+  htmlConditions: string | null;
   htmlLieuAdresse: string | null;
   htmlLieuInstructions: string | null;
   /** Les jours d'un stage, en JSON : `[{ debut, fin }]`, en millisecondes (0005). */
@@ -38,7 +39,7 @@ const COLONNES: Record<keyof ChampsEvenement, string> = {
   nom: 'nom', type: 'type', debut: 'debut', fin: 'fin', ville: 'ville', placesTotales: 'places_totales',
   prixCentimes: 'prix_centimes', questionnaireRequis: 'questionnaire_requis', urlInscription: 'url_inscription',
   metaDescription: 'meta_description', htmlPermalink: 'html_permalink', htmlProgramme: 'html_programme',
-  htmlPrix: 'html_prix', htmlLieuAdresse: 'html_lieu_adresse', htmlLieuInstructions: 'html_lieu_instructions',
+  htmlPrix: 'html_prix', htmlConditions: 'html_conditions', htmlLieuAdresse: 'html_lieu_adresse', htmlLieuInstructions: 'html_lieu_instructions',
   jours: 'jours',
 };
 
@@ -62,7 +63,7 @@ export const lireEvenement = async (
 ): Promise<{ evenement: Brut; inscriptions: Brut[] } | null> => {
   const [evenement, inscriptions] = await db.batch([
     db.prepare(`
-      SELECT ${CHAMPS_LISTE}, e.meta_description, e.html_permalink, e.html_programme, e.html_prix,
+      SELECT ${CHAMPS_LISTE}, e.meta_description, e.html_permalink, e.html_programme, e.html_prix, e.html_conditions,
         e.html_lieu_adresse, e.html_lieu_instructions, e.jours, e.created_at, e.updated_at
       FROM evenements e WHERE e.id = ?2 AND e.deleted_at IS NULL`).bind(maintenant, id),
     db.prepare(`

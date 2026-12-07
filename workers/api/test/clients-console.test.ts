@@ -728,6 +728,15 @@ describe('NORMATIF — une place ne se prend que par sa décision', () => {
     const e = await json(await appeler('GET', `/api/evenements/${id}`));
     expect([e.prixCentimes, e.htmlProgramme, e.debut, e.publie]).toEqual([9000, '<p>Texte d’essai</p>', '2027-01-16T10:00:00+01:00', false]);
   });
+
+  it('un évènement : ses conditions de paiement et d’annulation, stage par stage (0018)', async () => {
+    const { id } = await json(await appeler('POST', '/api/evenements', { nom: 'Stage d’essai', debut: '2027-01-16T10:00:00+01:00', prixCentimes: 9000 }));
+    expect((await json(await appeler('GET', `/api/evenements/${id}`))).htmlConditions).toBeNull();
+    expect((await appeler('PATCH', `/api/evenements/${id}`, { htmlConditions: '<li>Texte d’essai</li>' })).status).toBe(200);
+    expect((await json(await appeler('GET', `/api/evenements/${id}`))).htmlConditions).toBe('<li>Texte d’essai</li>');
+    expect((await appeler('PATCH', `/api/evenements/${id}`, { htmlConditions: null })).status).toBe(200);
+    expect((await json(await appeler('GET', `/api/evenements/${id}`))).htmlConditions).toBeNull();
+  });
 });
 
 describe('NORMATIF — aucune route DELETE sur les fiches, les séances, les inscriptions, les questionnaires (règle 8)', () => {

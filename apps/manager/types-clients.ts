@@ -200,7 +200,7 @@ export type InscriptionAEncaisser = {
 };
 export type EvenementDetaille = Evenement & {
   metaDescription: string | null; htmlPermalink: string | null; htmlProgramme: string | null; htmlPrix: string | null;
-  htmlLieuAdresse: string | null; htmlLieuInstructions: string | null; inscriptions: InscriptionVue[];
+  htmlConditions: string | null; htmlLieuAdresse: string | null; htmlLieuInstructions: string | null; inscriptions: InscriptionVue[];
   /** Les jours d'un stage de plusieurs jours, chacun avec ses heures ; `null` : `debut`–`fin` suffisent. */
   jours?: { debut: string; fin: string }[] | null;
 };
@@ -208,7 +208,7 @@ export type ChampsEvenement = Partial<{
   nom: string; type: string | null; debut: string; fin: string | null; ville: string | null;
   placesTotales: number | null; prixCentimes: number | null; questionnaireRequis: boolean; urlInscription: string | null;
   metaDescription: string | null; htmlPermalink: string | null; htmlProgramme: string | null; htmlPrix: string | null;
-  htmlLieuAdresse: string | null; htmlLieuInstructions: string | null;
+  htmlConditions: string | null; htmlLieuAdresse: string | null; htmlLieuInstructions: string | null;
   jours: { debut: string; fin: string }[] | null;
 }>;
 

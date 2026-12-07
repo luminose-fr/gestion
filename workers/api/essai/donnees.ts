@@ -229,7 +229,7 @@ export const jeuDEssai = (dateReference: string): JeuDEssai => {
     fin: aParis(samedi + decalage * 7 * JOUR, '17:00'), ville: 'Ville d’essai', places_totales: places, prix_centimes: prix,
     questionnaire_requis: 1, url_inscription: url, publie: 0, publie_le: null, publication_empreinte: null,
     meta_description: 'Texte d’essai', html_permalink: null, html_programme: null, html_prix: null,
-    html_lieu_adresse: null, html_lieu_instructions: null, ...t, deleted_at: null,
+    html_conditions: null, html_lieu_adresse: null, html_lieu_instructions: null, ...t, deleted_at: null,
   });
   const evenements: Ligne[] = [
     // Quatre places, trois occupées : la dernière place se joue ici.

@@ -60,7 +60,7 @@ export const SCHEMAS: Record<keyof Export['bases'], Record<string, string>> = {
     'Nom': 'title', 'Date': 'date', "Type d'évènement": 'select', 'Ville': 'rich_text', 'Clients': 'relation',
     'Places totales': 'number', 'Places libres': 'formula', 'Publié sur le site': 'checkbox', 'Questionnaire de santé': 'checkbox',
     'URL Inscription': 'url', 'cle': 'rich_text', 'Meta description': 'rich_text', 'HTML Permalink': 'rich_text',
-    'HTML Programme': 'rich_text', 'HTML Prix': 'rich_text', 'HTML Lieu - adresse': 'rich_text', 'HTML Lieu - instructions': 'rich_text',
+    'HTML Programme': 'rich_text', 'HTML Prix': 'rich_text', 'HTML Conditions': 'rich_text', 'HTML Lieu - adresse': 'rich_text', 'HTML Lieu - instructions': 'rich_text',
   },
   professionnels: {
     'Nom': 'title', 'Catégorie': 'multi_select', 'Spécialisation': 'rich_text', 'Adresse': 'rich_text', 'Code postal': 'rich_text',

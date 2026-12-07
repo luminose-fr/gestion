@@ -163,6 +163,7 @@ export const ATTENDUES: Record<'clients' | 'seances' | 'evenements' | 'professio
     { nom: 'HTML Permalink', nature: 'texte' },
     { nom: 'HTML Programme', nature: 'texte' },
     { nom: 'HTML Prix', nature: 'texte' },
+    { nom: 'HTML Conditions', nature: 'texte' },
     { nom: 'HTML Lieu - adresse', nature: 'texte' },
     { nom: 'HTML Lieu - instructions', nature: 'texte' },
   ],
