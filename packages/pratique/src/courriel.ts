@@ -313,11 +313,19 @@ type Contexte = {
   liensDansLaPhrase: Record<string, string>;
 };
 
+/**
+ * Les espaces qui ne se coupent pas, sur un texte déjà échappé : « 18 h 30 » et
+ * « 80 € » ne se replient pas en fin de ligne sur un téléphone (« 18 » puis
+ * « h 30 » à la ligne). « 3 heures » n'est pas touché.
+ */
+const insecable = (html: string) =>
+  html.replace(/(\d) (h|€)(?![\p{L}])/gu, '$1&nbsp;$2').replace(/\bh (\d{2})\b/g, 'h&nbsp;$1');
+
 /** Une ligne de texte : le texte de Florent échappé, chaque champ à sa façon. */
 const ligneHtml = (ligne: string, x: Contexte) =>
   ligne.split(/(\{\{\w+\}\})/).map((morceau) => {
     const champ = /^\{\{(\w+)\}\}$/.exec(morceau)?.[1];
-    if (!champ) return lier(echapper(morceau), x.m.couleur);
+    if (!champ) return lier(insecable(echapper(morceau)), x.m.couleur);
     if (!(champ in x.valeurs)) return echapper(morceau);
     const v = x.valeurs[champ];
     const lien = LIENS[champ];
@@ -326,9 +334,9 @@ const ligneHtml = (ligne: string, x: Contexte) =>
       const a = `<a href="${echapper(url)}" style="color:${x.m.couleur};text-decoration:underline">${echapper(lien.court)}</a>`;
       // Le questionnaire porte une phrase autour de son lien : elle reste.
       const [avant, apres] = [v.slice(0, v.indexOf(url)), v.slice(v.indexOf(url) + url.length)];
-      return `${echapper(avant)}${a}${echapper(apres)}`;
+      return `${insecable(echapper(avant))}${a}${insecable(echapper(apres))}`;
     }
-    return lier(echapper(v), x.m.couleur);
+    return lier(insecable(echapper(v)), x.m.couleur);
   }).join('');
 
 const pStyle = `margin:0 0 16px 0;font-family:${POLICE};font-size:16px;line-height:1.55;color:${C.texte}`;
@@ -336,7 +344,7 @@ const pStyle = `margin:0 0 16px 0;font-family:${POLICE};font-size:16px;line-heig
 const blocFaits = (faits: Fait[], couleur: string) => {
   const lignes = faits.map((f, i) => {
     const filet = i > 0 ? `border-top:1px solid ${C.filet};` : '';
-    const valeur = lier(echapper(f.valeur), couleur);
+    const valeur = lier(insecable(echapper(f.valeur)), couleur);
     return `<tr>
 <td valign="top" width="118" style="${filet}padding:10px 12px 10px 0;width:118px;font-family:${POLICE};font-size:14px;line-height:1.45;color:${C.second}">${echapper(f.nom)}</td>
 <td valign="top" style="${filet}padding:10px 0;font-family:${POLICE};font-size:16px;line-height:1.45;color:${C.encre}">${f.montant ? `<b>${valeur}</b>` : valeur}</td>
@@ -431,11 +439,13 @@ const valeursDuTexte = (tout: Record<string, string>): Record<string, string> =>
 
 /**
  * L'aperçu de la boîte de réception (la ligne grise après l'objet) : la
- * première phrase après « Bonjour… », jamais « Luminose » ni une adresse.
+ * première phrase après « Bonjour… », jamais « Luminose » ni une adresse. Ôter
+ * une adresse laisse une espace avant un point ou une virgule, qu'on reprend ;
+ * celle d'avant « : », « ; », « ! » ou « ? » est la typographie française, elle reste.
  */
 export const entreeDe = (texte: string) => {
   const ps = paragraphes(texte).filter((p) => !/^(bonjour|bonsoir|cher|chère|hello)\b/i.test(p));
-  const p = (ps[0] ?? '').replace(/https?:\/\/[^\s<>"]*[^\s<>".,;:!?)»]/g, '').replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
+  const p = (ps[0] ?? '').replace(/https?:\/\/[^\s<>"]*[^\s<>".,;:!?)»]/g, '').replace(/\s+/g, ' ').replace(/\s+([.,])/g, '$1').trim();
   const phrase = /^.*?[.!?…](?=\s|$)/.exec(p)?.[0] ?? p;
   return phrase.length > 140 ? `${phrase.slice(0, 139).trimEnd()}…` : phrase;
 };

@@ -101,8 +101,8 @@ describe('le bloc des faits', () => {
     const noms = [...html.matchAll(/width="118"[^>]*>([^<]+)<\/td>/g)].map((m) => m[1]);
     expect(noms).toEqual(['Rendez-vous', 'Date', 'Lieu', 'Montant']);
     expect(html).toContain('>2 avenue de Verdun, 31290 Villefranche</td>');
-    expect(html).toContain('>Lundi 14 décembre à 9 h 30</td>');
-    expect(html).toContain('<b>80 €</b>');
+    expect(html).toContain('>Lundi 14 décembre à 9&nbsp;h&nbsp;30</td>');
+    expect(html).toContain('<b>80&nbsp;€</b>');
     expect(texte).toContain('Rendez-vous : Séance individuelle\nDate : Lundi 14 décembre à 9 h 30\nLieu : 2 avenue de Verdun, 31290 Villefranche\nMontant : 80 €');
   });
 
@@ -164,6 +164,21 @@ describe('les liens d’action', () => {
   it('le créneau libéré : « Voir et prendre ce créneau »', () => {
     const { html } = composerCourriel({ objet: 'O', corps: '{{lien_deplacement}}' }, { lien_deplacement: 'https://www.luminose.fr/#d=1' }, PAGE, 'liberation');
     expect(html).toContain('>Voir et prendre ce créneau</a>');
+  });
+});
+
+describe('les heures et les montants ne se coupent pas', () => {
+  it('« 18 h 30 » et « 80 € » portent des espaces insécables ; « 3 heures » non', () => {
+    const { html, texte } = composerCourriel({ objet: 'O', corps: 'Le {{quand}}, {{montant}}, 3 heures.' }, { quand: 'mercredi 30 décembre à 18 h 30', montant: '80 €' }, PAGE, 'rendez_vous');
+    expect(html).toContain('à 18&nbsp;h&nbsp;30, 80&nbsp;€, 3 heures.');
+    expect(texte).toContain('à 18 h 30, 80 €, 3 heures.');
+  });
+});
+
+describe('l’aperçu garde la typographie française', () => {
+  it('l’espace avant « : » reste', () => {
+    const { entree } = composerCourriel({ objet: 'O', corps: 'Bonjour,\n\nJ’ai bien reçu votre paiement : merci.' }, {}, PAGE, 'inscription');
+    expect(entree).toBe('J’ai bien reçu votre paiement : merci.');
   });
 });
 
