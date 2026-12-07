@@ -37,7 +37,7 @@ import type { Env } from '../env';
 import { baseClients } from './base';
 import { inscrireOrdre, EN_TETE_SECRET_MAKE } from './ordres';
 import { composerAlerte, type Alerte } from '@luminose/pratique';
-import { euros, jour, quand, quandCourt } from './messages-seances';
+import { euros, jour, jourEtMois, quand, quandCourt } from './messages-seances';
 import { destinataireDepuis, lireQuestionnairePourAlerte } from './sensible';
 import { messageDe } from './messages';
 import { origineConsole } from '../environnement';
@@ -47,7 +47,7 @@ const DELAI_REMISE_MS = 10_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
-export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement';
+export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation';
 
 /**
  * Ce que Make reçoit (contrat §4.1) : l'objet (`titre`), une phrase (`texte`)
@@ -59,7 +59,7 @@ export type NotificationFlorent = {
   canaux: { email: boolean; iphone: boolean };
 };
 
-const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement' };
+const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance' };
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
   inscrireOrdre(db, {
@@ -85,6 +85,15 @@ export const inscrireAlerteEchec = (db: D1Database, ordreId: string, maintenant:
  */
 export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maintenant: number, condition?: string) =>
   inscrireAlerte(db, 'paiement', paiementId, maintenant, condition);
+
+/**
+ * L'alerte d'une annulation faite par la personne (textes du 06/12, §9). Aucun
+ * chemin ne l'inscrit encore : aujourd'hui, seule la console annule, et Florent
+ * ne s'alerte pas de son propre geste. Elle attend la page du site qui laissera
+ * la personne annuler ; le réglage `alerte_annulation` l'attend aussi.
+ */
+export const inscrireAlerteAnnulation = (db: D1Database, seanceId: string, maintenant: number) =>
+  inscrireAlerte(db, 'annulation', seanceId, maintenant, "EXISTS (SELECT 1 FROM seances WHERE id = ?5 AND statut = 'annulee')");
 
 type Configuration = { webhook: string; secret: string; recette: boolean; origine: string };
 
@@ -128,7 +137,8 @@ const lien = (ou: Lieu, ancre: string) => `${ou.origine}/#${ancre}`;
  */
 export const composerReservation = async (db: D1Database, seanceId: string, ou: Lieu) => {
   const s = await db.prepare(`
-    SELECT s.statut, s.debut, s.mode, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom
+    SELECT s.statut, s.debut, s.mode, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom,
+      (SELECT COUNT(*) FROM seances a WHERE a.client_id = s.client_id AND a.id <> s.id AND a.statut <> 'annulee') AS autres
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
     WHERE s.id = ?1`).bind(seanceId).first<Record<string, string | number | null>>();
   if (!s || s.statut !== 'prevue') return null;
@@ -139,10 +149,12 @@ export const composerReservation = async (db: D1Database, seanceId: string, ou: 
   return habiller({
     titre: 'Nouvelle réservation',
     precision: `${type}, ${quandCourt(debut)}`,
-    phrase: `${nom} vient de réserver sur le site.`,
+    phrase: `${nom} a réservé : ${type}, ${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}.`,
     faits: [
       { nom: 'Personne', valeur: nom },
       { nom: 'Pour', valeur: `${type}\n${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}` },
+      // Sans fiche, on ne sait pas : la ligne « À rattacher » le dit déjà.
+      ...(s.client_id ? [{ nom: 'Première séance', valeur: Number(s.autres) === 0 ? 'oui' : 'non' }] : []),
       ...(s.client_id ? [] : [{ nom: 'À faire', etiquette: 'À rattacher', valeur: 'à une fiche, ou en créer une' }]),
     ],
     bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(seanceId)}`) },
@@ -197,7 +209,7 @@ const composerPaiement = async (db: D1Database, paiementId: string, ou: Lieu) =>
   const ancre = p.evenement_id !== null ? `stages/${encodeURIComponent(String(p.evenement_id))}`
     : p.seance_id !== null ? `agenda/${encodeURIComponent(String(p.seance_id))}` : 'paiements';
   return habiller({
-    titre: tardif ? 'Paiement après la place rendue' : 'Paiement reçu',
+    titre: tardif ? 'Paiement arrivé après la place rendue' : 'Paiement reçu',
     precision: `${montant}, ${nom}`,
     phrase: `${nom} a payé ${montant} en ligne.${tardif ? ' Sa place n’était plus gardée.' : ''}`,
     faits: [
@@ -228,8 +240,8 @@ const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
   const ancre = o.objet_type === 'seance' ? `agenda/${encodeURIComponent(String(o.objet_id))}`
     : o.evenement_id ? `stages/${encodeURIComponent(o.evenement_id)}` : 'aujourdhui';
   return habiller({
-    titre: 'Message non parti',
-    precision: `${libelle}${nom ? `, ${nom}` : ''}`,
+    titre: 'Un message n’est pas parti',
+    precision: `${canal} « ${libelle} »${nom ? `, ${nom}` : ''}`,
     phrase: `${canal === 'SMS' ? 'Le SMS' : 'L’e-mail'} « ${libelle} »${nom ? ` pour ${nom}` : ''} n’a pas pu partir.`,
     faits: [
       { nom: 'Personne', valeur: nom },
@@ -238,6 +250,41 @@ const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
       { nom: 'À faire', etiquette: 'À vérifier', valeur: 'prévenir la personne autrement' },
     ],
     bouton: { libelle: o.objet_type === 'seance' ? 'Ouvrir la séance' : o.evenement_id ? 'Ouvrir le stage' : 'Ouvrir « Aujourd’hui »', adresse: lien(ou, ancre) },
+  }, ou);
+};
+
+/** Le délai des conditions que la personne accepte : en deçà, la séance est due. */
+const DELAI_SANS_FRAIS_MS = 48 * 3_600_000;
+
+/**
+ * Une annulation par la personne : qui, quel rendez-vous, quand elle l'a
+ * annulé, et de quel côté des 48 h. `null` : la séance n'est plus annulée.
+ */
+export const composerAnnulation = async (db: D1Database, seanceId: string, ou: Lieu) => {
+  const s = await db.prepare(`
+    SELECT s.statut, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom, m.ancien_debut, m.created_at AS annulee_le
+    FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
+    LEFT JOIN seances_mouvements m ON m.id = (
+      SELECT id FROM seances_mouvements WHERE seance_id = s.id AND nature = 'annulee' ORDER BY created_at DESC, id DESC LIMIT 1)
+    WHERE s.id = ?1`).bind(seanceId).first<Record<string, string | number | null>>();
+  if (!s || s.statut !== 'annulee' || s.ancien_debut === null) return null;
+  const recue = identiteRecue(s.identite_recue);
+  const nom = qui(s.prenom ?? recue.prenom, s.nom ?? recue.nom) || 'Quelqu’un';
+  const type = String(s.type ?? 'Séance');
+  const debut = Number(s.ancien_debut);
+  const tard = debut - Number(s.annulee_le) < DELAI_SANS_FRAIS_MS;
+  return habiller({
+    titre: 'Annulation',
+    precision: `${type}, ${quandCourt(debut)}`,
+    phrase: `${nom} a annulé son rendez-vous, le ${jourEtMois(Number(s.annulee_le))}, à ${tard ? 'moins' : 'plus'} de 48 h.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: `${type}\n${quand(debut)}` },
+      ...(tard ? [{ nom: 'À faire', etiquette: 'À décider', valeur: 'séance due, sauf force majeure' }] : []),
+    ],
+    bouton: s.client_id
+      ? { libelle: 'Ouvrir la fiche', adresse: lien(ou, `clients/${encodeURIComponent(String(s.client_id))}`) }
+      : { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(seanceId)}`) },
   }, ou);
 };
 
@@ -251,7 +298,7 @@ const RAISONS_ECHEC: Record<string, string> = {
 
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
-  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' ? e : null;
+  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number; prevu_le: number };
@@ -305,7 +352,8 @@ export const releverLesNotifications = async (
       message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, configuration)
         : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, configuration)
           : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, configuration)
-            : await composerEchec(db, o.objet_id, configuration);
+            : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, configuration)
+              : await composerEchec(db, o.objet_id, configuration);
       if (!message) motif = 'objet_change';
     }
     if (!message) {

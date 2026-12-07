@@ -4194,10 +4194,12 @@ son HTML à lui. Leurs rendus de référence, HTML et texte, sont gardés dans
   son adresse n'est jamais affichée : `{{lien_paiement}}` → « Payer 90 € par carte » (le montant
   dû) et « Paiement sécurisé par Stancer. » ; `{{lien_deplacement}}` → « Voir et prendre ce
   créneau » ; `{{questionnaire}}` → sa phrase, « Remplir le questionnaire de santé », « Moins de
-  5 minutes. ». Au milieu d'une phrase, un lien souligné au libellé court. Une adresse écrite en
+  5 minutes. ». Au milieu d'une phrase, un lien souligné au libellé court ; en texte, ce libellé suivi de
+  l'adresse entre parenthèses (Florent, 07/12). Une adresse écrite en
   clair devient un lien, affichée sans `https://`.
 - **La ligne qui porte `{{coordonnees_bancaires}}`** rend l'encadré du virement : « Par
-  virement », l'IBAN et le BIC en chasse fixe, « Objet du virement : » le nom de la personne et la
+  virement » (« Ou par virement » quand le bouton de paiement le précède), l'IBAN puis « · BIC »
+  sur la même ligne, en chasse fixe, comme sur la planche validée (07/12), « Objet du virement : » le nom de la personne et la
   date (`objet_virement`, composé au départ). **IBAN et BIC sont deux réglages** de la mise en
   page (`iban`, `bic`), vérifiés à l'enregistrement (clé ISO 13616) ; l'ancienne ligne
   `coordonneesBancaires` se relit une dernière fois en IBAN et BIC. S'y ajoute `email` (le pied).
@@ -4220,8 +4222,16 @@ son HTML à lui. Leurs rendus de référence, HTML et texte, sont gardés dans
   signale. (3) Un texte de SMS se compte sur un exemple long ; au-delà d'un SMS (160 caractères,
   70 si un signe sort de l'alphabet GSM), la console prévient et nomme les signes en cause. Elle
   n'empêche pas.
-- **Pas encore** : l'alerte « Annulation » (§14.6.4) attend ses textes et son évènement ; le
-  message « Créneau libéré » n'existe pas (le gabarit sait déjà le mettre en page).
+- **Les objets et les phrases des alertes** suivent les textes du 06/12 (§9) : « Nouvelle
+  réservation » dit « X a réservé : type, date, mode. » et, la fiche connue, « Première séance :
+  oui / non » ; « Paiement arrivé après la place rendue » ; « Un message n'est pas parti : SMS
+  « Rappel », X ». **L'alerte « Annulation »** — « Annulation : Séance, mar. 15 déc. à 14 h »,
+  « X a annulé son rendez-vous, le 12 décembre, à plus de 48 h. », bouton « Ouvrir la fiche » ; à
+  moins de 48 h, « À décider : séance due, sauf force majeure » — est composée et réglée
+  (`alerte_annulation`), mais **aucun chemin ne l'inscrit** : seule la console annule, et Florent
+  ne s'alerte pas de son propre geste. Elle attend une annulation par la personne.
+- **Pas encore** : le message « Créneau libéré » et sa page (parcours du 06/12) ; le gabarit sait
+  déjà le mettre en page.
 
 ### 14.7 Le temps
 

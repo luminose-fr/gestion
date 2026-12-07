@@ -8,7 +8,8 @@ import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, LUNDI_9H30, HEURE, MINUTE } from './helpers/clients';
 import { envPortes, executer, seanceEssai, nouvelleCle, envoiComplet, ficheEssai } from './helpers/portes';
 import { reserver } from '../src/clients/portes/reservation';
-import { releverLesNotifications, inscrireNotificationReservation, PEREMPTION_MS } from '../src/clients/notifications';
+import { releverLesNotifications, inscrireNotificationReservation, inscrireAlerteAnnulation, PEREMPTION_MS } from '../src/clients/notifications';
+import { annulerSeance } from '../src/clients/decisions';
 import { questionnaire } from '../src/clients/portes/publique';
 import { inscrireMessagesSeance } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
@@ -54,7 +55,7 @@ describe('une réservation du site prévient Florent', () => {
     expect(notif[0].corps).toEqual({
       ordre: o.id, type: 'notification.florent',
       titre: '[Recette] Nouvelle réservation : Séance, lun. 11 janv. à 9 h 30',
-      texte: 'Émilie Martin vient de réserver sur le site.',
+      texte: 'Émilie Martin a réservé : Séance, lundi 11 janvier à 9 h 30, sur place.',
       html: expect.stringContaining('Luminose · console'),
       canaux: { email: true, iphone: true },
     });
@@ -182,9 +183,41 @@ describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => 
     await releverLesOrdres(env, MAINTENANT + 16 * MINUTE);
     await releverLesNotifications(env, MAINTENANT + 16 * MINUTE);
     const alerte = appels.find((a) => a.url === WEBHOOK)!.corps;
-    expect(alerte.titre).toBe('[Recette] Message non parti : Confirmation, Zoé Essai');
+    expect(alerte.titre).toBe('[Recette] Un message n’est pas parti : E-mail « Confirmation », Zoé Essai');
     expect(alerte.texte).toBe('L’e-mail « Confirmation » pour Zoé Essai n’a pas pu partir.');
     expect(alerte.html).toContain('Make n’a jamais confirmé l’envoi');
     expect(alerte.html).toContain('#agenda/s1"');
+  });
+});
+
+describe('l’alerte d’une annulation par la personne (textes du 06/12, §9)', () => {
+  const annulerEtAlerter = async (debut: number, quandAnnule: number) => {
+    ficheEssai(base, 'c1', { prenom: 'Zoé', nom: 'Essai', nom_recherche: 'zoe essai' });
+    seanceEssai(base, 's1', 'c1', debut);
+    await annulerSeance(base as unknown as D1Database, 's1', 'personne', quandAnnule);
+    await inscrireAlerteAnnulation(base as unknown as D1Database, 's1', quandAnnule).run();
+    await releverLesNotifications(env, quandAnnule);
+    return appels.find((a) => a.url === WEBHOOK)!.corps;
+  };
+
+  it('à plus de 48 h : l’objet dit quoi et quand, le bouton ouvre la fiche', async () => {
+    const alerte = await annulerEtAlerter(LUNDI_9H30, MAINTENANT);
+    expect(alerte.titre).toBe('[Recette] Annulation : Séance, lun. 11 janv. à 9 h 30');
+    expect(alerte.texte).toBe('Zoé Essai a annulé son rendez-vous, le 1 décembre, à plus de 48 h.');
+    expect(alerte.html).toContain('href="https://gestion-recette.luminose.fr/#clients/c1"');
+    expect(alerte.html).toContain('>Ouvrir la fiche</a>');
+    expect(alerte.html).not.toContain('À décider');
+  });
+
+  it('à moins de 48 h : « séance due, sauf force majeure », à décider', async () => {
+    const alerte = await annulerEtAlerter(MAINTENANT + 24 * HEURE, MAINTENANT);
+    expect(alerte.texte).toContain('à moins de 48 h.');
+    expect(alerte.html).toContain('À décider');
+  });
+
+  it('une séance qui n’est pas annulée n’inscrit rien', async () => {
+    seanceEssai(base, 's1', null, LUNDI_9H30);
+    await inscrireAlerteAnnulation(base as unknown as D1Database, 's1', MAINTENANT).run();
+    expect(notifications()).toHaveLength(0);
   });
 });

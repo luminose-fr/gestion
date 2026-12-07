@@ -85,7 +85,7 @@ Par virement : {{coordonnees_bancaires}}
     expect(remis[0].objet).toBe('[Recette] Votre place est gardée : Stage de printemps');
     // La ligne des coordonnées devient l'encadré du virement (06/12/2026) : IBAN, BIC, objet.
     expect(remis[0].texte).toContain('Par virement\nIBAN : FR76 3000 6000 0112 3456 7890 189\nBIC : AGRIFRPP\nObjet du virement : ');
-    expect(remis[0].html).toMatch(/IBAN <span[^>]*>FR76 3000 6000 0112 3456 7890 189<\/span>/);
+    expect(remis[0].html).toMatch(/<span[^>]*>FR76 3000 6000 0112 3456 7890 189<\/span> · BIC /);
     expect(remis[0].texte).toContain('virement de 240 €');
     expect(await encaisserInscription(base, 'i1', 'virement', MAINTENANT + HEURE)).toBe(true);
     await releverLesOrdres(env, MAINTENANT + HEURE);

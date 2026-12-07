@@ -114,7 +114,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
     nom: 'alerte_reservation',
     alerte: {
       titre: 'Nouvelle réservation', precision: 'Séance individuelle, mar. 15 déc. à 14 h',
-      phrase: 'Camille Martin vient de réserver sur le site.',
+      phrase: 'Camille Martin a réservé : Séance individuelle, mardi 15 décembre à 14 h, sur place.',
       faits: [
         { nom: 'Personne', valeur: 'Camille Martin' },
         { nom: 'Pour', valeur: 'Séance individuelle\nmardi 15 décembre à 14 h, sur place' },
@@ -153,7 +153,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
   {
     nom: 'alerte_echec',
     alerte: {
-      titre: 'Message non parti', precision: 'Confirmation, Camille Martin',
+      titre: 'Un message n’est pas parti', precision: 'E-mail « Confirmation », Camille Martin',
       phrase: 'L’e-mail « Confirmation » pour Camille Martin n’a pas pu partir.',
       faits: [
         { nom: 'Personne', valeur: 'Camille Martin' },
@@ -162,6 +162,19 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
         { nom: 'À faire', etiquette: 'À vérifier', valeur: 'prévenir la personne autrement' },
       ],
       bouton: { libelle: 'Ouvrir la séance', adresse: 'https://gestion-recette.luminose.fr/#agenda/seance-essai' },
+    },
+  },
+  {
+    nom: 'alerte_annulation',
+    alerte: {
+      titre: 'Annulation', precision: 'Séance individuelle, mar. 15 déc. à 14 h',
+      phrase: 'Camille Martin a annulé son rendez-vous, le 14 décembre, à moins de 48 h.',
+      faits: [
+        { nom: 'Personne', valeur: 'Camille Martin' },
+        { nom: 'Pour', valeur: 'Séance individuelle\nmardi 15 décembre à 14 h' },
+        { nom: 'À faire', etiquette: 'À décider', valeur: 'séance due, sauf force majeure' },
+      ],
+      bouton: { libelle: 'Ouvrir la fiche', adresse: 'https://gestion-recette.luminose.fr/#clients/fiche-essai' },
     },
   },
 ];

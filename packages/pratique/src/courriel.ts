@@ -358,13 +358,18 @@ const blocBouton = (url: string, b: Bouton) => `${b.avant ? `<p style="${pStyle}
 </table>
 ${b.note ? `<p style="margin:0 0 20px 0;font-family:${POLICE};font-size:14px;line-height:1.5;color:${C.second};text-align:center">${echapper(b.note)}</p>` : '<div style="height:10px;line-height:10px;font-size:10px">&nbsp;</div>'}`;
 
-const blocVirement = (x: Contexte) => {
+/**
+ * L'encadré du virement, comme sur la planche validée (07/12) : l'IBAN et le
+ * BIC sur une ligne, qui se replie sur téléphone. Placé après le bouton de
+ * paiement, il devient l'autre voie : « Ou par virement ».
+ */
+const blocVirement = (x: Contexte, apresLeBouton: boolean) => {
   const mono = (t: string) => `<span style="font-family:${POLICE_FIXE};font-size:14px;letter-spacing:0.3px;color:${C.encre};white-space:nowrap">${echapper(t)}</span>`;
   const objet = (x.valeurs.objet_virement ?? '').trim();
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;border:1px solid ${C.filet};border-radius:14px">
 <tr><td style="padding:14px 18px;font-family:${POLICE};font-size:15px;line-height:1.7;color:${C.texte}">
-<b style="color:${C.encre}">Par virement</b><br>
-IBAN ${mono(x.m.iban)}${x.m.bic ? `<br>\nBIC ${mono(x.m.bic)}` : ''}${objet ? `<br>\nObjet du virement : <span style="color:${C.encre}">${echapper(objet)}</span>` : ''}
+<b style="color:${C.encre}">${apresLeBouton ? 'Ou par virement' : 'Par virement'}</b><br>
+${mono(x.m.iban)}${x.m.bic ? ` · BIC ${mono(x.m.bic)}` : ''}${objet ? `<br>\nObjet du virement : <span style="color:${C.encre}">${echapper(objet)}</span>` : ''}
 </td></tr>
 </table>`;
 };
@@ -372,6 +377,7 @@ IBAN ${mono(x.m.iban)}${x.m.bic ? `<br>\nBIC ${mono(x.m.bic)}` : ''}${objet ? `<
 /** Le corps HTML : des paragraphes, et les blocs que le gabarit sait faire. */
 const corpsHtml = (corps: string, x: Contexte): string[] => {
   const blocs: string[] = [];
+  let bouton = false;
   for (const p of paragraphes(corps)) {
     let texte: string[] = [];
     const vider = () => { if (texte.length) blocs.push(`<p style="${pStyle}">${texte.join('<br>\n')}</p>`); texte = []; };
@@ -383,10 +389,11 @@ const corpsHtml = (corps: string, x: Contexte): string[] => {
         if (x.faits.length) blocs.push(blocFaits(x.faits, x.m.couleur));
       } else if (/\{\{coordonnees_bancaires\}\}/.test(ligne) && x.m.iban) {
         vider();
-        blocs.push(blocVirement(x));
+        blocs.push(blocVirement(x, bouton));
       } else if (champ && LIENS[champ] && url) {
         vider();
         blocs.push(blocBouton(url, LIENS[champ].bouton(x.valeurs, x.famille)));
+        if (champ === 'lien_paiement') bouton = true;
       } else {
         texte.push(ligneHtml(ligne, x));
       }

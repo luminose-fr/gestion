@@ -1,9 +1,9 @@
 Objet : [Recette] Nouvelle réservation : Séance individuelle, mar. 15 déc. à 14 h
-Notification : [Recette] Nouvelle réservation : Séance individuelle, mar. 15 déc. à 14 h — Camille Martin vient de réserver sur le site.
+Notification : [Recette] Nouvelle réservation : Séance individuelle, mar. 15 déc. à 14 h — Camille Martin a réservé : Séance individuelle, mardi 15 décembre à 14 h, sur place.
 
 Nouvelle réservation
 
-Camille Martin vient de réserver sur le site.
+Camille Martin a réservé : Séance individuelle, mardi 15 décembre à 14 h, sur place.
 
 Personne : Camille Martin
 Pour : Séance individuelle, mardi 15 décembre à 14 h, sur place

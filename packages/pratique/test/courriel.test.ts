@@ -173,12 +173,17 @@ describe('les coordonnées bancaires', () => {
   it('la ligne devient un encadré : IBAN et BIC en chasse fixe, l’objet du virement', () => {
     const { html, texte } = composerCourriel({ objet: 'O', corps }, { objet_virement: 'Camille Martin, 12 décembre' }, PAGE, 'inscription');
     expect(html).toContain('Par virement</b>');
-    expect(html).toMatch(/IBAN <span style="font-family:Menlo[^"]*">FR76 3000 6000 0112 3456 7890 189<\/span>/);
-    expect(html).toMatch(/BIC <span[^>]*>AGRIFRPP<\/span>/);
+    // Comme sur la planche validée : l'IBAN, puis « · BIC » sur la même ligne.
+    expect(html).toMatch(/<br>\n<span style="font-family:Menlo[^"]*">FR76 3000 6000 0112 3456 7890 189<\/span> · BIC <span[^>]*>AGRIFRPP<\/span>/);
     expect(html).toContain('Objet du virement : <span');
     expect(html).toContain('Camille Martin, 12 décembre');
     expect(html).not.toContain('Ou par virement :');
     expect(texte).toContain('Par virement\nIBAN : FR76 3000 6000 0112 3456 7890 189\nBIC : AGRIFRPP\nObjet du virement : Camille Martin, 12 décembre');
+  });
+
+  it('après le bouton de paiement, l’encadré devient l’autre voie : « Ou par virement »', () => {
+    const { html } = composerCourriel({ objet: 'O', corps: '{{lien_paiement}}\n{{coordonnees_bancaires}}' }, { lien_paiement: 'https://www.luminose.fr/#p=1', montant_du: '90 €' }, PAGE, 'inscription');
+    expect(html).toContain('>Ou par virement</b>');
   });
 
   it('vides : la ligne disparaît, en HTML comme en texte', () => {

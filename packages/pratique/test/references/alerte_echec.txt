@@ -1,7 +1,7 @@
-Objet : [Recette] Message non parti : Confirmation, Camille Martin
-Notification : [Recette] Message non parti : Confirmation, Camille Martin — L’e-mail « Confirmation » pour Camille Martin n’a pas pu partir.
+Objet : [Recette] Un message n’est pas parti : E-mail « Confirmation », Camille Martin
+Notification : [Recette] Un message n’est pas parti : E-mail « Confirmation », Camille Martin — L’e-mail « Confirmation » pour Camille Martin n’a pas pu partir.
 
-Message non parti
+Un message n’est pas parti
 
 L’e-mail « Confirmation » pour Camille Martin n’a pas pu partir.
 
