@@ -58,8 +58,14 @@ export const dateAvecDecalage = z
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/)
   .refine((t) => dateValide(t.slice(0, 10)) && !Number.isNaN(Date.parse(t)));
 
-/** Qui envoie : prénom, nom et adresse obligatoires, téléphone facultatif. */
+/**
+ * Qui envoie : prénom, nom et adresse obligatoires, téléphone facultatif. La
+ * civilité aussi, facultative (Florent, 07/12/2026) : le site la demande dans
+ * toutes ses coordonnées, à la réservation comme à l'inscription ; elle complète
+ * la fiche quand celle-ci n'en a pas.
+ */
 export const identite = z.strictObject({
+  civilite: civilite.nullable().optional(),
   prenom: rempli(LONGUEURS.prenom),
   nom: texte(LONGUEURS.nom),
   email,

@@ -4509,6 +4509,10 @@ l'agenda Google**, qui viendra comme étape à part — il faut relier son compt
   fréquence (`LIMITE_CRENEAUX`, 60 par minute ; `LIMITE_RESERVATIONS`, 10 par minute), champ
   piège, schéma ; la réponse est re-sérialisée depuis son schéma. La lecture est un GET sans corps
   — une requête simple au sens de CORS, sans préliminaire.
+- **La civilité** (Florent, 07/12/2026) : l'identité reçue par la réservation et par
+  l'inscription porte une `civilite` facultative (`Mme`, `M.` ou rien). Elle va sur la fiche
+  créée, et complète la fiche seule de sa clé qui n'en a pas ; une civilité déjà posée ne
+  change pas (`completerCivilite`, `src/clients/fiches.ts`).
 - Côté gestion (`src/clients/portes/reservation.ts`) : **la même fonction affiche et réserve**
   (`creneauxLibres`, `verifierCreneau`, §14.7.1), un quart d'heure de tolérance à la réservation.
   Un type inconnu, inactif ou non réservable en ligne rend une liste vide à la lecture,

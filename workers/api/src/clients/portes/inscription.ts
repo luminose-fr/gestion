@@ -39,7 +39,7 @@ import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, verifierJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { placesOccupees } from '../decisions';
-import { identite as identiteDeFiche } from '../fiches';
+import { completerCivilite, identite as identiteDeFiche } from '../fiches';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement } from '../stancer';
@@ -186,10 +186,11 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       ${montant > 0 ? `AND ${sousLaBorneDesRetenues('e.id')}` : ''})${code ? ` AND ${conditionCode(code, e.id, maintenant)}` : ''}`),
     // 1. La fiche, si aucune n'a cette clé — et seulement si la commande est passée.
     db.prepare(`
-      INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'site', ?8, ?8
+      INSERT INTO clients (id, civilite, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
+      SELECT ?1, ?9, ?2, ?3, ?4, ?5, ?6, ?7, 'site', ?8, ?8
       WHERE ${lie} AND ?5 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.cle_client = ?5)`)
-      .bind(clientNeuf, fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, r.identite.telephone ?? null, maintenant),
+      .bind(clientNeuf, fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, r.identite.telephone ?? null, maintenant,
+        r.identite.civilite ?? null),
     // 2. L'inscription. La fiche n'est rattachée que si elle est seule de sa clé et n'a pas
     //    déjà une inscription vivante à ce stage : sinon, « à rapprocher » — la réponse est
     //    la même, la porte n'apprend rien sur personne (règle 4).
@@ -221,6 +222,8 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       ? [inscrireMessageInscription(db, 'inscription_paiement_attente', inscriptionId, maintenant,
         `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'retenue')`)]
       : []),
+    // 6. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
+    completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, lie, maintenant),
   ]);
 
   if (resultats[0].meta.changes !== 1) {

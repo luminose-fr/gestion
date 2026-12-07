@@ -296,6 +296,12 @@ describe('s’inscrire à un stage — POST /v1/inscriptions', () => {
     expect(base.query('SELECT prestataire, statut, test FROM paiements')).toEqual([{ prestataire: 'stancer', statut: 'cree', test: 1 }]);
   });
 
+  it('la civilité reçue va sur la fiche (Florent, 07/12/2026)', async () => {
+    expect((await envoyer('/v1/inscriptions', inscription({ paiement: 'virement', identite: { civilite: 'Mme', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }))).corps)
+      .toMatchObject({ ok: true });
+    expect(base.query('SELECT civilite FROM clients')).toEqual([{ civilite: 'Mme' }]);
+  });
+
   it('un montant envoyé par le navigateur est refusé par la porte, sans appeler Stancer', async () => {
     expect((await envoyer('/v1/inscriptions', inscription({ montant_centimes: 100 }))).corps).toMatchObject({ ok: false, motif: 'invalide' });
     expect(appels).toEqual([]);

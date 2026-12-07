@@ -116,6 +116,20 @@ describe('réserver — POST /v1/reservation', () => {
       .toEqual([`reservation:${seance.id}`]);
   });
 
+  it('la civilité reçue : sur la fiche créée ; sur une fiche seule de sa clé qui n’en a pas ; jamais à la place d’une civilité posée', async () => {
+    await envoyer('/v1/reservation', reservation({ identite: { civilite: 'Mme', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }));
+    expect(base.query('SELECT civilite FROM clients')[0]).toEqual({ civilite: 'Mme' });
+    executer(base, "UPDATE seances SET statut = 'annulee'"); executer(base, 'UPDATE clients SET civilite = NULL');
+    const r2 = await envoyer('/v1/reservation', reservation({ identite: { civilite: 'M.', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }));
+    expect(r2.corps).toMatchObject({ ok: true });
+    expect(base.query('SELECT civilite FROM clients')).toEqual([{ civilite: 'M.' }]);
+    executer(base, "UPDATE seances SET statut = 'annulee'");
+    expect((await envoyer('/v1/reservation', reservation({ identite: { civilite: 'Mme', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }))).corps).toMatchObject({ ok: true });
+    expect(base.query('SELECT civilite FROM clients')).toEqual([{ civilite: 'M.' }]);
+    expect((await envoyer('/v1/reservation', reservation({ identite: { civilite: 'Autre', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }))).corps)
+      .toMatchObject({ ok: false, motif: 'invalide' });
+  });
+
   it('puis le questionnaire, avec la référence : rattaché à la séance', async () => {
     const r = await envoyer('/v1/reservation', reservation());
     const q = await envoyer('/v1/questionnaires', envoiComplet({ reference: r.corps.reference }));

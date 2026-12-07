@@ -33,7 +33,7 @@ import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, signerJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { lotCreation } from '../decisions';
-import { identite as identiteDeFiche } from '../fiches';
+import { completerCivilite, identite as identiteDeFiche } from '../fiches';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { synchroniserAgenda } from '../agenda-seances';
@@ -236,14 +236,16 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     }, maintenant, libre),
     // 1. La fiche, si aucune n'a cette clé — et seulement si la commande est passée.
     db.prepare(`
-      INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'site', ?8, ?8
+      INSERT INTO clients (id, civilite, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
+      SELECT ?1, ?10, ?2, ?3, ?4, ?5, ?6, ?7, 'site', ?8, ?8
       WHERE ${commandeExiste('?9')} AND ?5 IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.cle_client = ?5)`)
       .bind(clientNeuf, fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email,
-        r.identite.telephone ?? null, maintenant, commandeId),
+        r.identite.telephone ?? null, maintenant, commandeId, r.identite.civilite ?? null),
     // 2 et 3. La séance et son mouvement, liés à la commande : refusée (borne, clé), il n'y a pas de séance.
     ...creation.instructions,
+    // 4. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
+    completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, commandeExiste(`'${commandeId}'`), maintenant),
   ]);
 
   if (resultats[0].meta.changes === 1) {

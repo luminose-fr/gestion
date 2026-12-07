@@ -253,3 +253,18 @@ export const lireFiche = async (db: D1Database, id: string): Promise<FicheComple
 /** La fiche existe-t-elle ? Pour distinguer « introuvable » d'un autre refus. */
 export const ficheExiste = async (db: D1Database, id: string): Promise<boolean> =>
   (await db.prepare('SELECT 1 AS un FROM clients WHERE id = ?1').bind(id).first()) !== null;
+
+/**
+ * La civilité reçue du site (réservation, inscription) complète la fiche de cette
+ * clé quand elle n'en a pas, et seulement si la fiche est seule de sa clé — comme le
+ * rattachement. Une civilité déjà posée, par Florent ou un questionnaire, ne change
+ * pas. Sans civilité reçue, l'instruction ne touche rien. `condition` : la commande
+ * passée, écrite par l'appelant.
+ */
+export const completerCivilite = (
+  db: D1Database, cleClient: string | null, civilite: string | null, condition: string, maintenant: number,
+) => db.prepare(`
+  UPDATE clients SET civilite = ?2, updated_at = ?3
+  WHERE cle_client = ?1 AND ?2 IS NOT NULL AND civilite IS NULL
+    AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?1) = 1
+    AND ${condition}`).bind(cleClient, civilite, maintenant);
