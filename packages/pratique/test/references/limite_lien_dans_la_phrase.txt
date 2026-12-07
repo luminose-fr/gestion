@@ -3,7 +3,7 @@ Aperçu : Vous pouvez payer en ligne dès maintenant, ou régler sur place.
 
 Bonjour Camille,
 
-Vous pouvez https://www.luminose.fr/#paiement=exemple.jeton.signe dès maintenant, ou régler sur place. Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://www.luminose.fr/#r=exemple.jeton
+Vous pouvez payer en ligne (https://www.luminose.fr/#paiement=exemple.jeton.signe) dès maintenant, ou régler sur place. Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://www.luminose.fr/#r=exemple.jeton
 
 Florent
 

@@ -145,8 +145,10 @@ describe('les liens d’action', () => {
   });
 
   it('au milieu d’une phrase, un lien souligné au libellé court', () => {
-    const { html } = composerCourriel({ objet: 'O', corps: 'Vous pouvez {{lien_paiement}} quand vous voulez.' }, { lien_paiement: lien }, PAGE, 'inscription');
+    const { html, texte } = composerCourriel({ objet: 'O', corps: 'Vous pouvez {{lien_paiement}} quand vous voulez.' }, { lien_paiement: lien }, PAGE, 'inscription');
     expect(html).toContain(`<a href="${lien}" style="color:#613F7F;text-decoration:underline">payer en ligne</a> quand vous voulez.`);
+    // En texte brut, le libellé reste et l'adresse suit entre parenthèses (Florent, 07/12).
+    expect(texte).toContain(`Vous pouvez payer en ligne (${lien}) quand vous voulez.`);
     expect(html).not.toContain('display:block;padding:15px');
   });
 

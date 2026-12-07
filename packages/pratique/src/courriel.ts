@@ -309,6 +309,8 @@ type Contexte = {
   m: MiseEnPage;
   famille: Famille | null;
   faits: Fait[];
+  /** Les mêmes valeurs pour le texte brut : voir `valeursDuTexte`. */
+  liensDansLaPhrase: Record<string, string>;
 };
 
 /** Une ligne de texte : le texte de Florent échappé, chaque champ à sa façon. */
@@ -405,8 +407,20 @@ const corpsTexte = (corps: string, x: Contexte) =>
       return ['Par virement', `IBAN : ${x.m.iban}`, x.m.bic && `BIC : ${x.m.bic}`, objet && `Objet du virement : ${objet}`].filter(Boolean).join('\n');
     }
     if (champ && champ !== 'questionnaire' && LIENS[champ] && url) return `${LIENS[champ].bouton(x.valeurs, x.famille).libelle} : ${url}`;
-    return remplir(ligne, x.valeurs);
+    return remplir(ligne, x.liensDansLaPhrase);
   }).filter((l) => l !== '').join('\n')).join('\n\n');
+
+/**
+ * Les valeurs d'une ligne de texte brut. Un lien collé dans une phrase y garde
+ * son libellé court, l'adresse entre parenthèses : « Vous pouvez payer en ligne
+ * (https://…) dès maintenant », et non « Vous pouvez https://… » (Florent,
+ * 07/12). Le questionnaire porte déjà sa phrase, il reste tel quel.
+ */
+const valeursDuTexte = (tout: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(tout).map(([k, v]) => {
+    const url = LIENS[k] && k !== 'questionnaire' ? URL_DANS.exec(v)?.[0] : undefined;
+    return [k, url && v.trim() === url ? `${LIENS[k].court} (${url})` : v];
+  }));
 
 /**
  * L'aperçu de la boîte de réception (la ligne grise après l'objet) : la
@@ -462,12 +476,12 @@ export const composerCourriel = (
   const faits = faitsDuMessage(famille, base);
   const tout = { ...base, faits: faits.map((f) => `${f.nom} : ${f.valeur}`).join('\n') };
   const corps = retirerLignesVides(modele.corps, tout);
-  const x: Contexte = { valeurs: tout, m, famille, faits };
+  const x: Contexte = { valeurs: tout, m, famille, faits, liensDansLaPhrase: valeursDuTexte(tout) };
   const objet = remplir(modele.objet ?? '', tout).replace(/\s+/g, ' ').trim();
   const texteCorps = corpsTexte(corps, x);
   // L'aperçu se lit comme une phrase : un lien au milieu y garde son libellé court.
   const lisibles = Object.fromEntries(Object.entries(tout).map(([k, v]) => [k, LIENS[k] && k !== 'questionnaire' && URL_DANS.test(v) ? LIENS[k].court : v]));
-  const entree = entreeDe(corpsTexte(corps, { ...x, valeurs: lisibles }));
+  const entree = entreeDe(corpsTexte(corps, { ...x, valeurs: lisibles, liensDansLaPhrase: lisibles }));
   return {
     objet,
     texte: `${texteCorps}\n\n${piedTexte(m, famille)}`,
