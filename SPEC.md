@@ -4415,7 +4415,7 @@ format, par l'API de GitHub (`github.ts`) : quand un stage publié change, et qu
 changent. Le passage planifié compare le fichier qu'il composerait à l'empreinte du dernier
 fichier écrit (`evenements.site_empreinte`, migration 0023) et n'écrit que ce qui a changé, deux
 stages par passage. La branche est la variable `SITE_BRANCHE` du Worker, le dépôt `SITE_DEPOT`
-(`luminose-fr/luminose.fr` par défaut), le jeton `GITHUB_TOKEN` (qui doit alors pouvoir écrire
+(`luminose-fr/luminose-fr.github.io` par défaut), le jeton `GITHUB_TOKEN` (qui doit alors pouvoir écrire
 dans ce dépôt). **Sans branche, rien n'est écrit**, et Stages le dit. **Hors production, rien
 n'est écrit** non plus. Un refus de GitHub ouvre `site_echec` sur le stage.
 

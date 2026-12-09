@@ -68,6 +68,13 @@ const LigneEvenement: React.FC<{ e: Evenement; premiere: boolean }> = ({ e, prem
   </li>
 );
 
+/** Pourquoi les stages ne s'écrivent pas sur le site (§14.6.9). */
+const SITE: Record<Exclude<Clients.EtatDuSite, 'pret'>, string> = {
+  hors_production: 'Ici, les stages ne s’écrivent pas sur le site : seule la production le fait.',
+  sans_branche: 'Les stages ne s’écrivent pas encore sur le site : la branche du site n’est pas choisie (SITE_BRANCHE).',
+  sans_jeton: 'Les stages ne s’écrivent pas encore sur le site : le jeton GitHub manque.',
+};
+
 export const ListeEvenements: React.FC = () => {
   const lecture = useLecture(() => Clients.listeEvenements(), []);
   const [vue, setVue] = useState<'avenir' | 'passes' | 'codes'>('avenir');
@@ -88,6 +95,9 @@ export const ListeEvenements: React.FC = () => {
           ? <Bouton onClick={() => setNouveauCode(true)}>Nouveau code</Bouton>
           : <Bouton onClick={() => aller('stages/nouveau')}>Nouveau stage</Bouton>}
       />
+      {vue !== 'codes' && lecture.donnees.site && lecture.donnees.site !== 'pret' && (
+        <Secondaire>{SITE[lecture.donnees.site]}</Secondaire>
+      )}
       {vue === 'codes' ? <CodesPromo stages={tous} nouveau={nouveauCode} onFermerNouveau={() => setNouveauCode(false)} />
         : tous.length === 0 ? <Carte className="px-4 py-4"><p>Aucun stage pour l’instant.</p></Carte>
         : liste.length === 0 ? <Carte className="px-4 py-4"><p>{vue === 'avenir' ? 'Aucun stage à venir.' : 'Aucun stage passé.'}</p></Carte>

@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { baseClients } from '../clients/base';
 import { newId } from '../db';
 import { Refus } from '../refus';
+import { etatDuSite } from '../clients/site';
 import { prendrePlace, confirmerInscription, supprimerEvenement } from '../clients/decisions';
 import {
   listeEvenements, lireEvenement, creerEvenement, modifierEvenement, etatEvenement, inscriptionExiste,
@@ -48,7 +49,11 @@ const enSortie = (e: Brut) => {
   };
 };
 
-evenements.get('/', async (c) => c.json({ evenements: (await listeEvenements(baseClients(c.env), Date.now())).map(enSortie) }));
+// `site` : ce qui manque pour que la console écrive les stages sur le site (§14.6.9) — l'écran le dit.
+evenements.get('/', async (c) => c.json({
+  evenements: (await listeEvenements(baseClients(c.env), Date.now())).map(enSortie),
+  site: etatDuSite(c.env),
+}));
 
 evenements.get('/:id', async (c) => {
   const lu = await lireEvenement(baseClients(c.env), c.req.param('id'), Date.now());

@@ -227,6 +227,13 @@ export type Env = {
   GOOGLE_ADS_LOGIN_CUSTOMER_ID?: string;
   /** Une variable : l'identifiant de l'action de conversion. */
   GOOGLE_ADS_CONVERSION_ACTION?: string;
+  /**
+   * Les stages sur le site (SPEC §14.6.9) : la branche du dépôt du site où les
+   * écrire. Absente — par défaut —, rien n'est écrit. `SITE_DEPOT` :
+   * `proprietaire/nom`, `luminose-fr/luminose-fr.github.io` par défaut.
+   */
+  SITE_BRANCHE?: string;
+  SITE_DEPOT?: string;
   STANCER_CLE?: string;
   /**
    * La clé d'API de Brevo (SPEC §14.6.9) : les SMS et la lettre d'information.

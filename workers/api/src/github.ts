@@ -251,3 +251,44 @@ export async function empreintesDepot(
   }
   return { empreintes, tronque: Boolean(arbre?.truncated) };
 }
+
+/* ── Un fichier dans un autre dépôt : le site (§14.6.9) ─────────────────
+ *
+ * Les stages s'écrivent dans le dépôt du site, sur une branche choisie par
+ * Florent. Ces deux appels ne lèvent jamais : le passage planifié lit un
+ * statut, et un refus de GitHub devient une alerte sur le stage.
+ */
+
+export type EcritureDepot = { issue: 'ecrit' | 'inchange' } | { issue: 'refus' | 'panne'; statut: number };
+
+/** Écrire `contenu` à `chemin`, sur `branche` du dépôt `depot` (`proprietaire/nom`) : lire le sha, puis le remplacer. */
+export async function ecrireDansLeDepot(
+  env: Env, depot: string, branche: string, chemin: string, contenu: string, message: string,
+): Promise<EcritureDepot> {
+  const jeton = env.GITHUB_TOKEN;
+  if (!jeton) return { issue: 'refus', statut: 401 };
+  const entetes = {
+    Authorization: `Bearer ${jeton}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': UA,
+  };
+  const adresse = `https://api.github.com/repos/${depot}/contents/${chemin.split('/').map(encodeURIComponent).join('/')}`;
+  const issueDe = (statut: number): EcritureDepot =>
+    statut >= 500 || statut === 429 ? { issue: 'panne', statut } : { issue: 'refus', statut };
+  try {
+    const lu = await fetch(`${adresse}?ref=${encodeURIComponent(branche)}`, { headers: entetes, signal: AbortSignal.timeout(10_000) });
+    let sha: string | undefined;
+    if (lu.ok) {
+      const f = await lu.json() as { sha?: string; content?: string };
+      if (typeof f.content === 'string' && depuisBase64(f.content) === contenu) return { issue: 'inchange' };
+      sha = f.sha;
+    } else if (lu.status !== 404) return issueDe(lu.status);
+    const r = await fetch(adresse, {
+      method: 'PUT',
+      headers: { ...entetes, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, content: versBase64(contenu), branch: branche, ...(sha ? { sha } : {}) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return r.ok ? { issue: 'ecrit' } : issueDe(r.status);
+  } catch {
+    return { issue: 'panne', statut: 0 };
+  }
+}

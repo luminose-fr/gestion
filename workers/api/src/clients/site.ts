@@ -1,0 +1,127 @@
+/**
+ * Les stages du site (SPEC §14.6.9, v3.19) : la console écrit elle-même les
+ * fichiers `_evenements/<adresse>.html` du dépôt du site, au format que Make
+ * écrivait chaque nuit depuis Notion — l'en-tête que lit
+ * `_includes/contenu-evenement.html`, puis l'inclusion.
+ *
+ * Le passage compose le fichier de chaque stage publié et à venir, le compare
+ * à l'empreinte du dernier écrit, et n'écrit que ce qui a changé, deux stages
+ * au plus. Sans branche (`SITE_BRANCHE`), ou hors production, rien n'est
+ * écrit. Un refus de GitHub ouvre `site_echec` sur le stage.
+ */
+import type { Env } from '../env';
+import { isoDeParis } from '@luminose/pratique';
+import { baseClients } from './base';
+import { ouvrirAlerte } from './alertes';
+import { placesOccupees } from './decisions';
+import { ecrireDansLeDepot } from '../github';
+
+export const DEPOT_DU_SITE = 'luminose-fr/luminose-fr.github.io';
+/** Combien de stages un passage écrit au plus : deux appels à GitHub chacun. */
+const STAGES_PAR_PASSAGE = 2;
+
+export type EtatDuSite = 'pret' | 'sans_branche' | 'sans_jeton' | 'hors_production';
+
+/** Ce qui manque pour écrire, dit à l'écran Stages. */
+export const etatDuSite = (env: Env): EtatDuSite =>
+  env.ENVIRONNEMENT !== 'production' ? 'hors_production'
+    : !env.SITE_BRANCHE?.trim() ? 'sans_branche'
+      : !env.GITHUB_TOKEN ? 'sans_jeton' : 'pret';
+
+export type StagePourLeSite = {
+  id: string; nom: string; type: string | null; debut: number; fin: number | null; ville: string | null;
+  places_totales: number | null; places_occupees: number; url_inscription: string | null;
+  meta_description: string | null; html_permalink: string | null; html_programme: string | null; html_prix: string | null;
+  html_lieu_adresse: string | null; html_lieu_instructions: string | null;
+};
+
+/** L'instant au format des fichiers de Make : `2027-01-30T09:30:00.000+01:00`. */
+const dateDuSite = (t: number) => isoDeParis(t).replace(/([+-]\d\d:\d\d)$/, '.000$1');
+
+/** Un bloc HTML de l'en-tête : une ligne vide sous `|` s'il est vide, sinon chaque ligne décalée de quatre espaces. */
+const bloc = (html: string | null) => `|\n${(html ?? '').split(/\r?\n/).map((l) => `    ${l}`.trimEnd() || '    ').join('\n')}`;
+
+/** Une valeur sur une ligne : les retours à la ligne deviennent des espaces. */
+const ligne = (v: string | number | null) => String(v ?? '').replace(/\s*\r?\n\s*/g, ' ');
+
+/** Entre guillemets, échappée comme YAML le veut. */
+const citee = (v: string | null) => `"${ligne(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/** L'adresse du fichier : celle de la page, ou le nom et la date du stage. */
+export const cheminDuStage = (e: Pick<StagePourLeSite, 'html_permalink' | 'nom' | 'debut'>) => {
+  const propre = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const adresse = propre(e.html_permalink?.replace(/\.html$/, '').split('/').pop() ?? '')
+    || `${propre(e.nom)}-${isoDeParis(e.debut).slice(0, 10)}`;
+  return `_evenements/${adresse}.html`;
+};
+
+/** Le fichier d'un stage, au format de Make. Pur. */
+export const composerFichierDuStage = (e: StagePourLeSite): string => {
+  const total = Number(e.places_totales ?? 0);
+  return [
+    '---',
+    'layout: colonne',
+    `title: ${ligne(e.nom)}`,
+    'section: evenements',
+    `category: ${ligne(e.type)}`,
+    `description: ${citee(e.meta_description)}`,
+    `date: ${dateDuSite(e.debut)}`,
+    `date_fin: ${e.fin ? dateDuSite(e.fin) : ''}`,
+    `nombre_places_total: ${total}`,
+    `nombre_places_libres: ${Math.max(0, total - Number(e.places_occupees))}`,
+    `ville: ${ligne(e.ville)}`,
+    `url_inscription: ${ligne(e.url_inscription)}`,
+    `html_lieu_adresse: ${bloc(e.html_lieu_adresse)}`,
+    `html_lieu_instructions: ${bloc(e.html_lieu_instructions)}`,
+    `html_programme: ${bloc(e.html_programme)}`,
+    `html_prix: ${bloc(e.html_prix)}`,
+    // Le nom que le site donne à l'identifiant du stage, depuis Notion : l'inscription le lit.
+    `notion_page_id: ${e.id}`,
+    '---',
+    '{% include contenu-evenement.html %}',
+    '',
+  ].join('\n');
+};
+
+const empreinte = async (t: string) =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((o) => o.toString(16).padStart(2, '0')).join('');
+
+export type BilanSite = { ecrits: number; echecs: number; attente?: EtatDuSite };
+
+/**
+ * Écrire sur le site les stages qui ont changé. Requêtes : une lecture (les
+ * stages publiés à venir, cinquante au plus), puis une écriture par stage
+ * traité. Appels : deux à GitHub par stage, deux stages au plus.
+ */
+export const ecrireLesStages = async (env: Env, maintenant: number): Promise<BilanSite> => {
+  const etat = etatDuSite(env);
+  if (etat !== 'pret') return { ecrits: 0, echecs: 0, attente: etat };
+  const db = baseClients(env);
+  const lus = await db.prepare(`
+    SELECT e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.url_inscription, e.meta_description,
+      e.html_permalink, e.html_programme, e.html_prix, e.html_lieu_adresse, e.html_lieu_instructions, e.site_empreinte,
+      ${placesOccupees('e', '?1')} AS places_occupees
+    FROM evenements e
+    WHERE e.publie = 1 AND e.deleted_at IS NULL AND COALESCE(e.fin, e.debut) >= ?1
+    ORDER BY e.debut, e.id LIMIT 50`).bind(maintenant).all<StagePourLeSite & { site_empreinte: string | null }>();
+
+  const bilan: BilanSite = { ecrits: 0, echecs: 0 };
+  const depot = env.SITE_DEPOT?.trim() || DEPOT_DU_SITE;
+  const branche = env.SITE_BRANCHE!.trim();
+  for (const e of lus.results ?? []) {
+    if (bilan.ecrits + bilan.echecs >= STAGES_PAR_PASSAGE) break;
+    const fichier = composerFichierDuStage(e);
+    const marque = await empreinte(fichier);
+    if (marque === e.site_empreinte) continue;
+    const r = await ecrireDansLeDepot(env, depot, branche, cheminDuStage(e), fichier, `Stage : ${ligne(e.nom)} (console)`);
+    if (r.issue === 'ecrit' || r.issue === 'inchange') {
+      await db.prepare('UPDATE evenements SET site_empreinte = ?2, site_ecrit_le = ?3 WHERE id = ?1').bind(e.id, marque, maintenant).run();
+      bilan.ecrits += 1;
+    } else {
+      // Une panne se reprend au passage suivant ; un refus aussi, mais Florent en est averti.
+      if (r.issue === 'refus') await ouvrirAlerte(db, { sorte: 'site_echec', objetType: 'evenement', objetId: e.id }, maintenant).run();
+      bilan.echecs += 1;
+    }
+  }
+  return bilan;
+};

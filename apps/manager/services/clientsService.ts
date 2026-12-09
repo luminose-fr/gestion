@@ -145,7 +145,9 @@ export const creerFactureSeance = (seanceId: string) =>
 
 // ── Les évènements et les inscriptions ───────────────────────────────────
 
-export const listeEvenements = () => appel<{ evenements: Evenement[] }>('/evenements');
+/** `site` : ce qui manque pour que la console écrive les stages sur le site (§14.6.9). */
+export type EtatDuSite = 'pret' | 'sans_branche' | 'sans_jeton' | 'hors_production';
+export const listeEvenements = () => appel<{ evenements: Evenement[]; site?: EtatDuSite }>('/evenements');
 export const lireEvenement = (evenementId: string) => appel<EvenementDetaille>(`/evenements/${id(evenementId)}`);
 export const creerEvenement = (champs: ChampsEvenement & { nom: string; debut: string }) => appel<{ id: string }>('/evenements', 'POST', champs);
 export const modifierEvenement = (evenementId: string, champs: ChampsEvenement) =>
