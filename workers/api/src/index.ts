@@ -61,6 +61,7 @@ import { reservation } from './routes/reservation';
 import { messages } from './routes/messages';
 import { agenda } from './routes/agenda';
 import { appareils } from './routes/appareils';
+import { oracle } from './routes/oracle';
 import { sante } from './routes/sante';
 
 const app = new Hono<Contexte>();
@@ -151,7 +152,7 @@ app.post('/auth/cle/connexion', async (c) => {
  * ouvre pas (SPEC §14.11, S4). L'éditorial reste ouvert au mot de passe.
  */
 const FAMILLES_CLIENTS = ['/api/clients', '/api/portes', '/api/seances', '/api/evenements', '/api/inscriptions',
-  '/api/professionnels', '/api/reservation', '/api/messages', '/api/agenda', '/api/appareils', '/api/sante', '/v1/'];
+  '/api/professionnels', '/api/reservation', '/api/messages', '/api/agenda', '/api/appareils', '/api/oracle', '/api/sante', '/v1/'];
 const ouvreLesClients = (chemin: string) => FAMILLES_CLIENTS.some((f) => chemin === f || chemin.startsWith(f.endsWith('/') ? f : `${f}/`));
 
 /**
@@ -305,6 +306,7 @@ app.route('/api/reservation', reservation);
 app.route('/api/messages', messages);
 app.route('/api/agenda', agenda);
 app.route('/api/appareils', appareils);
+app.route('/api/oracle', oracle);
 app.route('/api/sante', sante);
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404));

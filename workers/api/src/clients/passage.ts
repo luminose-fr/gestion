@@ -15,6 +15,7 @@ import { releverLesOrdres, type Bilan } from './ordres';
 import { releverLesNotifications } from './notifications';
 import { releverLesConversions } from './conversions';
 import { ecrireLesStages } from './site';
+import { relancerLesCommandes } from './oracle';
 import { purgerLesCommandes } from './commandes';
 import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
@@ -86,6 +87,12 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     bilan.places = await suivreLesInscriptions(env, maintenant);
   } catch {
     console.error('incident: passage_places');
+  }
+  // L'Oracle (lot 7) : les commandes dont le paiement n'a pas été relu au retour de la page.
+  try {
+    await relancerLesCommandes(env, maintenant);
+  } catch {
+    console.error('incident: passage_oracle');
   }
   try {
     const r = await relancerLesVerifications(env, maintenant);

@@ -27,8 +27,10 @@ import {
   creerFactureDeSeance, creerFactureDInscription, MESSAGE_SEANCE_INTROUVABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, MESSAGE_NON_FACTURABLE,
   MESSAGE_DEJA_FACTUREE, MESSAGE_FACTURE_EN_COURS, MESSAGE_DEJA_FACTUREE_STAGE, MESSAGE_FACTURE_EN_COURS_STAGE,
   MESSAGE_INSCRIPTION_INTROUVABLE, MESSAGE_INSCRIPTION_SANS_FICHE, MESSAGE_INSCRIPTION_ANNULEE, MESSAGE_INSCRIPTION_NON_PAYEE,
+  MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE,
 } from './factures';
 import { Refus } from '../refus';
+import { creerFactureDeCommande } from './oracle';
 import { MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_REFUSEE } from '../qonto';
 import { resolveApiKey } from '../keys';
 import {
@@ -42,6 +44,8 @@ const REFUS_FACTURE = [
   // Ceux d'un stage, à la suite : les codes déjà vus gardent leur rang.
   MESSAGE_INSCRIPTION_INTROUVABLE, MESSAGE_INSCRIPTION_SANS_FICHE, MESSAGE_INSCRIPTION_ANNULEE, MESSAGE_INSCRIPTION_NON_PAYEE,
   MESSAGE_DEJA_FACTUREE_STAGE, MESSAGE_FACTURE_EN_COURS_STAGE,
+  // Ceux de l'Oracle (lot 7).
+  MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE,
 ];
 
 const MINUTE = 60_000;
@@ -186,12 +190,12 @@ export const facturerLesSeancesPassees = async (env: Env, maintenant: number, li
   const { results } = await db.prepare(`
     SELECT id, objet_type, objet_id, tentatives FROM ordres
     WHERE sorte = 'facture.qonto.creer' AND etat = 'prevu' AND prevu_le <= ?1
-      AND (objet_type = 'seance' OR (objet_type = 'inscription' AND EXISTS (
+      AND (objet_type IN ('seance', 'commande_oracle') OR (objet_type = 'inscription' AND EXISTS (
         SELECT 1 FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
         WHERE i.id = ordres.objet_id AND COALESCE(e.fin, e.debut) <= ?1)))
     ORDER BY prevu_le LIMIT ?2`).bind(maintenant, limite).all();
   let faites = 0;
-  for (const o of results as { id: string; objet_type: 'seance' | 'inscription'; objet_id: string; tentatives: number }[]) {
+  for (const o of results as { id: string; objet_type: 'seance' | 'inscription' | 'commande_oracle'; objet_id: string; tentatives: number }[]) {
     const prise = await db.prepare(`UPDATE ordres SET tentatives = tentatives + 1, confie_le = ?2, updated_at = ?2
       WHERE id = ?1 AND etat = 'prevu' AND tentatives = ?3`).bind(o.id, maintenant, o.tentatives).run();
     if (prise.meta.changes !== 1) continue;
@@ -199,14 +203,14 @@ export const facturerLesSeancesPassees = async (env: Env, maintenant: number, li
       UPDATE ordres SET etat = ?2, motif = ?3, resultat = ?4, termine_le = ?5, updated_at = ?5 WHERE id = ?1 AND etat = 'prevu'`)
       .bind(o.id, etat, motif, resultat, maintenant);
     try {
-      const f = o.objet_type === 'inscription'
-        ? await creerFactureDInscription(env, db, o.objet_id, maintenant)
-        : await creerFactureDeSeance(env, db, o.objet_id, maintenant);
+      const f = o.objet_type === 'inscription' ? await creerFactureDInscription(env, db, o.objet_id, maintenant)
+        : o.objet_type === 'commande_oracle' ? await creerFactureDeCommande(env, db, o.objet_id, maintenant)
+          : await creerFactureDeSeance(env, db, o.objet_id, maintenant);
       await clore('fait', null, JSON.stringify({ identifiant_externe: f.id })).run();
       faites += 1;
     } catch (e) {
       const code = codeDeFacture(e);
-      if (e instanceof Refus && (e.message.startsWith(MESSAGE_DEJA_FACTUREE) || e.message === MESSAGE_DEJA_FACTUREE_STAGE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
+      if (e instanceof Refus && (e.message.startsWith(MESSAGE_DEJA_FACTUREE) || e.message === MESSAGE_DEJA_FACTUREE_STAGE || e.message === MESSAGE_DEJA_FACTUREE_COMMANDE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
       console.warn(`incident: facture_apres_seance ${code}`);
       if (e instanceof Refus || o.tentatives + 1 >= 5) {
         await db.batch([

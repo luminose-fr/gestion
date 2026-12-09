@@ -21,6 +21,7 @@ import {
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
   verificationCodePromo, reponseCodePromo,
   lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
+  commandeOracle as schemaCommandeOracle, reponseCommandeOracle, etatCommandeOracle as schemaEtatCommandeOracle, reponseEtatCommandeOracle,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
 import { entetesPublics, origineAdmise, origineARendre, originesAdmises } from './cors.ts';
@@ -192,6 +193,26 @@ export const CONFIRMER_CRENEAU: RoutePublique = {
   schema: confirmationCreneauLibere,
   appeler: (g, envoi) => g.confirmerCreneauLibere(envoi),
   reponse: reponseCreneauLibere,
+};
+
+/** `POST /v1/oracle/commande` (lot 7) : commander l'Oracle. La limite des paiements, et le champ piège. */
+export const COMMANDE_ORACLE: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: true,
+  schema: schemaCommandeOracle,
+  appeler: (g, envoi) => g.commanderOracle(envoi),
+  reponse: reponseCommandeOracle,
+};
+
+/** `POST /v1/oracle/etat` : au retour de Stancer, où en est le paiement de la commande. */
+export const ETAT_COMMANDE_ORACLE: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: false,
+  schema: schemaEtatCommandeOracle,
+  appeler: (g, envoi) => g.etatCommandeOracle(envoi),
+  reponse: reponseEtatCommandeOracle,
 };
 
 export const porterPublique = async (requete: Request, env: Env, route: RoutePublique): Promise<Response> => {

@@ -26,6 +26,7 @@ import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from 
 import { creneaux, reserver } from './reservation';
 import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
+import { commanderOracle, etatCommandeOracle } from '../oracle';
 import { signaler, FAMILLES_DU_SITE } from '../../changements';
 
 /** Les codes qu'une entrée lève. Le texte d'une erreur levée par S2a n'en sort pas. */
@@ -176,6 +177,26 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async creneauLibere(envoi: unknown): Promise<Reponse> {
     try {
       return await lireCreneauLibere(this.env, envoi, Date.now());
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Commander l'Oracle (lot 7) : la commande, son montant fixé par gestion, le paiement chez Stancer. */
+  async commanderOracle(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await commanderOracle(this.env, envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Au retour de Stancer : gestion relit le paiement de la commande et décide. */
+  async etatCommandeOracle(envoi: unknown): Promise<Reponse> {
+    try {
+      return await etatCommandeOracle(this.env, envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }

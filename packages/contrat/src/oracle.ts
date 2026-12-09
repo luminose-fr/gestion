@@ -1,0 +1,63 @@
+/**
+ * Commander l'Oracle (SPEC §14.6.9, lot 7) : le jeu de cartes de Florent, payé
+ * chez Stancer à la place du lien Stripe.
+ *
+ * **Le montant ne vient jamais du navigateur** : il est le prix réglé dans la
+ * console (`oracle_prix_centimes`, port compris), multiplié par la quantité.
+ * La page envoie qui commande et où livrer ; gestion rend le montant et
+ * l'adresse du paiement chez Stancer.
+ */
+import { z } from 'zod';
+import { cle, email, telephone, LONGUEURS } from './briques.ts';
+import { refus } from './reponses.ts';
+import { ETATS_PAIEMENT } from './paiement.ts';
+
+const rempli = (max: number) => z.string().max(max).regex(/\S/);
+
+/** La référence d'une commande : tirée au hasard par gestion, elle ne sert qu'à suivre son paiement. */
+export const referenceCommande = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
+
+/** Au-delà, ce n'est plus une commande de particulier : Florent la prend au téléphone. */
+export const QUANTITE_MAX_ORACLE = 5;
+
+/**
+ * `POST /v1/oracle/commande` : qui commande, où livrer, combien. `cle` rend la
+ * demande rejouable : la même clé rend la même commande, et le même paiement.
+ * `pays` : le code ISO à deux lettres (Colissimo livre la France et l'Europe).
+ */
+export const commandeOracle = z.strictObject({
+  cle,
+  prenom: rempli(LONGUEURS.prenom),
+  nom: rempli(LONGUEURS.nom),
+  email,
+  telephone: telephone.nullable().optional(),
+  adresse: rempli(LONGUEURS.adresse),
+  complement: z.string().max(LONGUEURS.adresse).nullable().optional(),
+  code_postal: rempli(LONGUEURS.code_postal),
+  ville: rempli(LONGUEURS.ville),
+  pays: z.string().regex(/^[A-Z]{2}$/),
+  quantite: z.number().int().min(1).max(QUANTITE_MAX_ORACLE),
+  site_web: z.string().max(LONGUEURS.site_web).optional(),
+});
+export type CommandeOracle = z.infer<typeof commandeOracle>;
+
+/** La réussite : la référence (pour suivre le paiement), le montant fixé par gestion, et l'adresse de Stancer. */
+export const reponseCommandeOracle = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    commande: referenceCommande,
+    montant_centimes: z.number().int().min(1),
+    port_centimes: z.number().int().min(0),
+    paiement: z.enum(['pret', 'recu']),
+    url_paiement: z.url({ protocol: /^https$/ }).max(500).optional(),
+  }),
+  refus,
+]);
+
+/** `POST /v1/oracle/etat` : au retour de Stancer, la page demande où en est le paiement. */
+export const etatCommandeOracle = z.strictObject({ commande: referenceCommande });
+
+export const reponseEtatCommandeOracle = z.union([
+  z.strictObject({ ok: z.literal(true), paiement: z.enum(ETATS_PAIEMENT), montant_centimes: z.number().int().min(0) }),
+  refus,
+]);

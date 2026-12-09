@@ -30,6 +30,8 @@ export const REGLAGES_CONNUS = [
   // La lettre d'information, inscrite dans Brevo par gestion (§14.6.9) : le numéro de la liste.
   'newsletter_liste_brevo',
   'conversion_valeur_centimes',
+  // L'Oracle (§14.6.9, lot 7) : le prix d'un exemplaire port compris, la part du port ; l'alerte d'une commande.
+  'oracle_prix_centimes', 'oracle_port_centimes', 'alerte_commande',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

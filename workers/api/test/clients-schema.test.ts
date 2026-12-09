@@ -30,7 +30,8 @@ const TABLES_15 = ['codes_promo'];
 const TABLES_17 = ['creneaux_liberes'];
 /** Les appareils qui reçoivent les alertes de Florent (0021_appareils.sql, §14.6.9). */
 const TABLES_21 = ['appareils'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21];
+const TABLES_24 = ['commandes_oracle'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21, ...TABLES_24];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });
@@ -178,6 +179,8 @@ describe('les données de départ', () => {
       // La liste Brevo de la lettre (0020) : 0, pas encore réglée.
       newsletter_liste_brevo: 0,
       conversion_valeur_centimes: 13000,
+      // L'Oracle (0024_commandes_oracle.sql).
+      oracle_prix_centimes: 3500, oracle_port_centimes: 800, alerte_commande: 3,
       // Le créneau libéré (0017_creneaux_liberes.sql).
       alerte_avance: 3,
     });
@@ -303,7 +306,7 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
     }
   });
 
-  it('les modèles naissent avec les textes de départ (0012, 0013, 0016, 0017), versionnés par clé, canal et cible', async () => {
+  it('les modèles naissent avec les textes de départ (0012, 0013, 0016, 0017, 0024), versionnés par clé, canal et cible', async () => {
     expect(base.query("SELECT cle, canal, cible FROM messages_modeles ORDER BY cle, canal, version")).toEqual([
       // 0017 : le créneau libéré, et le rendez-vous que la personne avance elle-même.
       { cle: 'creneau_libere', canal: 'email', cible: 'commun' },
@@ -314,6 +317,8 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
       { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
       { cle: 'inscription_paiement_carte', canal: 'email', cible: 'commun' },
       { cle: 'inscription_relance', canal: 'email', cible: 'commun' },
+      // 0024 : la confirmation d'une commande de l'Oracle.
+      { cle: 'oracle_confirmation', canal: 'email', cible: 'commun' },
       { cle: 'seance_avancee', canal: 'email', cible: 'commun' },
       { cle: 'seance_avancee', canal: 'sms', cible: 'commun' },
       { cle: 'seance_confirmation', canal: 'sms', cible: 'commun' },

@@ -781,7 +781,7 @@ describe('Les réglages de la réservation', () => {
     const avant = lu.messages as { cle: string; variables: string[]; canaux: string[] }[];
     expect(avant.map((m) => m.cle)).toEqual(['seance_confirmation', 'seance_paiement_rappel', 'seance_rappel', 'questionnaire_accuse',
       'seance_deplacement', 'creneau_libere', 'seance_avancee', 'seance_annulation', 'inscription_confirmation', 'inscription_paiement_attente', 'inscription_paiement_carte',
-      'inscription_relance', 'inscription_annulation']);
+      'inscription_relance', 'inscription_annulation', 'oracle_confirmation']);
     expect((lu.textes as { cle: string; canal: string }[]).some((t) => t.cle === 'seance_rappel' && t.canal === 'email')).toBe(false);
     expect(avant[0].variables).toContain('quand');
     const ecrire = (version: number, corps: string) => appeler('PUT', '/api/messages/seance_rappel', { objet: 'Rappel — {{quand}}', corps, version });
@@ -831,7 +831,7 @@ describe('Les réglages de la réservation', () => {
     const apres = (await json(await appeler('GET', '/api/messages')));
     expect(apres.miseEnPage).toMatchObject({ version: 1, valeurs: { signatureTitre: 'Accompagnement · Luminose', couleur: '#335B3E' } });
     // La mise en page n'est pas un message : elle n'est pas dans la liste.
-    expect(apres.messages).toHaveLength(13);
+    expect(apres.messages).toHaveLength(14);
     expect((apres.textes as { cle: string }[]).some((t) => t.cle === 'mise_en_page')).toBe(false);
   });
 

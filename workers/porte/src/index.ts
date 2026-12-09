@@ -17,6 +17,8 @@
  *   POST    /v1/paiement-seance/adresse  → PortePublique.adressePaiementSeance
  *   POST    /v1/creneau-libere           → PortePublique.creneauLibere          (§14.6.8)
  *   POST    /v1/creneau-libere/confirmer → PortePublique.confirmerCreneauLibere
+ *   POST    /v1/oracle/commande          → PortePublique.commanderOracle        (§14.6.9, lot 7)
+ *   POST    /v1/oracle/etat              → PortePublique.etatCommandeOracle
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
  *   POST    /service/v1/confirmations    → PorteService.confirmation
  *
@@ -38,7 +40,7 @@ import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
 import {
   porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
   PAIEMENT_INSCRIPTION,
-  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU,
+  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
 } from './publique.ts';
 import { porterService } from './service.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
@@ -52,6 +54,7 @@ const PUBLIQUES = {
   '/v1/paiement-seance': PAIEMENT_SEANCE, '/v1/paiement-seance/etat': ETAT_PAIEMENT_SEANCE,
   '/v1/paiement-seance/adresse': ADRESSE_PAIEMENT_SEANCE,
   '/v1/creneau-libere': CRENEAU_LIBERE, '/v1/creneau-libere/confirmer': CONFIRMER_CRENEAU,
+  '/v1/oracle/commande': COMMANDE_ORACLE, '/v1/oracle/etat': ETAT_COMMANDE_ORACLE,
 } as const;
 
 export default {

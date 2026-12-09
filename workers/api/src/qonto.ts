@@ -221,6 +221,12 @@ export type Facture = {
   prestationFin?: string;
   /** La ligne : celle d'une séance, par défaut. */
   ligne?: Ligne;
+  /**
+   * Plusieurs lignes, chacune sa quantité et son prix unitaire toutes taxes
+   * comprises (l'Oracle : le livre, la livraison). Elles remplacent `ligne` ;
+   * `ttcCentimes` reste le total, pour mémoire.
+   */
+  lignes?: { ligne: Ligne; quantite: number; ttcUnitaireCentimes: number }[];
 };
 
 /**
@@ -243,13 +249,21 @@ export const corpsFacture = (f: Facture) => {
     performance_end_date: f.prestationFin ?? f.prestation,
     currency: 'EUR',
     payment_methods: { iban: f.iban },
-    items: [{
-      title: ligne.titre,
-      description: ligne.description,
-      quantity: '1',
-      unit_price: { value: horsTaxe(f.ttcCentimes, ligne.tauxTva), currency: 'EUR' },
-      vat_rate: ligne.tauxTva,
-    }],
+    items: f.lignes?.length
+      ? f.lignes.map((l) => ({
+        title: l.ligne.titre,
+        ...(l.ligne.description ? { description: l.ligne.description } : {}),
+        quantity: String(l.quantite),
+        unit_price: { value: horsTaxe(l.ttcUnitaireCentimes, l.ligne.tauxTva), currency: 'EUR' },
+        vat_rate: l.ligne.tauxTva,
+      }))
+      : [{
+        title: ligne.titre,
+        description: ligne.description,
+        quantity: '1',
+        unit_price: { value: horsTaxe(f.ttcCentimes, ligne.tauxTva), currency: 'EUR' },
+        vat_rate: ligne.tauxTva,
+      }],
   };
 };
 

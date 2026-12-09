@@ -34,6 +34,7 @@ import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
 import { BaseClients } from '../components/Settings/BaseClients';
 import { AlertesReglages } from '../components/Settings/AlertesReglages';
+import { OracleView } from '../components/Oracle/OracleView';
 import type { Capacites } from '../lib/notificationsWeb';
 import { PortePublique } from '../components/Settings/PortePublique';
 import { ConversationsView } from '../components/Contenus/ConversationsView';
@@ -3304,5 +3305,35 @@ describe('Un stage › Messages (lot 07)', () => {
     expect(document.body.textContent).toContain('Repris du dernier envoi');
     fireEvent.click(getByText('Envoyer à 2 inscrits'));
     await waitFor(() => expect(envoyer).toHaveBeenCalledWith('ev1', 'Infos pratiques', 'Bonjour {{prenom}}', 0));
+  });
+});
+
+/* L'Oracle (lot 7) : la lecture en cours, la page de commande en attente, une commande à expédier. */
+describe('L’Oracle', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const COMMANDE = {
+    id: 'o1', statut: 'payee', prenom: 'Camille', nom: 'Exemple', email: 'camille@example.org', telephone: null,
+    adresse: '1 rue des Lilas\n33000 Bordeaux', quantite: 2, montantCentimes: 7000, test: true, facturee: false, factureNumero: null,
+    creeeLe: Date.UTC(2027, 0, 4), payeeLe: Date.UTC(2027, 0, 4), expedieeLe: null,
+  };
+
+  it('la lecture en cours', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    expect(() => render(<OracleView />)).not.toThrow();
+  });
+
+  it('sans page de commande : en attente, dit sans erreur', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'sans_page', commandes: [] }), { status: 200 }));
+    const vue = render(<OracleView />);
+    await vue.findByText('La commande sur le site est en attente.');
+    expect(vue.container.textContent).toContain('Aucune commande pour l’instant.');
+  });
+
+  it('une commande payée : à expédier', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'pret', commandes: [COMMANDE] }), { status: 200 }));
+    const vue = render(<OracleView />);
+    await vue.findByText('Marquer expédiée');
+    expect(vue.container.textContent).toContain('Camille Exemple · 2 exemplaires');
+    expect(vue.container.textContent).toContain('À expédier');
   });
 });

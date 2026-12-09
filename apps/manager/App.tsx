@@ -54,6 +54,7 @@ const ContentEditor = lazy(() => import('./components/ContentEditor'));
 const PageComposants = lazy(() => import('./components/charte/PageComposants'));
 const AujourdhuiView = lazy(() => import('./components/Aujourdhui/AujourdhuiView'));
 const PaiementsView = lazy(() => import('./components/Paiements/PaiementsView'));
+const OracleView = lazy(() => import('./components/Oracle/OracleView'));
 const PsychedelicsCalculator = lazy(() => import('./components/PsychedelicsCalculator'));
 const EspaceClients = lazy(() => import('./components/Clients/Espaces').then((m) => ({ default: m.EspaceClients })));
 const EspaceSeances = lazy(() => import('./components/Clients/Espaces').then((m) => ({ default: m.EspaceSeances })));
@@ -65,7 +66,7 @@ const EspaceProfessionnels = lazy(() => import('./components/Clients/Professionn
  * Professionnels sont chacun au premier niveau (décision de Florent du
  * 27/11/2026) ; chacun lit lui-même la suite de son adresse.
  */
-type SpaceView = 'social' | 'clients' | 'seances' | 'evenements' | 'professionnels' | 'psychedelics' | 'corpus' | 'settings' | 'plus' | 'aujourdhui' | 'paiements';
+type SpaceView = 'social' | 'clients' | 'seances' | 'evenements' | 'professionnels' | 'oracle' | 'psychedelics' | 'corpus' | 'settings' | 'plus' | 'aujourdhui' | 'paiements';
 /** Les trois listes, et `series` : l'adresse d'un plan de série (SPEC §13). */
 type SocialTab = ListeContenus | 'series';
 
@@ -90,6 +91,7 @@ const getHashState = () => {
     if (parts[0] === 'seances' || parts[0] === 'agenda') space = 'seances';
     if (parts[0] === 'evenements' || parts[0] === 'stages') space = 'evenements';
     if (parts[0] === 'professionnels') space = 'professionnels';
+    if (parts[0] === 'oracle') space = 'oracle';
     if (parts[0] === 'psychedelics' || parts[0] === 'psychedeliques') space = 'psychedelics';
     if (parts[0] === 'corpus') space = 'corpus';
     if (parts[0] === 'settings' || parts[0] === 'reglages') space = 'settings';
@@ -1276,7 +1278,7 @@ function App() {
 
   // ── Le cadre (refonte, lot 2) : l'entrée active, la navigation, les gestes du « + » ──
   const ESPACE_DE: Record<Exclude<IdNav, 'reglages' | 'contenus' | 'corpus'>, SpaceView> = {
-      agenda: 'seances', clients: 'clients', stages: 'evenements', professionnels: 'professionnels',
+      agenda: 'seances', clients: 'clients', stages: 'evenements', professionnels: 'professionnels', oracle: 'oracle',
       psychedeliques: 'psychedelics', plus: 'plus', aujourdhui: 'aujourdhui', paiements: 'paiements',
   };
   const idNav: IdNav | null =
@@ -1291,7 +1293,7 @@ function App() {
       updateRoute(ESPACE_DE[id], 'conversations');
   };
   // La recherche reste dans le métier où l'on est : les personnes, depuis la pratique seulement.
-  const depuisPratique = idNav !== null && ['aujourdhui', 'agenda', 'clients', 'paiements', 'stages', 'professionnels', 'psychedeliques'].includes(idNav);
+  const depuisPratique = idNav !== null && ['aujourdhui', 'agenda', 'clients', 'paiements', 'stages', 'professionnels', 'oracle', 'psychedeliques'].includes(idNav);
   const ecransCherchables: Resultat[] = [AUJOURDHUI, ...PRATIQUE, ...EDITORIAL]
       .filter((e) => !(e.base && baseReliee === false))
       .map((e) => ({ cle: `ecran-${e.id}`, nom: e.libelle, detail: PRATIQUE.includes(e) ? 'Pratique' : EDITORIAL.includes(e) ? 'Éditorial' : undefined, agir: () => naviguer(e.id) }))
@@ -1379,6 +1381,7 @@ function App() {
                   {currentSpace === 'plus' && 'Plus'}
                   {currentSpace === 'aujourdhui' && 'Aujourd’hui'}
                   {currentSpace === 'paiements' && 'Paiements'}
+                  {currentSpace === 'oracle' && 'Oracle'}
                   {currentSpace === 'professionnels' && 'Professionnels'}
                   {currentSpace === 'psychedelics' && 'Psychédéliques'}
                   {currentSpace === 'corpus' && 'Corpus'}
@@ -1502,6 +1505,7 @@ function App() {
         {currentSpace === 'professionnels' && <main className="flex-1 overflow-y-auto"><EspaceProfessionnels /></main>}
 
         {currentSpace === 'paiements' && <main className="flex-1 overflow-y-auto bg-fond"><PaiementsView /></main>}
+        {currentSpace === 'oracle' && <main className="flex-1 overflow-y-auto bg-fond"><OracleView /></main>}
 
         {currentSpace === 'aujourdhui' && (
             <main className="flex-1 overflow-y-auto bg-fond"><AujourdhuiView reception={reception} /></main>

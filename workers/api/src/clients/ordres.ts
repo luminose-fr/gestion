@@ -15,6 +15,7 @@ import { baseClients } from './base';
 import { ouvrirAlerte, alerteBorne } from './alertes';
 import { lireIdentite, destinataireDepuis, CIBLE_DU_QUESTIONNAIRE } from './sensible';
 import { messageDeSeance, type Canal } from './messages-seances';
+import { messageDeCommande } from './oracle';
 import { messageDInscription } from './messages-inscriptions';
 import { messageDeCreneau, MESSAGE_CRENEAU } from './liberation';
 import { CLE_INFOS, CLE_MISE_EN_PAGE, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES, lireTexteInstruction, resoudreTexte } from './messages';
@@ -276,8 +277,9 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     let valeurs: Record<string, string> = {};
     let vu: { destinataire: { prenom: string; nom: string; email: string | null; telephone?: string | null } | null } | null;
     let retenu = resoudreTexte(texteLu.results as { cible: string; etat: string | null; objet: string | null; corps: string | null }[]);
-    if (o.objet_type === 'seance' || o.objet_type === 'inscription') {
-      const m = o.objet_type === 'inscription' ? await messageDInscription(env, db, o.cle_unicite, maintenant)
+    if (o.objet_type === 'seance' || o.objet_type === 'inscription' || o.objet_type === 'commande_oracle') {
+      const m = o.objet_type === 'commande_oracle' ? await messageDeCommande(db, o.objet_id)
+        : o.objet_type === 'inscription' ? await messageDInscription(env, db, o.cle_unicite, maintenant)
         // Un créneau libéré (§14.6.8) : l'ordre désigne la séance qu'il propose d'avancer.
         : o.modele_cle === MESSAGE_CRENEAU ? await messageDeCreneau(env, db, o.cle_unicite, maintenant)
           : await messageDeSeance(env, db, o.cle_unicite, maintenant);

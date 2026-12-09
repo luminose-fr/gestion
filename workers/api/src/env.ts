@@ -272,6 +272,14 @@ export type Env = {
   PAGE_INSCRIPTION?: string;
 
   /**
+   * La page de commande de l'Oracle (SPEC §14.6.9, lot 7), où Stancer ramène
+   * la personne après le paiement (`<PAGE_ORACLE>?retour=stancer#<référence>`).
+   * ABSENTE : commander répond `ferme`, la page dit d'écrire à Florent, et
+   * l'écran Oracle de la console le signale. Rien d'autre ne casse.
+   */
+  PAGE_ORACLE?: string;
+
+  /**
    * La page du site où l'on avance son rendez-vous sur un créneau libéré
    * (§14.6.8) : celle du bouton « Voir et prendre ce créneau »
    * (`<PAGE_CRENEAU>#creneau=<jeton>`). ABSENTE : le message « Un créneau

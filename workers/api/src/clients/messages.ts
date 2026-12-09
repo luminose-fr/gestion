@@ -18,7 +18,7 @@ import { lireMiseEnPage, type MiseEnPage } from '@luminose/pratique';
 import { newId } from '../db';
 
 export type Canal = 'email' | 'sms';
-export type Groupe = 'rdv' | 'stage';
+export type Groupe = 'rdv' | 'stage' | 'oracle';
 export type Etat = 'commun' | 'adapte' | 'off';
 
 /**
@@ -47,6 +47,9 @@ export const CHAMPS = {
   // Un créneau libéré (§14.6.8) : le créneau proposé, et le bouton qui mène à la page.
   quand_propose: 'Créneau libéré (jour et heure)',
   lien_deplacement: 'Lien pour prendre le créneau',
+  // L'Oracle (§14.6.9, lot 7) : où le jeu part, et combien d'exemplaires.
+  adresse_livraison: 'Adresse de livraison',
+  quantite: 'Quantité',
 } as const;
 export type Champ = keyof typeof CHAMPS;
 
@@ -123,6 +126,11 @@ export const MESSAGES = [
     cle: 'inscription_annulation', groupe: 'stage', libelle: 'Annulation', canaux: ['email'],
     quand: 'quand l’inscription est annulée',
     variables: STAGE,
+  },
+  {
+    cle: 'oracle_confirmation', groupe: 'oracle', libelle: 'Confirmation de commande', canaux: ['email'],
+    quand: 'quand le paiement d’une commande de l’Oracle est reçu',
+    variables: ['prenom', 'montant', 'quantite', 'adresse_livraison', 'mon_telephone'],
   },
 ] as const satisfies readonly { cle: string; groupe: Groupe; libelle: string; canaux: readonly Canal[]; quand: string; variables: readonly Champ[] }[];
 

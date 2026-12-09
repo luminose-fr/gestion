@@ -1,0 +1,13 @@
+{
+  "cle": "k7Qm2Xp9Lr4Tz8Wb",
+  "prenom": "Camille",
+  "nom": "Exemple",
+  "email": "camille@example.org",
+  "telephone": "06 00 00 00 00",
+  "adresse": "1 rue de l'Exemple",
+  "complement": null,
+  "code_postal": "33000",
+  "ville": "Bordeaux",
+  "pays": "FR",
+  "quantite": 1
+}

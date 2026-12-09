@@ -68,7 +68,7 @@ type Cible = { cible: string; libelle: string; type?: Clients.TypeMessage };
  */
 const ciblesDe = (d: Donnees, m: Message): Cible[] => m.groupe === 'rdv'
   ? d.types.map((t) => ({ cible: `type:${t.id}`, libelle: t.libelle, type: t }))
-  : [{ cible: 'commun', libelle: 'Stages' }];
+  : [{ cible: 'commun', libelle: m.groupe === 'oracle' ? 'Commandes' : 'Stages' }];
 
 const texteLu = (textes: Clients.TexteMessage[], cle: string, cible: string, canal: Canal) =>
   textes.find((t) => t.cle === cle && t.cible === cible && t.canal === canal);
@@ -109,6 +109,7 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
       ? <>Un e-mail part {g(`${(r.relance_inscription_h ?? 0) > 0 ? `${enJours(r.relance_inscription_h)} après l’inscription` : ''}${(r.relance_inscription_h ?? 0) > 0 && (r.relance_avant_stage_h ?? 0) > 0 ? ', ou ' : ''}${(r.relance_avant_stage_h ?? 0) > 0 ? `${enJours(r.relance_avant_stage_h)} avant le stage si c’est plus tôt` : ''}`)}, si l’inscription n’est toujours pas payée. {regles}</>
       : <>Le rappel de paiement des stages est coupé dans Règles. {regles}</>,
     inscription_annulation: <>Un e-mail part {g('quand une inscription est annulée')}.</>,
+    oracle_confirmation: <>Un e-mail part {g('quand le paiement d’une commande de l’Oracle est reçu')}, sur le site.</>,
   };
   return <p className="font-charte text-courant">{phrases[m.cle] ?? m.quand}</p>;
 };
@@ -143,6 +144,8 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     lien_deplacement: 'https://www.luminose.fr/rendez-vous/avancer.html#creneau=exemple',
     rendez_vous_actuel: 'lundi 14 décembre à 9 h 30',
     creneau_libere: 'jeudi 10 décembre à 14 h',
+    adresse_livraison: '1 rue des Lilas\n31290 Villefranche-de-Lauragais',
+    quantite: '1',
   };
 };
 
@@ -239,14 +242,15 @@ const Case: React.FC<{ etat: Clients.EtatMessage; titre: string; href: string }>
 
 const LIBELLE_CANAL: Record<Canal, string> = { email: 'E-mail', sms: 'SMS' };
 
-const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' }> = ({ d, groupe }) => {
+const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' | 'oracle' }> = ({ d, groupe }) => {
   const messages = d.messages.filter((m) => m.groupe === groupe);
   if (!messages.length) return null;
   const colonnes = ciblesDe(d, messages[0]);
-  const titre = groupe === 'rdv' ? 'Rendez-vous' : 'Stages et journées';
+  const titre = groupe === 'rdv' ? 'Rendez-vous' : groupe === 'oracle' ? 'L’Oracle' : 'Stages et journées';
   const aide = groupe === 'rdv'
     ? `${colonnes.length} types · une case ouvre le texte de ce type`
-    : 'un texte pour tous les stages · un stage peut avoir le sien, depuis son onglet Messages';
+    : groupe === 'oracle' ? 'un texte pour toutes les commandes passées sur le site'
+      : 'un texte pour tous les stages · un stage peut avoir le sien, depuis son onglet Messages';
   return (
     <Carte as="section" aria-labelledby={`messages-${groupe}`} className="overflow-x-auto">
       <div className="flex flex-wrap items-baseline gap-2 px-5 pb-2.5 pt-3.5">
@@ -291,6 +295,7 @@ const ALERTES = [
   { cle: 'alerte_echec', libelle: 'Un e-mail, un SMS ou une conversion Google Ads qui n’a pas pu partir' },
   { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
   { cle: 'alerte_avance', libelle: 'Un rendez-vous avancé par la personne (créneau libéré)' },
+  { cle: 'alerte_commande', libelle: 'Une commande de l’Oracle payée' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
 ] as const;
 const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et notification'], [1, 'E-mail'], [2, 'Notification'], [0, 'Rien']];
@@ -356,6 +361,7 @@ const Liste: React.FC<{ d: Donnees }> = ({ d }) => (
     </div>
     <Tableau d={d} groupe="rdv" />
     <Tableau d={d} groupe="stage" />
+    <Tableau d={d} groupe="oracle" />
     <Secondaire>
       Les délais se règlent dans <a href="#reglages/regles" className={LIEN}>Règles</a>, pour tous les types.
       {' '}Les infos pratiques d’un stage restent écrites à la main, une semaine avant : « Écrire aux inscrits », dans l’onglet Messages du stage.
@@ -393,7 +399,9 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
   const adaptes = types.filter((c) => etat(c.cible) === 'adapte');
   const communs = types.filter((c) => etat(c.cible) === 'commun');
   const coupes = colonnes.filter((c) => etat(c.cible) === 'off');
-  const pourStages = m.groupe === STAGE;
+  // Un seul texte, sans type à adapter : les stages, et les commandes de l'Oracle.
+  const pourStages = m.groupe !== 'rdv';
+  const quoi = m.groupe === STAGE ? 'stage' : 'commande';
   const evenementAdapte = evenement !== null && etat(evenement) === 'adapte';
 
   const depart = (): string => {
@@ -500,7 +508,7 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
 
   const cartes: { cible: string; pour: string }[] = [
     { cible: 'commun', pour: pourStages
-      ? (etat('commun') === 'off' ? 'ne part pour aucun stage' : 'reçu par tous les stages qui n’ont pas leur texte')
+      ? (etat('commun') === 'off' ? `ne part pour aucun${quoi === 'commande' ? 'e' : ''} ${quoi}` : m.groupe === STAGE ? 'reçu par tous les stages qui n’ont pas leur texte' : 'reçu pour toutes les commandes')
       : communs.length ? `reçu par ${listeEnFrancais(communs.map((c) => c.libelle))}` : 'reçu par aucun type pour l’instant' },
     ...adaptes.map((c) => ({ cible: c.cible, pour: `reçu par ${c.libelle} seulement` })),
     ...(evenementAdapte ? [{ cible: evenement!, pour: 'reçu par les inscrits de ce stage seulement' }] : []),
@@ -516,7 +524,7 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
           <a href="#reglages/messages" className={cx(LIEN, 'text-secondaire')}>‹ Messages</a>
-          <h3 className={CLASSES_TITRE_ZONE}>{m.libelle}{m.groupe === 'stage' ? ' · stages' : ''}</h3>
+          <h3 className={CLASSES_TITRE_ZONE}>{m.libelle}{m.groupe === 'stage' ? ' · stages' : m.groupe === 'oracle' ? ' · Oracle' : ''}</h3>
         </div>
         <Bouton intention="souligne" onClick={() => setFenetre('versions')}>Versions</Bouton>
       </div>
@@ -543,7 +551,7 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
         </div>
         <Secondaire>
           {pourStages
-            ? (etat('commun') === 'off' ? 'Ne part pour aucun stage. ' : 'Part pour tous les stages. ')
+            ? (etat('commun') === 'off' ? `Ne part pour aucun${quoi === 'commande' ? 'e' : ''} ${quoi}. ` : `Part pour tou${quoi === 'commande' ? 'tes les commandes' : 's les stages'}. `)
             : coupes.length ? `Ne part pas pour ${listeEnFrancais(coupes.map((c) => c.libelle))}. ` : 'Part pour tous les types. '}
           <button type="button" className={LIEN} onClick={() => setFenetre('coupes')}>Modifier</button>
         </Secondaire>
@@ -603,7 +611,7 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
         <div className="flex min-w-[300px] flex-[0_1_420px] flex-col gap-2.5">
           <div className="flex items-center gap-2">
             <Etiquette as="h2" className="flex-1">Ce que la personne reçoit</Etiquette>
-            <Secondaire>exemple : {typeAffiche?.libelle ?? (m.groupe === 'stage' ? 'Stage' : 'Séance')} · Camille</Secondaire>
+            <Secondaire>exemple : {typeAffiche?.libelle ?? (m.groupe === 'stage' ? 'Stage' : m.groupe === 'oracle' ? 'Commande' : 'Séance')} · Camille</Secondaire>
           </div>
           {canal === 'email'
             ? <ApercuEmail cle={m.cle} objet={courant.objet} corps={courant.corps} valeurs={valeursExemple} page={page} />

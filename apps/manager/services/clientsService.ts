@@ -213,6 +213,18 @@ export const lireAppareils = () => appel<EtatAppareils>('/appareils');
 export const abonnerAppareil = (a: { adresse: string; p256dh: string; auth: string; nom: string }) => appel<{ id: string }>('/appareils', 'POST', a);
 export const retirerAppareil = (id: string) => appel<{ ok: true }>(`/appareils/${encodeURIComponent(id)}`, 'DELETE');
 export const essayerAppareil = (id: string) => appel<{ deposee: boolean; perime: boolean }>(`/appareils/${encodeURIComponent(id)}/essai`, 'POST');
+
+/** Une commande de l'Oracle (lot 7) : qui, où livrer, combien, où elle en est. */
+export type CommandeOracle = {
+  id: string; statut: 'en_attente' | 'payee' | 'expediee' | 'annulee';
+  prenom: string; nom: string; email: string; telephone: string | null; adresse: string;
+  quantite: number; montantCentimes: number; test: boolean; facturee: boolean; factureNumero: string | null;
+  creeeLe: number; payeeLe: number | null; expedieeLe: number | null;
+};
+/** `sans_page` : la page de commande n'est pas réglée (`PAGE_ORACLE`), le site ne peut rien commander. */
+export const lireCommandesOracle = () => appel<{ page: 'pret' | 'sans_page'; commandes: CommandeOracle[] }>('/oracle');
+export const marquerCommandeExpediee = (id: string) => appel<{ ok: true }>(`/oracle/${encodeURIComponent(id)}/expediee`, 'POST');
+export const annulerCommandeOracle = (id: string) => appel<{ ok: true }>(`/oracle/${encodeURIComponent(id)}/annuler`, 'POST');
 export const poserClientAgenda = (clientId: string, clientSecret: string) => appel<EtatAgenda>('/agenda/client', 'PUT', { clientId, clientSecret });
 export type AgendaGoogle = { id: string; nom: string; principal: boolean; ecriture: boolean };
 export type ChoixAgendas = { agendas: AgendaGoogle[]; lecture: string[]; ecriture: string };
@@ -228,7 +240,7 @@ export const adresseConnexionAgenda = () => `${WORKER_URL}/api/agenda/connexion`
 export type CanalMessage = 'email' | 'sms';
 export type EtatMessage = 'commun' | 'adapte' | 'off';
 export type MessageDefini = {
-  cle: string; groupe: 'rdv' | 'stage'; libelle: string; canaux: CanalMessage[]; quand: string; variables: string[];
+  cle: string; groupe: 'rdv' | 'stage' | 'oracle'; libelle: string; canaux: CanalMessage[]; quand: string; variables: string[];
 };
 /** Un texte : la version courante d'un (message, canal, cible). `cible` : `commun`, `type:<id>`, `format:<type>`, `evenement:<id>`. */
 export type TexteMessage = { cle: string; canal: CanalMessage; cible: string; version: number; objet: string; corps: string; modifieLe: number };

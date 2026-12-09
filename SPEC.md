@@ -4429,6 +4429,25 @@ brouillon par le module Qonto existant, un e-mail de confirmation à la personne
 change pas : il est un réglage (`oracle_prix_centimes`, `oracle_port_centimes`), jamais reçu de la
 page.
 
+Ce qui a été construit (lot 7, 09/12/2026) :
+
+- **La porte** : `POST /v1/oracle/commande` (qui commande, où livrer, la quantité, 1 à 5 ; la
+  clé de la demande ; le champ piège) rend la référence, le montant et l'adresse du paiement
+  chez Stancer ; `POST /v1/oracle/etat` relit le paiement au retour. La limite des paiements,
+  et vingt commandes par jour au plus (`trop_de_demandes`). Sans `PAGE_ORACLE`, sans clé
+  Stancer, ou la porte fermée : `ferme` — la page dit d'écrire à Florent, rien ne casse.
+- **Une commande n'est pas une fiche** : rien ne s'écrit dans `clients`, et le paiement vit sur
+  la commande (`stancer_paiement_id`), pas dans `paiements` — qui reste celui des séances et des
+  stages. La facture garde le client Qonto retrouvé par l'adresse e-mail, comme Make.
+- **Payée** (vérifiée chez Stancer, au montant fixé) : dans le même lot, la confirmation
+  (`oracle_confirmation`, objet `commande_oracle`), l'alerte (`commande`, réglage
+  `alerte_commande`) et l'ordre `facture.qonto.creer` — traité au passage suivant, deux lignes
+  (le livre, la livraison Colissimo), TVA à 5,5 %, comme le scénario de Make. Un écart de
+  montant ouvre `paiement_ecart`. Le passage relit les commandes restées en attente.
+- **L'écran** : `#oracle`, entrée « Oracle » de la Pratique — les payées d'abord (« À
+  expédier »), « Marquer expédiée », « Annuler » pour un paiement jamais venu.
+- Pas d'e-mail « expédiée » à la personne : Make n'en envoyait pas ; à décider.
+
 **Ce qui disparaît** : la porte de service et sa confirmation, `SERVICE_JETON_EMPREINTE`,
 `MAKE_SECRET`, `MAKE_WEBHOOK_MESSAGE_EMAIL`, `MAKE_WEBHOOK_MESSAGE_SMS`,
 `MAKE_WEBHOOK_NOTIFICATION_FLORENT`, `MAKE_WEBHOOK_CONTACT_BREVO` (lot 8). Les scénarios Make ne se

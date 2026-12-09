@@ -19,7 +19,7 @@ const FOCUS_DEDANS = 'outline-none focus-visible:outline-2 focus-visible:-outlin
 // ─── Les entrées ────────────────────────────────────────────────────────────
 
 export type IdNav =
-  | 'aujourdhui' | 'agenda' | 'clients' | 'paiements' | 'stages' | 'professionnels' | 'psychedeliques'
+  | 'aujourdhui' | 'agenda' | 'clients' | 'paiements' | 'stages' | 'professionnels' | 'oracle' | 'psychedeliques'
   | 'contenus' | 'corpus' | 'reglages' | 'plus';
 
 /** Les tracés des maquettes (Nav.dc.html), sur une grille de 16. */
@@ -30,6 +30,7 @@ const TRACES: Record<IdNav | 'ajouter' | 'replier' | 'idee' | 'fiche' | 'recherc
   clients: 'M8 8a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3 13.5c.5-2.5 2.5-3.5 5-3.5s4.5 1 5 3.5',
   stages: 'M5 7a2 2 0 100-4 2 2 0 000 4zM11 7a2 2 0 100-4 2 2 0 000 4zM1.5 13c.3-2 1.7-3 3.5-3s3.2 1 3.5 3M10 10.1c.3-.1.7-.1 1-.1 1.8 0 3.2 1 3.5 3',
   professionnels: 'M3 5h10v8H3zM6 5V3h4v2',
+  oracle: 'M3 4h6.5v9.5H3zM9.5 5l3.5 1-2.5 8.5-3-.8',
   psychedeliques: 'M4 2h8v12H4zM6 5h4M6 8h.01M8 8h.01M10 8h.01M6 11h.01M8 11h.01M10 11h.01',
   contenus: 'M3 3h10v10H3zM5 6h6M5 8.5h6M5 11h3',
   corpus: 'M3 3h3.5v10H3zM6.5 3H10v10H6.5zM10.6 4.2l2.4-.6 2 9-2.4.6z',
@@ -64,6 +65,7 @@ export const PRATIQUE: Entree[] = [
   { id: 'paiements', libelle: 'Paiements', adresse: '#paiements', base: true },
   { id: 'stages', libelle: 'Stages', adresse: '#stages', base: true },
   { id: 'professionnels', libelle: 'Professionnels', adresse: '#professionnels', base: true },
+  { id: 'oracle', libelle: 'Oracle', adresse: '#oracle', base: true },
   { id: 'psychedeliques', libelle: 'Psychédéliques', adresse: '#psychedeliques' },
 ];
 export const EDITORIAL: Entree[] = [

@@ -44,6 +44,7 @@ import { clesVapid, notifierLesAppareils } from './appareils';
 import type { Issue } from './remise';
 import { composerAlerte, type Alerte } from '@luminose/pratique';
 import { euros, jour, jourEtMois, quand, quandCourt } from './messages-seances';
+import { adresseDeLivraison, type CommandeLue } from './oracle';
 import { destinataireDepuis, lireQuestionnairePourAlerte } from './sensible';
 import { messageDe } from './messages';
 import { origineConsole } from '../environnement';
@@ -52,10 +53,13 @@ const MINUTE = 60_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
-export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance';
+export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande';
 
 
-const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance' };
+const OBJETS: Record<Evenement, string> = {
+  reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance',
+  commande: 'commande_oracle',
+};
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
   inscrireOrdre(db, {
@@ -223,6 +227,32 @@ const composerPaiement = async (db: D1Database, paiementId: string, ou: Lieu) =>
   }, ou);
 };
 
+/**
+ * Une commande de l'Oracle payée (lot 7) : qui, combien, où l'envoyer. Ce que
+ * l'e-mail de Make disait à Florent. `null` : la commande n'est plus payée.
+ */
+export const composerCommande = async (db: D1Database, commandeId: string, ou: Lieu) => {
+  const c = await db.prepare('SELECT * FROM commandes_oracle WHERE id = ?1').bind(commandeId).first<CommandeLue>();
+  if (!c || (c.statut !== 'payee' && c.statut !== 'expediee')) return null;
+  const montant = euros(Number(c.montant_centimes));
+  const nom = qui(c.prenom, c.nom) || 'Quelqu’un';
+  const exemplaires = Number(c.quantite) > 1 ? `${c.quantite} exemplaires` : 'un exemplaire';
+  return habiller({
+    titre: 'Commande de l’Oracle',
+    precision: `${montant}, ${nom}`,
+    phrase: `${nom} a commandé ${exemplaires} de l’Oracle et payé ${montant}.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'E-mail', valeur: c.email },
+      { nom: 'Quantité', valeur: String(c.quantite) },
+      { nom: 'Livraison', valeur: adresseDeLivraison(c) },
+      { nom: 'Montant', valeur: montant },
+      { nom: 'À faire', etiquette: 'À expédier', valeur: 'finaliser la facture dans Qonto, puis l’envoyer' },
+    ],
+    bouton: { libelle: 'Ouvrir les commandes', adresse: lien(ou, 'oracle') },
+  }, ou);
+};
+
 /** Un message parti en échec : lequel, pour qui. `null` : l'ordre n'est plus en échec. */
 const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
   const o = await db.prepare(`
@@ -363,7 +393,8 @@ const raisonDEchec = (motif: string | null): string => {
 
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
-  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance' ? e : null;
+  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance'
+    || e === 'commande' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
@@ -468,7 +499,8 @@ export const releverLesNotifications = async (
           : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, lieu)
             : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, lieu)
               : evenement === 'avance' ? await composerAvance(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), lieu)
-                : await composerEchec(db, o.objet_id, lieu);
+                : evenement === 'commande' ? await composerCommande(db, o.objet_id, lieu)
+                  : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';
     }
     if (!message) {

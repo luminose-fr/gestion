@@ -178,3 +178,9 @@ export const creerFactureDInscription = async (env: Env, db: D1Database, inscrip
 
 export const MESSAGE_DEJA_FACTUREE_STAGE = 'Cette inscription a déjà sa facture dans Qonto.';
 export const MESSAGE_FACTURE_EN_COURS_STAGE = 'La facture de cette inscription est en train de se créer.';
+
+// Les refus de la facture d'une commande de l'Oracle (lot 7) : ici, avec les autres, pour que
+// `stancer.ts` les range sans dépendre de `oracle.ts` au chargement.
+export const MESSAGE_COMMANDE_INTROUVABLE = 'Cette commande n’existe pas.';
+export const MESSAGE_COMMANDE_NON_PAYEE = 'Cette commande n’est pas payée : il n’y a rien à facturer.';
+export const MESSAGE_DEJA_FACTUREE_COMMANDE = 'Cette commande a déjà sa facture dans Qonto.';
