@@ -14,6 +14,7 @@ import { questionnaire } from '../src/clients/portes/publique';
 import { inscrireMessagesSeance } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
 import { EN_TETE_SECRET_MAKE } from '../src/clients/ordres';
+import { relierGoogle } from './helpers/services';
 import { passer } from '../src/clients/passage';
 
 const WEBHOOK = 'https://hook.example.org/essai-notification';
@@ -138,8 +139,6 @@ describe('le passage : filet, relance, péremption', () => {
 });
 
 describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => {
-  const ENVOI_EMAIL = 'https://hook.example.org/essai-message-email';
-
   it('le réglage se lit au départ : 1 → e-mail seul ; 0 → l’alerte tombe sans appel', async () => {
     seanceEssai(base, 's1', null, LUNDI_9H30);
     seanceEssai(base, 's2', null, LUNDI_9H30 + 2 * HEURE);
@@ -171,7 +170,15 @@ describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => 
   });
 
   it('un message en échec : l’alerte, quel message, pour qui', async () => {
-    Object.assign(env, { MAKE_WEBHOOK_MESSAGE_EMAIL: ENVOI_EMAIL, DETOURNEMENT_EMAIL: 'florent@example.org' });
+    Object.assign(env, { DETOURNEMENT_EMAIL: 'florent@example.org' });
+    relierGoogle(env);
+    // Gmail refuse : l'e-mail tombe en échec au premier essai.
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (String(url).startsWith('https://oauth2.googleapis.com')) return Response.json({ access_token: 'acces' });
+      if (String(url).includes('gmail.googleapis.com')) return new Response('{}', { status: 400 });
+      appels.push({ url: String(url), init, corps: JSON.parse(String(init.body)) });
+      return new Response('Accepted', { status: 200 });
+    }));
     executer(base, `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
       VALUES ('m1', 'seance_confirmation', 'email', 1, 'Confirmation', 'Bonjour {{prenom}}', 0, 0)`);
     ficheEssai(base, 'c1', { prenom: 'Zoé', nom: 'Essai', nom_recherche: 'zoe essai' });
@@ -185,7 +192,7 @@ describe('les alertes de Florent, réglables par évènement (§14.6.4)', () => 
     const alerte = appels.find((a) => a.url === WEBHOOK)!.corps;
     expect(alerte.titre).toBe('[Recette] Un message n’est pas parti : E-mail « Confirmation », Zoé Essai');
     expect(alerte.texte).toBe('L’e-mail « Confirmation » pour Zoé Essai n’a pas pu partir.');
-    expect(alerte.html).toContain('Make n’a jamais confirmé l’envoi');
+    expect(alerte.html).toContain('le service a refusé le message (refus_gmail_400)');
     expect(alerte.html).toContain('#agenda/s1"');
   });
 });

@@ -9,10 +9,13 @@ import { MAINTENANT, LUNDI_9H30, HEURE, TYPES } from './helpers/clients';
 import { isoDeParis } from '@luminose/pratique';
 import { inscrireMessagesSeance, quand } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
+import { relierGoogle, simulerServices } from './helpers/services';
 
 let env: any;
 let base: any;
-let remis: any[];
+let services: ReturnType<typeof simulerServices>;
+let depuis = 0;
+const remis = () => services.messages().slice(depuis);
 
 const modeles = () => executer(base, `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at) VALUES
   ('m1', 'seance_confirmation', 'email', 1, '{{seance}} — {{quand}}', 'Bonjour {{prenom}},\n\n{{seance}}, {{quand}}, {{lieu}}.\n\n{{questionnaire}}\n\n{{enregistrement}}', 0, 0),
@@ -27,13 +30,14 @@ const seance = (id: string, champs: Record<string, unknown> = {}) => {
 
 beforeEach(() => {
   ({ env, base } = envPortes({
-    ENVIRONNEMENT: 'recette', MAKE_WEBHOOK_MESSAGE_EMAIL: 'https://hook.example.org/essai', MAKE_SECRET: 'secret-make-essai',
+    ENVIRONNEMENT: 'recette', MAKE_SECRET: 'secret-make-essai',
     DETOURNEMENT_EMAIL: 'florent@example.org', ORIGINE_SITE: 'https://recette.luminose.fr',
   }));
   ficheEssai(base, 'c1', { email: 'emilie.martin@example.org' });
   modeles();
-  remis = [];
-  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { remis.push(JSON.parse(String(init.body))); return new Response('{}'); });
+  relierGoogle(env);
+  services = simulerServices();
+  depuis = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -63,11 +67,11 @@ describe('les messages d’une séance', () => {
     seance('s1');
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis).toHaveLength(1);
-    expect(remis[0].destinataire.email).toBe('florent@example.org');
-    expect(remis[0].objet).toBe(`[Recette] Séance — ${quand(LUNDI_9H30)}`);
-    expect(remis[0].texte).toContain('Bonjour Émilie,');
-    expect(remis[0].texte).toContain('au 2 avenue de Verdun');
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].destinataire.email).toBe('florent@example.org');
+    expect(remis()[0].objet).toBe(`[Recette] Séance — ${quand(LUNDI_9H30)}`);
+    expect(remis()[0].texte).toContain('Bonjour Émilie,');
+    expect(remis()[0].texte).toContain('au 2 avenue de Verdun');
     expect(quand(LUNDI_9H30)).toBe('lundi 11 janvier à 9 h 30');
   });
 
@@ -77,7 +81,7 @@ describe('les messages d’une séance', () => {
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     await inscrireMessagesSeance(base, 's2', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    const [breathwork, rencontre] = [remis.find((m) => m.texte.includes('breathwork')), remis.find((m) => m.texte.includes('Rencontre'))];
+    const [breathwork, rencontre] = [remis().find((m) => m.texte.includes('breathwork')), remis().find((m) => m.texte.includes('Rencontre'))];
     expect(breathwork.texte).toContain('en visio : https://meet.google.com/abc-defg-hij');
     expect(breathwork.texte).toContain('https://recette.luminose.fr/#r=');
     expect(rencontre.texte).toContain('enregistré');
@@ -89,7 +93,7 @@ describe('les messages d’une séance', () => {
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     executer(base, "UPDATE seances SET revision = 1 WHERE id = 's1'");
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis).toHaveLength(0);
+    expect(remis()).toHaveLength(0);
     expect(base.query("SELECT etat, motif FROM ordres WHERE modele_cle = 'seance_confirmation'")[0]).toEqual({ etat: 'annule', motif: 'seance_changee' });
   });
 
@@ -100,13 +104,13 @@ describe('les messages d’une séance', () => {
     expect(await inscrireMessagesSeance(base, 's1', MAINTENANT)).toBe(2);
     expect(await inscrireMessagesSeance(base, 's2', MAINTENANT)).toBe(0);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Annulé']);
+    expect(remis().map((m) => m.objet)).toEqual(['[Recette] Annulé']);
   });
 });
 
 describe('les SMS d’une séance (§14.6.3)', () => {
   const WEBHOOK_SMS = 'https://hook.example.org/essai-sms';
-  const sms = () => remis.filter((m) => m.type === 'message.sms');
+  const sms = () => remis().filter((m) => m.type === 'message.sms');
   beforeEach(() => {
     Object.assign(env, { MAKE_WEBHOOK_MESSAGE_SMS: WEBHOOK_SMS, DETOURNEMENT_SMS: '+33639980099' });
     executer(base, "UPDATE clients SET telephone = '06 39 98 00 01' WHERE id = 'c1'");
@@ -121,7 +125,7 @@ describe('les SMS d’une séance (§14.6.3)', () => {
       destinataire: { nom: 'Émilie Martin', telephone: '+33639980099' },
       texte: `[Recette] Bonjour Émilie, je vous confirme notre rendez-vous ${quand(LUNDI_9H30)}. Florent, Luminose`,
     }]);
-    expect(remis.filter((m) => m.type === 'message.email')).toHaveLength(1);
+    expect(remis().filter((m) => m.type === 'message.email')).toHaveLength(1);
   });
 
   it('en production, le vrai numéro, au format international', async () => {
@@ -202,7 +206,7 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     await inscrireMessagesSeance(base, 's2', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis.map((m) => m.objet).sort()).toEqual(['[Recette] Commun modifié', '[Recette] Pour votre enfant']);
+    expect(remis().map((m) => m.objet).sort()).toEqual(['[Recette] Commun modifié', '[Recette] Pour votre enfant']);
   });
 
   it('un message coupé pour un type ne part pas : annulé, sans alerte', async () => {
@@ -210,7 +214,7 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     seance('s1');
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis).toHaveLength(0);
+    expect(remis()).toHaveLength(0);
     expect(base.query("SELECT etat, motif FROM ordres WHERE modele_cle = 'seance_confirmation' AND sorte = 'message.email'")[0])
       .toEqual({ etat: 'annule', motif: 'message_coupe' });
     expect(base.query("SELECT 1 FROM alertes WHERE sorte = 'modele_absent'")).toHaveLength(0);
@@ -231,16 +235,16 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     const plusTard = Date.UTC(2027, 0, 6, 9, 0);
     executer(base, `UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'seance_paiement_rappel'`);
     await releverLesOrdres(env, plusTard);
-    expect(remis).toHaveLength(1);
-    expect(remis[0].texte).toContain('Montant : 80 €');
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].texte).toContain('Montant : 80 €');
     // Sur place : la phrase des espèces ; pas de lien de paiement, sa ligne a disparu.
-    expect(remis[0].texte).toContain('régler en espèces');
-    expect(remis[0].texte).not.toContain('Par carte');
+    expect(remis()[0].texte).toContain('régler en espèces');
+    expect(remis()[0].texte).not.toContain('Par carte');
     expect(base.query("SELECT objet_id, motif FROM ordres WHERE modele_cle = 'seance_paiement_rappel' AND etat = 'annule' ORDER BY objet_id"))
       .toEqual([{ objet_id: 's2', motif: 'deja_reglee' }, { objet_id: 's3', motif: 'deja_reglee' }]);
     // Une seule fois : un second passage ne le renvoie pas.
     await releverLesOrdres(env, plusTard + 5 * 60_000);
-    expect(remis).toHaveLength(1);
+    expect(remis()).toHaveLength(1);
   });
 
   it('recette 3 — séance à distance : la ligne « Règlement sur place » est absente', async () => {
@@ -248,9 +252,9 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     executer(base, `UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'seance_paiement_rappel'`);
     await releverLesOrdres(env, Date.UTC(2027, 0, 4, 9, 0));
-    expect(remis).toHaveLength(1);
-    expect(remis[0].texte).not.toContain('espèces');
-    expect(remis[0].texte).not.toContain('{{');
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].texte).not.toContain('espèces');
+    expect(remis()[0].texte).not.toContain('{{');
   });
 
   it('recette 5 — déplacée avec « Prévenir » : le message de déplacement, pas une seconde confirmation ; décochée : rien, mais les rappels suivent', async () => {
@@ -260,7 +264,7 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     await inscrireMessagesSeance(base, 's2', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    remis = [];
+    depuis = services.messages().length;
     expect((await deplacerSeance(base, { seanceId: 's1', nouveauDebut: LUNDI_9H30 + 24 * HEURE, revisionAttendue: 0 }, 'florent', MAINTENANT + HEURE)).faite).toBe(true);
     expect((await deplacerSeance(base, { seanceId: 's2', nouveauDebut: LUNDI_9H30 + 72 * HEURE, revisionAttendue: 0, prevenir: false }, 'florent', MAINTENANT + HEURE)).faite).toBe(true);
     await inscrireMessagesSeance(base, 's1', MAINTENANT + HEURE);
@@ -271,7 +275,7 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
       's2 seance_rappel message.email', 's2 seance_rappel message.sms',
     ]);
     await releverLesOrdres(env, MAINTENANT + HEURE);
-    expect(remis.map((m) => m.objet)).toEqual([`[Recette] Votre rendez-vous est déplacé au ${quand(LUNDI_9H30 + 24 * HEURE)}`]);
+    expect(remis().map((m) => m.objet)).toEqual([`[Recette] Votre rendez-vous est déplacé au ${quand(LUNDI_9H30 + 24 * HEURE)}`]);
   });
 
   it('annulée sans « Prévenir » : aucune annulation', async () => {

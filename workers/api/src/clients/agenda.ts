@@ -27,6 +27,14 @@ export const CLE_RENOUVELLEMENT = 'provider_key:google_agenda_renouvellement';
 /** L'adresse du compte connecté : ce que l'écran affiche. Pas un secret. */
 export const CLE_COMPTE = 'agenda_google_compte';
 /**
+ * Les droits que Google a réellement accordés à la connexion (v3.19) : Gmail
+ * n'envoie que si `gmail.send` en fait partie. Une connexion d'avant le
+ * 09/12/2026 n'a rien de rangé ici — elle doit être refaite une fois.
+ */
+export const CLE_PORTEES = 'agenda_google_portees';
+/** Envoyer un e-mail au nom du compte connecté (v3.19, SPEC §14.6.9) — et rien d'autre de Gmail. */
+export const PORTEE_GMAIL = 'https://www.googleapis.com/auth/gmail.send';
+/**
  * Les agendas choisis par Florent (27/11/2026 : « il faut que je puisse définir
  * l'agenda en question ») : ceux qui le rendent indisponible (JSON, une liste
  * d'identifiants) et celui où les rendez-vous s'écrivent. Sans choix : l'agenda
@@ -41,6 +49,8 @@ export const PORTEES = [
   'https://www.googleapis.com/auth/calendar.freebusy',
   // La liste des agendas du compte, pour que Florent choisisse.
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  // Les e-mails de la console partent par Gmail (v3.19) : envoyer, ni lire ni ranger.
+  PORTEE_GMAIL,
   'openid',
   'email',
 ];
@@ -51,6 +61,8 @@ const DELAI_MS = 8_000;
 
 export type Configuration = {
   clientId: string | null; clientSecret: string | null; renouvellement: string | null; compte: string | null;
+  /** Les droits accordés à la connexion, tels que Google les a rendus ; vide pour une connexion d'avant le 09/12. */
+  portees: string[];
   /** Les agendas lus ; jamais vide (l'agenda principal par défaut). */
   lecture: string[];
   /** L'agenda écrit ; l'agenda principal par défaut. */
@@ -59,9 +71,9 @@ export type Configuration = {
 
 /** 1 requête : les quatre valeurs d'un coup. */
 export const lireConfiguration = async (env: Env): Promise<Configuration> => {
-  if (!env.DB) return { clientId: null, clientSecret: null, renouvellement: null, compte: null, lecture: ['primary'], ecriture: 'primary' };
-  const { results } = await env.DB.prepare('SELECT key, value FROM app_settings WHERE key IN (?1, ?2, ?3, ?4, ?5, ?6)')
-    .bind(CLE_CLIENT_ID, CLE_CLIENT_SECRET, CLE_RENOUVELLEMENT, CLE_COMPTE, CLE_LECTURE, CLE_ECRITURE).all<{ key: string; value: string }>();
+  if (!env.DB) return { clientId: null, clientSecret: null, renouvellement: null, compte: null, portees: [], lecture: ['primary'], ecriture: 'primary' };
+  const { results } = await env.DB.prepare('SELECT key, value FROM app_settings WHERE key IN (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+    .bind(CLE_CLIENT_ID, CLE_CLIENT_SECRET, CLE_RENOUVELLEMENT, CLE_COMPTE, CLE_LECTURE, CLE_ECRITURE, CLE_PORTEES).all<{ key: string; value: string }>();
   const v = (k: string) => results.find((r) => r.key === k)?.value?.trim() || null;
   let lecture: string[] = [];
   try { lecture = (JSON.parse(v(CLE_LECTURE) ?? '[]') as unknown[]).filter((x): x is string => typeof x === 'string' && x.length > 0); } catch { /* illisible : le défaut */ }
@@ -72,6 +84,7 @@ export const lireConfiguration = async (env: Env): Promise<Configuration> => {
     clientSecret: v(CLE_CLIENT_SECRET) ?? (env.GOOGLE_CLIENT_SECRET?.trim() || null),
     renouvellement: v(CLE_RENOUVELLEMENT),
     compte: v(CLE_COMPTE),
+    portees: (v(CLE_PORTEES) ?? '').split(/\s+/).filter(Boolean),
   };
 };
 
@@ -101,8 +114,10 @@ export const echangerLeCode = async (c: Configuration, code: string, redirection
     }),
   });
   if (!r.ok) throw new Error(`agenda.echange_${r.status}`);
-  const j = await r.json() as { refresh_token?: string; id_token?: string };
+  const j = await r.json() as { refresh_token?: string; id_token?: string; scope?: string };
   if (!j.refresh_token) throw new Error('agenda.sans_renouvellement');
+  // Les droits accordés : Florent peut décocher Gmail sur l'écran de Google.
+  const portees = typeof j.scope === 'string' ? j.scope : '';
   // L'adresse du compte, lue dans le jeton d'identité que Google vient de rendre — sans le vérifier :
   // elle ne sert qu'à l'afficher, jamais à décider.
   let compte: string | null = null;
@@ -110,11 +125,15 @@ export const echangerLeCode = async (c: Configuration, code: string, redirection
     const charge = JSON.parse(atob((j.id_token ?? '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     compte = typeof charge.email === 'string' ? charge.email : null;
   } catch { /* sans adresse, l'écran dit seulement « connecté » */ }
-  return { renouvellement: j.refresh_token, compte };
+  return { renouvellement: j.refresh_token, compte, portees };
 };
 
-/** Un jeton d'accès, à partir du jeton de renouvellement. */
-const jetonDAcces = async (c: Configuration): Promise<string> => {
+/**
+ * Un jeton d'accès, à partir du jeton de renouvellement. Une autorisation
+ * retirée ou expirée chez Google rend 400 (`invalid_grant`) ou 401 : l'erreur
+ * le dit, pour que Gmail en fasse un état d'attente et non une panne.
+ */
+export const jetonDAcces = async (c: Configuration): Promise<string> => {
   const r = await appeler(JETONS, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

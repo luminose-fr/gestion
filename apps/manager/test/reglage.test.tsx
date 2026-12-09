@@ -8,6 +8,8 @@
 import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/react';
+import * as Clients from '../services/clientsService';
+import { AgendaReglages } from '../components/Settings/AgendaReglages';
 import { BarreEnregistrer, Compteur, ListeValeurs } from '../components/charte/reglage';
 import { peutQuitter, useGardeQuitter } from '../lib/garde';
 import { delai } from '../lib/format';
@@ -200,5 +202,25 @@ describe('Réglages › Messages (lot 07)', () => {
     fireEvent.change(getByLabelText('Un questionnaire de santé reçu'), { target: { value: '2' } });
     fireEvent.click(getByText('Enregistrer'));
     await waitFor(() => expect(reglages).toHaveBeenCalledWith({ alerte_questionnaire: 2 }));
+  });
+});
+
+describe('Réglages › Agenda : le droit d’envoyer les e-mails (v3.19)', () => {
+  const monter = async (gmail: boolean) => {
+    vi.spyOn(Clients, 'lireAgenda').mockResolvedValue({ clientPose: true, relie: true, compte: 'compte@example.org', gmail });
+    vi.spyOn(Clients, 'lireAgendas').mockResolvedValue({ agendas: [], lecture: [], ecriture: '' });
+    const r = render(<AgendaReglages />);
+    await waitFor(() => expect(r.getByText(/^Relié : compte@example\.org/)).toBeTruthy(), { timeout: 3000 });
+    return r;
+  };
+
+  it('une connexion d’avant le 09/12 : l’écran dit que le droit manque, et comment le donner', async () => {
+    const { queryByText } = await monter(false);
+    expect(queryByText('Le droit d’envoyer les e-mails manque.')).toBeTruthy();
+  });
+
+  it('reconnecté : rien à dire', async () => {
+    const { queryByText } = await monter(true);
+    expect(queryByText('Le droit d’envoyer les e-mails manque.')).toBeNull();
   });
 });

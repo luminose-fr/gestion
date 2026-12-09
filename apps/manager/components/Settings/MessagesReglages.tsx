@@ -759,6 +759,12 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
               </div>
             </div>
           </Carte>
+          <Carte as="section" aria-labelledby="mep-expediteur" className="grid grid-cols-1 gap-3.5 px-5 py-4 sm:grid-cols-2">
+            <TitreCarte id="mep-expediteur" className="sm:col-span-2">Expéditeur</TitreCarte>
+            <Secondaire className="sm:col-span-2">Les e-mails partent de votre compte Google, celui de Réglages › Agenda.</Secondaire>
+            {champ('expediteurNom', 'Nom affiché', 'Vide : le nom de votre compte Google.')}
+            {champ('repondreA', 'Adresse de réponse', 'Vide : on vous répond sur le compte Google.')}
+          </Carte>
           <Carte as="section" aria-labelledby="mep-signature" className="grid grid-cols-1 gap-3.5 px-5 py-4 sm:grid-cols-2">
             <TitreCarte id="mep-signature" className="sm:col-span-2">Signature et pied</TitreCarte>
             {champ('signatureNom', 'Nom')}

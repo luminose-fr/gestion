@@ -201,7 +201,8 @@ export const modifierReglages = (valeurs: Record<string, number>) => appel<{ reg
 
 // ── L'agenda Google (SPEC §14.12) ────────────────────────────────────────
 
-export type EtatAgenda = { clientPose: boolean; relie: boolean; compte: string | null };
+/** `gmail` : la connexion donne aussi le droit d'envoyer les e-mails (v3.19). */
+export type EtatAgenda = { clientPose: boolean; relie: boolean; compte: string | null; gmail: boolean };
 export const lireAgenda = () => appel<EtatAgenda>('/agenda');
 export const poserClientAgenda = (clientId: string, clientSecret: string) => appel<EtatAgenda>('/agenda/client', 'PUT', { clientId, clientSecret });
 export type AgendaGoogle = { id: string; nom: string; principal: boolean; ecriture: boolean };

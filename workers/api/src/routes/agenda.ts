@@ -24,7 +24,7 @@ import { Refus } from '../refus';
 import { famille, corps } from './clients-commun';
 import {
   lireConfiguration, poser, echangerLeCode, estRelie, ouvrirAgenda, PORTEES,
-  CLE_CLIENT_ID, CLE_CLIENT_SECRET, CLE_RENOUVELLEMENT, CLE_COMPTE, CLE_LECTURE, CLE_ECRITURE,
+  CLE_CLIENT_ID, CLE_CLIENT_SECRET, CLE_RENOUVELLEMENT, CLE_COMPTE, CLE_LECTURE, CLE_ECRITURE, CLE_PORTEES, PORTEE_GMAIL,
 } from '../clients/agenda';
 
 export const agenda = famille();
@@ -62,7 +62,11 @@ const retour = (url: string) => `${new URL(url).origin}/api/agenda/retour`;
 
 agenda.get('/', async (c) => {
   const conf = await lireConfiguration(c.env);
-  return c.json({ clientPose: !!(conf.clientId && conf.clientSecret), relie: estRelie(conf), compte: estRelie(conf) ? conf.compte : null });
+  // `gmail` (v3.19) : la connexion porte-t-elle le droit d'envoyer ? Sinon, aucun e-mail ne part.
+  return c.json({
+    clientPose: !!(conf.clientId && conf.clientSecret), relie: estRelie(conf), compte: estRelie(conf) ? conf.compte : null,
+    gmail: estRelie(conf) && conf.portees.includes(PORTEE_GMAIL),
+  });
 });
 
 const Client = z.strictObject({ clientId: z.string().trim().min(10).max(200), clientSecret: z.string().trim().min(10).max(200) });
@@ -76,8 +80,9 @@ agenda.put('/client', async (c) => {
     poser(c.env, CLE_CLIENT_SECRET, clientSecret, maintenant),
     poser(c.env, CLE_RENOUVELLEMENT, null, maintenant),
     poser(c.env, CLE_COMPTE, null, maintenant),
+    poser(c.env, CLE_PORTEES, null, maintenant),
   ]);
-  return c.json({ clientPose: true, relie: false, compte: null });
+  return c.json({ clientPose: true, relie: false, compte: null, gmail: false });
 });
 
 agenda.get('/connexion', async (c) => {
@@ -101,9 +106,12 @@ agenda.get('/retour', async (c) => {
   if (!code) return ecran('refuse');
   const conf = await lireConfiguration(c.env);
   try {
-    const { renouvellement, compte } = await echangerLeCode(conf, code, retour(c.req.url));
+    const { renouvellement, compte, portees } = await echangerLeCode(conf, code, retour(c.req.url));
     const maintenant = Date.now();
-    await c.env.DB.batch([poser(c.env, CLE_RENOUVELLEMENT, renouvellement, maintenant), poser(c.env, CLE_COMPTE, compte, maintenant)]);
+    await c.env.DB.batch([
+      poser(c.env, CLE_RENOUVELLEMENT, renouvellement, maintenant), poser(c.env, CLE_COMPTE, compte, maintenant),
+      poser(c.env, CLE_PORTEES, portees || null, maintenant),
+    ]);
     return ecran('relie');
   } catch (erreur) {
     // Un code fixe, jamais la réponse de Google : elle peut porter des jetons.
@@ -145,6 +153,6 @@ agenda.put('/agendas', async (c) => {
 
 agenda.delete('/', async (c) => {
   const maintenant = Date.now();
-  await c.env.DB.batch([poser(c.env, CLE_RENOUVELLEMENT, null, maintenant), poser(c.env, CLE_COMPTE, null, maintenant)]);
+  await c.env.DB.batch([poser(c.env, CLE_RENOUVELLEMENT, null, maintenant), poser(c.env, CLE_COMPTE, null, maintenant), poser(c.env, CLE_PORTEES, null, maintenant)]);
   return c.json({ relie: false });
 });

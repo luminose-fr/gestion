@@ -260,7 +260,7 @@ const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
     faits: [
       { nom: 'Personne', valeur: nom },
       { nom: 'Message', valeur: `${canal} · ${libelle}` },
-      { nom: 'Raison', valeur: RAISONS_ECHEC[o.motif ?? ''] ?? '' },
+      { nom: 'Raison', valeur: raisonDEchec(o.motif) },
       { nom: 'À faire', etiquette: 'À vérifier', valeur: 'prévenir la personne autrement' },
     ],
     bouton: { libelle: o.objet_type === 'seance' ? 'Ouvrir la séance' : o.evenement_id ? 'Ouvrir le stage' : 'Ouvrir « Aujourd’hui »', adresse: lien(ou, ancre) },
@@ -339,6 +339,21 @@ const RAISONS_ECHEC: Record<string, string> = {
   sans_destinataire: 'pas d’adresse ou de numéro lisible',
   message_coupe: 'message coupé après sa remise',
   objet_absent: 'la séance ou l’inscription n’existe plus',
+  trop_de_tentatives: 'le service n’a pas répondu, plusieurs essais de suite',
+  issue_inconnue: 'remis sans réponse : on ne sait pas s’il est parti',
+};
+
+/**
+ * Les motifs de la remise directe (§14.6.9) portent le service et le statut
+ * (`refus_gmail_400`, `delai_brevo`) : la raison se lit par leur préfixe, et
+ * garde le motif entre parenthèses — c'est lui que Florent cherchera.
+ */
+const raisonDEchec = (motif: string | null): string => {
+  const m = motif ?? '';
+  if (RAISONS_ECHEC[m]) return RAISONS_ECHEC[m];
+  if (m.startsWith('refus_')) return `le service a refusé le message (${m})`;
+  if (m.startsWith('delai_')) return `le service n’a pas répondu à temps : on ne sait pas s’il est parti (${m})`;
+  return m;
 };
 
 const evenementDe = (cleUnicite: string): Evenement | null => {

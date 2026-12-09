@@ -14,6 +14,7 @@ import porte from '../../porte/src/index';
 import { annulerSeance, deplacerSeance } from '../src/clients/decisions';
 import { libererApresMouvement } from '../src/clients/liberation';
 import { releverLesOrdres } from '../src/clients/ordres';
+import { relierGoogle, simulerServices, lireMime } from './helpers/services';
 import { isoDeParis } from '@luminose/pratique';
 
 const SITE = 'https://recette.luminose.fr';
@@ -24,7 +25,12 @@ let env: any;
 let base: TestD1;
 let attentes: Promise<unknown>[];
 /** Ce que Make a reçu : les e-mails, les SMS, les alertes. */
-let remis: { url: string; corps: any }[];
+let services: ReturnType<typeof simulerServices>;
+let depuis = 0;
+/** Ce qui est parti : les e-mails relus de Gmail (sous « /email »), et les crochets encore tenus par Make. */
+const remis = (): { url: string; corps: any }[] => services.appels.slice(depuis).flatMap((a) =>
+  a.url.includes('gmail.googleapis.com') ? [{ url: '/email', corps: lireMime(a.corps.raw) }]
+    : a.url.startsWith('https://hook.example.org') ? [{ url: a.url, corps: a.corps }] : []);
 
 const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, passThroughOnException: () => {} }) as unknown as ExecutionContext;
 const libre = { limit: async () => ({ success: true }) };
@@ -60,10 +66,9 @@ const partir = async () => { await releverLesOrdres(env, Date.now(), 50); };
 beforeEach(() => {
   ({ env, base } = envPortes({
     ENVIRONNEMENT: 'recette', PAGE_CRENEAU: PAGE, PAGE_PAIEMENT: 'https://recette.luminose.fr/paiement/',
-    MAKE_WEBHOOK_MESSAGE_EMAIL: 'https://hook.example.org/email', MAKE_WEBHOOK_MESSAGE_SMS: 'https://hook.example.org/sms',
+    MAKE_WEBHOOK_MESSAGE_SMS: 'https://hook.example.org/sms',
     MAKE_WEBHOOK_NOTIFICATION_FLORENT: 'https://hook.example.org/florent', MAKE_SECRET: 'secret-make-essai',
     DETOURNEMENT_EMAIL: 'florent@example.org', DETOURNEMENT_SMS: '+33600000000', ORIGINE_CONSOLE: 'https://gestion-recette.luminose.fr',
-    DB: { prepare: () => ({ bind: () => ({ first: async () => null, all: async () => ({ results: [] }) }) }) },
   }));
   ficheEssai(base, 'c0', { prenom: 'Zoé' });
   ficheEssai(base, 'ca', { prenom: 'Alice', email: 'alice@example.org', telephone: '+33 6 39 98 00 01' });
@@ -78,11 +83,9 @@ beforeEach(() => {
   // Liste d'attente cochée, mais une autre durée : pas pour ce créneau.
   seance('d', 'cd', LUNDI_9H30 + 5 * JOUR, { duree_min: 60, occupe_jusqua: LUNDI_9H30 + 5 * JOUR + 75 * MINUTE });
   attentes = [];
-  remis = [];
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    remis.push({ url: String(url), corps: JSON.parse(String(init.body)) });
-    return new Response('{}');
-  });
+  relierGoogle(env);
+  services = simulerServices();
+  depuis = 0;
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -100,7 +103,7 @@ const propositions = () => base.query(
 
 /** Le jeton du lien d'une séance, tel que l'e-mail l'a porté. */
 const jetonPour = (prenom: string) => {
-  const r = remis.find((x) => x.url.endsWith('/email') && x.corps.objet?.includes('créneau') && x.corps.texte?.includes(`Bonjour ${prenom},`));
+  const r = remis().find((x) => x.url.endsWith('/email') && x.corps.objet?.includes('créneau') && x.corps.texte?.includes(`Bonjour ${prenom},`));
   const m = r ? /#creneau=([^\s)"<]+)/.exec(r.corps.texte) : null;
   if (!m) throw new Error(`pas de lien pour ${prenom}`);
   return m[1];
@@ -120,9 +123,9 @@ describe('l’envoi groupé', () => {
   it('l’e-mail : « Un créneau s’est libéré plus tôt », les deux dates, le bouton vers la page ; pas de SMS', async () => {
     await annulerLaSource();
     await partir();
-    const emails = remis.filter((r) => r.url.endsWith('/email'));
+    const emails = remis().filter((r) => r.url.endsWith('/email'));
     expect(emails).toHaveLength(2);
-    expect(remis.filter((r) => r.url.endsWith('/sms'))).toHaveLength(0);
+    expect(remis().filter((r) => r.url.endsWith('/sms'))).toHaveLength(0);
     expect(emails[0].corps.objet).toBe('[Recette] Un créneau s’est libéré plus tôt');
     expect(emails[0].corps.texte).toContain(`${PAGE}#creneau=`);
     expect(emails[0].corps.html).toContain('Voir et prendre ce créneau');
@@ -173,14 +176,14 @@ describe('la page : ouvrir ne change rien', () => {
 describe('confirmer : premier arrivé, premier servi', () => {
   let ja: string;
   let jb: string;
-  beforeEach(async () => { await annulerLaSource(); await partir(); [ja, jb] = [jetonPour('Alice'), jetonPour('Bruno')]; remis = []; });
+  beforeEach(async () => { await annulerLaSource(); await partir(); [ja, jb] = [jetonPour('Alice'), jetonPour('Bruno')]; depuis = services.appels.length; });
 
   it('le premier déplace son rendez-vous ; le second lit « vient d’être pris », et garde le sien', async () => {
     const cle = nouvelleCle();
     const premier = await confirmer(ja, cle);
     expect(premier.corps).toMatchObject({ ok: true, etat: 'deplace', nouveau: isoDeParis(LUNDI_9H30), duree_min: 90 });
     expect(base.query('SELECT debut, occupe_jusqua, revision, agenda_etat FROM seances WHERE id = ?', 'a')).toEqual([
-      { debut: LUNDI_9H30, occupe_jusqua: LUNDI_9H30 + 105 * MINUTE, revision: 1, agenda_etat: 'a_ecrire' }]);
+      { debut: LUNDI_9H30, occupe_jusqua: LUNDI_9H30 + 105 * MINUTE, revision: 1, agenda_etat: 'ecrit' }]);
     expect(base.query("SELECT nature, par, ancien_debut, nouveau_debut FROM seances_mouvements WHERE seance_id = 'a'")).toEqual([
       { nature: 'deplacee', par: 'personne', ancien_debut: LUNDI_9H30 + 2 * JOUR, nouveau_debut: LUNDI_9H30 }]);
     expect(base.query('SELECT pris_par FROM creneaux_liberes WHERE debut = ?', LUNDI_9H30)).toEqual([{ pris_par: 'a' }]);
@@ -206,13 +209,13 @@ describe('confirmer : premier arrivé, premier servi', () => {
   it('après : l’e-mail et le SMS « déplacé », l’alerte « Rendez-vous avancé » ; les autres ne reçoivent rien de plus', async () => {
     await confirmer(ja);
     // L'alerte part aussitôt, comme une réservation.
-    const alertes = remis.filter((r) => r.url.endsWith('/florent'));
+    const alertes = remis().filter((r) => r.url.endsWith('/florent'));
     expect(alertes).toHaveLength(1);
     expect(JSON.stringify(alertes[0].corps)).toContain('Rendez-vous avancé');
-    remis = [];
+    depuis = services.appels.length;
     await partir();
-    const emails = remis.filter((r) => r.url.endsWith('/email'));
-    const sms = remis.filter((r) => r.url.endsWith('/sms'));
+    const emails = remis().filter((r) => r.url.endsWith('/email'));
+    const sms = remis().filter((r) => r.url.endsWith('/sms'));
     expect(emails.map((e) => e.corps.objet)).toContain(`[Recette] Votre rendez-vous est déplacé au ${isoQuand(LUNDI_9H30)}`);
     expect(emails.find((e) => e.corps.objet.includes('déplacé'))!.corps.texte).toContain('Votre rendez-vous est bien déplacé au');
     expect(sms.some((x) => x.corps.texte.includes('votre rendez-vous est bien déplacé au'))).toBe(true);

@@ -1,13 +1,14 @@
 /**
- * Les ordres : ce que gestion demande à Make (SPEC §14.2, règle 9 ; §14.6).
+ * Les ordres : ce que gestion doit faire dehors (SPEC §14.2, règle 9 ; §14.6,
+ * §14.6.9).
  *
- * Gestion décide, Make exécute. Un ordre porte une sorte, l'objet concerné,
+ * Gestion décide et remet (v3.19). Un ordre porte une sorte, l'objet concerné,
  * une échéance, un état et une clé d'unicité — **ni adresse, ni numéro, ni
  * texte** : le message se compose au départ, depuis le modèle et la fiche du
  * moment, et ne se range nulle part.
  */
 import { messageEmail, messageSms, type MessageEmail, type MessageSms, type SorteOrdre } from '@luminose/contrat';
-import { composerCourriel, composerSms, coordonneesBancaires, familleDuMessage, lireMiseEnPage, telephoneInternational } from '@luminose/pratique';
+import { composerCourriel, composerSms, coordonneesBancaires, familleDuMessage, lireMiseEnPage, telephoneInternational, type MiseEnPage } from '@luminose/pratique';
 import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
@@ -18,6 +19,8 @@ import { messageDInscription } from './messages-inscriptions';
 import { messageDeCreneau, MESSAGE_CRENEAU } from './liberation';
 import { CLE_INFOS, CLE_MISE_EN_PAGE, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES, lireTexteInstruction, resoudreTexte } from './messages';
 import { inscrireAlerteEchec } from './notifications';
+import { ouvrirGmail, type AttenteGmail } from './gmail';
+import { appeler, type Issue } from './remise';
 
 export type NouvelOrdre = {
   sorte: SorteOrdre;
@@ -41,53 +44,87 @@ export const inscrireOrdre = (db: D1Database, o: NouvelOrdre, maintenant: number
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, 'prevu', ?7, 0, ?8, ?8 WHERE (${condition})
     ON CONFLICT DO NOTHING`).bind(newId(), o.sorte, o.modeleCle, o.objetType, o.objetId, o.prevuLe, o.cleUnicite, maintenant);
 
-// ─── Remettre les ordres à Make ─────────────────────────────────────────────
+// ─── Remettre les ordres (v3.19 : gestion remet lui-même, §14.6.9) ──────────
 
 /**
- * L'en-tête qui porte le secret de gestion vers Make. Le nom est à confirmer
- * en S2b contre le scénario de recette : c'est celui qu'attend un webhook Make
- * protégé par une clé d'API.
+ * L'en-tête qui portait le secret de gestion vers Make. Il ne sert plus qu'aux
+ * remises qui passent encore par Make, le temps des lots suivants.
  */
 export const EN_TETE_SECRET_MAKE = 'x-make-apikey';
 
-/** Le délai donné à Make pour accuser réception d'une remise. Sa réponse n'est pas une confirmation. */
-const DELAI_REMISE_MS = 10_000;
 const MINUTE = 60_000;
 const JOUR = 24 * 3_600_000;
 
 /** Une adresse, et une seule : ni liste, ni nom, ni espace. */
 const ADRESSE_UNIQUE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
 
-/** Ce qu'il faut avant toute remise. Absent, rien n'est appelé et rien ne casse. */
-type Configuration = { webhook: string; secret: string; detournement: string | null };
+/** Pourquoi un canal ne remet rien. Ce n'est jamais une panne : Réglages le dit. */
+export type RaisonAttente =
+  | 'detournement_absent'
+  | AttenteGmail
+  | 'webhook_absent' | 'secret_absent'
+  /** Le service a refusé l'accès pendant ce passage (401, 403, connexion expirée). */
+  | 'acces_refuse';
 
-export type RaisonAttente = 'webhook_absent' | 'secret_absent' | 'detournement_absent';
-
-/** Ce qui change d'un canal à l'autre : le webhook, le détournement, la borne. */
+/** Ce qui change d'un canal à l'autre : la sorte, la borne du jour. */
 const CANAUX = {
   email: { sorte: 'message.email', borne: 'emails_max_jour' },
   sms: { sorte: 'message.sms', borne: 'sms_max_jour' },
 } as const satisfies Record<Canal, { sorte: SorteOrdre; borne: string }>;
 
 /**
- * La configuration des remises d'un canal, ou la raison pour laquelle on ne
- * remet rien. C'est `ENVIRONNEMENT === 'production'`, et lui seul, qui
- * autorise un vrai destinataire : absent ou autre, on détourne — et sans
+ * À qui un canal peut écrire : `null`, au vrai destinataire (la production, et
+ * elle seule) ; une adresse ou un numéro, au détournement ; ou la raison pour
+ * laquelle rien ne part. C'est `ENVIRONNEMENT === 'production'`, et lui seul,
+ * qui autorise un vrai destinataire : absent ou autre, on détourne — et sans
  * adresse (ou numéro) de détournement valide et unique, rien ne part.
  */
-export const configurationDesRemises = (env: Env, canal: Canal = 'email'): Configuration | RaisonAttente => {
-  const webhook = (canal === 'sms' ? env.MAKE_WEBHOOK_MESSAGE_SMS : env.MAKE_WEBHOOK_MESSAGE_EMAIL)?.trim();
-  const secret = env.MAKE_SECRET?.trim();
-  if (!webhook || !/^https:\/\//.test(webhook)) return 'webhook_absent';
-  if (!secret) return 'secret_absent';
-  if (env.ENVIRONNEMENT === 'production') return { webhook, secret, detournement: null };
+export const destinationDesRemises = (env: Env, canal: Canal = 'email'): { detournement: string | null } | 'detournement_absent' => {
+  if (env.ENVIRONNEMENT === 'production') return { detournement: null };
   if (canal === 'sms') {
     const numero = env.DETOURNEMENT_SMS?.trim() ?? '';
     // Exactement un numéro déjà international : le détournement ne se devine pas.
-    return /^\+[1-9]\d{7,14}$/.test(numero) ? { webhook, secret, detournement: numero } : 'detournement_absent';
+    return /^\+[1-9]\d{7,14}$/.test(numero) ? { detournement: numero } : 'detournement_absent';
   }
   const detournement = env.DETOURNEMENT_EMAIL?.trim() ?? '';
-  return ADRESSE_UNIQUE.test(detournement) ? { webhook, secret, detournement } : 'detournement_absent';
+  return ADRESSE_UNIQUE.test(detournement) ? { detournement } : 'detournement_absent';
+};
+
+/** Ce qui remet un message composé, et l'issue de la remise. */
+type Remetteur = { detournement: string | null; remettre: (m: MessageEmail | MessageSms, page: MiseEnPage) => Promise<Issue> };
+
+/** Le canal des e-mails : Gmail, au nom du compte connecté (§14.6.9). */
+const canalEmail = async (env: Env): Promise<Remetteur | RaisonAttente> => {
+  const destination = destinationDesRemises(env, 'email');
+  if (typeof destination === 'string') return destination;
+  const gmail = await ouvrirGmail(env);
+  if (typeof gmail === 'string') return gmail;
+  return {
+    ...destination,
+    remettre: (m, page) => {
+      const e = m as MessageEmail;
+      return gmail.envoyer({
+        a: e.destinataire, objet: e.objet, html: e.html, texte: e.texte,
+        expediteurNom: page.expediteurNom, repondreA: page.repondreA,
+      });
+    },
+  };
+};
+
+/** Le canal des SMS : encore le webhook Make, jusqu'au lot 2 (Brevo en direct). */
+const canalSms = (env: Env): Remetteur | RaisonAttente => {
+  const destination = destinationDesRemises(env, 'sms');
+  const webhook = env.MAKE_WEBHOOK_MESSAGE_SMS?.trim();
+  const secret = env.MAKE_SECRET?.trim();
+  if (!webhook || !/^https:\/\//.test(webhook)) return 'webhook_absent';
+  if (!secret) return 'secret_absent';
+  if (typeof destination === 'string') return destination;
+  return {
+    ...destination,
+    remettre: (m) => appeler('make', webhook, {
+      method: 'POST', headers: { 'content-type': 'application/json', [EN_TETE_SECRET_MAKE]: secret }, body: JSON.stringify(m),
+    }),
+  };
 };
 
 /**
@@ -112,15 +149,21 @@ const PEREMPTION_CONFIRMATION_SMS_MS = JOUR;
  */
 export const composer = composerCourriel;
 
-type Candidat = { id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
+type Candidat = {
+  id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string;
+  etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number; premiere_remise_le: number | null;
+};
 
 export type Bilan = {
   examines: number;
+  /** Remis et acceptés par le service. */
   remis: number;
   enEchec: number;
   annules: number;
-  /** Pourquoi rien n'a été examiné, le cas échéant. */
+  /** Pourquoi rien n'a été examiné, le cas échéant (le canal des e-mails, sinon celui des SMS). */
   attente?: RaisonAttente;
+  /** Les canaux en attente pendant ce passage, et pourquoi. */
+  canaux?: Partial<Record<Canal, RaisonAttente>>;
 };
 
 /** Clôt un ordre que l'on n'appellera plus, s'il est encore dans l'état observé. */
@@ -137,15 +180,19 @@ const clore = (db: D1Database, o: Candidat, etat: 'annule' | 'echec', motif: str
 ];
 
 /**
- * Remettre à Make les messages dus (SPEC §14.6, §14.6.3) — e-mails et SMS
- * ensemble : les `prevu` échus, et les `en_cours` non confirmés depuis
- * `ordre_relance_min` — dans la limite : un passage traite un nombre borné
- * d'ordres, tous canaux confondus, et laisse le reste au suivant (§14.7).
- * Requêtes : une lecture, puis au plus quatre allers-retours par ordre — 41
- * pour la limite de dix. Un canal sans configuration n'est pas lu : ses
- * ordres attendent, `prevu`.
+ * Remettre les messages dus (SPEC §14.6, §14.6.3, §14.6.9) — e-mails et SMS
+ * ensemble : les `prevu` échus — dans la limite : un passage traite un nombre
+ * borné d'ordres, tous canaux confondus, et laisse le reste au suivant (§14.7).
+ * Requêtes : une lecture, puis au plus cinq allers-retours par ordre — 51 pour
+ * la limite de dix, D1 et service compris. Un canal sans configuration n'est
+ * pas lu : ses ordres attendent, `prevu`.
  *
- * **Make n'est appelé qu'après avoir pris l'ordre** par une mise à jour
+ * Un ordre resté `en_cours` au-delà de `ordre_relance_min` — le Worker
+ * interrompu entre l'appel et l'écriture de sa réponse — passe en échec
+ * (`issue_inconnue`) sans être renvoyé : un message en double vaut moins
+ * qu'un message signalé.
+ *
+ * **Le service n'est appelé qu'après avoir pris l'ordre** par une mise à jour
  * conditionnelle, qui porte l'état et le nombre de tentatives observés à la
  * lecture : deux passages simultanés n'appellent qu'une fois. Pour une première
  * remise, la borne du canal (`emails_max_jour`, `sms_max_jour`) fait partie de
@@ -153,15 +200,18 @@ const clore = (db: D1Database, o: Candidat, etat: 'annule' | 'echec', motif: str
  * la même instruction : ses relances ne comptent pas, et sa dernière place ne
  * se prend pas à deux.
  *
- * Ni l'adresse du webhook, ni le destinataire, ni le texte ne sont journalisés
- * ou rangés.
+ * Ni le destinataire, ni le texte, ni la réponse du service ne sont
+ * journalisés ou rangés : l'identifiant rendu, et un motif court.
  */
 export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10): Promise<Bilan> => {
   const bilan: Bilan = { examines: 0, remis: 0, enEchec: 0, annules: 0 };
-  const configurations = { email: configurationDesRemises(env, 'email'), sms: configurationDesRemises(env, 'sms') };
-  const actifs = (['email', 'sms'] as const).filter((c) => typeof configurations[c] !== 'string');
-  if (!actifs.length) return { ...bilan, attente: configurations.email as RaisonAttente };
+  const canaux: Record<Canal, Remetteur | RaisonAttente> = { email: await canalEmail(env), sms: canalSms(env) };
+  const attente = (c: Canal) => (typeof canaux[c] === 'string' ? canaux[c] as RaisonAttente : undefined);
+  bilan.canaux = Object.fromEntries((['email', 'sms'] as const).filter(attente).map((c) => [c, attente(c)]));
+  const actifs = (['email', 'sms'] as const).filter((c) => !attente(c));
+  if (!actifs.length) return { ...bilan, attente: attente('email') };
   const db = baseClients(env);
+  const resolus = new Set<Canal>();
 
   // Le message du virement, sans coordonnées bancaires, attend (garde-fou du 06/12/2026) :
   // marqué pour « À traiter », et tenu hors de la lecture, pour qu'une file de ces messages
@@ -173,11 +223,10 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       .bind(maintenant, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES),
     db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('ordre_tentatives_max')"),
     db.prepare(`
-      SELECT id, sorte, modele_cle, objet_type, objet_id, cle_unicite, etat, tentatives, prevu_le FROM ordres
-      WHERE sorte IN (SELECT value FROM json_each(?3)) AND (
-        (etat = 'prevu' AND prevu_le <= ?1 AND NOT (modele_cle IS ?4 AND ${SANS_COORDONNEES}))
-        OR (etat = 'en_cours' AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
-      )
+      SELECT id, sorte, modele_cle, objet_type, objet_id, cle_unicite, etat, tentatives, prevu_le, premiere_remise_le FROM ordres
+      WHERE (sorte IN (SELECT value FROM json_each(?3)) AND etat = 'prevu' AND prevu_le <= ?1 AND NOT (modele_cle IS ?4 AND ${SANS_COORDONNEES}))
+        OR (sorte IN ('message.email', 'message.sms') AND etat = 'en_cours'
+          AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
       ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite, JSON.stringify(actifs.map((c) => CANAUX[c].sorte)), MESSAGE_DU_VIREMENT),
   ]);
   const tentativesMax = Number((reglages.results as { valeur: number }[])[0]?.valeur ?? 5);
@@ -185,14 +234,15 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
   for (const o of dus.results as (Candidat & { sorte: SorteOrdre })[]) {
     bilan.examines += 1;
     const canal: Canal = o.sorte === 'message.sms' ? 'sms' : 'email';
-    const configuration = configurations[canal] as Configuration;
-
-    // Représenté trop de fois sans confirmation : un échec, que Florent regarde.
-    if (o.etat === 'en_cours' && o.tentatives >= tentativesMax) {
-      await db.batch(clore(db, o, 'echec', 'sans_confirmation', maintenant));
+    // Pris, appelé, et jamais écrit : on ne sait pas s'il est parti. Signalé, pas renvoyé.
+    if (o.etat === 'en_cours') {
+      await db.batch(clore(db, o, 'echec', 'issue_inconnue', maintenant));
       bilan.enEchec += 1;
       continue;
     }
+    // Un canal passé en attente pendant ce passage (accès refusé) : ses ordres attendent.
+    if (attente(canal)) continue;
+    const remetteur = canaux[canal] as Remetteur;
     // Une confirmation par SMS restée en attente (webhook posé plus tard) ne part plus.
     if (canal === 'sms' && o.etat === 'prevu' && (o.modele_cle === 'seance_confirmation' || o.modele_cle === 'seance_deplacement' || o.modele_cle === 'seance_avancee')
       && maintenant - Number(o.prevu_le) > PEREMPTION_CONFIRMATION_SMS_MS) {
@@ -269,8 +319,8 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       const texte = composerSms(modele!.corps, tout, miseEnPage.finSms);
       const sms: MessageSms = {
         ordre: o.id, type: 'message.sms',
-        destinataire: { nom, telephone: configuration.detournement ?? telephone! },
-        texte: configuration.detournement ? `[Recette] ${texte}` : texte,
+        destinataire: { nom, telephone: remetteur.detournement ?? telephone! },
+        texte: remetteur.detournement ? `[Recette] ${texte}` : texte,
       };
       message = messageSms.safeParse(sms).success ? sms : null;
     } else {
@@ -278,8 +328,8 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       const email: MessageEmail | null = compose && compose.objet ? {
         ordre: o.id,
         type: 'message.email',
-        destinataire: { nom, email: configuration.detournement ?? vu.destinataire.email! },
-        objet: configuration.detournement ? `[Recette] ${compose.objet}` : compose.objet,
+        destinataire: { nom, email: remetteur.detournement ?? vu.destinataire.email! },
+        objet: remetteur.detournement ? `[Recette] ${compose.objet}` : compose.objet,
         html: compose.html,
         texte: compose.texte,
         pieces: [],
@@ -310,18 +360,63 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       continue;
     }
 
-    try {
-      await fetch(configuration.webhook, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', [EN_TETE_SECRET_MAKE]: configuration.secret },
-        body: JSON.stringify(message),
-        signal: AbortSignal.timeout(DELAI_REMISE_MS),
-      });
-    } catch {
-      // L'ordre est pris : il sera représenté après le délai. Un code, rien d'autre.
-      console.warn('incident: remise_make_echouee');
+    const issue = await remetteur.remettre(message, miseEnPage);
+    const pris: Candidat = { ...o, etat: 'en_cours', tentatives: o.tentatives + 1 };
+    const suite = await ecrireLIssue(db, pris, issue, canal, tentativesMax, maintenant, !resolus.has(canal));
+    if (suite === 'fait') { bilan.remis += 1; resolus.add(canal); }
+    else if (suite === 'echec') bilan.enEchec += 1;
+    else if (suite === 'acces') {
+      canaux[canal] = 'acces_refuse';
+      bilan.canaux = { ...bilan.canaux, [canal]: 'acces_refuse' };
     }
-    bilan.remis += 1;
   }
   return bilan;
+};
+
+/**
+ * Écrire l'issue d'une remise (§14.6.9), sous l'état pris : `en_cours`, à
+ * cette tentative. Rend ce que le passage doit en compter.
+ *
+ *   - `fait` : l'identifiant rendu par le service, rien d'autre ; la première
+ *     réussite du canal dans le passage résout son alerte d'attente ;
+ *   - `passagere` : de nouveau `prevu`, pour le passage suivant — au-delà de
+ *     `ordre_tentatives_max`, l'échec ;
+ *   - `acces` : de nouveau `prevu`, sa tentative rendue (et sa première remise,
+ *     qui comptait dans la borne du jour) ; le canal est en attente, et
+ *     l'alerte `canal_en_attente` le dit ;
+ *   - `refus`, `inconnue` : l'échec, et ses alertes. Jamais renvoyé.
+ */
+export const ecrireLIssue = async (
+  db: D1Database, pris: Candidat, issue: Issue, canal: string, tentativesMax: number, maintenant: number, resoudre = true,
+): Promise<'fait' | 'echec' | 'prevu' | 'acces'> => {
+  if (issue.issue === 'fait') {
+    await db.batch([
+      db.prepare(`
+        UPDATE ordres SET etat = 'fait', termine_le = ?2, resultat = ?3, motif = NULL, updated_at = ?2
+        WHERE id = ?1 AND etat = 'en_cours' AND tentatives = ?4`)
+        .bind(pris.id, maintenant, issue.identifiant ? JSON.stringify({ identifiant_externe: issue.identifiant.slice(0, 200) }) : null, pris.tentatives),
+      ...(resoudre ? [db.prepare(`
+        UPDATE alertes SET resolue_le = ?2, updated_at = ?2
+        WHERE sorte = 'canal_en_attente' AND objet_type = 'canal' AND objet_id = ?1 AND resolue_le IS NULL`).bind(canal, maintenant)] : []),
+    ]);
+    return 'fait';
+  }
+  if (issue.issue === 'acces') {
+    await db.batch([
+      db.prepare(`
+        UPDATE ordres SET etat = 'prevu', tentatives = tentatives - 1, premiere_remise_le = ?3, motif = ?4, updated_at = ?2
+        WHERE id = ?1 AND etat = 'en_cours' AND tentatives = ?5`)
+        .bind(pris.id, maintenant, pris.premiere_remise_le ?? null, issue.motif, pris.tentatives),
+      ouvrirAlerte(db, { sorte: 'canal_en_attente', objetType: 'canal', objetId: canal }, maintenant),
+    ]);
+    return 'acces';
+  }
+  if (issue.issue === 'passagere' && pris.tentatives < tentativesMax) {
+    await db.prepare(`
+      UPDATE ordres SET etat = 'prevu', motif = ?3, updated_at = ?2
+      WHERE id = ?1 AND etat = 'en_cours' AND tentatives = ?4`).bind(pris.id, maintenant, issue.motif, pris.tentatives).run();
+    return 'prevu';
+  }
+  await db.batch(clore(db, pris, 'echec', issue.issue === 'passagere' ? 'trop_de_tentatives' : issue.motif, maintenant));
+  return 'echec';
 };

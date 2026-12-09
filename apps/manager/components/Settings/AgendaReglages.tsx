@@ -108,6 +108,11 @@ export const AgendaReglages: React.FC = () => {
           )}
           {etat.relie && <Bouton intention="secondaire" taille="petit" onClick={oublier}><Unlink /> Oublier l’autorisation</Bouton>}
         </div>
+        {etat.relie && !etat.gmail && (
+          <Avis ton="alerte">
+            <span className="font-semibold">Le droit d’envoyer les e-mails manque.</span> Depuis le 09/12, les e-mails aux personnes partent de ce compte Google : tant que vous ne l’avez pas reconnecté, ils attendent. Cliquez sur « Reconnecter mon agenda » et acceptez l’envoi d’e-mails.
+          </Avis>
+        )}
         {refus && <Avis ton="erreur">{refus}</Avis>}
       </Carte>
 

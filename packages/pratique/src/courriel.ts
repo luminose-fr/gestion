@@ -75,7 +75,22 @@ export type MiseEnPage = {
    */
   iban: string;
   bic: string;
+  /**
+   * Gmail (v3.19, 09/12/2026, SPEC §14.6.9) : l'expéditeur est le compte Google
+   * connecté. Le nom sous lequel il écrit, et l'adresse où l'on répond ; vides,
+   * le nom du compte Google, et pas d'adresse de réponse.
+   */
+  expediteurNom: string;
+  repondreA: string;
+  /**
+   * Le nom d'expéditeur des SMS chez Brevo (onze lettres ou chiffres au plus).
+   * Vide : le canal SMS est en attente, rien ne part.
+   */
+  smsExpediteur: string;
 };
+
+/** Un nom d'expéditeur de SMS : onze signes, des lettres sans accent et des chiffres, au moins une lettre. */
+export const SMS_EXPEDITEUR = /^(?=.*[A-Za-z])[A-Za-z0-9]{1,11}$/;
 
 export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
   couleur: '#613F7F',
@@ -89,6 +104,9 @@ export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
   telephone: '',
   iban: '',
   bic: '',
+  expediteurNom: '',
+  repondreA: '',
+  smsExpediteur: '',
 };
 
 /**
@@ -169,6 +187,10 @@ export const lireMiseEnPage = (json: string | null | undefined): MiseEnPage => {
     telephone: texte('telephone', 40),
     iban: iban ? ibanLisible(iban) : '',
     bic,
+    // Un nom d'expéditeur sans retour à la ligne : il entre dans un en-tête.
+    expediteurNom: texte('expediteurNom', 80).replace(/[\r\n]+/g, ' '),
+    repondreA: COURRIEL.test(texte('repondreA', 200)) ? texte('repondreA', 200) : '',
+    smsExpediteur: SMS_EXPEDITEUR.test(texte('smsExpediteur', 11)) ? texte('smsExpediteur', 11) : '',
   };
 };
 

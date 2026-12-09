@@ -7,18 +7,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { envPortes, executer, ficheEssai } from './helpers/portes';
 import { MAINTENANT, HEURE } from './helpers/clients';
 import { releverLesOrdres } from '../src/clients/ordres';
+import { relierGoogle, simulerServices } from './helpers/services';
 import { encaisserInscription, changerStatutInscription } from '../src/clients/evenements';
 import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits, dates } from '../src/clients/messages-inscriptions';
 import { lireAujourdhui } from '../src/clients/aujourdhui';
 
 let env: any;
 let base: any;
-let remis: any[];
+let services: ReturnType<typeof simulerServices>;
+let depuis = 0;
+const remis = () => services.messages().slice(depuis);
 const DEBUT = Date.UTC(2027, 5, 5, 8, 0);
 
 beforeEach(() => {
   ({ env, base } = envPortes({
-    ENVIRONNEMENT: 'recette', MAKE_WEBHOOK_MESSAGE_EMAIL: 'https://hook.example.org/essai', MAKE_SECRET: 'secret-make-essai',
+    ENVIRONNEMENT: 'recette', MAKE_SECRET: 'secret-make-essai',
     DETOURNEMENT_EMAIL: 'florent@example.org',
   }));
   ficheEssai(base, 'c1', { email: 'emilie.martin@example.org' });
@@ -31,8 +34,9 @@ beforeEach(() => {
     VALUES ('i1', 'ev1', 'c1', 'retenue', 'virement', ${MAINTENANT + 168 * HEURE}, 'R1', 'console', 0, 0),
            ('i2', 'ev1', 'c2', 'confirmee', NULL, NULL, 'R2', 'console', 0, 0),
            ('i3', 'ev2', 'c1', 'confirmee', NULL, NULL, 'R3', 'console', 0, 0)`);
-  remis = [];
-  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { remis.push(JSON.parse(String(init.body))); return new Response('{}'); });
+  relierGoogle(env);
+  services = simulerServices();
+  depuis = 0;
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -47,7 +51,7 @@ describe('les messages d’une inscription', () => {
     await inscrireMessageInscription(base, 'inscription_annulation', 'i1', MAINTENANT).run();
     await releverLesOrdres(env, MAINTENANT);
     // Le message du virement est tenu à l'écart ; les autres passent (ici, l'annulation s'annule d'elle-même).
-    expect(remis).toHaveLength(0);
+    expect(remis()).toHaveLength(0);
     expect(base.query("SELECT etat, motif FROM ordres WHERE modele_cle = 'inscription_paiement_attente'"))
       .toEqual([{ etat: 'prevu', motif: 'coordonnees_bancaires_absentes' }]);
     const vu = await lireAujourdhui(base, MAINTENANT, MAINTENANT + 24 * HEURE, MAINTENANT);
@@ -56,7 +60,7 @@ describe('les messages d’une inscription', () => {
     executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
       VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"iban":"FR76 3000 6000 0112 3456 7890 189","bic":"AGRIFRPP"}', 0, 0)`);
     await releverLesOrdres(env, MAINTENANT + HEURE);
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Votre place est gardée : Stage de printemps']);
+    expect(remis().map((m) => m.objet)).toEqual(['[Recette] Votre place est gardée : Stage de printemps']);
     const apres = await lireAujourdhui(base, MAINTENANT, MAINTENANT + 24 * HEURE, MAINTENANT + HEURE);
     expect(apres.virementsEnAttente).toEqual([]);
   });
@@ -71,9 +75,9 @@ Par virement : {{coordonnees_bancaires}}
 À bientôt.', 0, 0)`);
     await inscrireMessageInscription(base, 'inscription_relance', 'i1', MAINTENANT).run();
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis).toHaveLength(1);
-    expect(remis[0].texte).not.toMatch(/virement/i);
-    expect(remis[0].texte).toContain('Évènement : Stage de printemps\nDate : Du samedi 5 au dimanche 6 juin\nLieu : Toulouse\nReste à payer : 240 €');
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].texte).not.toMatch(/virement/i);
+    expect(remis()[0].texte).toContain('Évènement : Stage de printemps\nDate : Du samedi 5 au dimanche 6 juin\nLieu : Toulouse\nReste à payer : 240 €');
   });
 
   it('recette 4 — par virement : « Paiement en attente » avec les coordonnées ; puis la confirmation au rapprochement du paiement', async () => {
@@ -81,23 +85,23 @@ Par virement : {{coordonnees_bancaires}}
       VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"iban":"FR76 3000 6000 0112 3456 7890 189","bic":"AGRIFRPP"}', 0, 0)`);
     await inscrireMessageInscription(base, 'inscription_paiement_attente', 'i1', MAINTENANT).run();
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis).toHaveLength(1);
-    expect(remis[0].objet).toBe('[Recette] Votre place est gardée : Stage de printemps');
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].objet).toBe('[Recette] Votre place est gardée : Stage de printemps');
     // La ligne des coordonnées devient l'encadré du virement (06/12/2026) : IBAN, BIC, objet.
-    expect(remis[0].texte).toContain('Par virement\nIBAN : FR76 3000 6000 0112 3456 7890 189\nBIC : AGRIFRPP\nObjet du virement : ');
-    expect(remis[0].html).toMatch(/<span[^>]*>FR76 3000 6000 0112 3456 7890 189<\/span> · BIC /);
-    expect(remis[0].texte).toContain('virement de 240 €');
+    expect(remis()[0].texte).toContain('Par virement\nIBAN : FR76 3000 6000 0112 3456 7890 189\nBIC : AGRIFRPP\nObjet du virement : ');
+    expect(remis()[0].html).toMatch(/<span[^>]*>FR76 3000 6000 0112 3456 7890 189<\/span> · BIC /);
+    expect(remis()[0].texte).toContain('virement de 240 €');
     expect(await encaisserInscription(base, 'i1', 'virement', MAINTENANT + HEURE)).toBe(true);
     await releverLesOrdres(env, MAINTENANT + HEURE);
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Votre place est gardée : Stage de printemps', '[Recette] Votre inscription : Stage de printemps']);
-    expect(remis[1].texte).toContain('du samedi 5 au dimanche 6 juin, à Toulouse');
+    expect(remis().map((m) => m.objet)).toEqual(['[Recette] Votre place est gardée : Stage de printemps', '[Recette] Votre inscription : Stage de printemps']);
+    expect(remis()[1].texte).toContain('du samedi 5 au dimanche 6 juin, à Toulouse');
   });
 
   it('annulée : l’annulation, une fois', async () => {
     expect(await changerStatutInscription(base, 'i2', 'annulee', MAINTENANT)).toBe(true);
     expect(await changerStatutInscription(base, 'i2', 'annulee', MAINTENANT)).toBe(true);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Annulation : Stage de printemps']);
+    expect(remis().map((m) => m.objet)).toEqual(['[Recette] Annulation : Stage de printemps']);
   });
 
   it('le texte de l’évènement, sinon celui de son type, sinon le commun ; coupé pour un type : rien', async () => {
@@ -111,20 +115,20 @@ Par virement : {{coordonnees_bancaires}}
     await changerStatutInscription(base, 'i3', 'annulee', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
     // L'évènement a un texte, mais n'est pas « adapté » : c'est celui du format qui part.
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Du format']);
+    expect(remis().map((m) => m.objet)).toEqual(['[Recette] Du format']);
     expect(base.query("SELECT motif FROM ordres WHERE objet_id = 'i3'")[0].motif).toBe('message_coupe');
     executer(base, `INSERT INTO messages_etats (cle, cible, etat, created_at, updated_at) VALUES ('inscription_annulation', 'evenement:ev1', 'adapte', 0, 0)`);
     executer(base, "UPDATE inscriptions SET statut = 'confirmee' WHERE id = 'i1'");
     await changerStatutInscription(base, 'i1', 'annulee', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis.map((m) => m.objet)).toEqual(['[Recette] Du format', "[Recette] De l'évènement"]);
+    expect(remis().map((m) => m.objet)).toEqual(['[Recette] Du format', "[Recette] De l'évènement"]);
   });
 
   it('la colonne « Stages » coupée : rien ne part, sauf pour un stage qui a son texte', async () => {
     executer(base, `INSERT INTO messages_etats (cle, cible, etat, created_at, updated_at) VALUES ('inscription_annulation', 'commun', 'off', 0, 0)`);
     await changerStatutInscription(base, 'i3', 'annulee', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis).toHaveLength(0);
+    expect(remis()).toHaveLength(0);
     expect(base.query("SELECT motif FROM ordres WHERE objet_id = 'i3'")[0].motif).toBe('message_coupe');
     expect((await messagesDeLEvenement(base, 'ev2'))!.automatiques.find((a) => a.cle === 'inscription_annulation')!.source).toBe('off');
   });
@@ -136,10 +140,10 @@ Par virement : {{coordonnees_bancaires}}
     expect(await ecrireAuxInscrits(base, 'ev1', 'Infos pratiques', 'autre', 0, MAINTENANT)).toBeNull();
     executer(base, "UPDATE ordres SET etat = 'echec', motif = 'adresse_refusee' WHERE objet_id = 'i2'");
     await releverLesOrdres(env, MAINTENANT);
-    expect(remis.map((m) => m.texte.split('\n')[0])).toEqual(['Bonjour Émilie,']);
+    expect(remis().map((m) => m.texte.split('\n')[0])).toEqual(['Bonjour Émilie,']);
     const vu = await messagesDeLEvenement(base, 'ev1');
     expect(vu!.envois.map((e) => [e.cle, e.personne.prenom, e.etat]).sort()).toEqual([
-      ['evenement_infos', 'Paul', 'echec'], ['evenement_infos', 'Émilie', 'en_cours'],
+      ['evenement_infos', 'Paul', 'echec'], ['evenement_infos', 'Émilie', 'fait'],
     ]);
     expect(vu!.automatiques.map((a) => [a.cle, a.source])).toEqual([
       ['inscription_confirmation', 'commun'], ['inscription_paiement_attente', 'commun'], ['inscription_paiement_carte', 'commun'],

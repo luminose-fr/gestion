@@ -15,7 +15,7 @@ export type { TypeDeSeance, Plage, Horaires, Occupation, DemandeDeCreneaux, Verd
 export { quiPrevenir } from './attente.ts';
 export type { CreneauLibere, SeanceEnAttente, ReglagesAttente } from './attente.ts';
 export {
-  composerCourriel, lireMiseEnPage, retirerLignesVides, MISE_EN_PAGE_DEFAUT, COULEURS_ACCENT, COULEURS_COURRIEL,
+  composerCourriel, lireMiseEnPage, SMS_EXPEDITEUR, retirerLignesVides, MISE_EN_PAGE_DEFAUT, COULEURS_ACCENT, COULEURS_COURRIEL,
   familleDuMessage, faitsDuMessage, coordonneesBancaires, ibanLisible, ibanValide, bicValide, entreeDe,
 } from './courriel.ts';
 export type { MiseEnPage, Famille, Fait, Courriel } from './courriel.ts';

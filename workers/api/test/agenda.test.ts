@@ -24,10 +24,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('l’agenda Google : relier', () => {
   it('l’état ne dit que « posé » et le compte, jamais le secret ni le jeton', async () => {
-    expect(await (await appeler('GET', '/api/agenda')).json()).toEqual({ clientPose: false, relie: false, compte: null });
+    expect(await (await appeler('GET', '/api/agenda')).json()).toEqual({ clientPose: false, relie: false, compte: null, gmail: false });
     expect((await appeler('PUT', '/api/agenda/client', CLIENT)).status).toBe(200);
     const texte = await (await appeler('GET', '/api/agenda')).text();
-    expect(JSON.parse(texte)).toEqual({ clientPose: true, relie: false, compte: null });
+    expect(JSON.parse(texte)).toEqual({ clientPose: true, relie: false, compte: null, gmail: false });
     expect(texte).not.toContain('secret-essai');
     // L'export ne les emporte pas non plus.
     expect(await (await appeler('GET', '/api/export')).text()).not.toContain('secret-essai');
@@ -43,6 +43,8 @@ describe('l’agenda Google : relier', () => {
     expect(vers.searchParams.get('redirect_uri')).toBe('https://gestion-recette.luminose.fr/api/agenda/retour');
     expect(vers.searchParams.get('access_type')).toBe('offline');
     expect(vers.searchParams.get('scope')).toContain('calendar.events');
+    // Depuis le 09/12, le même consentement donne le droit d'envoyer les e-mails.
+    expect(vers.searchParams.get('scope')).toContain('https://www.googleapis.com/auth/gmail.send');
     expect(vers.searchParams.get('state')!.split('.')).toHaveLength(3);
   });
 
@@ -54,12 +56,13 @@ describe('l’agenda Google : relier', () => {
 
     const etat = new URL((await appeler('GET', '/api/agenda/connexion')).headers.get('Location')!).searchParams.get('state')!;
     const charge = btoa(JSON.stringify({ email: 'florent@luminose.fr' })).replace(/=+$/, '');
-    vi.stubGlobal('fetch', async () => Response.json({ refresh_token: 'renouvellement-essai', id_token: `x.${charge}.y` }));
+    vi.stubGlobal('fetch', async () => Response.json({ refresh_token: 'renouvellement-essai', id_token: `x.${charge}.y`,
+      scope: 'openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.send' }));
     const bon = await appeler('GET', `/api/agenda/retour?code=code-essai&state=${encodeURIComponent(etat)}`, undefined, false);
     expect(bon.headers.get('Location')).toBe('https://gestion-recette.luminose.fr/#reglages/agenda?agenda=relie');
     vi.unstubAllGlobals();
     const etatFinal = await (await appeler('GET', '/api/agenda')).text();
-    expect(JSON.parse(etatFinal)).toEqual({ clientPose: true, relie: true, compte: 'florent@luminose.fr' });
+    expect(JSON.parse(etatFinal)).toEqual({ clientPose: true, relie: true, compte: 'florent@luminose.fr', gmail: true });
     expect(etatFinal).not.toContain('renouvellement-essai');
   });
 
