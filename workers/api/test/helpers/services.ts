@@ -125,3 +125,19 @@ export const simulerServices = (reponses: Record<string, number | ((a: Appel) =>
     vers: (morceau: string) => appels.filter((a) => a.url.includes(morceau)),
   };
 };
+
+export const CLE_BREVO = 'cle-brevo-de-test-0123';
+
+/**
+ * Brevo prêt pour les SMS : la clé (en repli d'environnement) et un nom
+ * d'expéditeur dans la mise en page. `base` : celle des clients. La mise en
+ * page reprend les réglages déjà posés, s'il y en a.
+ */
+export const brancherBrevo = (env: any, base: { query: (sql: string, ...p: unknown[]) => any[] }, expediteur = 'Luminose') => {
+  env.BREVO_CLE = CLE_BREVO;
+  const lue = base.query("SELECT corps, version FROM messages_modeles WHERE cle = 'mise_en_page' AND canal = 'email' AND cible = 'commun' ORDER BY version DESC LIMIT 1")[0];
+  const corps = { ...(lue ? JSON.parse(lue.corps) : {}), smsExpediteur: expediteur };
+  base.query(`INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+    VALUES (?, 'mise_en_page', 'email', 'commun', ?, NULL, ?, 0, 0)`, `mep-${crypto.randomUUID()}`, (lue?.version ?? 0) + 1, JSON.stringify(corps));
+  return env;
+};

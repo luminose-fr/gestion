@@ -20,7 +20,8 @@ import { messageDeCreneau, MESSAGE_CRENEAU } from './liberation';
 import { CLE_INFOS, CLE_MISE_EN_PAGE, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES, lireTexteInstruction, resoudreTexte } from './messages';
 import { inscrireAlerteEchec } from './notifications';
 import { ouvrirGmail, type AttenteGmail } from './gmail';
-import { appeler, type Issue } from './remise';
+import { type Issue } from './remise';
+import { cleBrevo, envoyerSms } from './brevo';
 
 export type NouvelOrdre = {
   sorte: SorteOrdre;
@@ -62,7 +63,8 @@ const ADRESSE_UNIQUE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
 export type RaisonAttente =
   | 'detournement_absent'
   | AttenteGmail
-  | 'webhook_absent' | 'secret_absent'
+  /** Les SMS : sans clé Brevo, ou sans nom d'expéditeur dans la mise en page. */
+  | 'brevo_cle_absente' | 'sms_expediteur_absent'
   /** Le service a refusé l'accès pendant ce passage (401, 403, connexion expirée). */
   | 'acces_refuse';
 
@@ -111,19 +113,27 @@ const canalEmail = async (env: Env): Promise<Remetteur | RaisonAttente> => {
   };
 };
 
-/** Le canal des SMS : encore le webhook Make, jusqu'au lot 2 (Brevo en direct). */
-const canalSms = (env: Env): Remetteur | RaisonAttente => {
+/**
+ * Le canal des SMS : Brevo, en direct (§14.6.9). Il lui faut la clé, et un nom
+ * d'expéditeur dans la mise en page — vide, le canal attend, comme sans clé :
+ * Brevo refuserait chaque SMS, et l'on ne fabrique pas un nom à la place de
+ * Florent. Une requête pour la mise en page, une par passage.
+ */
+const canalSms = async (env: Env): Promise<Remetteur | RaisonAttente> => {
   const destination = destinationDesRemises(env, 'sms');
-  const webhook = env.MAKE_WEBHOOK_MESSAGE_SMS?.trim();
-  const secret = env.MAKE_SECRET?.trim();
-  if (!webhook || !/^https:\/\//.test(webhook)) return 'webhook_absent';
-  if (!secret) return 'secret_absent';
   if (typeof destination === 'string') return destination;
+  const cle = await cleBrevo(env);
+  if (!cle) return 'brevo_cle_absente';
+  const db = baseClients(env);
+  const lue = await db.prepare(`
+    SELECT corps FROM messages_modeles
+    WHERE cle = ?1 AND canal = 'email' AND cible = 'commun' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`)
+    .bind(CLE_MISE_EN_PAGE).first<{ corps: string }>();
+  const expediteur = lireMiseEnPage(lue?.corps).smsExpediteur;
+  if (!expediteur) return 'sms_expediteur_absent';
   return {
     ...destination,
-    remettre: (m) => appeler('make', webhook, {
-      method: 'POST', headers: { 'content-type': 'application/json', [EN_TETE_SECRET_MAKE]: secret }, body: JSON.stringify(m),
-    }),
+    remettre: (m) => envoyerSms(cle, { expediteur, telephone: (m as MessageSms).destinataire.telephone, texte: (m as MessageSms).texte }),
   };
 };
 
@@ -205,7 +215,7 @@ const clore = (db: D1Database, o: Candidat, etat: 'annule' | 'echec', motif: str
  */
 export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10): Promise<Bilan> => {
   const bilan: Bilan = { examines: 0, remis: 0, enEchec: 0, annules: 0 };
-  const canaux: Record<Canal, Remetteur | RaisonAttente> = { email: await canalEmail(env), sms: canalSms(env) };
+  const canaux: Record<Canal, Remetteur | RaisonAttente> = { email: await canalEmail(env), sms: await canalSms(env) };
   const attente = (c: Canal) => (typeof canaux[c] === 'string' ? canaux[c] as RaisonAttente : undefined);
   bilan.canaux = Object.fromEntries((['email', 'sms'] as const).filter(attente).map((c) => [c, attente(c)]));
   const actifs = (['email', 'sms'] as const).filter((c) => !attente(c));

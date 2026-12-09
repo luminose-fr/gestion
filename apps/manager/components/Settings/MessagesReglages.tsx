@@ -211,7 +211,7 @@ export const ApercuSms: React.FC<{ corps: string; valeurs: Record<string, string
           {compte.unicode ? ` — ${signes.map((c) => `« ${c} »`).join(', ')} hors de l’alphabet des SMS : la limite est de 70.` : '.'}
         </Secondaire>
       )}
-      <Secondaire>Expéditeur : « Luminose ».</Secondaire>
+      <Secondaire>{page.smsExpediteur ? `Expéditeur : « ${page.smsExpediteur} ».` : 'Pas de nom d’expéditeur : les SMS attendent (Mise en page).'}</Secondaire>
     </div>
   );
 };
@@ -794,13 +794,19 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
             {champ('telephone', 'Mon téléphone', 'Repris par l’étiquette « Mon téléphone » et dans le pied des e-mails.')}
           </Carte>
           <Carte as="section" aria-labelledby="mep-sms" className="flex flex-col gap-3.5 px-5 py-4">
-            <div className="flex items-baseline gap-2"><TitreCarte id="mep-sms" className="flex-1">SMS</TitreCarte><Secondaire>expéditeur « Luminose »</Secondaire></div>
-            {!page.finSms && (
+            <TitreCarte id="mep-sms">SMS</TitreCarte>
+            {!page.smsExpediteur && (
               <p role="status" className="rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
-                <span className="font-semibold">Pas de fin de SMS.</span> Personne ne peut répondre à un SMS envoyé au nom de « Luminose » : sans votre numéro ici, la personne n’a aucun moyen de vous joindre.
+                <span className="font-semibold">Pas de nom d’expéditeur.</span> Les SMS partent par Brevo sous ce nom : tant qu’il est vide, ils attendent.
               </p>
             )}
-            {champ('finSms', 'Fin de chaque SMS', 'On ne peut pas répondre à un SMS envoyé au nom de « Luminose » : gardez-y votre numéro. Vide : rien n’est ajouté.')}
+            {champ('smsExpediteur', 'Nom d’expéditeur', 'Onze lettres ou chiffres au plus, sans accent ni espace. Par exemple : Luminose.')}
+            {!page.finSms && (
+              <p role="status" className="rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
+                <span className="font-semibold">Pas de fin de SMS.</span> Personne ne peut répondre à un SMS envoyé sous un nom : sans votre numéro ici, la personne n’a aucun moyen de vous joindre.
+              </p>
+            )}
+            {champ('finSms', 'Fin de chaque SMS', 'On ne peut pas répondre à un SMS envoyé sous un nom : gardez-y votre numéro. Vide : rien n’est ajouté.')}
           </Carte>
           <BarreEnregistrer modifications={modifiee ? 1 : 0} enCours={enCours} refus={refus}
             onAnnuler={() => { setSaisie(null); setRefus(null); }}

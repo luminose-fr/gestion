@@ -9,7 +9,7 @@ import { MAINTENANT, LUNDI_9H30, HEURE, TYPES } from './helpers/clients';
 import { isoDeParis } from '@luminose/pratique';
 import { inscrireMessagesSeance, quand } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
-import { relierGoogle, simulerServices } from './helpers/services';
+import { relierGoogle, simulerServices, brancherBrevo, CLE_BREVO } from './helpers/services';
 
 let env: any;
 let base: any;
@@ -30,8 +30,7 @@ const seance = (id: string, champs: Record<string, unknown> = {}) => {
 
 beforeEach(() => {
   ({ env, base } = envPortes({
-    ENVIRONNEMENT: 'recette', MAKE_SECRET: 'secret-make-essai',
-    DETOURNEMENT_EMAIL: 'florent@example.org', ORIGINE_SITE: 'https://recette.luminose.fr',
+    ENVIRONNEMENT: 'recette',     DETOURNEMENT_EMAIL: 'florent@example.org', ORIGINE_SITE: 'https://recette.luminose.fr',
   }));
   ficheEssai(base, 'c1', { email: 'emilie.martin@example.org' });
   modeles();
@@ -109,10 +108,10 @@ describe('les messages d’une séance', () => {
 });
 
 describe('les SMS d’une séance (§14.6.3)', () => {
-  const WEBHOOK_SMS = 'https://hook.example.org/essai-sms';
   const sms = () => remis().filter((m) => m.type === 'message.sms');
   beforeEach(() => {
-    Object.assign(env, { MAKE_WEBHOOK_MESSAGE_SMS: WEBHOOK_SMS, DETOURNEMENT_SMS: '+33639980099' });
+    Object.assign(env, { DETOURNEMENT_SMS: '+33639980099' });
+    brancherBrevo(env, base);
     executer(base, "UPDATE clients SET telephone = '06 39 98 00 01' WHERE id = 'c1'");
   });
 
@@ -121,10 +120,14 @@ describe('les SMS d’une séance (§14.6.3)', () => {
     await inscrireMessagesSeance(base, 's1', MAINTENANT);
     await releverLesOrdres(env, MAINTENANT);
     expect(sms()).toEqual([{
-      ordre: expect.any(String), type: 'message.sms',
-      destinataire: { nom: 'Émilie Martin', telephone: '+33639980099' },
+      type: 'message.sms', expediteur: 'Luminose',
+      destinataire: { telephone: '+33639980099' },
       texte: `[Recette] Bonjour Émilie, je vous confirme notre rendez-vous ${quand(LUNDI_9H30)}. Florent, Luminose`,
     }]);
+    // Brevo reçoit le numéro sans « + », en SMS transactionnel, avec la clé en en-tête.
+    const [appel] = services.vers('api.brevo.com/v3/transactionalSMS/send');
+    expect(appel.corps).toMatchObject({ recipient: '33639980099', type: 'transactional', sender: 'Luminose' });
+    expect((appel.init.headers as Record<string, string>)['api-key']).toBe(CLE_BREVO);
     expect(remis().filter((m) => m.type === 'message.email')).toHaveLength(1);
   });
 

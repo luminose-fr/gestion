@@ -21,7 +21,7 @@ const DEBUT = Date.UTC(2027, 5, 5, 8, 0);
 
 beforeEach(() => {
   ({ env, base } = envPortes({
-    ENVIRONNEMENT: 'recette', MAKE_SECRET: 'secret-make-essai',
+    ENVIRONNEMENT: 'recette',
     DETOURNEMENT_EMAIL: 'florent@example.org',
   }));
   ficheEssai(base, 'c1', { email: 'emilie.martin@example.org' });

@@ -28,6 +28,7 @@ const LABELS: Record<string, string> = {
   qonto: 'Qonto (factures)',
   stancer: 'Stancer (paiements en ligne)',
   openrouter_gestion: 'OpenRouter (clé de gestion, pour le solde)',
+  brevo: 'Brevo (SMS et lettre d’information)',
 };
 
 /**
@@ -38,9 +39,10 @@ const LABELS: Record<string, string> = {
  * 02/12/2026 (SPEC §14.6.6) : sa clé secrète, pour les séances et les stages. Le
  * même jour, la clé de GESTION d'OpenRouter : elle n'appelle aucun modèle, elle
  * lit le solde du compte pour Réglages → Quotas, ce que la clé des modèles ne
- * peut pas.
+ * peut pas. Brevo, le 09/12/2026 (§14.6.9) : les SMS et la lettre d'information,
+ * sans passer par Make.
  */
-const SERVICES = ['qonto', 'stancer', 'openrouter_gestion'];
+const SERVICES = ['qonto', 'stancer', 'openrouter_gestion', 'brevo'];
 const CONNUS = [...PROVIDER_IDS, ...SERVICES];
 
 /**

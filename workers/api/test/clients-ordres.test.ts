@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import type { TestD1 } from './helpers/d1';
 import { compter, MAINTENANT, MINUTE, HEURE } from './helpers/clients';
 import { envPortes, executer, ficheEssai, seanceEssai, jetonDe, envoiComplet } from './helpers/portes';
-import { relierGoogle, simulerServices, COMPTE_GOOGLE } from './helpers/services';
+import { relierGoogle, simulerServices, brancherBrevo, COMPTE_GOOGLE, CLE_BREVO } from './helpers/services';
+import { envoyerSms } from '../src/clients/brevo';
+import { inscrireMessagesSeance } from '../src/clients/messages-seances';
 import { questionnaire } from '../src/clients/portes/publique';
 import { releverLesOrdres, composer } from '../src/clients/ordres';
 import { composerMime, enTete } from '../src/clients/gmail';
@@ -253,6 +255,76 @@ describe('remettre : une fois, et l’issue de la réponse', () => {
     for (let i = 0; i < 4; i++) await unOrdre();
     expect(await relever(env, MAINTENANT, 3)).toMatchObject({ examines: 3, remis: 3 });
     expect(await relever(env, MAINTENANT, 3)).toMatchObject({ examines: 1, remis: 1 });
+  });
+});
+
+describe('les SMS, par Brevo (§14.6.9)', () => {
+  const smsDe = () => base.query("SELECT * FROM ordres WHERE sorte = 'message.sms' AND modele_cle = 'seance_confirmation'")[0] as any;
+  const brevo = () => services.vers('api.brevo.com/v3/transactionalSMS/send');
+  beforeEach(async () => {
+    env.DETOURNEMENT_SMS = '+33639980099';
+    ficheEssai(base, 'c-sms', { prenom: 'Zoé', nom: 'Essai', nom_recherche: 'zoe essai', telephone: '06 39 98 00 01' });
+    seanceEssai(base, 's-sms', 'c-sms', MAINTENANT + 4 * 24 * HEURE);
+    await inscrireMessagesSeance(base as unknown as D1Database, 's-sms', MAINTENANT);
+  });
+
+  it('sans clé Brevo : les SMS attendent, rien n’est appelé, les e-mails partent', async () => {
+    await unOrdre();
+    expect(await relever()).toMatchObject({ canaux: { sms: 'brevo_cle_absente' } });
+    expect(brevo()).toEqual([]);
+    expect(smsDe().etat).toBe('prevu');
+    expect(gmail()).toHaveLength(1);
+  });
+
+  it('sans nom d’expéditeur dans la mise en page : en attente aussi', async () => {
+    brancherBrevo(env, base, '');
+    expect(await relever()).toMatchObject({ canaux: { sms: 'sms_expediteur_absent' } });
+    expect(brevo()).toEqual([]);
+  });
+
+  it('hors production sans numéro de détournement : en attente', async () => {
+    brancherBrevo(env, base);
+    env.DETOURNEMENT_SMS = undefined;
+    expect(await relever()).toMatchObject({ canaux: { sms: 'detournement_absent' } });
+    expect(brevo()).toEqual([]);
+  });
+
+  it('recette : le numéro du détournement, le texte préfixé ; l’ordre fait, l’identifiant de Brevo gardé', async () => {
+    brancherBrevo(env, base);
+    await relever();
+    expect(brevo()).toHaveLength(1);
+    expect(brevo()[0].corps).toMatchObject({ sender: 'Luminose', recipient: '33639980099', type: 'transactional', unicodeEnabled: false });
+    expect(brevo()[0].corps.content).toMatch(/^\[Recette\] Bonjour Zoé/);
+    expect(JSON.stringify(brevo()[0].corps)).not.toContain('33639980001');
+    expect(smsDe()).toMatchObject({ etat: 'fait', resultat: expect.stringMatching(/"identifiant_externe":"\d+"/) });
+  });
+
+  it('production : le vrai numéro, sans préfixe', async () => {
+    brancherBrevo(env, base);
+    await relever({ ...env, ENVIRONNEMENT: 'production', DETOURNEMENT_EMAIL: undefined, DETOURNEMENT_SMS: undefined });
+    expect(brevo()[0].corps.recipient).toBe('33639980001');
+    expect(brevo()[0].corps.content).toMatch(/^Bonjour Zoé/);
+  });
+
+  it('un texte hors de l’alphabet GSM part en Unicode, sans perdre ses accents', async () => {
+    await envoyerSms(CLE_BREVO, { expediteur: 'Luminose', telephone: '+33600000000', texte: 'Cœur à cœur' });
+    expect(brevo()[0].corps).toMatchObject({ content: 'Cœur à cœur', unicodeEnabled: true });
+  });
+
+  it('la clé refusée (401) : le canal SMS attend, l’ordre repart intact ; les e-mails, eux, partent', async () => {
+    brancherBrevo(env, base);
+    services = simulerServices({ 'api.brevo.com': 401 });
+    await unOrdre();
+    expect(await relever()).toMatchObject({ canaux: { sms: 'acces_refuse' } });
+    expect(smsDe()).toMatchObject({ etat: 'prevu', tentatives: 0, motif: 'acces_brevo_401' });
+    expect(base.query("SELECT objet_id FROM alertes WHERE sorte = 'canal_en_attente' AND resolue_le IS NULL")).toEqual([{ objet_id: 'sms' }]);
+    expect(gmail()).toHaveLength(1);
+  });
+
+  it('deux passages simultanés : un seul SMS', async () => {
+    brancherBrevo(env, base);
+    await Promise.all([relever(), relever()]);
+    expect(brevo()).toHaveLength(1);
   });
 });
 

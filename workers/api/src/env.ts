@@ -216,6 +216,13 @@ export type Env = {
    * affiche le téléphone de Florent), et rien d'autre ne casse.
    */
   STANCER_CLE?: string;
+  /**
+   * La clé d'API de Brevo (SPEC §14.6.9) : les SMS et la lettre d'information.
+   * Un REPLI : la clé se pose d'abord dans Réglages → Connexions (`brevo`).
+   * FACULTATIVE : sans elle, les SMS attendent et l'inscription à la lettre
+   * répond en panne ; rien d'autre ne change.
+   */
+  BREVO_CLE?: string;
 
   /**
    * La page de paiement d'une séance (SPEC §14.6.6) : celle du lien

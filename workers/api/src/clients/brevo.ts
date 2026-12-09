@@ -1,0 +1,39 @@
+/**
+ * Brevo, appelé par gestion lui-même (SPEC §14.6.9, v3.19) : les SMS, et
+ * l'inscription à la lettre d'information. Rien d'autre ne passe par Brevo —
+ * les e-mails partent par Gmail.
+ *
+ * La clé se pose dans Réglages → Connexions (`brevo`, sens unique) ; la
+ * variable `BREVO_CLE` reste un repli. Ni la clé, ni le numéro, ni le texte ne
+ * sont journalisés : l'issue d'un appel (`remise.ts`) ne porte qu'un motif.
+ */
+import { segmentsSms } from '@luminose/pratique';
+import type { Env } from '../env';
+import { readEnvKey, resolveApiKey } from '../keys';
+import { appeler, type Issue } from './remise';
+
+export const BREVO = 'https://api.brevo.com/v3';
+
+/** La clé Brevo : la base d'abord, l'environnement ensuite. `null` : le canal attend. */
+export const cleBrevo = async (env: Env): Promise<string | null> =>
+  env.DB ? resolveApiKey(env, 'brevo') : readEnvKey(env, 'brevo');
+
+const entetes = (cle: string) => ({ 'api-key': cle, 'content-type': 'application/json', accept: 'application/json' });
+
+/**
+ * Un SMS transactionnel. Le numéro part sans « + » (ce que Brevo attend) ;
+ * un texte hors de l'alphabet GSM part en Unicode — la console en a déjà
+ * compté les segments (`segmentsSms`), Brevo ne doit pas remplacer ses accents.
+ */
+export const envoyerSms = (cle: string, sms: { expediteur: string; telephone: string; texte: string }): Promise<Issue> =>
+  appeler('brevo', `${BREVO}/transactionalSMS/send`, {
+    method: 'POST',
+    headers: entetes(cle),
+    body: JSON.stringify({
+      sender: sms.expediteur,
+      recipient: sms.telephone.replace(/^\+/, ''),
+      content: sms.texte,
+      type: 'transactional',
+      unicodeEnabled: segmentsSms(sms.texte).unicode,
+    }),
+  }, async (r) => String(((await r.json()) as { messageId?: unknown }).messageId ?? ''));

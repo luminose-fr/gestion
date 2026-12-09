@@ -14,7 +14,7 @@ import porte from '../../porte/src/index';
 import { annulerSeance, deplacerSeance } from '../src/clients/decisions';
 import { libererApresMouvement } from '../src/clients/liberation';
 import { releverLesOrdres } from '../src/clients/ordres';
-import { relierGoogle, simulerServices, lireMime } from './helpers/services';
+import { relierGoogle, simulerServices, lireMime, brancherBrevo } from './helpers/services';
 import { isoDeParis } from '@luminose/pratique';
 
 const SITE = 'https://recette.luminose.fr';
@@ -30,6 +30,7 @@ let depuis = 0;
 /** Ce qui est parti : les e-mails relus de Gmail (sous « /email »), et les crochets encore tenus par Make. */
 const remis = (): { url: string; corps: any }[] => services.appels.slice(depuis).flatMap((a) =>
   a.url.includes('gmail.googleapis.com') ? [{ url: '/email', corps: lireMime(a.corps.raw) }]
+    : a.url.includes('api.brevo.com/v3/transactionalSMS') ? [{ url: '/sms', corps: { texte: a.corps.content } }]
     : a.url.startsWith('https://hook.example.org') ? [{ url: a.url, corps: a.corps }] : []);
 
 const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, passThroughOnException: () => {} }) as unknown as ExecutionContext;
@@ -66,7 +67,6 @@ const partir = async () => { await releverLesOrdres(env, Date.now(), 50); };
 beforeEach(() => {
   ({ env, base } = envPortes({
     ENVIRONNEMENT: 'recette', PAGE_CRENEAU: PAGE, PAGE_PAIEMENT: 'https://recette.luminose.fr/paiement/',
-    MAKE_WEBHOOK_MESSAGE_SMS: 'https://hook.example.org/sms',
     MAKE_WEBHOOK_NOTIFICATION_FLORENT: 'https://hook.example.org/florent', MAKE_SECRET: 'secret-make-essai',
     DETOURNEMENT_EMAIL: 'florent@example.org', DETOURNEMENT_SMS: '+33600000000', ORIGINE_CONSOLE: 'https://gestion-recette.luminose.fr',
   }));
@@ -84,6 +84,7 @@ beforeEach(() => {
   seance('d', 'cd', LUNDI_9H30 + 5 * JOUR, { duree_min: 60, occupe_jusqua: LUNDI_9H30 + 5 * JOUR + 75 * MINUTE });
   attentes = [];
   relierGoogle(env);
+  brancherBrevo(env, base);
   services = simulerServices();
   depuis = 0;
   vi.spyOn(console, 'error').mockImplementation(() => {});

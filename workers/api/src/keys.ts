@@ -60,6 +60,7 @@ const ENV_VARS: Record<string, keyof Env> = {
   anthropic: 'ANTHROPIC_API_KEY',
   qonto: 'QONTO_CLE',
   stancer: 'STANCER_CLE',
+  brevo: 'BREVO_CLE',
 };
 
 const clean = (value: unknown): string | null => {
