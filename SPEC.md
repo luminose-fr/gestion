@@ -3701,7 +3701,7 @@ fréquence et le champ piège en tiennent lieu. **Gestion n'en garde rien** : un
 la lettre n'est pas une personne accompagnée ; ni fiche, ni commande, ni ordre — la base des
 clients n'est lue que pour l'interrupteur et le réglage de la liste. L'adresse part tout de suite
 à Brevo (`POST /v3/contacts`, la clé Brevo de Réglages → Connexions), dans la liste du réglage
-`newsletter_liste_brevo` — « Actualités de Luminose » en production, « Testeurs » en recette,
+`newsletter_liste_brevo` (migration 0020 ; Réglages → Pratique → Réception du site) — « Actualités de Luminose » en production, « Testeurs » en recette,
 chaque environnement ayant sa base —, avec les attributs `ABONNE_VIA_SITE_WEB` et `OPT_IN` à vrai,
 comme le faisait le scénario. **Une adresse déjà inscrite n'est pas une erreur** (`updateEnabled`).
 Sans clé ou sans liste, la route répond la panne (la page dit de réessayer et donne le
@@ -4357,7 +4357,7 @@ sans clé. La règle des 160 caractères et des accents reste celle de la consol
 - **Les notifications web.** La console s'installe (manifeste, service worker minimal : il ne
   met rien en cache, il reçoit les notifications et ouvre la console au toucher). Réglages ›
   Alertes : « Recevoir les alertes sur cet appareil » demande l'accord du navigateur, enregistre
-  l'abonnement (table `appareils`, migration 0020 : l'adresse du service de notifications et les
+  l'abonnement (table `appareils`, migration 0021 : l'adresse du service de notifications et les
   deux clés de l'abonnement, un nom lisible, rien d'autre) et envoie une notification d'essai ;
   « Ne plus recevoir sur cet appareil » le retire. Sur iPhone, cela ne marche que depuis la
   console ouverte depuis l'écran d'accueil : l'écran le dit quand il le détecte. Le Worker signe
@@ -4383,7 +4383,7 @@ sans clé. La règle des 160 caractères et des accents reste celle de la consol
   https://datamanager.googleapis.com/v1/events:ingest`) : Google ferme `UploadClickConversions`
   de l'API Google Ads aux nouveaux venus depuis le 15/06/2026, et désigne Data Manager comme le
   chemin des imports. Un évènement : le clic (`gclid`, `gbraid` ou `wbraid`), l'instant de la
-  réservation, **la valeur du réglage `conversion_valeur_centimes` (13 000, soit 130 €)**, l'euro,
+  réservation, **la valeur du réglage `conversion_valeur_centimes` (13 000, soit 130 € ; migration 0022)**, l'euro,
   et **l'identifiant de la séance comme numéro de commande** (`transactionId`). Destination :
   l'action de conversion `GOOGLE_ADS_CONVERSION_ACTION` du compte `GOOGLE_ADS_CUSTOMER_ID`.
   Consentement accordé : le clic n'est rangé qu'avec l'accord de la personne.
@@ -4407,7 +4407,7 @@ le site~~. Les fichiers `_evenements/<identifiant>.html` du site étaient écrit
 Make depuis Notion. La console les écrit désormais elle-même, dans le dépôt du site, au même
 format, par l'API de GitHub (`github.ts`) : quand un stage publié change, et quand ses places
 changent. Le passage planifié compare le fichier qu'il composerait à l'empreinte du dernier
-fichier écrit (`evenements.site_empreinte`, migration 0021) et n'écrit que ce qui a changé, deux
+fichier écrit (`evenements.site_empreinte`, migration 0023) et n'écrit que ce qui a changé, deux
 stages par passage. La branche est la variable `SITE_BRANCHE` du Worker, le dépôt `SITE_DEPOT`
 (`luminose-fr/luminose.fr` par défaut), le jeton `GITHUB_TOKEN` (qui doit alors pouvoir écrire
 dans ce dépôt). **Sans branche, rien n'est écrit**, et Stages le dit. **Hors production, rien
@@ -4416,7 +4416,7 @@ n'est écrit** non plus. Un refus de GitHub ouvre `site_echec` sur le stage.
 **L'Oracle** (`clients/oracle.ts`). Il se payait par un lien Stripe, et le scénario 8607000 créait
 une facture brouillon dans Qonto et envoyait des e-mails. Désormais : une page de commande sur le
 site (coordonnées, adresse de livraison, récapitulatif, paiement Stancer, fin de parcours), une
-table `commandes_oracle` (migration 0022), le paiement par le module Stancer existant, la facture
+table `commandes_oracle` (migration 0024), le paiement par le module Stancer existant, la facture
 brouillon par le module Qonto existant, un e-mail de confirmation à la personne (message
 `oracle_confirmation`, Réglages › Messages), une alerte à Florent (évènement `commande`), et un
 écran : les commandes, et « Marquer expédiée ». Le prix (35 € TTC, port de 8 € compris) ne

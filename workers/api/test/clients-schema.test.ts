@@ -173,6 +173,8 @@ describe('les données de départ', () => {
       // Une inscription vaut sans paiement (0016_inscriptions_sans_paiement.sql).
       relance_inscription_h: 72, relance_avant_stage_h: 168, a_contacter_inscription_h: 168, a_contacter_avant_stage_h: 120,
       retenues_site_max_evenement: 8,
+      // La liste Brevo de la lettre (0020) : 0, pas encore réglée.
+      newsletter_liste_brevo: 0,
       // Le créneau libéré (0017_creneaux_liberes.sql).
       alerte_avance: 3,
     });

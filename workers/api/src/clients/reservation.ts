@@ -27,6 +27,8 @@ export const REGLAGES_CONNUS = [
   // des inscriptions non payées venues du site sur un même stage.
   'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
   'retenues_site_max_evenement',
+  // La lettre d'information, inscrite dans Brevo par gestion (§14.6.9) : le numéro de la liste.
+  'newsletter_liste_brevo',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

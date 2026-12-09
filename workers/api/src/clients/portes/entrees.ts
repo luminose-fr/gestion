@@ -35,7 +35,7 @@ export type CodePanne = 'porte.panne' | 'porte.non_reliee' | 'porte.non_configur
 const codeDe = (erreur: unknown): CodePanne => {
   const message = erreur instanceof Error ? erreur.message : '';
   if (message === 'incident: base_non_reliee') return 'porte.non_reliee';
-  if (message === 'incident: portes_secret_absent') return 'porte.non_configuree';
+  if (message === 'incident: portes_secret_absent' || message === 'incident: newsletter_en_attente') return 'porte.non_configuree';
   return 'porte.panne';
 };
 
@@ -90,7 +90,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
     }
   }
 
-  /** L'adresse part chez Make dans la réponse ; gestion n'en garde rien (newsletter.ts). */
+  /** L'adresse part chez Brevo dans la réponse ; gestion n'en garde rien (newsletter.ts). */
   async newsletter(envoi: unknown): Promise<Reponse> {
     try {
       return await inscrireNewsletter(this.env, envoi);

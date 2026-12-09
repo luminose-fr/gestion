@@ -1,7 +1,7 @@
 /**
  * S'inscrire à la lettre d'information depuis le site, à travers la porte
  * (SPEC §14.5, §14.12 point 2) : la porte de workers/porte, et l'entrée nommée
- * de gestion à la place de la liaison de service. Make est simulé ; identités
+ * de gestion à la place de la liaison de service. Brevo est simulé ; identités
  * fictives seulement.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -11,14 +11,15 @@ import { PortePublique, PorteService } from '../src/index';
 import porte from '../../porte/src/index';
 
 const SITE = 'https://recette.luminose.fr';
-const WEBHOOK = 'https://hook.eu1.make.com/repere-webhook-newsletter';
+const CLE = 'repere-cle-brevo-0123';
+const CONTACTS = 'https://api.brevo.com/v3/contacts';
 const ADRESSE = 'camille.durand@example.org';
 const DETOURNEMENT = 'florent@example.org';
 
 let env: any;
 let base: TestD1;
 let appels: { url: string; entetes: Record<string, string>; corps: any }[];
-let reponseMake: () => Response | Promise<Response>;
+let reponseBrevo: () => Response | Promise<Response>;
 let journal: string[];
 
 const ctx = () => ({ waitUntil: () => {}, passThroughOnException: () => {} }) as unknown as ExecutionContext;
@@ -36,18 +37,20 @@ const inscrire = async (envoi: unknown, extra: Record<string, unknown> = {}) => 
   return { statut: r.status, corps: r.status === 200 ? await r.json() as any : await r.text(), origine: r.headers.get('Access-Control-Allow-Origin') };
 };
 
+const liste = (n: number) => executer(base, `UPDATE reglages SET valeur = ${n} WHERE cle = 'newsletter_liste_brevo'`);
 const ouvrir = (valeur = 1) => executer(base, `INSERT OR REPLACE INTO reglages (cle, valeur, created_at, updated_at) VALUES ('porte_publique_ouverte', ${valeur}, 0, 0)`);
 
 beforeEach(() => {
   ({ env, base } = envPortes({
-    ENVIRONNEMENT: 'recette', MAKE_SECRET: 'repere-secret-make', MAKE_WEBHOOK_CONTACT_BREVO: WEBHOOK, DETOURNEMENT_EMAIL: DETOURNEMENT,
+    ENVIRONNEMENT: 'recette', BREVO_CLE: CLE, DETOURNEMENT_EMAIL: DETOURNEMENT,
   }));
   ouvrir();
+  liste(2);
   appels = [];
-  reponseMake = () => new Response('Accepted', { status: 200 });
+  reponseBrevo = () => Response.json({ id: 42 }, { status: 201 });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     appels.push({ url, entetes: init.headers as Record<string, string>, corps: JSON.parse(String(init.body)) });
-    return reponseMake();
+    return reponseBrevo();
   });
   journal = [];
   for (const niveau of ['log', 'info', 'warn', 'error', 'debug'] as const) {
@@ -57,19 +60,28 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
-  it('l’adresse part chez Make, détournée hors production, avec le secret ; la page reçoit { ok: true }', async () => {
+  it('l’adresse part chez Brevo, dans la liste réglée, détournée hors production ; la page reçoit { ok: true }', async () => {
     const r = await inscrire({ email: ADRESSE, site_web: '' });
     expect(r).toEqual({ statut: 200, corps: { ok: true }, origine: SITE });
     expect(appels).toHaveLength(1);
-    expect(appels[0].url).toBe(WEBHOOK);
-    expect(appels[0].entetes['x-make-apikey']).toBe('repere-secret-make');
-    expect(appels[0].corps).toEqual({ type: 'contact.brevo', email: DETOURNEMENT, recette: true });
+    expect(appels[0].url).toBe(CONTACTS);
+    expect(appels[0].entetes['api-key']).toBe(CLE);
+    // Les attributs du scénario Make d'avant, et une adresse déjà connue mise à jour plutôt que refusée.
+    expect(appels[0].corps).toEqual({
+      email: DETOURNEMENT, listIds: [2], updateEnabled: true, attributes: { ABONNE_VIA_SITE_WEB: true, OPT_IN: true },
+    });
   });
 
-  it('en production, l’adresse reçue, telle quelle', async () => {
+  it('en production, l’adresse reçue, telle quelle, dans la liste de la production', async () => {
     env.ENVIRONNEMENT = 'production';
+    liste(5);
     expect((await inscrire({ email: ADRESSE })).corps).toEqual({ ok: true });
-    expect(appels[0].corps).toEqual({ type: 'contact.brevo', email: ADRESSE, recette: false });
+    expect(appels[0].corps).toMatchObject({ email: ADRESSE, listIds: [5] });
+  });
+
+  it('une adresse déjà inscrite (Brevo répond 204) : ce n’est pas une erreur', async () => {
+    reponseBrevo = () => new Response(null, { status: 204 });
+    expect((await inscrire({ email: ADRESSE })).corps).toEqual({ ok: true });
   });
 
   it('gestion n’en garde rien : aucune ligne écrite dans la base des clients', async () => {
@@ -80,7 +92,7 @@ describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
     expect(compte()).toBe(avant);
   });
 
-  it('le champ piège rempli : invalide, sans champ nommé, et Make n’est pas appelé', async () => {
+  it('le champ piège rempli : invalide, sans champ nommé, et Brevo n’est pas appelé', async () => {
     expect((await inscrire({ email: ADRESSE, site_web: 'https://example.org' })).corps).toEqual({ ok: false, motif: 'invalide', champs: [] });
     expect(appels).toHaveLength(0);
   });
@@ -104,31 +116,32 @@ describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
   });
 
   it.each([
-    ['sans webhook', { MAKE_WEBHOOK_CONTACT_BREVO: undefined }],
-    ['sans secret', { MAKE_SECRET: undefined }],
-    ['hors production sans détournement', { DETOURNEMENT_EMAIL: undefined }],
-    ['hors production avec un détournement multiple', { DETOURNEMENT_EMAIL: 'a@example.org, b@example.org' }],
-  ])('%s : ferme, et rien ne part', async (_, manque) => {
-    Object.assign(env, manque);
-    expect((await inscrire({ email: ADRESSE })).corps).toEqual({ ok: false, motif: 'ferme' });
+    ['sans clé Brevo', () => { env.BREVO_CLE = undefined; }],
+    ['sans liste réglée', () => liste(0)],
+    ['hors production sans détournement', () => { env.DETOURNEMENT_EMAIL = undefined; }],
+    ['hors production avec un détournement multiple', () => { env.DETOURNEMENT_EMAIL = 'a@example.org, b@example.org'; }],
+  ])('%s : en attente — la panne (503), et rien ne part', async (_, retirer) => {
+    retirer();
+    expect((await inscrire({ email: ADRESSE })).statut).toBe(503);
     expect(appels).toHaveLength(0);
   });
 
   it.each([
-    ['Make refuse', () => new Response('', { status: 500 })],
-    ['Make injoignable', () => { throw new TypeError('réseau'); }],
-  ])('%s : une panne (503), et le journal ne dit qu’un code — ni l’adresse, ni le webhook, ni le secret', async (_, make) => {
-    reponseMake = make;
+    ['Brevo refuse', () => new Response('{"code":"invalid_parameter"}', { status: 400 })],
+    ['Brevo en panne', () => new Response('', { status: 500 })],
+    ['Brevo injoignable', () => { throw new TypeError('réseau'); }],
+  ])('%s : une panne (503), et le journal ne dit qu’un code — ni l’adresse, ni la clé', async (_, brevo) => {
+    reponseBrevo = brevo;
     const r = await inscrire({ email: ADRESSE });
     expect(r.statut).toBe(503);
     expect(r.corps).toBe('');
     expect(journal.length).toBeGreaterThan(0);
     for (const ligne of journal) {
-      for (const repere of [ADRESSE, DETOURNEMENT, WEBHOOK, 'repere-secret-make']) expect(ligne).not.toContain(repere);
+      for (const repere of [ADRESSE, DETOURNEMENT, CLE]) expect(ligne).not.toContain(repere);
     }
   });
 
-  it('la base des clients absente : une panne, et Make n’est pas appelé', async () => {
+  it('la base des clients absente : une panne, et Brevo n’est pas appelé', async () => {
     delete env.CLIENTS;
     expect((await inscrire({ email: ADRESSE })).statut).toBe(503);
     expect(appels).toHaveLength(0);
