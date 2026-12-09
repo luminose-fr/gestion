@@ -18,6 +18,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as Clients from '../../services/clientsService';
 import type { LigneFiche } from '../../types-clients';
 import { Etiquette, Secondaire } from './index';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -112,10 +113,10 @@ export const Recherche: React.FC<{
         <div className="flex max-h-[75vh] flex-col font-charte text-courant">
           <div className="flex items-center gap-3 border-b border-bord px-4">
             <label id={titre} htmlFor="recherche-champ" className="sr-only">Rechercher</label>
-            <input ref={champ} id="recherche-champ" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={touche}
+            <input {...SANS_SUGGESTION} ref={champ} id="recherche-champ" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={touche}
               role="combobox" aria-expanded={tous.length > 0} aria-controls="recherche-liste" aria-activedescendant={tous[actif] ? `recherche-${tous[actif].cle}` : undefined}
               placeholder={personnes ? 'Un écran, une action, une personne, un contenu' : 'Un écran, une action, un contenu'}
-              autoComplete="off" className="h-14 min-w-0 flex-1 bg-transparent text-champ-tel outline-none placeholder:text-second" />
+              className="h-14 min-w-0 flex-1 bg-transparent text-champ-tel outline-none placeholder:text-second" />
             <kbd className="rounded-controle border border-bord px-1.5 text-etiquette text-second">esc</kbd>
           </div>
           <div id="recherche-liste" role="listbox" aria-label="Résultats" className="flex-1 overflow-y-auto py-2">

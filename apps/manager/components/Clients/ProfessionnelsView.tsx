@@ -17,6 +17,7 @@ import * as Clients from '../../services/clientsService';
 import type { Professionnel } from '../../types-clients';
 import { compter, FenetreProfessionnel } from './FenetreProfessionnel';
 import { EtatLecture, messageDe, useLecture } from './commun';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const PAR_PAGE = 50;
@@ -134,7 +135,7 @@ export const ProfessionnelsView: React.FC = () => {
         actions={<Bouton onClick={() => setFenetre({})}>Nouveau professionnel</Bouton>} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <input type="search" value={texte} onChange={(e) => { setTexte(e.target.value); setVus(PAR_PAGE); }} aria-label="Filtrer les professionnels" placeholder="Nom, ville, téléphone"
+        <input {...SANS_SUGGESTION} type="search" value={texte} onChange={(e) => { setTexte(e.target.value); setVus(PAR_PAGE); }} aria-label="Filtrer les professionnels" placeholder="Nom, ville, téléphone"
           className={cx('h-11 w-full rounded-controle border border-champ-bord bg-champ-fond px-3 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque focus:bg-surface sm:w-56 md:h-10 md:text-courant', FOCUS)} />
         {(filtres.categorie ?? []).map((c) => <React.Fragment key={c}>{filtreActif(`Catégorie : ${c}`, () => poser({ categorie: (filtres.categorie ?? []).filter((x) => x !== c) }))}</React.Fragment>)}
         <Menu ouvert={menu === 'categorie'} onFermer={() => setMenu(null)} largeur={280} alignement="gauche"

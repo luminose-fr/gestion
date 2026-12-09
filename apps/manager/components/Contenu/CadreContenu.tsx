@@ -4,6 +4,7 @@ import { NOMS_DES_ETAPES, type Etape, type EtapeDuSelecteur } from '@luminose/ed
 import { BarreProgression, CLASSES_SURTITRE, CLASSES_TITRE_ECRAN, Etiquette, TitreEcran, type EtatSegment } from '../ui';
 import { EnCours } from '../Feedback';
 import { useMenuNavigation } from '../hooks/useMenuNavigation';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 /**
  * Le cadre d'un contenu ouvert (SPEC §13.9) : le même à toutes les étapes et
@@ -165,7 +166,7 @@ export const CadreContenu: React.FC<CadreContenuProps> = ({
             </button>
             <div className="flex-1 min-w-0 space-y-1">
                 {onTitre ? (
-                    <input
+                    <input {...SANS_SUGGESTION}
                         value={titre}
                         onChange={(e) => onTitre(e.target.value)}
                         aria-label="Titre du contenu"

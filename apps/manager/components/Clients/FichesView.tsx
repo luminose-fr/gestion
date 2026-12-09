@@ -28,6 +28,7 @@ import { heureListe, jourCourt } from '../../lib/format';
 import { aller, EtatLecture, lectureEchouee, type Lecture } from './commun';
 import { PoserRendezVous } from './PoserRendezVous';
 import type { FicheChoisie } from './ChoixFiche';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const ATTENTE_FRAPPE_MS = 250;
@@ -119,7 +120,7 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="pointer-events-none absolute left-3.5 top-[15px] text-second">
           <path d="M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3" />
         </svg>
-        <input ref={champ} id="chercher-fiche" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+        <input {...SANS_SUGGESTION} ref={champ} id="chercher-fiche" type="search" value={q} onChange={(e) => setQ(e.target.value)}
           aria-label="Chercher une fiche" placeholder={`Nom, e-mail ou téléphone, parmi les ${recents.fiches} fiches`}
           className={cx('h-12 w-full rounded-controle border border-champ-bord bg-surface pl-[42px] pr-12 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque', FOCUS)} />
         <span aria-hidden="true" className="absolute right-3.5 top-3.5 hidden rounded border border-bord px-1.5 text-secondaire text-second md:inline">/</span>
@@ -299,7 +300,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtrer les fiches" placeholder="Nom, e-mail, téléphone"
+        <input {...SANS_SUGGESTION} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtrer les fiches" placeholder="Nom, e-mail, téléphone"
           className={cx('h-11 w-full rounded-controle border border-champ-bord bg-champ-fond px-3 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque focus:bg-surface sm:w-64 md:h-10 md:text-courant', FOCUS)} />
         <FiltreMenu nom="Statut" valeur={filtres.statut} libelleValeur={filtres.statut && STATUTS[filtres.statut]}
           options={(Object.keys(STATUTS) as StatutFiche[]).map((s) => ({ id: s, libelle: STATUTS[s] }))}

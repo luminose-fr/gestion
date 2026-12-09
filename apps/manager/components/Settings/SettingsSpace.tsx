@@ -37,6 +37,7 @@ import { SettingsSection, grouperParAdaptateur, SETTINGS_SECTIONS, settingsSecti
 const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !== 'Rédaction IA' && s.id !== 'messages').map((s) => s.id);
 import { propositionsAVoir } from '../../services/catalogueModeles';
 import { Bouton, Carte, CLASSES_CHAMP, ControleSegmente, ecran, Etiquette, CLASSES_SURTITRE } from '../ui';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 interface SettingsSpaceProps {
     section: SettingsSection;
@@ -1201,7 +1202,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                 ))}
                             </select>
                             <div className="flex items-stretch gap-1.5">
-                                <input
+                                <input {...SANS_SUGGESTION}
                                     type="text"
                                     value={testApiCode}
                                     onChange={e => {
@@ -1393,7 +1394,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                             <div className="flex flex-col sm:flex-row gap-2 mb-3">
                                 <div className="relative flex-1 min-w-0">
                                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-second" />
-                                    <input
+                                    <input {...SANS_SUGGESTION}
                                         type="text"
                                         value={recherche}
                                         onChange={e => setRecherche(e.target.value)}
@@ -1585,7 +1586,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <Etiquette as="label" className="mb-1">Nom commercial</Etiquette>
-                                    <input
+                                    <input {...SANS_SUGGESTION}
                                         type="text"
                                         value={editModel.name || ''}
                                         onChange={e => setEditModel({ ...editModel, name: e.target.value })}
@@ -1596,7 +1597,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
                                 <div>
                                     <Etiquette as="label" className="mb-1">Code API</Etiquette>
-                                    <input
+                                    <input {...SANS_SUGGESTION}
                                         type="text"
                                         value={editModel.apiCode || ''}
                                         onChange={e => setEditModel({ ...editModel, apiCode: e.target.value })}
@@ -1648,7 +1649,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
                                 <div>
                                     <Etiquette as="label" className="mb-1">Fabricant</Etiquette>
-                                    <input
+                                    <input {...SANS_SUGGESTION}
                                         type="text"
                                         value={editModel.vendor || ''}
                                         onChange={e => setEditModel({ ...editModel, vendor: e.target.value })}
@@ -1694,7 +1695,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
                             <div>
                                 <Etiquette as="label" className="mb-1">Forces &amp; cas d'usage</Etiquette>
-                                <textarea
+                                <textarea {...SANS_SUGGESTION}
                                     value={editModel.strengths || ''}
                                     onChange={e => setEditModel({ ...editModel, strengths: e.target.value })}
                                     /* Assez haut pour le profil rempli depuis le catalogue : mesures,
@@ -1874,9 +1875,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                                     className="flex items-center gap-2 md:w-[440px]"
                                                     onSubmit={e => { e.preventDefault(); void handleSaveKey(p.id); }}
                                                 >
-                                                    <input
+                                                    <input {...SANS_SUGGESTION}
                                                         type="password"
-                                                        autoComplete="off"
                                                         spellCheck={false}
                                                         autoFocus={!!enEdition[p.id]}
                                                         aria-label={`Clé de ${p.label}`}

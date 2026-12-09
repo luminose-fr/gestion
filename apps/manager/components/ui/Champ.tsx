@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import { Etiquette } from './Etiquette';
+import { suggestions } from '../../lib/sansSuggestion';
 
 /**
  * Les classes du contrôle, exportées pour les cas que le composant ne couvre
@@ -60,17 +61,21 @@ export const Champ = React.forwardRef<HTMLInputElement | HTMLTextAreaElement, Ch
       multiligne,
       id,
       taille = 'normal',
+      autoComplete,
       ...attrs
     } = props as ChampCommun & {
       className?: string;
       multiligne?: boolean;
       id?: string;
+      autoComplete?: string;
     } & Record<string, unknown>;
 
     const classes = [CLASSES_CHAMP, taille === 'grand' && !multiligne ? 'h-11' : '', className].filter(Boolean).join(' ');
 
+    // Aucune suggestion du navigateur sans `autoComplete` explicite : voir lib/sansSuggestion.ts.
     const controle = multiligne ? (
       <textarea
+        {...suggestions(autoComplete)}
         ref={ref as React.Ref<HTMLTextAreaElement>}
         id={id}
         className={classes}
@@ -78,6 +83,7 @@ export const Champ = React.forwardRef<HTMLInputElement | HTMLTextAreaElement, Ch
       />
     ) : (
       <input
+        {...suggestions(autoComplete)}
         ref={ref as React.Ref<HTMLInputElement>}
         id={id}
         className={classes}

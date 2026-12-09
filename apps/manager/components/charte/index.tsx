@@ -12,6 +12,7 @@
  * animations (la variable `--duree` passe à 0).
  */
 import React, { useEffect, useId, useRef } from 'react';
+import { suggestions } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -151,14 +152,15 @@ const CLASSES_CONTROLE = cx(
 export type ChampCharteProps = BaseChamp & React.InputHTMLAttributes<HTMLInputElement>;
 
 /** Un champ et son étiquette ; l'aide et l'erreur sont reliées au champ pour les lecteurs d'écran. */
-export const Champ = React.forwardRef<HTMLInputElement, ChampCharteProps>(({ label, aide, erreur, masquerLabel, id, className, ...reste }, ref) => {
+// Aucune suggestion du navigateur par défaut, sauf `autoComplete` explicite : voir lib/sansSuggestion.ts.
+export const Champ = React.forwardRef<HTMLInputElement, ChampCharteProps>(({ label, aide, erreur, masquerLabel, id, className, autoComplete, ...reste }, ref) => {
   const auto = useId();
   const ident = id ?? auto;
   const decrit = [aide ? `${ident}-aide` : null, erreur ? `${ident}-erreur` : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className={className}>
       <label htmlFor={ident} className={cx('mb-1 block font-charte text-secondaire font-medium text-second', masquerLabel && 'sr-only')}>{label}</label>
-      <input ref={ref} id={ident} aria-invalid={erreur ? true : undefined} aria-describedby={decrit} className={cx(CLASSES_CONTROLE, 'h-11 md:h-10')} {...reste} />
+      <input ref={ref} id={ident} aria-invalid={erreur ? true : undefined} aria-describedby={decrit} className={cx(CLASSES_CONTROLE, 'h-11 md:h-10')} {...suggestions(autoComplete)} {...reste} />
       {aide && <p id={`${ident}-aide`} className="mt-1 font-charte text-secondaire text-second">{aide}</p>}
       {erreur && <p id={`${ident}-erreur`} className="mt-1 font-charte text-secondaire text-sens-erreur">{erreur}</p>}
     </div>
@@ -168,13 +170,13 @@ Champ.displayName = 'Champ';
 
 /** La zone de texte : même bord, même focus ; 16 px partout, comme l'éditeur de notes. */
 export const ZoneTexte = React.forwardRef<HTMLTextAreaElement, BaseChamp & React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ label, aide, masquerLabel, id, className, ...reste }, ref) => {
+  ({ label, aide, masquerLabel, id, className, autoComplete, ...reste }, ref) => {
     const auto = useId();
     const ident = id ?? auto;
     return (
       <div className={className}>
         <label htmlFor={ident} className={cx('mb-1 block font-charte text-secondaire font-medium text-second', masquerLabel && 'sr-only')}>{label}</label>
-        <textarea ref={ref} id={ident} className={cx(CLASSES_CONTROLE, 'py-2 text-champ-tel md:text-champ-tel min-h-24')} {...reste} />
+        <textarea ref={ref} id={ident} className={cx(CLASSES_CONTROLE, 'py-2 text-champ-tel md:text-champ-tel min-h-24')} {...suggestions(autoComplete)} {...reste} />
         {aide && <p className="mt-1 font-charte text-secondaire text-second">{aide}</p>}
       </div>
     );

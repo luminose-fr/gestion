@@ -15,6 +15,7 @@
  */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FOCUS } from './index';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -104,7 +105,7 @@ export const ChampTags: React.FC<{
     <div ref={boite} className="relative">
       <div className={cx(MULTI, multiEtat(ouvert))} onClick={() => { champ.current?.focus(); setOuvert(true); }}>
         {valeurs.map((v) => <Tag key={v} onRetirer={() => onChange(valeurs.filter((x) => x !== v))} libelleRetirer={`Retirer ${v}`}>{v}</Tag>)}
-        <input ref={champ} id={id} type="text" value={saisie} placeholder={valeurs.length && !multiple ? '' : placeholder}
+        <input {...SANS_SUGGESTION} ref={champ} id={id} type="text" value={saisie} placeholder={valeurs.length && !multiple ? '' : placeholder}
           role="combobox" aria-label={libelle} aria-expanded={ouvert} aria-controls={liste} aria-autocomplete="list"
           aria-activedescendant={ouvert && lignes[actif] ? `${liste}-${actif}` : undefined}
           onFocus={() => setOuvert(true)} onKeyDown={touche}
@@ -194,7 +195,7 @@ export const ChercheEntite: React.FC<{
       <div className={cx(MULTI, multiEtat(montre))} onClick={() => champ.current?.focus()}>
         <Loupe />
         {valeur && <Tag onRetirer={() => onChange(null)} libelleRetirer={`Retirer ${valeur.libelle}`}>{valeur.libelle}</Tag>}
-        <input ref={champ} id={id} type="text" value={saisie} placeholder={valeur ? '' : placeholder}
+        <input {...SANS_SUGGESTION} ref={champ} id={id} type="text" value={saisie} placeholder={valeur ? '' : placeholder}
           role="combobox" aria-label={libelle} aria-expanded={montre} aria-controls={liste} aria-autocomplete="list"
           aria-activedescendant={montre && nbLignes ? `${liste}-${actif}` : undefined}
           onFocus={() => setOuvert(true)} onKeyDown={touche}

@@ -21,6 +21,7 @@ import { Carte, Etiquette, FOCUS, Pastille, Secondaire, CLASSES_TITRE_ZONE } fro
 import { BLOCS } from './sections';
 import { ListeSecondNiveau } from '../charte/cadre';
 import { ecran } from '../ui';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 /**
  * Le fichier, ouvert dans l'éditeur web de GitHub.
@@ -303,7 +304,7 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
                   `statut`, et « Le Seuil repasse actif » est précisément le
                   genre de correction qu'on vient faire.
                 */}
-                <textarea
+                <textarea {...SANS_SUGGESTION}
                   value={edition.contenu}
                   onChange={(e) => setEdition({ ...edition, contenu: e.target.value })}
                   spellCheck={false}

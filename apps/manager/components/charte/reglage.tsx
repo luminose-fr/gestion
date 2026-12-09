@@ -10,6 +10,7 @@
  */
 import React from 'react';
 import { Bouton, FOCUS } from './index';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -59,7 +60,7 @@ export const Compteur: React.FC<{
   return (
     <span className={cx('inline-flex items-stretch overflow-hidden align-middle', CADRE, 'focus-within:border-marque', modifie && MODIFIE)}>
       <button type="button" className={bouton} aria-label={`${libelle} : un de moins`} disabled={valeur <= min} onClick={() => onChange(borne(valeur - pas))}>−</button>
-      <input id={id} aria-label={libelle} inputMode="numeric" value={String(valeur)}
+      <input {...SANS_SUGGESTION} id={id} aria-label={libelle} inputMode="numeric" value={String(valeur)}
         onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); if (Number.isFinite(n)) onChange(borne(n)); }}
         className="w-14 border-0 bg-transparent text-center font-semibold tabular-nums outline-none" />
       <button type="button" className={bouton} aria-label={`${libelle} : un de plus`} disabled={valeur >= max} onClick={() => onChange(borne(valeur + pas))}>+</button>
@@ -71,7 +72,7 @@ export const Compteur: React.FC<{
 export const ChampSuffixe: React.FC<React.InputHTMLAttributes<HTMLInputElement> & { suffixe: string; modifie?: boolean }> =
   ({ suffixe, modifie, className, ...reste }) => (
     <span className={cx('inline-flex items-center pr-3 text-second', CADRE, 'focus-within:border-marque focus-within:bg-surface', modifie && MODIFIE, className)}>
-      <input {...reste} className="h-full w-20 border-0 bg-transparent pl-3 pr-1 text-right text-texte outline-none" />{suffixe}
+      <input {...SANS_SUGGESTION} {...reste} className="h-full w-20 border-0 bg-transparent pl-3 pr-1 text-right text-texte outline-none" />{suffixe}
     </span>
   );
 

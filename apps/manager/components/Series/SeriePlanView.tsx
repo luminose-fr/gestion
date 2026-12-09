@@ -13,6 +13,7 @@ import { ConfirmSuppressionSerie } from './ConfirmSuppressionSerie';
 import { EnCours } from '../Feedback';
 import { BarreProgression, Bouton, CLASSES_CHAMP, Champ, Etiquette, CLASSES_SURTITRE, CLASSES_TITRE } from '../ui';
 import { EnteteMatiere } from '../Contenu/Matiere';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 interface SeriePlanViewProps {
     serie: Serie;
@@ -250,7 +251,7 @@ export const SeriePlanView: React.FC<SeriePlanViewProps> = ({
                     </div>
                 </div>
 
-                <input
+                <input {...SANS_SUGGESTION}
                     type="text"
                     value={titre}
                     onChange={e => setTitre(e.target.value)}
@@ -402,7 +403,7 @@ export const SeriePlanView: React.FC<SeriePlanViewProps> = ({
                                 {rows.map((row, index) => (
                                     <tr key={index} className="align-top">
                                         <td className="px-3 py-2">
-                                            <input
+                                            <input {...SANS_SUGGESTION}
                                                 type="text"
                                                 value={row.titre}
                                                 onChange={e => patchRow(index, { titre: e.target.value })}
@@ -411,7 +412,7 @@ export const SeriePlanView: React.FC<SeriePlanViewProps> = ({
                                             />
                                         </td>
                                         <td className="px-3 py-2">
-                                            <textarea
+                                            <textarea {...SANS_SUGGESTION}
                                                 value={row.angle}
                                                 onChange={e => patchRow(index, { angle: e.target.value })}
                                                 placeholder="Ce que CE contenu traite, et que les autres ne traitent pas"
@@ -419,7 +420,7 @@ export const SeriePlanView: React.FC<SeriePlanViewProps> = ({
                                             />
                                         </td>
                                         <td className="px-3 py-2">
-                                            <textarea
+                                            <textarea {...SANS_SUGGESTION}
                                                 value={row.notes}
                                                 onChange={e => patchRow(index, { notes: e.target.value })}
                                                 placeholder="Ce que la publication doit contenir : faits, objections à lever, éléments prélevés du pilier"
@@ -455,7 +456,7 @@ export const SeriePlanView: React.FC<SeriePlanViewProps> = ({
                                             </select>
                                         </td>
                                         <td className="px-3 py-2">
-                                            <textarea
+                                            <textarea {...SANS_SUGGESTION}
                                                 value={row.justification}
                                                 onChange={e => patchRow(index, { justification: e.target.value })}
                                                 placeholder="Pourquoi ce contenu, à cette place de la série"

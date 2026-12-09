@@ -34,6 +34,7 @@ import { SlidesRenderer } from './renderers/SlidesRenderer';
 import { Studio } from '../Contenu/Studio';
 import { MessageCircle, X } from 'lucide-react';
 import { Bouton, ControleSegmente, Etiquette, type EntreeMenu } from '../ui';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 /** Le rapport du Lecteur froid, tel que le journal le garde (SPEC §2.6). */
 export interface ColdReadReport {
@@ -1298,7 +1299,7 @@ const ContentEditor: React.FC<ContentEditorProps> = ({
           principale={{ libelle: 'Enregistrer la retouche', onClick: enregistrerLaRetouche }}
           autres={[{ id: 'annuler', libelle: 'Annuler la retouche', onChoisir: () => setEditionManuelle(null) }]} />;
       corps = (
-          <textarea
+          <textarea {...SANS_SUGGESTION}
               value={editionManuelle}
               onChange={(e) => setEditionManuelle(e.target.value)}
               aria-label="Retouche du brouillon"

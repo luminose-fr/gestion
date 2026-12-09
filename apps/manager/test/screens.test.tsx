@@ -3092,6 +3092,30 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
     await waitFor(() => expect(semaine.container.textContent).toContain('Aucune séance cette semaine'));
   });
 
+  // Brief du 09/12/2026 : Safari proposait « mot de passe enregistré » dans la
+  // recherche de Clients. La console saisit les données des autres ; seule la
+  // connexion demande une suggestion au navigateur.
+  it('aucune suggestion du navigateur : la recherche de Clients, un champ de fiche ; la connexion garde les siennes', async () => {
+    routesChargees();
+    const sansSuggestion = (champ: Element | null) => {
+      expect(champ).not.toBeNull();
+      expect(champ!.getAttribute('autocomplete')).toBe('off');
+      expect(champ!.hasAttribute('data-1p-ignore')).toBe(true);
+      expect(champ!.getAttribute('data-lpignore')).toBe('true');
+    };
+    const fiches = render(<FichesView />);
+    await waitFor(() => expect(fiches.container.querySelector('#chercher-fiche')).not.toBeNull());
+    sansSuggestion(fiches.container.querySelector('#chercher-fiche'));
+    cleanup();
+    const nouvelle = render(<NouvelleFicheView />);
+    await waitFor(() => expect(nouvelle.container.querySelector('#nouvelle-ville')).not.toBeNull());
+    for (const id of ['prenom', 'email', 'telephone', 'adresse', 'ville']) sansSuggestion(nouvelle.container.querySelector(`#nouvelle-${id}`));
+    cleanup();
+    const connexion = render(<LoginPage onLoginSuccess={() => {}} />);
+    const valeurs = [...connexion.container.querySelectorAll('input')].map((c) => c.getAttribute('autocomplete'));
+    expect(valeurs).toEqual(expect.arrayContaining(['username', 'current-password']));
+  });
+
   it('un refus de la route s’affiche tel qu’elle l’écrit', async () => {
     routesChargees();
     vi.spyOn(ClientsService, 'lireFiche').mockRejectedValue(new ClientsService.ErreurClients('Cette fiche n’existe pas.', 404));

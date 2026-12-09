@@ -10,6 +10,7 @@ import { ChampTags, ChercheEntite, sansAccents, type ValeurComptee } from '../ch
 import * as Clients from '../../services/clientsService';
 import type { FicheLiee, Professionnel } from '../../types-clients';
 import { FenetreProfessionnel } from './FenetreProfessionnel';
+import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 /** Ce qu'un formulaire de fiche tient en mémoire : des textes, comme les champs. */
 export type SaisieFiche = {
@@ -145,7 +146,7 @@ export const ChampNaissance: React.FC<Proprietes> = ({ saisie, changer, prefixe 
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className={`${CLASSES_LIBELLE}`}>Date de naissance</label>
       <div className={`flex h-11 items-center rounded-controle border bg-champ-fond pr-3 focus-within:border-marque focus-within:bg-surface md:h-10 ${erreur ? 'border-sens-erreur' : 'border-champ-bord hover:border-champ'}`}>
-        <input id={id} type="text" inputMode="numeric" placeholder="jj/mm/aaaa" value={texte} aria-invalid={erreur ? true : undefined}
+        <input {...SANS_SUGGESTION} id={id} type="text" inputMode="numeric" placeholder="jj/mm/aaaa" value={texte} aria-invalid={erreur ? true : undefined}
           aria-describedby={`${id}-age${erreur ? ` ${id}-erreur` : ''}`}
           onChange={(e) => {
             const t = masquer(e.target.value);
