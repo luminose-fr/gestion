@@ -346,12 +346,12 @@ const evenementDe = (cleUnicite: string): Evenement | null => {
   return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance' ? e : null;
 };
 
-type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number; prevu_le: number };
+type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
 
 export type BilanNotifications = { examines: number; remises: number; annulees: number; attente?: 'configuration_absente' };
 
 /**
- * Remettre les alertes dues : les `prevu`, et les `confie_a_make` non
+ * Remettre les alertes dues : les `prevu`, et les `en_cours` non
  * confirmées depuis `ordre_relance_min` sous `ordre_tentatives_max`. Une
  * alerte périmée, coupée par son réglage, ou dont l'objet n'est plus à
  * annoncer est annulée. `seulement` restreint à une seule clé — la remise
@@ -375,7 +375,7 @@ export const releverLesNotifications = async (
       SELECT id, objet_id, cle_unicite, etat, tentatives, prevu_le FROM ordres
       WHERE sorte = 'notification.florent' AND (?3 IS NULL OR cle_unicite = ?3) AND (
         (etat = 'prevu' AND prevu_le <= ?1)
-        OR (etat = 'confie_a_make'
+        OR (etat = 'en_cours'
           AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE}
           AND tentatives < COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_tentatives_max'), 5))
       )
@@ -414,7 +414,7 @@ export const releverLesNotifications = async (
       continue;
     }
     const prise = await db.prepare(`
-      UPDATE ordres SET etat = 'confie_a_make', tentatives = tentatives + 1, confie_le = ?2,
+      UPDATE ordres SET etat = 'en_cours', tentatives = tentatives + 1, confie_le = ?2,
         premiere_remise_le = COALESCE(premiere_remise_le, ?2), updated_at = ?2
       WHERE id = ?1 AND etat = ?3 AND tentatives = ?4`).bind(o.id, maintenant, o.etat, o.tentatives).run();
     if (prise.meta.changes !== 1) continue;

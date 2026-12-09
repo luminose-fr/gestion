@@ -112,7 +112,7 @@ const PEREMPTION_CONFIRMATION_SMS_MS = JOUR;
  */
 export const composer = composerCourriel;
 
-type Candidat = { id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'confie_a_make'; tentatives: number; prevu_le: number };
+type Candidat = { id: string; modele_cle: string | null; objet_type: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
 
 export type Bilan = {
   examines: number;
@@ -138,7 +138,7 @@ const clore = (db: D1Database, o: Candidat, etat: 'annule' | 'echec', motif: str
 
 /**
  * Remettre à Make les messages dus (SPEC §14.6, §14.6.3) — e-mails et SMS
- * ensemble : les `prevu` échus, et les `confie_a_make` non confirmés depuis
+ * ensemble : les `prevu` échus, et les `en_cours` non confirmés depuis
  * `ordre_relance_min` — dans la limite : un passage traite un nombre borné
  * d'ordres, tous canaux confondus, et laisse le reste au suivant (§14.7).
  * Requêtes : une lecture, puis au plus quatre allers-retours par ordre — 41
@@ -176,7 +176,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
       SELECT id, sorte, modele_cle, objet_type, objet_id, cle_unicite, etat, tentatives, prevu_le FROM ordres
       WHERE sorte IN (SELECT value FROM json_each(?3)) AND (
         (etat = 'prevu' AND prevu_le <= ?1 AND NOT (modele_cle IS ?4 AND ${SANS_COORDONNEES}))
-        OR (etat = 'confie_a_make' AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
+        OR (etat = 'en_cours' AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
       )
       ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite, JSON.stringify(actifs.map((c) => CANAUX[c].sorte)), MESSAGE_DU_VIREMENT),
   ]);
@@ -188,7 +188,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     const configuration = configurations[canal] as Configuration;
 
     // Représenté trop de fois sans confirmation : un échec, que Florent regarde.
-    if (o.etat === 'confie_a_make' && o.tentatives >= tentativesMax) {
+    if (o.etat === 'en_cours' && o.tentatives >= tentativesMax) {
       await db.batch(clore(db, o, 'echec', 'sans_confirmation', maintenant));
       bilan.enEchec += 1;
       continue;
@@ -295,7 +295,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     // Prendre l'ordre avant d'appeler.
     const prise = await db.prepare(`
       UPDATE ordres SET
-        etat = 'confie_a_make', tentatives = tentatives + 1, confie_le = ?2,
+        etat = 'en_cours', tentatives = tentatives + 1, confie_le = ?2,
         premiere_remise_le = COALESCE(premiere_remise_le, ?2), updated_at = ?2
       WHERE id = ?1 AND etat = ?3 AND tentatives = ?4
         AND (premiere_remise_le IS NOT NULL OR (

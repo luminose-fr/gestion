@@ -44,7 +44,7 @@ export const autoriseParMake = async (env: Pick<Env, 'SERVICE_JETON_EMPREINTE'>,
 /**
  * Une confirmation de Make (contrat §4.2).
  *
- * La décision est le passage de l'ordre de `confie_a_make` à l'issue reçue. La
+ * La décision est le passage de l'ordre de `en_cours` à l'issue reçue. La
  * commande (porte `service`, clé = l'identifiant de l'ordre) n'est écrite, dans
  * le même lot, que si ce passage a eu lieu ; l'alerte d'un échec aussi. Quand
  * le passage n'a rien écrit, l'ordre lu dit pourquoi :
@@ -77,7 +77,7 @@ export const confirmation = async (
   const [passage] = await db.batch([
     db.prepare(`
       UPDATE ordres SET etat = ?2, termine_le = ?3, resultat = ?4, motif = ?5, updated_at = ?3
-      WHERE id = ?1 AND etat = 'confie_a_make'`).bind(c.ordre, c.issue, maintenant, resultat, c.issue === 'echec' ? c.motif! : null),
+      WHERE id = ?1 AND etat = 'en_cours'`).bind(c.ordre, c.issue, maintenant, resultat, c.issue === 'echec' ? c.motif! : null),
     decisionCommande(db, {
       id: newId(), porte: 'service', cle: c.ordre, sorte: 'confirmation', ...objet,
       empreinte: await empreinteDe(env, c), recu: OK, borne: null,

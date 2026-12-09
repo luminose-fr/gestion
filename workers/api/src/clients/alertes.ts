@@ -25,7 +25,13 @@ export type SorteAlerte =
   /** Un montant, une devise ou un environnement qui ne sont pas ceux de la tentative (0014). */
   | 'paiement_ecart'
   /** Une inscription restée sans paiement au-delà du délai réglé : Florent la contacte (0016). */
-  | 'a_contacter';
+  | 'a_contacter'
+  /** Un canal ne peut plus rien remettre : connexion Google, clé Brevo (0019). Objet : `canal`. */
+  | 'canal_en_attente'
+  /** Google a refusé une conversion (0019). Objet : la séance. */
+  | 'conversion_non_importee'
+  /** Un stage n'a pas pu s'écrire sur le site (0019). Objet : le stage. */
+  | 'site_echec';
 
 export type ObjetAlerte = { sorte: SorteAlerte; objetType: string; objetId: string };
 

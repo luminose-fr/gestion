@@ -47,7 +47,7 @@ describe('une réservation du site prévient Florent', () => {
     expect(reponse).toMatchObject({ ok: true });
     await suite();
     const [o] = notifications();
-    expect(o).toMatchObject({ etat: 'confie_a_make', tentatives: 1, objet_type: 'seance' });
+    expect(o).toMatchObject({ etat: 'en_cours', tentatives: 1, objet_type: 'seance' });
     const notif = appels.filter((a) => a.url === WEBHOOK);
     expect(notif).toHaveLength(1);
     expect((notif[0].init.headers as Record<string, string>)[EN_TETE_SECRET_MAKE]).toBe('secret-make-de-test');
@@ -91,7 +91,7 @@ describe('une réservation du site prévient Florent', () => {
     const { reponse, suite } = await reserver(env, reservation(), MAINTENANT);
     await suite();
     expect(reponse).toMatchObject({ ok: true });
-    expect(notifications()[0]).toMatchObject({ etat: 'confie_a_make', tentatives: 1 });
+    expect(notifications()[0]).toMatchObject({ etat: 'en_cours', tentatives: 1 });
   });
 });
 
@@ -116,7 +116,7 @@ describe('le passage : filet, relance, péremption', () => {
     await releverLesNotifications(env, MAINTENANT + 16 * MINUTE);
     await releverLesNotifications(env, MAINTENANT + 32 * MINUTE);
     expect(appels).toHaveLength(2);
-    expect(notifications()[0]).toMatchObject({ etat: 'confie_a_make', tentatives: 2 });
+    expect(notifications()[0]).toMatchObject({ etat: 'en_cours', tentatives: 2 });
   });
 
   it('périmée : annulée, jamais remise — le webhook posé plus tard ne déverse pas l’arriéré', async () => {

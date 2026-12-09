@@ -135,7 +135,7 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
   const tuiles = portes ? [
     { n: portes.commandesDuJour, nom: portes.commandesDuJour > 1 ? 'commandes reçues' : 'commande reçue' },
     { n: portes.ordres.prevu, nom: portes.ordres.prevu > 1 ? 'ordres prévus' : 'ordre prévu' },
-    { n: portes.ordres.confieAMake, nom: 'confiés à Make' },
+    { n: portes.ordres.enCours, nom: 'en cours de remise' },
     { n: portes.ordres.echec, nom: 'en échec', alerte: portes.ordres.echec > 0 },
     { n: portes.alertesOuvertes, nom: portes.alertesOuvertes > 1 ? 'alertes ouvertes' : 'alerte ouverte', alerte: portes.alertesOuvertes > 0 },
   ] : [];

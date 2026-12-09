@@ -1,6 +1,8 @@
 /**
- * Gestion et Make (contrat §4) : les ordres que gestion remet, et les
- * confirmations que Make rend.
+ * Les ordres (contrat §4 ; SPEC §14.6, §14.6.9) : ce que gestion doit faire
+ * dehors, et les messages qu'il compose au départ pour les remettre lui-même
+ * — Gmail, Brevo (v3.19, 09/12/2026). Make ne reçoit plus rien : ces schémas
+ * décrivent ce que gestion vérifie avant d'appeler un service.
  */
 import { z } from 'zod';
 import { email } from './briques.ts';
@@ -50,7 +52,7 @@ export const confirmation = z
   });
 export type Confirmation = z.infer<typeof confirmation>;
 
-/** Ce que Make reçoit pour un ordre `message.email` (contrat §4.1). */
+/** Un e-mail composé, tel que gestion le remet à Gmail (contrat §4.1, SPEC §14.6.9). */
 export const messageEmail = z.strictObject({
   ordre: z.string().min(1).max(64),
   type: z.literal('message.email'),
@@ -65,10 +67,9 @@ export const messageEmail = z.strictObject({
 export type MessageEmail = z.infer<typeof messageEmail>;
 
 /**
- * Ce que Make reçoit pour un ordre `message.sms` (contrat §4.1, SPEC §14.6.3).
- * Le numéro est déjà au format international (`+33…`) : Make ne devine rien.
- * L'expéditeur (« Luminose ») est fixé dans le scénario, pas ici : c'est un
- * réglage du compte d'envoi, pas une donnée de l'ordre.
+ * Un SMS composé, tel que gestion le remet à Brevo (contrat §4.1, SPEC §14.6.3,
+ * §14.6.9). Le numéro est déjà au format international (`+33…`). L'expéditeur
+ * est un réglage de la mise en page, pas une donnée de l'ordre.
  */
 export const messageSms = z.strictObject({
   ordre: z.string().min(1).max(64),

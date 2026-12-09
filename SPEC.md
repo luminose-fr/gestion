@@ -1,4 +1,4 @@
-# SPEC v3.18 — gestion.luminose.fr
+# SPEC v3.19 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -265,6 +265,12 @@
 > la page du site qui lit sans rien changer, la confirmation au premier arrivé, la cascade,
 > l'alerte « Rendez-vous avancé ». La liste d'attente ne propose plus qu'un rendez-vous du même
 > type et de la même durée (§14.7.1). Migration `0017_creneaux_liberes.sql`.
+> **v3.19 (09/12/2026, proposition à relire par Florent)** : la console sort de Make (§14.6.9).
+> La règle 9 devient « Gestion décide et remet » : le Worker appelle lui-même Gmail (e-mails),
+> Brevo (SMS et lettre d'information), le service de notifications du navigateur (alertes sur
+> l'iPhone), l'API Data Manager de Google (conversions), GitHub (les stages du site), et vend
+> l'Oracle par Stancer. La porte de service perd la confirmation de Make. L'état `confie_a_make`
+> devient `en_cours` ; les ordres qui y étaient passent `fait` (migration `0019_remise_directe.sql`).
 > Le 02/12, deux relectures par un modèle qui raisonne ont dépassé les 230 s du client MCP sans
 > laisser de trace. Une demande devient un travail rangé en base (`ia_demandes`), exécuté par
 > une file Cloudflare Queues ; `ia_demander` attend au plus 150 s puis rend un numéro, relu par
@@ -3386,7 +3392,8 @@ Ce qui ne change pas : la moitié éditoriale — son modèle, ses routes, ses r
 deux moitiés partagent une console et une session ; elles ne partagent ni base, ni code métier.
 
 Trois appelants nouveaux, que la console ne connaissait pas : **le site** (des inconnus, sans
-session), **Make** (une machine, qui exécute), et **l'agenda Google** (lu et écrit par gestion).
+session), ~~**Make** (une machine, qui exécute)~~ **les services qui exécutent** (Gmail, Brevo,
+Google, Stancer, Qonto — v3.19, §14.6.9), et **l'agenda Google** (lu et écrit par gestion).
 Tout ce chapitre découle de là : ce qui était une application privée reçoit maintenant des
 données de santé, envoyées par des gens qu'elle ne peut pas authentifier.
 
@@ -3436,9 +3443,12 @@ données de santé, envoyées par des gens qu'elle ne peut pas authentifier.
    (écart au §2.1) : effacer une personne retire ses lignes, y compris celles qui ne lui sont pas
    encore rattachées. Seuls ses paiements restent, détachés d'elle : ce sont des pièces
    comptables.
-9. **Gestion décide, Make exécute.** Gestion enregistre, puis inscrit ce qu'il reste à faire
-   dehors — un e-mail, un SMS, une facture, une conversion — dans la table `ordres`. Make le fait
-   et le confirme. Make ne lit aucune fiche et ne choisit rien.
+9. ~~**Gestion décide, Make exécute.**~~ **Gestion décide et remet** (v3.19, proposition du
+   09/12/2026, à relire par Florent). Gestion enregistre, puis inscrit ce qu'il reste à faire
+   dehors — un e-mail, un SMS, une alerte, une facture, une conversion — dans la table `ordres`,
+   puis le remet lui-même au service qui l'exécute (Gmail, Brevo, le navigateur, Google, Qonto)
+   et connaît la réponse tout de suite. Aucun service ne lit une fiche ni ne choisit rien : il
+   reçoit un message composé (§14.6.9).
 10. **Deux environnements, durables.** La recette reste en place : mêmes Workers, ses propres
     bases, des données fictives, des messages détournés vers Florent. Rien n'atteint la production
     sans y être passé.
@@ -3650,7 +3660,7 @@ règle, connaître le nom et l'adresse e-mail d'une personne suffirait à détou
 | | Adresse | Qui | Ce qu'elle ouvre |
 | :--- | :--- | :--- | :--- |
 | **Publique** | `api.luminose.fr/v1/…` | les pages du site | les créneaux libres ; des commandes : réserver, envoyer un questionnaire, s'inscrire, payer |
-| **De service** | `api.luminose.fr/service/v1/…` | Make ; Stripe | confirmer un ordre ; annoncer un paiement abouti — et rien d'autre |
+| **De service** | `api.luminose.fr/service/v1/…` | ~~Make ; Stripe~~ personne (v3.19) | ~~confirmer un ordre ; annoncer un paiement abouti~~ — fermée tant qu'aucune annonce signée (Stancer) n'y est branchée |
 | **Console** | `gestion.luminose.fr/api/…` | Florent | tout, derrière sa session (§7) |
 
 **La porte publique.** La console reste de même origine (§1.2) ; la porte publique et le serveur
@@ -3682,19 +3692,23 @@ consomme pas ; c'est l'état de l'objet — créneau pris, séance payée — qu
 Il voyage après le `#` de l'adresse, et dans le corps des requêtes : jamais dans une adresse
 appelée, jamais dans un journal.
 
-**S'inscrire à la lettre d'information** (v3.8, 01/12/2026). `POST /v1/newsletter`
-`{ "email": "…", "site_web": "" }` rend `{ "ok": true }` dès que Make a reçu l'adresse ; `invalide`
-(`email`, ou sans champ nommé si le piège est rempli), `ferme` (porte coupée, ou webhook
-`MAKE_WEBHOOK_CONTACT_BREVO` absent), `trop_de_demandes` (5 par minute et par adresse,
+**S'inscrire à la lettre d'information** (v3.8, 01/12/2026 ; **v3.19, proposition du 09/12/2026,
+à relire par Florent**). `POST /v1/newsletter` `{ "email": "…", "site_web": "" }` rend
+`{ "ok": true }` dès que Brevo a pris l'adresse ; `invalide` (`email`, ou sans champ nommé si le
+piège est rempli), `ferme` (porte coupée), `trop_de_demandes` (5 par minute et par adresse,
 `LIMITE_NEWSLETTER`). Elle remplace le formulaire de Brevo et son reCAPTCHA : la limite de
 fréquence et le champ piège en tiennent lieu. **Gestion n'en garde rien** : une personne inscrite à
 la lettre n'est pas une personne accompagnée ; ni fiche, ni commande, ni ordre — la base des
-clients n'est lue que pour l'interrupteur. L'adresse part tout de suite au webhook Make
-(`contact.brevo`, avec `MAKE_SECRET`), qui l'inscrit dans Brevo : la liste et les attributs
-(`ABONNE_VIA_SITE_WEB`, `OPT_IN`) sont fixés dans le scénario — « Testeurs » en recette,
-« Actualités de Luminose » en production. Si Make ne la prend pas, c'est une panne : la page le
-dit, la personne réessaie. **Hors production, l'adresse est détournée** vers `DETOURNEMENT_EMAIL`,
-comme les e-mails (§14.6) : une recette ne fait jamais d'une vraie adresse un contact Brevo.
+clients n'est lue que pour l'interrupteur et le réglage de la liste. L'adresse part tout de suite
+à Brevo (`POST /v3/contacts`, la clé Brevo de Réglages → Connexions), dans la liste du réglage
+`newsletter_liste_brevo` — « Actualités de Luminose » en production, « Testeurs » en recette,
+chaque environnement ayant sa base —, avec les attributs `ABONNE_VIA_SITE_WEB` et `OPT_IN` à vrai,
+comme le faisait le scénario. **Une adresse déjà inscrite n'est pas une erreur** (`updateEnabled`).
+Sans clé ou sans liste, la route répond la panne (la page dit de réessayer et donne le
+téléphone) : c'est l'état « en attente » que Réglages montre. Si Brevo ne la prend pas, c'est une
+panne aussi : la personne réessaie. **Hors production, l'adresse est détournée** vers
+`DETOURNEMENT_EMAIL`, comme les e-mails (§14.6) : une recette ne fait jamais d'une vraie adresse un
+contact Brevo.
 
 **Vérifier un lien de questionnaire** (v3.2, §14.6.1, point 1). `POST /v1/questionnaires/lien`
 `{ "reference": "…" }` rend `{ "ok": true }`, ou le refus `lien_invalide` ; `ferme` porte
@@ -3724,10 +3738,13 @@ peut rejouer le même envoi avec la même clé (règle 5). Les liens d'essai se 
 console de recette (Réglages → Porte publique), qui sait aussi les révoquer ; la production n'a
 ni la page, ni ces boutons.
 
-**La porte de service.** Make présente un jeton en `Authorization: Bearer` ; gestion n'en garde
+~~**La porte de service.** Make présente un jeton en `Authorization: Bearer` ; gestion n'en garde
 que l'empreinte (`SERVICE_JETON_EMPREINTE`), comme pour le serveur MCP (§7). Facultative : absente,
 tout porteur est refusé. Le jeton n'ouvre que la confirmation d'un ordre. Make ne s'adresse
-jamais à `gestion.luminose.fr`.
+jamais à `gestion.luminose.fr`.~~ **v3.19 (proposition du 09/12/2026, à relire par Florent)** :
+la confirmation de Make disparaît avec Make — gestion connaît la réponse du service au moment où il
+l'appelle (§14.6.9). La route `/service/v1/confirmations`, le jeton de service et son empreinte
+sont retirés. La porte de service ne garde que sa place : celle d'une annonce signée à venir.
 
 ~~Stripe y annonce les paiements aboutis (`/service/v1/stripe`).~~ **v3.13** : Stripe quitte le
 parcours (§14.6.6) et la route disparaît ; ce qui suit vaudrait pour une annonce signée à venir
@@ -3759,30 +3776,33 @@ Le couple (porte, clé) est unique.
 - Un rejeu rend ce qui a été répondu ; il ne rouvre pas un droit échu ou révoqué. L'état du
   moment — un paiement a-t-il abouti ? — se lit par une autre requête.
 
-**`ordres`** — ce que gestion demande à Make. Une sorte, l'objet concerné, une échéance, un état
-et une clé d'unicité. **Ni adresse, ni numéro, ni texte.**
+**`ordres`** — ce que gestion doit faire dehors. Une sorte, l'objet concerné, une échéance, un
+état et une clé d'unicité. **Ni adresse, ni numéro, ni texte.**
 
 - **Une clé par effet.** Celle d'un rappel porte la séance, le canal et la **révision** de la
   séance, qui avance à chaque déplacement : un rendez-vous déplacé a de nouveaux rappels, et ceux
   de l'ancienne date sont annulés tant qu'ils ne sont pas partis.
 - **Le message est composé au départ**, depuis le modèle et la fiche du moment. Juste avant de le
-  remettre à Make, gestion revérifie que l'ordre a encore lieu d'être : la séance est toujours
+  remettre, gestion revérifie que l'ordre a encore lieu d'être : la séance est toujours
   prévue, à cette révision ; le questionnaire n'est pas arrivé entre-temps ; il y a un
   destinataire. Un ordre déjà remis ne se reprend pas : il reste tracé.
-- **États** : `prevu` → `confie_a_make` → `fait` ou `echec` ; `annule`. Un ordre confié et non
-  confirmé est représenté après un délai, un nombre borné de fois, puis passe en `echec` et lève
-  une alerte.
-- **Make ne refait pas ce qu'il a fait.** Il garde le résultat de chaque ordre sous son
-  identifiant et le renvoie quand le même ordre lui revient : une confirmation perdue ne donne pas
-  un second SMS. Une confirmation identique est sans effet ; une confirmation contraire lève une
-  alerte. Après une réponse incertaine d'un prestataire de paiement, on vérifie chez lui avant de
-  redemander.
-- Un ordre part vers le webhook Make de sa sorte, avec un secret en en-tête. **Chaque webhook est
-  facultatif** : sans adresse configurée, l'ordre reste `prevu`, visible dans la console, et rien
-  d'autre ne casse.
+- **États** (v3.19, proposition du 09/12/2026) : `prevu` → `en_cours` → `fait` ou `echec` ;
+  `annule`. ~~`confie_a_make`~~ disparaît : la migration 0019 passe les ordres qui y étaient à
+  `fait`, motif `remis_a_make` — Make les a reçus, et on ne les renvoie pas. Le détail de la
+  remise : §14.6.9.
+- **Un ordre n'est remis qu'une fois.** Il est pris par une instruction conditionnelle (état et
+  tentatives lus) avant tout appel : deux passages simultanés n'appellent qu'une fois. Une erreur
+  passagère du service le rend `prevu`, pour le passage suivant ; une issue inconnue (délai
+  dépassé, Worker interrompu) le met en échec sans le renvoyer — un message en double vaut moins
+  qu'un message signalé.
+- ~~Un ordre part vers le webhook Make de sa sorte~~ **Chaque canal est facultatif** : sans sa
+  connexion (Google, la clé Brevo, les clés des notifications), ses ordres restent `prevu`,
+  visibles dans la console, Réglages dit ce qui manque, et rien d'autre ne casse.
 - **En recette, tout message est détourné** vers l'adresse et le numéro de Florent
   (`DETOURNEMENT_EMAIL`, `DETOURNEMENT_SMS`). Sans eux, la recette n'envoie rien : un oubli de
-  configuration ne doit pas pouvoir écrire à une vraie personne.
+  configuration ne doit pas pouvoir écrire à une vraie personne. Les scénarios de recette de Make
+  filtraient eux aussi le destinataire ; cette seconde barrière disparaît, et un test par canal
+  prouve que rien ne part à un vrai destinataire hors production.
 
 #### 14.6.1 Précisions de la phase S2a
 
@@ -3883,9 +3903,9 @@ seulement (`src/declencheurs.ts`).
 
 #### 14.6.3 Les SMS et le rappel à heure fixe — v3.7, demandes de Florent des 30/11 et 01/12/2026
 
-- **Brevo, par Make.** Un ordre `message.sms` part vers le webhook `MAKE_WEBHOOK_MESSAGE_SMS` ;
-  le scénario l'envoie par le module « Send an SMS » de Brevo (type transactionnel, expéditeur
-  « Luminose »), puis confirme à la porte de service. Les crédits SMS sont ceux du compte Brevo.
+- **Brevo, ~~par Make~~ en direct** (v3.19, §14.6.9). Un ordre `message.sms` part par l'API des
+  SMS transactionnels de Brevo (`POST /v3/transactionalSMS/send`), avec la clé Brevo et le nom
+  d'expéditeur de la mise en page (`smsExpediteur`). Les crédits SMS sont ceux du compte Brevo.
 - **Ce qui part.** La confirmation et le rappel d'une séance, par e-mail **et** par SMS ;
   l'annulation, par e-mail seulement. La clé d'unicité d'un SMS porte le préfixe `sms:`.
 - **Le modèle d'un SMS** vit dans `messages_modeles`, canal `sms`, sans objet. Les deux premiers
@@ -3921,9 +3941,10 @@ Ce qui arrive sans lui, Florent l'apprend par un ordre `notification.florent` :
 | une annulation par la personne | — | `alerte_annulation` |
 
 Le réglage est un masque : 1 e-mail, 2 notification sur l'iPhone, 3 les deux, 0 rien. Il se lit
-**au départ**, et l'ordre remis à Make porte `canaux: { email, iphone }` ; le scénario route — la
-notification par l'application Make, l'e-mail par le Gmail de Florent, à son adresse, que l'ordre
-ne porte pas. Une alerte se périme en deux heures. **Aucune donnée de santé** : d'un
+**au départ**. ~~L'ordre remis à Make porte `canaux: { email, iphone }` ; le scénario route.~~
+**v3.19 (proposition du 09/12/2026)** : gestion remet lui-même — l'e-mail par Gmail, au compte
+Google connecté (au détournement hors production) ; « iPhone » veut dire **les appareils abonnés**
+de Réglages › Alertes, qui reçoivent une notification web (§14.6.9). Une alerte se périme en deux heures. **Aucune donnée de santé** : d'un
 questionnaire, seulement qu'il est arrivé et de qui. L'annulation n'a pas encore d'évènement :
 aujourd'hui, seule la console annule, et Florent sait ce qu'il fait ; son réglage attend le
 chemin par lequel une personne annulera elle-même.
@@ -4216,8 +4237,8 @@ son HTML à lui. Leurs rendus de référence, HTML et texte, sont gardés dans
   `#agenda/<id>`, le questionnaire `#clients/questionnaire/<id>`, le stage `#stages/<id>` —, et
   pour un questionnaire « Aucune réponse de santé n'est écrite dans cet e-mail. ». **L'objet porte
   l'essentiel** : « Nouvelle réservation : Séance, mar. 15 déc. à 14 h », « Paiement reçu : 80 €,
-  Camille Martin ». L'ordre remis à Make porte `titre` (l'objet), `texte` (la phrase : la
-  notification de l'iPhone reprend les deux) et `html` ; le scénario envoie ce HTML tel quel. Le
+  Camille Martin ». L'alerte composée porte `titre` (l'objet), `texte` (la phrase : la
+  notification de l'iPhone reprend les deux) et `html`, envoyé tel quel par Gmail (v3.19). Le
   nom est complet (Florent, 06/12). Le préfixe « [Recette] » reste.
 - **Garde-fous** : (1) sans IBAN, `inscription_paiement_attente` ne part pas — l'ordre reste
   `prevu`, motif `coordonnees_bancaires_absentes`, tenu hors de la lecture pour ne pas prendre la
@@ -4277,6 +4298,147 @@ le nouveau créneau à moins de 3 jours), `deplace`, `pris`, `expire` (passé ou
 **Ce qui libère un créneau** : un déplacement ou une annulation dans la console, et le
 déplacement par la personne (la cascade). Le lien du bouton est `<PAGE_CRENEAU>#creneau=<jeton>` ;
 sans `PAGE_CRENEAU`, la proposition s'annule au départ (`lien_absent`).
+
+#### 14.6.9 La remise directe — v3.19, proposition du 09/12/2026, à relire par Florent
+
+Florent, le 09/12/2026 : **la console fait elle-même tout ce qu'elle confiait à Make**, avant la
+bascule ; le jour J, il ne reste qu'à mettre en ligne le nouveau site. E-mails par **Gmail**, en
+direct ; **Brevo** pour les SMS et la lettre d'information, rien d'autre ; les alertes de Florent
+par e-mail et par **notifications web** sur l'iPhone ; la conversion Google Ads par l'API, la
+balise Google en secours ; l'Oracle par **Stancer** à la place de Stripe.
+
+**Ce qui ne change pas.** La table `ordres` reste la file : un ordre est écrit avant tout appel,
+avec sa clé d'unicité, ses tentatives, son état, ses bornes par jour (`emails_max_jour`,
+`sms_max_jour`). Le détournement hors production (`ENVIRONNEMENT === 'production'`, et lui seul,
+autorise un vrai destinataire), l'alerte `message_echec`, le gabarit `composerCourriel`. Le
+passage planifié borne le nombre d'ordres remis — dix messages, cinq alertes, deux conversions,
+deux stages — et laisse le reste au passage suivant : le plan gratuit ne permet pas plus
+d'appels extérieurs par invocation.
+
+**Seule la remise change.** Le Worker prend l'ordre (`prevu` → `en_cours`, tentatives + 1, sous
+l'état et les tentatives lus), appelle le service, et écrit l'issue :
+
+| Réponse du service | L'ordre | Et |
+| :--- | :--- | :--- |
+| acceptée (2xx) | `fait`, `resultat` = l'identifiant rendu | — |
+| passagère : 429, 5xx, réseau coupé avant toute réponse | `prevu`, pour le passage suivant | au-delà de `ordre_tentatives_max`, `echec` (`trop_de_tentatives`) et alerte |
+| accès refusé : 401, 403, connexion Google expirée ou sans le droit | `prevu`, sa tentative rendue | le canal est **en attente** : alerte `canal_en_attente`, Réglages le dit, le passage cesse d'appeler ce canal |
+| refus : tout autre 4xx | `echec`, motif `refus_<service>_<statut>` | alerte `message_echec` et alerte de Florent |
+| inconnue : délai dépassé | `echec`, motif `issue_inconnue` | idem — **jamais renvoyé** |
+
+Un ordre resté `en_cours` au-delà de `ordre_relance_min` (le Worker interrompu entre l'appel et
+l'écriture) passe `echec`, `issue_inconnue`, sans être renvoyé. Un état d'attente n'est pas une
+panne (« un refus n'est pas une panne ») : aucun 500, rien dans les journaux qu'un code.
+
+**Les e-mails — Gmail** (`clients/gmail.ts`). La connexion Google de la console (Réglages → Agenda
+Google, `clients/agenda.ts`) demande un droit de plus, `https://www.googleapis.com/auth/gmail.send` ;
+les droits accordés par Google sont rangés à la connexion (`agenda_google_portees`). Tant que ce
+droit manque — une connexion d'avant le 09/12 —, l'écran le dit, et aucun e-mail ne part :
+Florent se reconnecte une fois. Remise : `POST
+https://gmail.googleapis.com/gmail/v1/users/me/messages/send`, un message MIME
+`multipart/alternative` (texte et HTML, UTF-8, en base64), l'objet et les noms encodés (RFC 2047).
+**L'expéditeur est le compte connecté.** Le nom d'expéditeur (`expediteurNom`) et l'adresse de
+réponse (`repondreA`) sont deux champs de la mise en page (Réglages › Pratique › Messages ›
+Mise en page) ; vides, le message part sous le nom du compte Google, sans adresse de réponse.
+Un jeton d'accès par passage.
+
+**Les SMS — Brevo** (`brevo.ts`). La clé Brevo se pose dans Réglages → Connexions (`brevo`, sens
+unique, quatre derniers caractères ; `BREVO_CLE` en repli). Remise : `POST
+https://api.brevo.com/v3/transactionalSMS/send` `{ sender, recipient, content, type:
+"transactional" }`, le numéro sans « + ». Le nom d'expéditeur (`smsExpediteur`, onze lettres ou
+chiffres au plus) est un champ de la mise en page ; **vide, le canal SMS est en attente**, comme
+sans clé. La règle des 160 caractères et des accents reste celle de la console.
+
+**La lettre d'information — Brevo** : §14.5, « S'inscrire à la lettre d'information ».
+
+**Les alertes de Florent** (§14.6.4, `clients/notifications.ts`, `clients/appareils.ts`).
+
+- L'e-mail part par Gmail, au compte Google connecté — au détournement hors production.
+- **Les notifications web.** La console s'installe (manifeste, service worker minimal : il ne
+  met rien en cache, il reçoit les notifications et ouvre la console au toucher). Réglages ›
+  Alertes : « Recevoir les alertes sur cet appareil » demande l'accord du navigateur, enregistre
+  l'abonnement (table `appareils`, migration 0020 : l'adresse du service de notifications et les
+  deux clés de l'abonnement, un nom lisible, rien d'autre) et envoie une notification d'essai ;
+  « Ne plus recevoir sur cet appareil » le retire. Sur iPhone, cela ne marche que depuis la
+  console ouverte depuis l'écran d'accueil : l'écran le dit quand il le détecte. Le Worker signe
+  (VAPID, ES256) et chiffre (`aes128gcm`, RFC 8291) l'envoi lui-même avec WebCrypto, sans service
+  tiers ; ses clés sont des secrets du Worker (`VAPID_CLE_PUBLIQUE`, `VAPID_CLE_PRIVEE`,
+  `VAPID_SUJET`), produites par `workers/api/scripts/cles-vapid.mjs`. Un abonnement que le
+  service dit expiré (404, 410) est retiré. Cinq appareils au plus.
+- **Le texte** : l'objet et la phrase de l'alerte — l'évènement, le prénom et le nom. Jamais une
+  réponse d'un questionnaire, jamais un motif de consultation.
+- Le masque `alerte_<évènement>` garde ses valeurs ; « iPhone » veut dire « mes appareils
+  abonnés ». Une alerte demandée sur les deux canaux est `fait` quand l'e-mail est parti ; les
+  notifications partent une fois, à la première tentative (`resultat.appareils`).
+
+**La conversion Google Ads** (`clients/conversions.ts`, `google-ads.ts`). Les ordres
+`conversion.importer` et `conversion.retirer`, jusque-là déclarés et jamais inscrits :
+
+- **Quand** : dans le lot qui crée la séance d'une réservation, si la réservation porte un clic
+  d'annonce (`provenance.clic`) et que c'est le **premier rendez-vous** de la personne — aucune
+  autre séance non annulée de sa fiche. Clé `conversion:importer:<séance>`. L'annulation d'une
+  telle séance inscrit `conversion:retirer:<séance>` si l'import est fait ; s'il attend encore,
+  l'import s'annule.
+- **L'import passe par l'API Data Manager de Google** (`POST
+  https://datamanager.googleapis.com/v1/events:ingest`) : Google ferme `UploadClickConversions`
+  de l'API Google Ads aux nouveaux venus depuis le 15/06/2026, et désigne Data Manager comme le
+  chemin des imports. Un évènement : le clic (`gclid`, `gbraid` ou `wbraid`), l'instant de la
+  réservation, **la valeur du réglage `conversion_valeur_centimes` (13 000, soit 130 €)**, l'euro,
+  et **l'identifiant de la séance comme numéro de commande** (`transactionId`). Destination :
+  l'action de conversion `GOOGLE_ADS_CONVERSION_ACTION` du compte `GOOGLE_ADS_CUSTOMER_ID`.
+  Consentement accordé : le clic n'est rangé qu'avec l'accord de la personne.
+- **Le retrait** passe par l'API Google Ads (`uploadConversionAdjustments`, `RETRACTION`, même
+  numéro de commande) : Data Manager n'a pas de retrait. Si Google le refuse, l'ordre est en
+  échec, avec son alerte : Florent retire la conversion à la main.
+- **La balise Google reste en secours** sur le site : elle doit envoyer le même numéro de
+  commande (`transaction_id` = l'identifiant de la séance) sur la même action de conversion,
+  pour que Google ne compte qu'une conversion.
+- Un refus de Google ouvre `conversion_non_importee` (une par séance) et l'alerte de Florent
+  (`echec`). **Hors production, rien ne part chez Google** : l'ordre est marqué `fait`, motif
+  `hors_production`, et la séance garde la date.
+- Les accès sont des secrets du Worker de l'API, posés par Florent : `GOOGLE_ADS_CLIENT_ID`,
+  `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REFRESH_TOKEN` (droits `datamanager` et `adwords`),
+  `GOOGLE_ADS_DEVELOPER_TOKEN` (le retrait), `GOOGLE_ADS_CUSTOMER_ID`,
+  `GOOGLE_ADS_LOGIN_CUSTOMER_ID` (s'il y a un compte administrateur), et la variable
+  `GOOGLE_ADS_CONVERSION_ACTION`. Absents, l'ordre attend.
+
+**Les stages du site** (`clients/site.ts`) — v3.19 : ~~la console ne publie pas un évènement sur
+le site~~. Les fichiers `_evenements/<identifiant>.html` du site étaient écrits chaque nuit par
+Make depuis Notion. La console les écrit désormais elle-même, dans le dépôt du site, au même
+format, par l'API de GitHub (`github.ts`) : quand un stage publié change, et quand ses places
+changent. Le passage planifié compare le fichier qu'il composerait à l'empreinte du dernier
+fichier écrit (`evenements.site_empreinte`, migration 0021) et n'écrit que ce qui a changé, deux
+stages par passage. La branche est la variable `SITE_BRANCHE` du Worker, le dépôt `SITE_DEPOT`
+(`luminose-fr/luminose.fr` par défaut), le jeton `GITHUB_TOKEN` (qui doit alors pouvoir écrire
+dans ce dépôt). **Sans branche, rien n'est écrit**, et Stages le dit. **Hors production, rien
+n'est écrit** non plus. Un refus de GitHub ouvre `site_echec` sur le stage.
+
+**L'Oracle** (`clients/oracle.ts`). Il se payait par un lien Stripe, et le scénario 8607000 créait
+une facture brouillon dans Qonto et envoyait des e-mails. Désormais : une page de commande sur le
+site (coordonnées, adresse de livraison, récapitulatif, paiement Stancer, fin de parcours), une
+table `commandes_oracle` (migration 0022), le paiement par le module Stancer existant, la facture
+brouillon par le module Qonto existant, un e-mail de confirmation à la personne (message
+`oracle_confirmation`, Réglages › Messages), une alerte à Florent (évènement `commande`), et un
+écran : les commandes, et « Marquer expédiée ». Le prix (35 € TTC, port de 8 € compris) ne
+change pas : il est un réglage (`oracle_prix_centimes`, `oracle_port_centimes`), jamais reçu de la
+page.
+
+**Ce qui disparaît** : la porte de service et sa confirmation, `SERVICE_JETON_EMPREINTE`,
+`MAKE_SECRET`, `MAKE_WEBHOOK_MESSAGE_EMAIL`, `MAKE_WEBHOOK_MESSAGE_SMS`,
+`MAKE_WEBHOOK_NOTIFICATION_FLORENT`, `MAKE_WEBHOOK_CONTACT_BREVO` (lot 8). Les scénarios Make ne se
+suppriment pas depuis la console : Florent les désactive, puis les supprime.
+
+**Les secrets et variables, désormais** (recette puis production, chacun les siens) :
+
+| Nom | Sorte | Pour |
+| :--- | :--- | :--- |
+| `DETOURNEMENT_EMAIL`, `DETOURNEMENT_SMS` | variable, recette seulement | le détournement |
+| clé `brevo` (Réglages → Connexions) ou `BREVO_CLE` | clé | SMS, lettre d'information |
+| `VAPID_CLE_PUBLIQUE`, `VAPID_CLE_PRIVEE`, `VAPID_SUJET` | secrets | notifications web |
+| `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REFRESH_TOKEN`, `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID` | secrets, production seulement | conversions |
+| `GOOGLE_ADS_CONVERSION_ACTION` | variable, production | conversions |
+| `GITHUB_TOKEN` (étendu au dépôt du site), `SITE_BRANCHE`, `SITE_DEPOT` | secret, variables, production | stages du site |
+| `PAGE_ORACLE` | variable | le retour de Stancer après une commande de l'Oracle |
 
 ### 14.7 Le temps
 
@@ -4383,7 +4545,7 @@ longtemps** (`reserveeLe` croissant ; à égalité, par identifiant, pour un ord
 | Bases | `luminose-gestion`, `luminose-clients` | `luminose-gestion-recette`, `luminose-clients-recette` |
 | Données | réelles, après la phase S4 | fictives, toujours |
 | Messages | aux personnes | détournés vers Florent |
-| Make, paiements | réels | scénarios et clés de test |
+| Services, paiements | réels | Gmail, Brevo et notifications détournés vers Florent ; rien chez Google ; clés de test |
 | Agenda Google | celui de Florent | un agenda de test |
 
 - Un environnement est une section `[env.recette]` de chaque `wrangler.toml`. Les liaisons et les

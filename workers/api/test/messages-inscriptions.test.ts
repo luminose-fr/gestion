@@ -139,7 +139,7 @@ Par virement : {{coordonnees_bancaires}}
     expect(remis.map((m) => m.texte.split('\n')[0])).toEqual(['Bonjour Émilie,']);
     const vu = await messagesDeLEvenement(base, 'ev1');
     expect(vu!.envois.map((e) => [e.cle, e.personne.prenom, e.etat]).sort()).toEqual([
-      ['evenement_infos', 'Paul', 'echec'], ['evenement_infos', 'Émilie', 'confie_a_make'],
+      ['evenement_infos', 'Paul', 'echec'], ['evenement_infos', 'Émilie', 'en_cours'],
     ]);
     expect(vu!.automatiques.map((a) => [a.cle, a.source])).toEqual([
       ['inscription_confirmation', 'commun'], ['inscription_paiement_attente', 'commun'], ['inscription_paiement_carte', 'commun'],

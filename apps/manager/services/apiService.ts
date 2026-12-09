@@ -581,7 +581,7 @@ export interface EtatDesPortes {
   ouverte: boolean;
   /** Les commandes publiques acceptées sur 24 heures glissantes. */
   commandesDuJour: number;
-  ordres: { prevu: number; confieAMake: number; echec: number };
+  ordres: { prevu: number; enCours: number; echec: number };
   alertesOuvertes: number;
 }
 

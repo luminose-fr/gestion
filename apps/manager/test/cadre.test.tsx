@@ -20,7 +20,7 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute('open'); };
 }
 
-const OUVERTE: Api.EtatDesPortes = { ouverte: true, commandesDuJour: 3, ordres: { prevu: 0, confieAMake: 0, echec: 0 }, alertesOuvertes: 0 };
+const OUVERTE: Api.EtatDesPortes = { ouverte: true, commandesDuJour: 3, ordres: { prevu: 0, enCours: 0, echec: 0 }, alertesOuvertes: 0 };
 const COUPEE: Api.EtatDesPortes = { ...OUVERTE, ouverte: false };
 
 afterEach(() => { cleanup(); localStorage.clear(); });

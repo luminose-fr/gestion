@@ -189,7 +189,7 @@ export const messagesDeLEvenement = async (db: D1Database, evenementId: string) 
   return {
     automatiques: AUTOMATIQUES.map((cle) => ({
       cle, source: source(cle),
-      envois: envois.filter((o) => o.modele_cle === cle && (o.etat === 'fait' || o.etat === 'confie_a_make')).length,
+      envois: envois.filter((o) => o.modele_cle === cle && (o.etat === 'fait' || o.etat === 'en_cours')).length,
     })),
     envois: envois.filter((o) => o.etat !== 'annule').map((o) => ({
       id: String(o.id), cle: String(o.modele_cle), etat: String(o.etat), motif: o.motif === null ? null : String(o.motif),

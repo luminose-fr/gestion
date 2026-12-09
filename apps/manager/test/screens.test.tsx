@@ -1019,7 +1019,7 @@ describe('où l’on est (SPEC §14.8)', () => {
  * base est reliée — jamais sans.
  */
 describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
-  const ETAT = { ouverte: true, commandesDuJour: 3, ordres: { prevu: 2, confieAMake: 1, echec: 0 }, alertesOuvertes: 4 };
+  const ETAT = { ouverte: true, commandesDuJour: 3, ordres: { prevu: 2, enCours: 1, echec: 0 }, alertesOuvertes: 4 };
   /** Les appels, et une réponse par route. L'interrupteur rend l'état qu'on lui a demandé. */
   const brancher = (etat: unknown = ETAT) => {
     const appels: { url: string; methode: string; corps?: string }[] = [];
@@ -1041,7 +1041,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
     const { findByText, getByText, container } = render(<PortePublique />);
     await findByText('Ouverte');
     // Les cinq tuiles des dernières 24 heures (retours du 28/11, §2.5).
-    for (const t of ['3commandes reçues', '2ordres prévus', '1confiés à Make', '0en échec', '4alertes ouvertes']) expect(container.textContent).toContain(t);
+    for (const t of ['3commandes reçues', '2ordres prévus', '1en cours de remise', '0en échec', '4alertes ouvertes']) expect(container.textContent).toContain(t);
     fireEvent.click(getByText('Coupée'));
     expect(appels.some((a) => a.methode === 'PUT')).toBe(false);
     fireEvent.click(getByText('Couper la réception'));

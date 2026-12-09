@@ -34,7 +34,7 @@ const MOTIFS: Record<string, string> = {
 const etatEnvoi = (e: Clients.MessagesEvenement['envois'][number]): { ton: TonPastille; signe: string; libelle: string } => {
   if (e.etat === 'fait') return { ton: 'succes', signe: '✓', libelle: 'Envoyé' };
   if (e.etat === 'echec') return { ton: 'erreur', signe: '!', libelle: MOTIFS[e.motif ?? ''] ?? 'Échec' };
-  if (e.etat === 'confie_a_make') return { ton: 'neutre', signe: '○', libelle: 'En cours' };
+  if (e.etat === 'en_cours') return { ton: 'neutre', signe: '○', libelle: 'En cours' };
   return { ton: 'neutre', signe: '○', libelle: 'Prévu' };
 };
 

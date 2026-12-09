@@ -20,7 +20,7 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-const PORTES = { ouverte: true, commandesDuJour: 0, ordres: { prevu: 0, confieAMake: 0, echec: 0 }, alertesOuvertes: 0 };
+const PORTES = { ouverte: true, commandesDuJour: 0, ordres: { prevu: 0, enCours: 0, echec: 0 }, alertesOuvertes: 0 };
 const reception = (ouverte = true, poser = vi.fn(async () => {})): Reception => ({ portes: { ...PORTES, ouverte }, poser });
 
 const seance = (id: string, debut: string, fin: string, champs: Partial<SeanceDuJour> = {}): SeanceDuJour => ({

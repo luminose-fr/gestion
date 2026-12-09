@@ -12,7 +12,7 @@ export type EtatDesPortes = {
   ouverte: boolean;
   /** Les commandes publiques acceptées sur 24 heures glissantes — le compte de la borne. */
   commandesDuJour: number;
-  ordres: { prevu: number; confieAMake: number; echec: number };
+  ordres: { prevu: number; enCours: number; echec: number };
   alertesOuvertes: number;
 };
 
@@ -23,7 +23,7 @@ export const etatDesPortes = async (db: D1Database, maintenant: number): Promise
       (SELECT valeur FROM reglages WHERE cle = 'porte_publique_ouverte') AS ouverte,
       (SELECT COUNT(*) FROM commandes WHERE porte = 'publique' AND created_at > ?1 - ${JOUR}) AS commandes,
       (SELECT COUNT(*) FROM ordres WHERE etat = 'prevu') AS prevu,
-      (SELECT COUNT(*) FROM ordres WHERE etat = 'confie_a_make') AS confie,
+      (SELECT COUNT(*) FROM ordres WHERE etat = 'en_cours') AS confie,
       (SELECT COUNT(*) FROM ordres WHERE etat = 'echec') AS echec,
       (SELECT COUNT(*) FROM alertes WHERE resolue_le IS NULL) AS alertes`).bind(maintenant)
     .first<Record<string, number | null>>();
@@ -31,7 +31,7 @@ export const etatDesPortes = async (db: D1Database, maintenant: number): Promise
     // Un réglage absent ferme la porte (portes/publique.ts) : l'écran le dit pareil.
     ouverte: Number(l?.ouverte ?? 0) === 1,
     commandesDuJour: Number(l?.commandes ?? 0),
-    ordres: { prevu: Number(l?.prevu ?? 0), confieAMake: Number(l?.confie ?? 0), echec: Number(l?.echec ?? 0) },
+    ordres: { prevu: Number(l?.prevu ?? 0), enCours: Number(l?.confie ?? 0), echec: Number(l?.echec ?? 0) },
     alertesOuvertes: Number(l?.alertes ?? 0),
   };
 };

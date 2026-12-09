@@ -88,7 +88,7 @@ describe('remettre : le message composé au départ, et détourné hors producti
     expect(corps.html).toContain(">Texte d&#39;essai — accusé de réception, Zoé.</p>");
     expect(corps.html).toContain('>Second paragraphe &lt;d&#39;essai&gt;.</p>');
     expect(JSON.stringify(corps)).not.toContain('zoe.essai@example.org');
-    expect(ordre(id)).toMatchObject({ etat: 'confie_a_make', tentatives: 1, confie_le: MAINTENANT, premiere_remise_le: MAINTENANT });
+    expect(ordre(id)).toMatchObject({ etat: 'en_cours', tentatives: 1, confie_le: MAINTENANT, premiere_remise_le: MAINTENANT });
   });
 
   it('ENVIRONNEMENT absent : on détourne', async () => {
@@ -173,7 +173,7 @@ describe('remettre : une fois, puis relancer, puis renoncer', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error(`réseau coupé vers ${WEBHOOK}`); }));
     const id = await unOrdre();
     await relever();
-    expect(ordre(id).etat).toBe('confie_a_make');
+    expect(ordre(id).etat).toBe('en_cours');
     expect(journal.mock.calls).toEqual([['incident: remise_make_echouee']]);
     journal.mockRestore();
   });
@@ -204,7 +204,7 @@ describe('la borne des e-mails du jour', () => {
     expect(ordre(c).etat).toBe('prevu');
     // Vingt-quatre heures plus tard, c part.
     await relever(env, MAINTENANT + 24 * HEURE + MINUTE);
-    expect(ordre(c).etat).toBe('confie_a_make');
+    expect(ordre(c).etat).toBe('en_cours');
   });
 
   it('sa dernière place ne se prend pas à deux', async () => {
@@ -258,7 +258,7 @@ describe('confirmer (contrat §4.2)', () => {
   it('un échec sans motif : invalide', async () => {
     const id = await confie();
     expect(await confirmer({ ordre: id, issue: 'echec' })).toEqual({ ok: false, motif: 'invalide', champs: ['motif'] });
-    expect(ordre(id).etat).toBe('confie_a_make');
+    expect(ordre(id).etat).toBe('en_cours');
   });
 
   it('un ordre jamais confié, ou annulé : invalide, et sa clé n’est pas consommée', async () => {
