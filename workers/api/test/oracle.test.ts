@@ -123,8 +123,14 @@ describe('commander — POST /v1/oracle/commande', () => {
     const a = await envoyer('/v1/oracle/commande', envoi);
     const b = await envoyer('/v1/oracle/commande', envoi);
     expect(b.corps).toEqual(a.corps);
+    // Le paiement manqué : la même clé en crée un nouveau, la commande reste la même.
+    Object.assign(stancer.get(lue().stancer_paiement_id)!, { status: 'refused' });
+    const c = await envoyer('/v1/oracle/commande', envoi);
+    expect(c.corps.commande).toBe(a.corps.commande);
+    expect(c.corps.url_paiement).not.toBe(a.corps.url_paiement);
+    expect(lue().essais).toBe(2);
     expect(base.query('SELECT COUNT(*) AS n FROM commandes_oracle')[0].n).toBe(1);
-    expect(appels.filter((x) => x.url.endsWith('/v2/payment_intents/'))).toHaveLength(1);
+    expect(appels.filter((x) => x.url.endsWith('/v2/payment_intents/'))).toHaveLength(2);
   });
 
   it('en attente, sans page de retour ou sans clé Stancer : « ferme », la commande gardée, rien de cassé', async () => {

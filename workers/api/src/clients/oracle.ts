@@ -183,7 +183,14 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
   }
 
   const base = { ok: true as const, commande: c.reference, montant_centimes: c.montant_centimes, port_centimes: c.port_centimes * c.quantite };
-  if (c.url_paiement && c.stancer_paiement_id) return { reponse: { ...base, paiement: 'pret', url_paiement: c.url_paiement }, suite: RIEN };
+  if (c.url_paiement && c.stancer_paiement_id) {
+    // Un paiement déjà créé : relu chez Stancer. Payé, la page le dit ; en cours, elle le
+    // reprend ; manqué (« Réessayer » après un refus de la banque), un nouveau se crée.
+    let etat: 'reussi' | 'echoue' | 'en_cours' = 'en_cours';
+    try { etat = await verifierCommande(env, db, c, maintenant); } catch (e) { if (!(e instanceof Refus)) throw e; }
+    if (etat === 'reussi') return { reponse: { ...base, paiement: 'recu' }, suite: RIEN };
+    if (etat === 'en_cours') return { reponse: { ...base, paiement: 'pret', url_paiement: c.url_paiement }, suite: RIEN };
+  }
   const retour = retourDe(env, c.reference);
   if (!retour || c.essais >= CREATIONS_MAX) return { reponse: refuser('ferme'), suite: RIEN };
   try {
