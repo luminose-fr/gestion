@@ -301,7 +301,6 @@ export const PORTE_RECETTE = {
    */
   services: [
     { binding: 'GESTION_PUBLIQUE', service: RECETTE.worker, entrypoint: 'PortePublique' },
-    { binding: 'GESTION_SERVICE', service: RECETTE.worker, entrypoint: 'PorteService' },
   ] as LiaisonService[],
   /** Les limiteurs de fréquence (§14.5) : un par route publique. */
   limiteurs: ['LIMITE_CRENEAUX', 'LIMITE_INSCRIPTIONS', 'LIMITE_LIENS', 'LIMITE_NEWSLETTER', 'LIMITE_PAIEMENTS', 'LIMITE_QUESTIONNAIRES', 'LIMITE_RESERVATIONS'],

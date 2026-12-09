@@ -7,7 +7,7 @@
  * ceux de l'ancienne date tombent d'eux-mêmes à la remise, la révision ayant
  * changé. Rejouée, l'inscription ne double rien (`ON CONFLICT DO NOTHING`).
  *
- * **Composer, au départ** (`messageDeSeance`) : juste avant la remise à Make,
+ * **Composer, au départ** (`messageDeSeance`) : juste avant la remise à Gmail ou à Brevo,
  * gestion relit la séance — toujours prévue (ou annulée, pour l'annulation), à
  * la même révision, avec quelqu'un à qui écrire — et compose les valeurs du
  * modèle depuis la séance et la fiche du moment.
@@ -170,7 +170,7 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   const attendu = c.modele === 'seance_annulation' ? 'annulee' : 'prevue';
   if (s.statut !== attendu || Number(s.revision) !== c.revision) return { annuler: 'seance_changee' };
   // Une confirmation ou un rappel d'une séance déjà commencée n'apprend plus rien : le jour
-  // où un webhook est posé, il ne doit pas déverser l'arriéré.
+  // où le canal se branche, il ne doit pas déverser l'arriéré.
   if (c.modele !== 'seance_annulation' && Number(s.debut) <= maintenant) return { annuler: 'seance_passee' };
   // Le rappel de paiement : la condition se réévalue au moment d'envoyer (lot 07, §6).
   if (c.modele === 'seance_paiement_rappel'

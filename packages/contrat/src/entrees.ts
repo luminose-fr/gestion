@@ -9,13 +9,6 @@
  */
 import type { Reponse } from './reponses.ts';
 
-/**
- * L'autorisation refusée sur la porte de service : distincte d'un refus du
- * contrat, que Make pourrait prendre pour une réponse à son envoi. La porte la
- * sert en 401.
- */
-export type AutorisationRefusee = { autorisation: 'refusee' };
-
 export interface PortePublique {
   /** `POST /v1/questionnaires` (contrat §3.2). Toujours `{ ok: true }` quand il est enregistré ; jamais `lien_invalide`. */
   questionnaire(envoi: unknown): Promise<Reponse>;
@@ -32,7 +25,7 @@ export interface PortePublique {
   /** `POST /v1/reservation` (contrat §3.1) : `{ ok: true, reference, debut, fin }`, ou un refus. */
   reserver(envoi: unknown): Promise<Reponse>;
   /**
-   * `POST /v1/newsletter` (SPEC §14.5) : `{ ok: true }` dès que Make a reçu
+   * `POST /v1/newsletter` (SPEC §14.5) : `{ ok: true }` dès que Brevo a reçu
    * l'adresse, ou un refus. Gestion n'en garde rien.
    */
   newsletter(envoi: unknown): Promise<Reponse>;
@@ -58,12 +51,4 @@ export interface PortePublique {
   commanderOracle(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/oracle/etat` : `recu`, `en_cours` ou `echoue`. */
   etatCommandeOracle(envoi: unknown): Promise<Reponse>;
-}
-
-export interface PorteService {
-  /**
-   * `POST /service/v1/confirmations` (contrat §4.2). `autorisation` : l'en-tête
-   * `Authorization` tel que reçu, ou `null`.
-   */
-  confirmation(autorisation: string | null, envoi: unknown): Promise<Reponse | AutorisationRefusee>;
 }

@@ -1,6 +1,6 @@
 /**
  * Les appareils de Florent qui reçoivent ses alertes (SPEC §14.6.4, §14.6.9 ;
- * v3.19) : les notifications web, à la place de l'application Make.
+ * v3.19) : les notifications web, à la place de l'ancienne application d'alertes.
  *
  * Un appareil s'abonne depuis Réglages › Alertes ; son navigateur donne une
  * adresse chez le service de notifications de son fabricant (Apple, Google,

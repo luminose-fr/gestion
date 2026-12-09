@@ -7,10 +7,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MAINTENANT } from './helpers/clients';
 import { envPortes, ficheEssai, seanceEssai, jetonDe, envoiComplet } from './helpers/portes';
-import worker, { PortePublique, PorteService } from '../src/index';
+import worker, { PortePublique } from '../src/index';
 import { makeEnv } from './helpers/d1';
 
-const REPERES = ['Émilie', 'emilie.martin@example.org', '+33 6 39 98 00 01', 'Question d’essai 2', 'Bearer repere-jeton-make'];
+const REPERES = ['Émilie', 'emilie.martin@example.org', '+33 6 39 98 00 01', 'Question d’essai 2', 'Bearer repere-jeton'];
 
 let env: any;
 let base: any;
@@ -80,24 +80,6 @@ describe('PortePublique.lienQuestionnaire', () => {
     const entree = new PortePublique(ctx, env);
     expect(await entree.lienQuestionnaire({ reference: await jetonDe('s1') })).toEqual({ ok: true });
     expect(await entree.lienQuestionnaire({ reference: await jetonDe('s1', { version: 4 }) })).toEqual({ ok: false, motif: 'lien_invalide' });
-  });
-});
-
-describe('PorteService.confirmation', () => {
-  it('sans autorisation valable : { autorisation: "refusee" }', async () => {
-    const entree = new PorteService(ctx, { ...env, SERVICE_JETON_EMPREINTE: 'a'.repeat(64) });
-    expect(await entree.confirmation(null, {})).toEqual({ autorisation: 'refusee' });
-    expect(await entree.confirmation('Bearer repere-jeton-make', {})).toEqual({ autorisation: 'refusee' });
-  });
-
-  it('une panne lève un code fixe', async () => {
-    const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const jeton = 'jeton-make-de-test';
-    const empreinte = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(jeton)))]
-      .map((o) => o.toString(16).padStart(2, '0')).join('');
-    const entree = new PorteService(ctx, { ...env, CLIENTS: undefined, SERVICE_JETON_EMPREINTE: empreinte });
-    await expect(entree.confirmation(`Bearer ${jeton}`, { ordre: 'o1', issue: 'fait' })).rejects.toThrow(/^porte\.non_reliee$/);
-    expect(journal.mock.calls).toEqual([['porte.non_reliee']]);
   });
 });
 

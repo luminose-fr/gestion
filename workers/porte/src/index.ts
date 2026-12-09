@@ -20,7 +20,6 @@
  *   POST    /v1/oracle/commande          → PortePublique.commanderOracle        (§14.6.9, lot 7)
  *   POST    /v1/oracle/etat              → PortePublique.etatCommandeOracle
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
- *   POST    /service/v1/confirmations    → PorteService.confirmation
  *
  * Toute autre adresse ou méthode : 404, corps vide.
  *
@@ -42,7 +41,6 @@ import {
   PAIEMENT_INSCRIPTION,
   ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
 } from './publique.ts';
-import { porterService } from './service.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
 
 export type { Env } from './env.ts';
@@ -77,7 +75,6 @@ export default {
       if (!env.ORIGINE_SITE) { journaliser('porte.non_configuree'); return panne(); }
       return preliminaire(origineARendre(requete, originesAdmises(env)));
     }
-    if (requete.method === 'POST' && pathname === '/service/v1/confirmations') return porterService(requete, env);
     return introuvable();
   },
 };

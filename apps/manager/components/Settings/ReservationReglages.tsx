@@ -209,7 +209,7 @@ const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
             <Etiquette as="h3" className="pb-1 pt-2">Acceptés par 24 heures</Etiquette>
             {quota('commandes_questionnaire_max_jour', 'Questionnaires de santé')}
             {quota('commandes_reservation_max_jour', 'Réservations')}
-            {quota('emails_max_jour', 'E-mails confiés à Make')}
+            {quota('emails_max_jour', 'E-mails envoyés')}
           </div>
           {r.existe('retenues_site_max_evenement') && (
             <div className="pb-2">

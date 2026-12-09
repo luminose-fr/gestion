@@ -1,6 +1,6 @@
 /**
  * Réglages › Alertes (SPEC §14.6.9) : recevoir les alertes de la console sur
- * cet appareil, par notification web — ce que faisait l'application Make.
+ * cet appareil, par notification web — ce que faisait l'ancienne application d'alertes.
  *
  * Cinq états, lus de l'appareil (`lib/notificationsWeb.ts`) : non pris en
  * charge, à installer (un iPhone dans Safari), refusé, abonné, à proposer.

@@ -7,7 +7,7 @@ L’e-mail « Confirmation » pour Camille Martin n’a pas pu partir.
 
 Personne : Camille Martin
 Message : E-mail · Confirmation
-Raison : Make n’a jamais confirmé l’envoi
+Raison : L’envoi n’a jamais été confirmé
 À faire : À vérifier prévenir la personne autrement
 
 Ouvrir la séance : https://gestion-recette.luminose.fr/#agenda/seance-essai

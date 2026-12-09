@@ -1,6 +1,6 @@
 /**
  * Les stages du site (SPEC §14.6.9, v3.19) : la console écrit elle-même les
- * fichiers `_evenements/<adresse>.html` du dépôt du site, au format que Make
+ * fichiers `_evenements/<adresse>.html` du dépôt du site, au format que l'ancien scénario
  * écrivait chaque nuit depuis Notion — l'en-tête que lit
  * `_includes/contenu-evenement.html`, puis l'inclusion.
  *
@@ -35,7 +35,7 @@ export type StagePourLeSite = {
   html_lieu_adresse: string | null; html_lieu_instructions: string | null;
 };
 
-/** L'instant au format des fichiers de Make : `2027-01-30T09:30:00.000+01:00`. */
+/** L'instant au format des fichiers d'avant : `2027-01-30T09:30:00.000+01:00`. */
 const dateDuSite = (t: number) => isoDeParis(t).replace(/([+-]\d\d:\d\d)$/, '.000$1');
 
 /** Un bloc HTML de l'en-tête : une ligne vide sous `|` s'il est vide, sinon chaque ligne décalée de quatre espaces. */
@@ -55,7 +55,7 @@ export const cheminDuStage = (e: Pick<StagePourLeSite, 'html_permalink' | 'nom' 
   return `_evenements/${adresse}.html`;
 };
 
-/** Le fichier d'un stage, au format de Make. Pur. */
+/** Le fichier d'un stage, au format d'avant. Pur. */
 export const composerFichierDuStage = (e: StagePourLeSite): string => {
   const total = Number(e.places_totales ?? 0);
   return [

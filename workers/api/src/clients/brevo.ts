@@ -39,8 +39,8 @@ export const envoyerSms = (cle: string, sms: { expediteur: string; telephone: st
   }, async (r) => String(((await r.json()) as { messageId?: unknown }).messageId ?? ''));
 
 /**
- * Inscrire une adresse à une liste, avec les attributs que posait le scénario
- * Make (`ABONNE_VIA_SITE_WEB`, `OPT_IN`). `updateEnabled` : une adresse déjà
+ * Inscrire une adresse à une liste, avec les attributs que posait l'ancien
+ * scénario (`ABONNE_VIA_SITE_WEB`, `OPT_IN`). `updateEnabled` : une adresse déjà
  * connue de Brevo est mise à jour et ajoutée à la liste — ce n'est pas une
  * erreur pour la personne qui s'inscrit deux fois.
  */

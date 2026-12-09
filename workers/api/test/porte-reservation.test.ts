@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, LUNDI_9H30, MINUTE, HEURE, TYPES, compter } from './helpers/clients';
 import { envPortes, executer, ficheEssai, seanceEssai, nouvelleCle, envoiComplet } from './helpers/portes';
-import { PortePublique, PorteService } from '../src/index';
+import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { verifierJeton } from '../src/clients/jetons';
 import { TestD1 as BaseDeTest, MIGRATIONS } from './helpers/d1';
@@ -24,7 +24,7 @@ const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, 
 const libre = { limit: async () => ({ success: true }) };
 const envPorte = () => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
-  GESTION_PUBLIQUE: new PortePublique(ctx(), env), GESTION_SERVICE: new PorteService(ctx(), env),
+  GESTION_PUBLIQUE: new PortePublique(ctx(), env),
   LIMITE_QUESTIONNAIRES: libre, LIMITE_LIENS: libre, LIMITE_CRENEAUX: libre, LIMITE_RESERVATIONS: libre,
 });
 

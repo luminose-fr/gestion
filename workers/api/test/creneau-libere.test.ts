@@ -2,14 +2,14 @@
  * Un créneau s'est libéré (SPEC §14.6.8 ; parcours de Florent du 06/12/2026) :
  * l'envoi groupé, la page qui lit sans rien changer, la confirmation au premier
  * arrivé, la cascade, l'alerte « Rendez-vous avancé ». À travers la porte de
- * workers/porte et les entrées nommées de gestion. Make est simulé ; identités
+ * workers/porte et les entrées nommées de gestion. Les services sont simulés ; identités
  * fictives seulement.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, LUNDI_9H30, MINUTE, HEURE, TYPES, compter } from './helpers/clients';
 import { envPortes, executer, ficheEssai, nouvelleCle } from './helpers/portes';
-import { PortePublique, PorteService } from '../src/index';
+import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { annulerSeance, deplacerSeance } from '../src/clients/decisions';
 import { libererApresMouvement } from '../src/clients/liberation';
@@ -24,10 +24,10 @@ const JOUR = 24 * HEURE;
 let env: any;
 let base: TestD1;
 let attentes: Promise<unknown>[];
-/** Ce que Make a reçu : les e-mails, les SMS, les alertes. */
+/** Ce qui est parti : les e-mails, les SMS, les alertes. */
 let services: ReturnType<typeof simulerServices>;
 let depuis = 0;
-/** Ce qui est parti : les e-mails relus de Gmail (sous « /email »), et les crochets encore tenus par Make. */
+/** Ce qui est parti : les e-mails relus de Gmail (sous « /email »), les SMS de Brevo (« /sms »). */
 const remis = (): { url: string; corps: any }[] => services.appels.slice(depuis).flatMap((a) =>
   a.url.includes('gmail.googleapis.com') ? [{ url: '/email', corps: lireMime(a.corps.raw) }]
     : a.url.includes('api.brevo.com/v3/transactionalSMS') ? [{ url: '/sms', corps: { texte: a.corps.content } }]
@@ -37,7 +37,7 @@ const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, 
 const libre = { limit: async () => ({ success: true }) };
 const envPorte = () => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
-  GESTION_PUBLIQUE: new PortePublique(ctx(), env), GESTION_SERVICE: new PorteService(ctx(), env), LIMITE_LIENS: libre,
+  GESTION_PUBLIQUE: new PortePublique(ctx(), env), LIMITE_LIENS: libre,
 });
 
 const envoyer = async (chemin: string, envoi: unknown) => {

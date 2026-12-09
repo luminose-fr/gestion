@@ -15,17 +15,3 @@ export const inscriptionNewsletter = z.strictObject({
   site_web: z.string().max(LONGUEURS.site_web).optional(),
 });
 export type InscriptionNewsletter = z.infer<typeof inscriptionNewsletter>;
-
-/**
- * Ce que Make reçoit pour un ordre `contact.brevo` (contrat §4.1) : l'adresse à
- * inscrire. La liste, et les attributs (`ABONNE_VIA_SITE_WEB`, `OPT_IN`), sont
- * fixés dans le scénario, pas ici — la recette écrit dans « Testeurs », la
- * production dans « Actualités de Luminose ».
- */
-export const contactBrevo = z.strictObject({
-  type: z.literal('contact.brevo'),
-  email,
-  /** `true` hors production : l'adresse est celle du détournement, et le scénario le dit. */
-  recette: z.boolean(),
-});
-export type ContactBrevo = z.infer<typeof contactBrevo>;

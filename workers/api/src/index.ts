@@ -52,7 +52,7 @@ import { portes } from './routes/portes';
 import { DECLENCHEURS } from './declencheurs';
 import { passer, passageAChange } from './clients/passage';
 // Les entrées nommées de la porte (SPEC §14.3) : sans adresse, atteintes par la seule liaison de service.
-export { PortePublique, PorteService } from './clients/portes/entrees';
+export { PortePublique } from './clients/portes/entrees';
 export { Changements } from './changements';
 import { seances } from './routes/seances';
 import { evenements, inscriptions } from './routes/evenements';

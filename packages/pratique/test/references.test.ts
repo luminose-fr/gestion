@@ -158,7 +158,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
       faits: [
         { nom: 'Personne', valeur: 'Camille Martin' },
         { nom: 'Message', valeur: 'E-mail · Confirmation' },
-        { nom: 'Raison', valeur: 'Make n’a jamais confirmé l’envoi' },
+        { nom: 'Raison', valeur: 'L’envoi n’a jamais été confirmé' },
         { nom: 'À faire', etiquette: 'À vérifier', valeur: 'prévenir la personne autrement' },
       ],
       bouton: { libelle: 'Ouvrir la séance', adresse: 'https://gestion-recette.luminose.fr/#agenda/seance-essai' },

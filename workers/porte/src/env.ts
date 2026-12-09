@@ -7,7 +7,7 @@
  * jamais déployée, n'a rien — et ce qui manque est une panne, jamais une porte
  * ouverte.
  */
-import type { PortePublique, PorteService } from '@luminose/contrat';
+import type { PortePublique } from '@luminose/contrat';
 
 /** Un limiteur de la liaison `ratelimits` — ce que la porte en emploie. */
 export type Limiteur = { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -26,7 +26,6 @@ export type Env = {
   ORIGINE_PORTE?: string;
 
   GESTION_PUBLIQUE?: PortePublique;
-  GESTION_SERVICE?: PorteService;
 
   /** 10 envois par minute et par adresse — choix du brief, à confirmer. */
   LIMITE_QUESTIONNAIRES?: Limiteur;

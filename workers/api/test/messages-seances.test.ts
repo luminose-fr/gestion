@@ -1,7 +1,7 @@
 /**
  * Les messages d'une séance (SPEC §14.12) : inscrits à la révision, composés au
  * départ depuis la séance et la fiche, annulés d'eux-mêmes quand la séance a
- * bougé. Make est simulé ; la recette détourne vers Florent.
+ * bougé. Gmail est simulé ; la recette détourne vers Florent.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { envPortes, executer, ficheEssai } from './helpers/portes';

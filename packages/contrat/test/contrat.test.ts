@@ -6,8 +6,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  questionnaire, confirmation, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
-  lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter, contactBrevo,
+  questionnaire, messageEmail, messageSms, reponse, valider, champPiegeRempli, LONGUEURS, MOTIFS,
+  lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter,
   dateAvecDecalage, dateSansHeure, cle,
   inscription, adressePaiementSeance, paiementSeance, reponseInscription, reponsePaiementSeance,
   lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere, commandeOracle,
@@ -15,7 +15,7 @@ import {
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
-const SCHEMAS = { questionnaire, confirmation, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter, 'contact-brevo': contactBrevo,
+const SCHEMAS = { questionnaire, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter,
   inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance,
   'creneau-libere': lectureCreneauLibere, 'confirmer-creneau-libere': confirmationCreneauLibere, 'commande-oracle': commandeOracle } as const;
 
@@ -119,16 +119,7 @@ describe('les briques de date', () => {
   });
 });
 
-describe('Make (contrat §4)', () => {
-  it('un échec sans motif est refusé', () => {
-    expect(valider(confirmation, { ordre: 'o1', issue: 'echec' })).toMatchObject({ refus: { champs: ['motif'] } });
-    expect(valider(confirmation, { ordre: 'o1', issue: 'fait' }).valide).toBe(true);
-  });
-
-  it('un motif est un code, pas un texte', () => {
-    expect(valider(confirmation, { ordre: 'o1', issue: 'echec', motif: `${REPERE} a refusé` }).valide).toBe(false);
-  });
-
+describe('les refus (contrat §4)', () => {
   it('les refus de la porte : la liste fermée', () => {
     expect(MOTIFS).toEqual(['creneau_pris', 'hors_fenetre', 'journee_complete', 'code_invalide', 'lien_invalide', 'invalide', 'trop_de_demandes', 'ferme']);
     expect(reponse.safeParse({ ok: false, motif: 'perdu' }).success).toBe(false);

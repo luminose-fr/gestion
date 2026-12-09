@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, LUNDI_9H30, MINUTE, HEURE, compter, ajouterEvenement } from './helpers/clients';
 import { envPortes, ficheEssai, seanceEssai, nouvelleCle, jetonDe, SECRET } from './helpers/portes';
-import { PortePublique, PorteService } from '../src/index';
+import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { signerJeton } from '../src/clients/jetons';
 import { connexionStancer, modeDeLaCleStancer, etatDuStatut } from '../src/stancer-api';
@@ -35,7 +35,7 @@ const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, 
 const libre = { limit: async () => ({ success: true }) };
 const envPorte = () => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
-  GESTION_PUBLIQUE: new PortePublique(ctx(), env), GESTION_SERVICE: new PorteService(ctx(), env),
+  GESTION_PUBLIQUE: new PortePublique(ctx(), env),
   LIMITE_INSCRIPTIONS: libre, LIMITE_PAIEMENTS: libre, LIMITE_QUESTIONNAIRES: libre,
 });
 

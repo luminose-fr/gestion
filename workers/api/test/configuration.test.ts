@@ -173,7 +173,6 @@ describe('NORMATIF — la porte (workers/porte/wrangler.toml, SPEC §14.3, §14.
     expect(r.liaisons).toEqual(['services', 'ratelimits']);
     expect(r.services).toEqual([
       { binding: 'GESTION_PUBLIQUE', service: 'gestion-luminose-worker-recette', entrypoint: 'PortePublique' },
-      { binding: 'GESTION_SERVICE', service: 'gestion-luminose-worker-recette', entrypoint: 'PorteService' },
     ]);
     expect(r.ratelimits).toEqual([
       { name: 'LIMITE_QUESTIONNAIRES', namespaceId: '2611', limit: 10, period: 60 },

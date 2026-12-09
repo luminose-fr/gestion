@@ -1,5 +1,5 @@
 -- L'Oracle (SPEC §14.6.9, v3.19, lot 7) : commandé sur le site et payé chez
--- Stancer, à la place du lien Stripe et du scénario Make 8607000.
+-- Stancer, à la place du lien Stripe et de l’ancien scénario d’automatisation.
 --
 -- Une commande n'est pas une fiche : la personne qui achète un jeu de cartes
 -- n'est pas une personne accompagnée. Ce qu'il faut pour livrer et facturer

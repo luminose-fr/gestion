@@ -121,7 +121,7 @@ export const lirePaiementStancer = async (cx: ConnexionStancer, id: string): Pro
  * Les statuts d'un paiement Stancer que gestion lit comme abouti ou manqué.
  * Tout autre statut — en attente d'une carte, d'une authentification, en
  * cours — est « en cours ». La capture est automatique (`capture: true` par
- * défaut, constaté sur les paiements de Make) : `authorized` y mène.
+ * défaut, constaté sur les paiements d'avant) : `authorized` y mène.
  */
 export const STATUTS_REUSSIS = ['captured', 'authorized', 'to_capture', 'capture_sent'];
 export const STATUTS_ECHOUES = ['canceled', 'refused', 'failed', 'expired', 'unpaid'];

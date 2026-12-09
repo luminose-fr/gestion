@@ -18,8 +18,7 @@ const entetes = (r: Response) => Object.fromEntries([...r.headers.entries()].sor
 
 describe('toute autre adresse', () => {
   const gestion = { questionnaire: vi.fn(), lienQuestionnaire: vi.fn() };
-  const service = { confirmation: vi.fn() };
-  const env = { ORIGINE_SITE: 'https://essai-recette.luminose.fr', GESTION_PUBLIQUE: gestion, GESTION_SERVICE: service } as unknown as Env;
+  const env = { ORIGINE_SITE: 'https://essai-recette.luminose.fr', GESTION_PUBLIQUE: gestion } as unknown as Env;
 
   it.each([
     ['POST', '/v1/essai'],
@@ -29,8 +28,7 @@ describe('toute autre adresse', () => {
     ['POST', '/'],
     ['GET', '/'],
     ['GET', '/v1/questionnaires'],
-    ['PUT', '/service/v1/confirmations'],
-    ['OPTIONS', '/service/v1/confirmations'],
+    ['POST', '/service/v1/confirmations'],
     ['POST', '/api/contents'],
     ['GET', '/.env'],
   ])('%s %s : 404, corps vide, sans appeler gestion', async (methode, chemin) => {
@@ -40,7 +38,6 @@ describe('toute autre adresse', () => {
     expect(entetes(r)).toEqual(ENTETES_ATTENDUS);
     expect(gestion.questionnaire).not.toHaveBeenCalled();
     expect(gestion.lienQuestionnaire).not.toHaveBeenCalled();
-    expect(service.confirmation).not.toHaveBeenCalled();
   });
 });
 

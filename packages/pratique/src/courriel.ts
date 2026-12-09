@@ -5,7 +5,7 @@
  *
  * Un seul gabarit pour tous les messages aux personnes : Florent n'écrit que le
  * texte, la maison l'habille. Il vit ici, et non dans le Worker, parce que deux
- * endroits le composent et ne doivent jamais diverger : la remise à Make (le
+ * endroits le composent et ne doivent jamais diverger : la remise à Gmail (le
  * vrai message, `workers/api/src/clients/ordres.ts`) et l'aperçu de la console
  * (le même HTML, avec des valeurs d'exemple). Un aperçu qui ne serait pas le
  * message mentirait.

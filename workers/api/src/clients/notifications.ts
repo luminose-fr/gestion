@@ -27,7 +27,7 @@
  *     réservation ; les autres attendent le passage de cinq minutes, qui est
  *     aussi le filet ;
  *   - **une alerte se périme** : passé `PEREMPTION_MS`, elle est annulée plutôt
- *     que remise. Le jour où le webhook sera posé quelque part, il ne doit pas
+ *     que remise. Le jour où le canal se branche (Gmail relié, un appareil abonné), il ne doit pas
  *     déverser l'arriéré.
  *
  * Le texte (gabarit des alertes, brief du 06/12/2026) : l'objet porte
@@ -229,7 +229,7 @@ const composerPaiement = async (db: D1Database, paiementId: string, ou: Lieu) =>
 
 /**
  * Une commande de l'Oracle payée (lot 7) : qui, combien, où l'envoyer. Ce que
- * l'e-mail de Make disait à Florent. `null` : la commande n'est plus payée.
+ * l'ancien e-mail d'alerte disait à Florent. `null` : la commande n'est plus payée.
  */
 export const composerCommande = async (db: D1Database, commandeId: string, ou: Lieu) => {
   const c = await db.prepare('SELECT * FROM commandes_oracle WHERE id = ?1').bind(commandeId).first<CommandeLue>();
@@ -370,7 +370,7 @@ export const composerAvance = async (db: D1Database, seanceId: string, revision:
 
 /** Les motifs d'échec, en clair : des codes, jamais un texte venu de dehors. */
 const RAISONS_ECHEC: Record<string, string> = {
-  sans_confirmation: 'Make n’a jamais confirmé l’envoi',
+  sans_confirmation: 'l’envoi n’a jamais été confirmé',
   sans_destinataire: 'pas d’adresse ou de numéro lisible',
   message_coupe: 'message coupé après sa remise',
   objet_absent: 'la séance ou l’inscription n’existe plus',

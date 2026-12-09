@@ -4453,6 +4453,14 @@ Ce qui a été construit (lot 7, 09/12/2026) :
 `MAKE_WEBHOOK_NOTIFICATION_FLORENT`, `MAKE_WEBHOOK_CONTACT_BREVO` (lot 8). Les scénarios Make ne se
 suppriment pas depuis la console : Florent les désactive, puis les supprime.
 
+*Fait (lot 8, 09/12/2026)* : `workers/porte` ne sert plus `/service/v1/confirmations` (404), la
+liaison `GESTION_SERVICE` et l'entrée `PorteService` sont retirées, le contrat perd `PorteService`,
+`confirmation` et `contactBrevo`. Le type d'alerte `confirmation_contraire` et la porte `service`
+de la table `commandes` restent dans le schéma (une migration ne se réécrit pas) ; plus rien ne les
+produit. Gestion est à déployer AVANT la porte, comme toujours : la porte de recette n'a plus de
+liaison vers l'entrée retirée. Le libellé « E-mails confiés à Make » des quotas devient « E-mails
+envoyés ».
+
 **Les secrets et variables, désormais** (recette puis production, chacun les siens) :
 
 | Nom | Sorte | Pour |

@@ -1,6 +1,6 @@
 /**
  * Les stages écrits sur le site par la console (SPEC §14.6.9, clients/site.ts) :
- * le format de Make, n'écrire que ce qui change, rien hors production ni sans
+ * le format d'avant, n'écrire que ce qui change, rien hors production ni sans
  * branche. GitHub est simulé : aucun appel réseau, aucun dépôt touché.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('le fichier d’un stage, au format de Make', () => {
+describe('le fichier d’un stage, au format d’avant', () => {
   it('l’en-tête que lit le site, puis l’inclusion', () => {
     const f = composerFichierDuStage({
       id: 'stage-1', nom: 'Journée de respiration holotropique', type: 'respiration-holotropique', debut: DEBUT, fin: DEBUT + 9 * HEURE,

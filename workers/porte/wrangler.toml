@@ -100,11 +100,6 @@ binding = "GESTION_PUBLIQUE"
 service = "gestion-luminose-worker-recette"
 entrypoint = "PortePublique"
 
-[[env.recette.services]]
-binding = "GESTION_SERVICE"
-service = "gestion-luminose-worker-recette"
-entrypoint = "PorteService"
-
 # La limite de fréquence (§14.5) : approchée, comptée par centre de données. Elle
 # écarte le bruit ; les vraies bornes sont dans gestion. Valeurs de départ —
 # choix du brief, à confirmer. `namespace_id` est propre au compte : la

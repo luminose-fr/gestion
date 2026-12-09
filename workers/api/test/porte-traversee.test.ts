@@ -14,12 +14,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT } from './helpers/clients';
 import { envPortes, executer, ficheEssai, seanceEssai, jetonDe, envoiComplet, envoiSuivi, espionner } from './helpers/portes';
-import { PortePublique, PorteService } from '../src/index';
+import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 
 const SITE = 'https://essai-recette.luminose.fr';
 const IP = '203.0.113.42';
-const REPERES = [IP, 'emilie.martin@example.org', 'Émilie', '+33 6 39 98 00 01', 'Question d’essai 2', 'repere-jeton-make'];
+const REPERES = [IP, 'emilie.martin@example.org', 'Émilie', '+33 6 39 98 00 01', 'Question d’essai 2', 'repere-jeton'];
 
 let env: any;
 let base: TestD1;
@@ -31,7 +31,6 @@ const envPorte = () => ({
   ENVIRONNEMENT: 'recette',
   ORIGINE_SITE: SITE,
   GESTION_PUBLIQUE: new PortePublique(ctx(), env),
-  GESTION_SERVICE: new PorteService(ctx(), env),
   LIMITE_QUESTIONNAIRES: { limit: async () => ({ success: true }) },
   LIMITE_LIENS: { limit: async () => ({ success: true }) },
 });
@@ -144,12 +143,12 @@ describe('l’envoi de bout en bout', () => {
     expect((await vu(await envoyer('/v1/questionnaires', envoiComplet({ reference })))).corps).toBe('{"ok":false,"motif":"ferme"}');
   });
 
-  it('PorteService sans autorisation : 401 à travers la porte, corps vide', async () => {
+  it('la porte de service a fermé (v3.19) : 404 à travers la porte, corps vide', async () => {
     const r = await porte.fetch(new Request('https://api-recette.luminose.fr/service/v1/confirmations', {
       method: 'POST', body: JSON.stringify({ ordre: 'o1', issue: 'fait' }),
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer repere-jeton-make' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer repere-jeton' },
     }), envPorte());
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(404);
     expect(await r.text()).toBe('');
   });
 });

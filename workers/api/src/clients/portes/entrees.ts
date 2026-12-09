@@ -1,26 +1,23 @@
 /**
  * Les entrées nommées que gestion ouvre à la porte (SPEC §14.3) —
- * `PortePublique` et `PorteService`, exportées par `src/index.ts`.
+ * `PortePublique`, exportée par `src/index.ts`. La porte de service, par où l'ancienne automatisation
+ * confirmait ses ordres, a fermé avec la v3.19 (§14.6.9) : gestion remet lui-même.
  *
  * **Le seul fichier qui connaît `WorkerEntrypoint`.** Les fonctions de S2a
- * (`publique.ts`, `service.ts`) ne savent rien du transport et ne changent pas
+ * (`publique.ts`…) ne savent rien du transport et ne changent pas
  * de signature ; ces classes ne font que les envelopper. Elles n'ont pas
  * d'adresse : seul un Worker qui déclare la liaison les atteint, et aucune
  * route de `fetch` n'y mène.
- *
- * **Une entrée ne vaut pas une authentification** : `PorteService` transmet
- * l'en-tête `Authorization` tel quel à `confirmation`, qui seul le vérifie.
  *
  * **Une panne lève un code fixe**, jamais l'exception d'origine ni l'envoi : la
  * porte sert un 5xx. Gestion journalise ce code, et rien d'autre (règle 7).
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import type {
-  PortePublique as ContratPublique, PorteService as ContratService, Reponse, AutorisationRefusee,
+  PortePublique as ContratPublique, Reponse,
 } from '@luminose/contrat';
 import type { Env } from '../../env';
 import { questionnaire, verifierLienQuestionnaire } from './publique';
-import { confirmation } from './service';
 import { inscrire, etatInscription, verifierCodePromo, payerInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
@@ -141,7 +138,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
     }
   }
 
-  /** Le paiement d'une séance (§14.6.6) : l'ordre de Stancer part chez Make après la réponse. */
+  /** Le paiement d'une séance (§14.6.6) : le paiement se crée chez Stancer, par gestion. */
   async paiementSeance(envoi: unknown): Promise<Reponse> {
     try {
       const { reponse, suite } = await ouvrirPaiementSeance(this.env, envoi, Date.now());
@@ -207,18 +204,6 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
     try {
       const { reponse, suite } = await confirmerCreneauLibere(this.env, envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
-      return reponse;
-    } catch (erreur) {
-      return panne(erreur);
-    }
-  }
-}
-
-export class PorteService extends WorkerEntrypoint<Env> implements ContratService {
-  async confirmation(autorisation: string | null, envoi: unknown): Promise<Reponse | AutorisationRefusee> {
-    try {
-      const reponse = await confirmation(this.env, typeof autorisation === 'string' ? autorisation : null, envoi, Date.now());
-      signaler(this.env, this.ctx, FAMILLES_DU_SITE);
       return reponse;
     } catch (erreur) {
       return panne(erreur);

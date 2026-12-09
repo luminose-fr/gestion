@@ -1,12 +1,12 @@
 /**
  * L'Oracle (SPEC §14.6.9, lot 7) : commandé sur le site, payé chez Stancer,
- * facturé dans Qonto, confirmé à la personne, annoncé à Florent — sans Make.
+ * facturé dans Qonto, confirmé à la personne, annoncé à Florent — sans intermédiaire.
  * Stancer et Qonto sont simulés ; identités fictives seulement.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import app from '../src/index';
 import { createSessionToken } from '../src/auth';
-import { PortePublique, PorteService } from '../src/index';
+import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { MAINTENANT, MINUTE } from './helpers/clients';
@@ -29,7 +29,7 @@ const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, 
 const libre = { limit: async () => ({ success: true }) };
 const envPorte = () => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
-  GESTION_PUBLIQUE: new PortePublique(ctx(), env), GESTION_SERVICE: new PorteService(ctx(), env),
+  GESTION_PUBLIQUE: new PortePublique(ctx(), env),
   LIMITE_INSCRIPTIONS: libre, LIMITE_PAIEMENTS: libre, LIMITE_QUESTIONNAIRES: libre,
 });
 
@@ -220,7 +220,7 @@ describe('ce qui suit le paiement', () => {
     expect(a!.lien).toBe('https://gestion.test/#oracle');
   });
 
-  it('la facture brouillon : deux lignes, TVA 5,5 %, comme Make', async () => {
+  it('la facture brouillon : deux lignes, TVA 5,5 %, comme avant', async () => {
     const c = await payee();
     expect(await facturerLesSeancesPassees(env, MAINTENANT + MINUTE)).toBe(1);
     const facture = appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps;

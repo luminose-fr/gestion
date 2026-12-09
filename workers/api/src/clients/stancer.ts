@@ -2,7 +2,7 @@
  * Le paiement par Stancer, en direct (SPEC §14.6.6, v3.11 — 02/12/2026) : une
  * séance par le lien reçu, une inscription à un stage.
  *
- * Jusqu'au 02/12, Make créait et relisait les paiements de Stancer (ordres
+ * Jusqu'au 02/12, un scénario d'automatisation créait et relisait les paiements de Stancer (ordres
  * `paiement.stancer.*`). Gestion parle désormais à Stancer lui-même, comme il
  * le faisait avec Stripe : la page n'attend plus qu'un scénario se réveille,
  * et la clé vit dans Réglages → Connexions (sens unique, §5.5).
@@ -144,7 +144,7 @@ const codeDeFacture = (e: unknown) => e instanceof Refus ? `refus_${REFUS_FACTUR
   : e instanceof Error && /^qonto_[a-z_0-9]+$/.test(e.message) ? e.message : 'panne';
 
 /**
- * La facture brouillon d'une séance payée en ligne, comme Make la faisait
+ * La facture brouillon d'une séance payée en ligne, comme l'ancien scénario la faisait
  * quand Stancer confirmait un paiement.
  *
  * **Une séance payée à l'avance se facture une fois passée, à sa date**

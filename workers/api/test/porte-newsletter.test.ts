@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { envPortes, executer } from './helpers/portes';
-import { PortePublique, PorteService } from '../src/index';
+import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 
 const SITE = 'https://recette.luminose.fr';
@@ -26,7 +26,7 @@ const ctx = () => ({ waitUntil: () => {}, passThroughOnException: () => {} }) as
 const libre = { limit: async () => ({ success: true }) };
 const envPorte = (extra: Record<string, unknown> = {}) => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
-  GESTION_PUBLIQUE: new PortePublique(ctx(), env), GESTION_SERVICE: new PorteService(ctx(), env),
+  GESTION_PUBLIQUE: new PortePublique(ctx(), env),
   LIMITE_NEWSLETTER: libre, ...extra,
 });
 
@@ -66,7 +66,7 @@ describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
     expect(appels).toHaveLength(1);
     expect(appels[0].url).toBe(CONTACTS);
     expect(appels[0].entetes['api-key']).toBe(CLE);
-    // Les attributs du scénario Make d'avant, et une adresse déjà connue mise à jour plutôt que refusée.
+    // Les attributs de l'ancien scénario, et une adresse déjà connue mise à jour plutôt que refusée.
     expect(appels[0].corps).toEqual({
       email: DETOURNEMENT, listIds: [2], updateEnabled: true, attributes: { ABONNE_VIA_SITE_WEB: true, OPT_IN: true },
     });

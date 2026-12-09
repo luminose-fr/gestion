@@ -165,7 +165,7 @@ const exemplesLongs = (page: MiseEnPage, type?: Clients.TypeMessage): Record<str
 });
 
 /**
- * L'e-mail tel qu'il partira : le même gabarit que la remise à Make
+ * L'e-mail tel qu'il partira : le même gabarit que la remise à Gmail
  * (`composerCourriel`). Le cadre est isolé (`sandbox`, sans script), et sa
  * hauteur suit son contenu. Un e-mail reste clair, même dans le thème sombre.
  */

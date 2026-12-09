@@ -2,7 +2,7 @@
  * L'Oracle (SPEC §14.6.9, v3.19, lot 7) : le jeu de cartes de Florent, commandé
  * sur le site et payé chez Stancer.
  *
- * Il se payait par un lien Stripe ; le scénario Make 8607000 créait ensuite la
+ * Il se payait par un lien Stripe ; l'ancien scénario d'automatisation créait ensuite la
  * facture brouillon dans Qonto et écrivait à Florent. Désormais tout passe par
  * gestion, avec les modules qui servent déjà aux séances et aux stages :
  *
@@ -14,7 +14,7 @@
  *   - `relancerLesCommandes` — le passage planifié relit les paiements restés
  *     en attente (la personne a payé puis fermé l'onglet) ;
  *   - `creerFactureDeCommande` — la facture brouillon, deux lignes comme celle
- *     de Make : le livre, la livraison Colissimo, TVA à 5,5 % ;
+ *     d'avant : le livre, la livraison Colissimo, TVA à 5,5 % ;
  *   - `messageDeCommande` — de quoi composer la confirmation à la personne ;
  *   - `lireCommandes`, `marquerExpediee`, `annulerCommande` — l'écran.
  *
@@ -48,11 +48,11 @@ const INTERRUPTEUR = "SELECT valeur FROM reglages WHERE cle = 'porte_publique_ou
 export const CREATIONS_MAX = 5;
 /** Au plus tant de commandes enregistrées en un jour : au-delà, ce n'est plus une personne. */
 export const COMMANDES_MAX_JOUR = 20;
-/** La TVA du livre, et de sa livraison (celle du scénario de Make). */
+/** La TVA du livre, et de sa livraison (celle de l'ancien scénario). */
 export const TVA_LIVRE = '0.055';
 const ADRESSE_UNIQUE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
 
-/** Les deux lignes de la facture : le livre, la livraison. Les intitulés de Make. */
+/** Les deux lignes de la facture : le livre, la livraison. Les intitulés d'avant. */
 export const LIGNE_LIVRE = { titre: 'Livre "L\'Oracle de mes ressources"', description: '', tauxTva: TVA_LIVRE };
 export const LIGNE_LIVRAISON = { titre: 'Livraison Colissimo', description: '', tauxTva: TVA_LIVRE };
 
@@ -316,7 +316,7 @@ export const messageDeCommande = async (db: D1Database, commandeId: string): Pro
 
 
 /**
- * La facture brouillon d'une commande payée, comme Make la faisait : le client
+ * La facture brouillon d'une commande payée, comme l'ancien scénario la faisait : le client
  * Qonto retrouvé par son adresse e-mail ou créé, deux lignes (le livre, la
  * livraison), TVA à 5,5 %. Datée du jour du paiement.
  */

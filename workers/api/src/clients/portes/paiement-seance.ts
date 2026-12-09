@@ -8,7 +8,7 @@
  *
  *   - `ouvrirPaiementSeance` — `POST /v1/paiement-seance` : le libellé, le
  *     montant, et l'adresse de paiement de Stancer — créée à l'instant par
- *     gestion s'il le faut (v3.11 : sans Make). La fiche sans adresse la donne
+ *     gestion s'il le faut (v3.11 : sans intermédiaire). La fiche sans adresse la donne
  *     d'abord (`adresse_requise`) : Qonto ne facturerait pas sans elle.
  *   - `adressePaiementSeance` — `POST /v1/paiement-seance/adresse` : l'adresse
  *     de facturation, dans les champs vides de la fiche seulement.

@@ -85,8 +85,8 @@ describe('/api/portes', () => {
     expect(lues).toEqual([]);
   });
 
-  it('le jeton de service de Make n’ouvre rien de la console', async () => {
-    const env: any = { ...avecClients(), SERVICE_JETON_EMPREINTE: await empreinte(JETON) };
+  it('un porteur quelconque n’ouvre rien de la console', async () => {
+    const env: any = avecClients();
     const res = await appeler(env, '/api/portes', {}, { Authorization: `Bearer ${JETON}` });
     expect(res.status).toBe(401);
   });

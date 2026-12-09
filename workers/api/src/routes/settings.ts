@@ -40,7 +40,7 @@ const LABELS: Record<string, string> = {
  * même jour, la clé de GESTION d'OpenRouter : elle n'appelle aucun modèle, elle
  * lit le solde du compte pour Réglages → Quotas, ce que la clé des modèles ne
  * peut pas. Brevo, le 09/12/2026 (§14.6.9) : les SMS et la lettre d'information,
- * sans passer par Make.
+ * directement.
  */
 const SERVICES = ['qonto', 'stancer', 'openrouter_gestion', 'brevo'];
 const CONNUS = [...PROVIDER_IDS, ...SERVICES];

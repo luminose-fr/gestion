@@ -1,5 +1,5 @@
 /**
- * La porte publique et la porte de service (SPEC §14.5), gestion simulé : ce
+ * La porte publique (SPEC §14.5), gestion simulé : ce
  * que la porte refuse sans appeler gestion, ce qu'elle rend, les en-têtes de
  * chaque chemin, et ce qu'elle ne journalise jamais (règle 7).
  *
@@ -18,13 +18,12 @@ const exemple = (nom: string) =>
 
 // Des valeurs repères, sur chaque chemin : aucune ne doit atteindre console.* ni une réponse.
 const IP = '203.0.113.77';
-const JETON_MAKE = 'Bearer repere-jeton-de-make';
+const JETON = 'Bearer repere-jeton-d-un-appelant';
 const envoiQuestionnaire = () => ({ ...exemple('questionnaire-seance.json'), reference: 'repere.reference-du-lien' });
-const REPERES = [IP, 'repere-jeton-de-make', 'repere.reference-du-lien', ...['prenom', 'nom', 'email', 'telephone'].map((c) => String(exemple('questionnaire-seance.json').identite[c]))];
+const REPERES = [IP, 'repere-jeton-d-un-appelant', 'repere.reference-du-lien', ...['prenom', 'nom', 'email', 'telephone'].map((c) => String(exemple('questionnaire-seance.json').identite[c]))];
 
 type Gestion = { questionnaire: ReturnType<typeof vi.fn>; lienQuestionnaire: ReturnType<typeof vi.fn> };
 let gestion: Gestion;
-let service: { confirmation: ReturnType<typeof vi.fn> };
 let limiteurs: { q: ReturnType<typeof vi.fn>; l: ReturnType<typeof vi.fn> };
 let journal: string[];
 
@@ -32,7 +31,6 @@ const env = (extra: Partial<Env> = {}): Env => ({
   ENVIRONNEMENT: 'recette',
   ORIGINE_SITE: SITE,
   GESTION_PUBLIQUE: gestion as never,
-  GESTION_SERVICE: service as never,
   LIMITE_QUESTIONNAIRES: { limit: limiteurs.q as never },
   LIMITE_LIENS: { limit: limiteurs.l as never },
   ...extra,
@@ -40,7 +38,6 @@ const env = (extra: Partial<Env> = {}): Env => ({
 
 beforeEach(() => {
   gestion = { questionnaire: vi.fn(async () => ({ ok: true })), lienQuestionnaire: vi.fn(async () => ({ ok: true })) };
-  service = { confirmation: vi.fn(async () => ({ ok: true })) };
   limiteurs = { q: vi.fn(async () => ({ success: true })), l: vi.fn(async () => ({ success: true })) };
   journal = [];
   for (const niveau of ['log', 'info', 'warn', 'error', 'debug'] as const) {
@@ -294,44 +291,11 @@ describe('CORS — le site de recette et la page d’essai (v3.3)', () => {
   });
 });
 
-describe('porte de service', () => {
-  const confirmer = (o: Options = {}, e = env()) =>
-    appeler('/service/v1/confirmations', { origine: null, corps: JSON.stringify({ ordre: 'o1', issue: 'fait' }), ...o }, e);
-
-  it('l’en-tête Authorization est transmis tel quel ; ni CORS ni origine', async () => {
-    const r = await confirmer({ entetes: { Authorization: JETON_MAKE } });
-    expect(await r.json()).toEqual({ ok: true });
-    expect(service.confirmation).toHaveBeenCalledWith(JETON_MAKE, { ordre: 'o1', issue: 'fait' });
-    expect(r.headers.has('Access-Control-Allow-Origin')).toBe(false);
-  });
-
-  it('sans en-tête : null est transmis, et gestion décide', async () => {
-    service.confirmation.mockResolvedValue({ autorisation: 'refusee' });
-    const r = await confirmer();
-    expect(service.confirmation).toHaveBeenCalledWith(null, expect.anything());
-    expect(await lire(r)).toEqual({ statut: 401, corps: '' });
-  });
-
-  it('type, taille, JSON : comme la porte publique', async () => {
-    expect((await confirmer({ type: 'text/plain' })).status).toBe(415);
-    expect((await confirmer({ corps: 'x'.repeat(TAILLE_MAX + 1) })).status).toBe(413);
-    expect(await (await confirmer({ corps: '{' })).json()).toEqual({ ok: false, motif: 'invalide', champs: [] });
-    expect(service.confirmation).not.toHaveBeenCalled();
-  });
-
-  it('gestion lève, ou rend hors schéma : 503, corps vide', async () => {
-    service.confirmation.mockRejectedValueOnce(new Error('x'));
-    expect(await lire(await confirmer())).toEqual({ statut: 503, corps: '' });
-    service.confirmation.mockResolvedValueOnce({ autre: 1 });
-    expect(await lire(await confirmer())).toEqual({ statut: 503, corps: '' });
-  });
-});
-
 describe('NORMATIF — règle 7 : rien de personnel dans les journaux ni dans les réponses', () => {
   it('les repères, sur les chemins de réussite, de refus et de panne, ne sortent pas', async () => {
     const reponses: string[] = [];
     const garder = async (r: Promise<Response>) => { const x = await r; reponses.push(await x.text(), JSON.stringify([...x.headers])); };
-    const auth = { entetes: { Authorization: JETON_MAKE } };
+    const auth = { entetes: { Authorization: JETON } };
     await garder(appeler('/v1/questionnaires', auth));
     await garder(appeler('/v1/questionnaires', { ...auth, corps: JSON.stringify({ ...envoiQuestionnaire(), cle: 'x' }) }));
     await garder(appeler('/v1/questionnaires/lien', { ...auth, corps: JSON.stringify({ reference: 'repere.reference-du-lien' }) }));
@@ -339,8 +303,6 @@ describe('NORMATIF — règle 7 : rien de personnel dans les journaux ni dans le
     await garder(appeler('/v1/questionnaires', auth));
     gestion.lienQuestionnaire.mockRejectedValue(new Error(REPERES.join(' ')));
     await garder(appeler('/v1/questionnaires/lien', { ...auth, corps: JSON.stringify({ reference: 'repere.reference-du-lien' }) }));
-    service.confirmation.mockRejectedValue(new Error(REPERES.join(' ')));
-    await garder(appeler('/service/v1/confirmations', { ...auth, origine: null }));
     limiteurs.q.mockRejectedValue(new Error(REPERES.join(' ')));
     await garder(appeler('/v1/questionnaires', auth));
 

@@ -14,16 +14,12 @@ import { inscrireMessagesSeance } from '../src/clients/messages-seances';
 import { questionnaire } from '../src/clients/portes/publique';
 import { releverLesOrdres, composer } from '../src/clients/ordres';
 import { composerMime, enTete } from '../src/clients/gmail';
-import { confirmation } from '../src/clients/portes/service';
 import { passer } from '../src/clients/passage';
 import { DECLENCHEURS } from '../src/declencheurs';
 import { resoudre } from '../scripts/configuration';
 import worker from '../src/index';
 
 const DETOURNEMENT = 'detournement.recette@example.org';
-const JETON_MAKE = 'jeton-de-service-de-test';
-const empreinte = async (t: string) =>
-  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((o) => o.toString(16).padStart(2, '0')).join('');
 
 let env: any;
 let base: TestD1;
@@ -32,7 +28,7 @@ const gmail = () => services.vers('gmail.googleapis.com');
 
 beforeEach(async () => {
   ({ env, base } = envPortes({
-    ENVIRONNEMENT: 'recette', DETOURNEMENT_EMAIL: DETOURNEMENT, SERVICE_JETON_EMPREINTE: await empreinte(JETON_MAKE),
+    ENVIRONNEMENT: 'recette', DETOURNEMENT_EMAIL: DETOURNEMENT,
   }));
   relierGoogle(env);
   executer(base, `INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
@@ -351,76 +347,6 @@ describe('la borne des e-mails du jour', () => {
     await Promise.all([relever(), relever()]);
     expect(gmail()).toHaveLength(1);
     expect(compter(base, 'ordres', 'premiere_remise_le IS NOT NULL')).toBe(1);
-  });
-});
-
-describe('confirmer (contrat §4.2)', () => {
-  const confirmer = (envoi: unknown, autorisation: string | null = `Bearer ${JETON_MAKE}`) => confirmation(env, autorisation, envoi, MAINTENANT + MINUTE);
-  // Un ordre remis à Make, qui attendait sa confirmation (la porte de service vit jusqu'au lot 8).
-  const confie = async () => { const id = await unOrdre(); executer(base, `UPDATE ordres SET etat = 'en_cours', tentatives = 1, confie_le = ${MAINTENANT} WHERE id = '${id}'`); return id; };
-
-  it('fait → fait, le résultat gardé, la commande de service écrite', async () => {
-    const id = await confie();
-    expect(await confirmer({ ordre: id, issue: 'fait', resultat: { identifiant_externe: 'essai-envoi-1' } })).toEqual({ ok: true });
-    expect(ordre(id)).toMatchObject({ etat: 'fait', termine_le: MAINTENANT + MINUTE, resultat: '{"identifiant_externe":"essai-envoi-1"}' });
-    expect(base.query("SELECT porte, cle, sorte, objet_id FROM commandes WHERE porte = 'service'")).toEqual([
-      { porte: 'service', cle: id, sorte: 'confirmation', objet_id: id },
-    ]);
-  });
-
-  it('en double : sans effet', async () => {
-    const id = await confie();
-    await confirmer({ ordre: id, issue: 'fait' });
-    const avant = ordre(id);
-    expect(await confirmer({ ordre: id, issue: 'fait' })).toEqual({ ok: true });
-    expect(ordre(id)).toEqual(avant);
-    expect(compter(base, 'commandes', "porte = 'service'")).toBe(1);
-    expect(compter(base, 'alertes')).toBe(1); // le questionnaire à rapprocher, et lui seul
-  });
-
-  it('contraire : une alerte, l’ordre inchangé, { ok: true }', async () => {
-    const id = await confie();
-    await confirmer({ ordre: id, issue: 'fait' });
-    expect(await confirmer({ ordre: id, issue: 'echec', motif: 'adresse_refusee' })).toEqual({ ok: true });
-    expect(ordre(id).etat).toBe('fait');
-    expect(alertes('confirmation_contraire')).toBe(1);
-  });
-
-  it('un échec : l’ordre en échec, son motif, son alerte', async () => {
-    const id = await confie();
-    expect(await confirmer({ ordre: id, issue: 'echec', motif: 'adresse_refusee' })).toEqual({ ok: true });
-    expect(ordre(id)).toMatchObject({ etat: 'echec', motif: 'adresse_refusee' });
-    expect(alertes('message_echec')).toBe(1);
-  });
-
-  it('un échec sans motif : invalide', async () => {
-    const id = await confie();
-    expect(await confirmer({ ordre: id, issue: 'echec' })).toEqual({ ok: false, motif: 'invalide', champs: ['motif'] });
-    expect(ordre(id).etat).toBe('en_cours');
-  });
-
-  it('un ordre jamais confié, ou annulé : invalide, et sa clé n’est pas consommée', async () => {
-    const id = await unOrdre();
-    expect(await confirmer({ ordre: id, issue: 'fait' })).toEqual({ ok: false, motif: 'invalide', champs: ['ordre'] });
-    expect(compter(base, 'commandes', "porte = 'service'")).toBe(0);
-    executer(base, `UPDATE ordres SET etat = 'en_cours', tentatives = 1 WHERE id = '${id}'`);
-    expect(await confirmer({ ordre: id, issue: 'fait' })).toEqual({ ok: true });
-    executer(base, `UPDATE ordres SET etat = 'annule' WHERE id = '${id}'`);
-    const autre = await unOrdre();
-    executer(base, `UPDATE ordres SET etat = 'annule' WHERE id = '${autre}'`);
-    expect(await confirmer({ ordre: autre, issue: 'fait' })).toEqual({ ok: false, motif: 'invalide', champs: ['ordre'] });
-    expect(await confirmer({ ordre: 'ordre-inconnu', issue: 'fait' })).toEqual({ ok: false, motif: 'invalide', champs: ['ordre'] });
-  });
-
-  it('le jeton de service : absent, faux, sans empreinte posée → refusé, et rien n’est lu', async () => {
-    const id = await confie();
-    const avant = ordre(id);
-    expect(await confirmer({ ordre: id, issue: 'fait' }, null)).toEqual({ autorisation: 'refusee' });
-    expect(await confirmer({ ordre: id, issue: 'fait' }, 'Bearer faux')).toEqual({ autorisation: 'refusee' });
-    expect(await confirmer({ ordre: id, issue: 'fait' }, JETON_MAKE)).toEqual({ autorisation: 'refusee' });
-    expect(await confirmation({ ...env, SERVICE_JETON_EMPREINTE: undefined }, `Bearer ${JETON_MAKE}`, { ordre: id, issue: 'fait' }, MAINTENANT))
-      .toEqual({ autorisation: 'refusee' });
-    expect(ordre(id)).toEqual(avant);
   });
 });
 

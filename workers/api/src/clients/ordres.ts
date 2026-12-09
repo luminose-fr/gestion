@@ -48,12 +48,6 @@ export const inscrireOrdre = (db: D1Database, o: NouvelOrdre, maintenant: number
 
 // ─── Remettre les ordres (v3.19 : gestion remet lui-même, §14.6.9) ──────────
 
-/**
- * L'en-tête qui portait le secret de gestion vers Make. Il ne sert plus qu'aux
- * remises qui passent encore par Make, le temps des lots suivants.
- */
-export const EN_TETE_SECRET_MAKE = 'x-make-apikey';
-
 const MINUTE = 60_000;
 const JOUR = 24 * 3_600_000;
 
@@ -254,7 +248,7 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     // Un canal passé en attente pendant ce passage (accès refusé) : ses ordres attendent.
     if (attente(canal)) continue;
     const remetteur = canaux[canal] as Remetteur;
-    // Une confirmation par SMS restée en attente (webhook posé plus tard) ne part plus.
+    // Une confirmation par SMS restée en attente (Brevo relié plus tard) ne part plus.
     if (canal === 'sms' && o.etat === 'prevu' && (o.modele_cle === 'seance_confirmation' || o.modele_cle === 'seance_deplacement' || o.modele_cle === 'seance_avancee')
       && maintenant - Number(o.prevu_le) > PEREMPTION_CONFIRMATION_SMS_MS) {
       await db.batch(clore(db, o, 'annule', 'perime', maintenant));

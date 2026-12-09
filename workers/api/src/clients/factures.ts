@@ -1,13 +1,13 @@
 /**
  * La facture brouillon d'une séance, dans Qonto (décision du 29/11/2026).
  *
- * Make la créait quand Stancer confirmait un paiement ; les séances payées
+ * L'ancienne automatisation la créait quand Stancer confirmait un paiement ; les séances payées
  * autrement — espèces, virement, carte au terminal — n'en avaient pas. Florent
  * la demande depuis l'écran de la séance : gestion lit la séance et la fiche,
  * appelle Qonto, et range l'identifiant de la facture sur la séance.
  *
- * Écart assumé à la règle 9 du §14.2 (« Gestion décide, Make exécute ») : ici
- * Florent attend la réponse à l'écran, et Make n'avait pas de scénario à qui
+ * Écart assumé à la règle 9 du §14.2 (« Gestion décide, un service exécute ») : ici
+ * Florent attend la réponse à l'écran, et l'ancienne automatisation n'avait rien à qui
  * remettre un ordre `facture.qonto.creer`. SPEC §15.3 le dit.
  *
  * Une facture ne se crée qu'une fois : la séance est PRISE avant l'appel, par

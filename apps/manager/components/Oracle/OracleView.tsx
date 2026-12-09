@@ -6,7 +6,7 @@
  * une commande dont le paiement n'est jamais venu peut être annulée.
  *
  * La facture brouillon se crée seule dans Qonto au paiement ; Florent la
- * finalise là-bas, comme avec Make.
+ * finalise là-bas, comme avant.
  */
 import React, { useState } from 'react';
 import { Bouton, Carte, Pastille, Secondaire } from '../charte';

@@ -3,7 +3,7 @@
  *
  * Ce module ne connaît ni les bases ni les fiches : il reçoit une personne et
  * une ligne de facture, il parle à Qonto, il rend des identifiants. Le contenu
- * reprend celui que Make posait jusqu'ici (scénario « Stancer Paiement
+ * reprend celui que l'ancien scénario posait jusqu'ici (scénario « Stancer Paiement
  * Confirmé ») : même intitulé, même description, TVA à 20 %, prix hors taxe
  * déduit du montant payé, émise et échue le jour même, payable sur le compte
  * de Luminose (le compte principal de l'organisation Qonto).
@@ -23,7 +23,7 @@ export const QONTO_PRODUCTION = 'https://thirdparty.qonto.com';
 export const QONTO_BAC_A_SABLE = 'https://thirdparty-sandbox.staging.qonto.co';
 
 
-/** La ligne d'une séance, telle que Make l'écrivait (40 caractères au plus pour l'intitulé). */
+/** La ligne d'une séance, telle que l'ancien scénario l'écrivait (40 caractères au plus pour l'intitulé). */
 export const LIGNE_SEANCE = {
   titre: 'Séance psychopraticien transpersonnel',
   description: 'Hypnothérapie, méditation, breathwork holotropique',
@@ -92,7 +92,7 @@ const motifDe = async (res: Response): Promise<string | null> => {
 
 /**
  * Le compte où se paie la facture : celui que désigne `QONTO_IBAN` s'il est
- * parmi ceux de l'organisation, sinon le compte principal — celui que Make
+ * parmi ceux de l'organisation, sinon le compte principal — celui que l'ancien scénario
  * indiquait. Le numéro ne s'écrit pas dans le dépôt : Qonto le donne.
  */
 export const ibanDeLOrganisation = async (cx: Connexion, prefere?: string): Promise<string> => {
@@ -144,7 +144,7 @@ export const codePays = (pays: string | null): string => {
   return /^[A-Z]{2}$/.test(code) ? code : 'FR';
 };
 
-/** Le client Qonto d'une personne. Le corps suit celui de Make : nom en capitales, adresse de facturation. */
+/** Le client Qonto d'une personne. Le corps suit celui de l'ancien scénario : nom en capitales, adresse de facturation. */
 export const corpsClient = (p: Personne) => {
   const nom = (p.nom.trim() || p.prenom.trim()).toLocaleUpperCase('fr-FR');
   const adresse = p.adresse || p.codePostal || p.ville
@@ -231,7 +231,7 @@ export type Facture = {
 
 /**
  * La ligne d'un stage (02/12/2026) : son nom en intitulé — Qonto le coupe à 40
- * caractères, comme Make —, ses dates en description. Même TVA qu'une séance.
+ * caractères, comme avant —, ses dates en description. Même TVA qu'une séance.
  */
 export const ligneDeStage = (nom: string, dates: string): Ligne => ({
   titre: nom.replace(/\s+/g, ' ').trim().slice(0, 40), description: dates, tauxTva: LIGNE_SEANCE.tauxTva,

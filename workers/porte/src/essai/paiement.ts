@@ -5,7 +5,7 @@
  *
  * - **Payer une séance** : ouverte par le lien de paiement
  *   (`#paiement=<jeton>`), elle demande le paiement à la porte, attend que
- *   Make l'ait créé chez Stancer, et y envoie. Au retour (`?retour=stancer`,
+ *   gestion l'ait créé chez Stancer, et y envoie. Au retour (`?retour=stancer`,
  *   jeton toujours après le `#`), elle demande l'état jusqu'à ce qu'il soit
  *   tranché.
  * - **S'inscrire à un stage** : un identifiant d'évènement, une identité

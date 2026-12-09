@@ -139,45 +139,6 @@ export type Env = {
   ORIGINE_SITE?: string;
 
   /**
-   * L'empreinte (SHA-256, hexadécimal) du jeton que Make présente sur la porte
-   * de service — jamais le jeton lui-même, comme `MCP_JETON_EMPREINTE`
-   * (SPEC §14.5). Le jeton n'ouvre que la confirmation d'un ordre.
-   *
-   * FACULTATIF : absente, tout porteur est refusé.
-   */
-  SERVICE_JETON_EMPREINTE?: string;
-
-  /**
-   * Le secret que gestion présente à Make, en en-tête, à chaque remise d'un
-   * ordre (SPEC §14.6), et l'adresse du webhook Make des ordres `message.email`.
-   *
-   * FACULTATIFS l'un et l'autre, comme chaque webhook : sans eux, un ordre reste
-   * `prevu`, visible dans la console, et rien d'autre ne casse. L'adresse d'un
-   * webhook vaut un droit d'envoi : elle n'est ni journalisée ni rangée.
-   */
-  MAKE_SECRET?: string;
-  MAKE_WEBHOOK_MESSAGE_EMAIL?: string;
-  /**
-   * L'adresse du webhook Make des ordres `notification.florent` : la
-   * notification sur l'iPhone de Florent à chaque réservation du site
-   * (clients/notifications.ts). FACULTATIVE : absente, rien ne part, et les
-   * notifications en attente se périment au lieu de s'accumuler.
-   */
-  MAKE_WEBHOOK_NOTIFICATION_FLORENT?: string;
-  /**
-   * L'adresse du webhook Make des ordres `message.sms` (SPEC §14.6.3) : Make
-   * les envoie par Brevo. Absente, les SMS restent `prevu` et rien ne casse.
-   */
-  MAKE_WEBHOOK_MESSAGE_SMS?: string;
-  /**
-   * L'adresse du webhook Make qui inscrit une adresse à la lettre d'information
-   * dans Brevo (`POST /v1/newsletter`, SPEC §14.12 point 2). FACULTATIVE :
-   * absente, la porte répond `ferme` à une inscription, et rien d'autre ne
-   * change.
-   */
-  MAKE_WEBHOOK_CONTACT_BREVO?: string;
-
-  /**
    * Hors production, l'adresse vers laquelle tout e-mail est détourné
    * (SPEC §14.6). C'est `ENVIRONNEMENT === 'production'`, et lui seul, qui
    * autorise un vrai destinataire : ailleurs, sans une adresse de détournement
