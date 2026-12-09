@@ -33,6 +33,8 @@ import CalendarView from '../components/CalendarView';
 import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
 import { BaseClients } from '../components/Settings/BaseClients';
+import { AlertesReglages } from '../components/Settings/AlertesReglages';
+import type { Capacites } from '../lib/notificationsWeb';
 import { PortePublique } from '../components/Settings/PortePublique';
 import { ConversationsView } from '../components/Contenus/ConversationsView';
 import { IdeesView } from '../components/Contenus/IdeesView';
@@ -1178,6 +1180,67 @@ describe('écrans autonomes', () => {
 
   it('PsychedelicsCalculator se monte', () => {
     expect(() => render(<PsychedelicsCalculator />)).not.toThrow();
+  });
+});
+
+/*
+ * Réglages › Alertes (§14.6.9) : un retour anticipé (la lecture), puis cinq
+ * états lus de l'appareil. Chacun est monté ici, comme l'exige la règle née
+ * de la page blanche.
+ */
+describe('Réglages › Alertes, dans chaque état de l’appareil', () => {
+  const CLE = 'B'.repeat(87);
+  const PRET: Capacites = { serviceWorker: true, pushManager: true, notification: true, permission: 'default', ios: false, installee: false };
+  const monter = async (cap: Capacites, corps: unknown = { clePublique: CLE, appareils: [] }, empreinte: string | null = null) => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(corps), { status: 200 }));
+    // L'abonnement de cet appareil, tel que le navigateur le rendrait.
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), {
+      serviceWorker: { getRegistration: async () => (empreinte ? { pushManager: { getSubscription: async () => ({ endpoint: empreinte }) } } : undefined) },
+    }));
+    const vue = render(<AlertesReglages capacites={cap} />);
+    await vue.findByText('Cet appareil');
+    return vue;
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('la lecture en cours : le retour anticipé, sans hook après lui', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    expect(() => render(<AlertesReglages capacites={PRET} />)).not.toThrow();
+  });
+
+  it('les clés VAPID absentes : en attente, dit sans erreur', async () => {
+    const vue = await monter(PRET, { clePublique: null, appareils: [] });
+    expect(vue.container.textContent).toContain('il manque les clés VAPID');
+  });
+
+  it('non pris en charge', async () => {
+    const vue = await monter({ ...PRET, pushManager: false });
+    expect(vue.container.textContent).toContain('ne sait pas recevoir de notification web');
+  });
+
+  it('à installer : un iPhone dans Safari', async () => {
+    const vue = await monter({ ...PRET, ios: true, pushManager: false });
+    expect(vue.container.textContent).toContain('ajoutez d’abord la console à l’écran d’accueil');
+  });
+
+  it('refusé', async () => {
+    const vue = await monter({ ...PRET, permission: 'denied' });
+    expect(vue.container.textContent).toContain('Les notifications ont été refusées');
+  });
+
+  it('à proposer : le bouton', async () => {
+    const vue = await monter(PRET);
+    await vue.findByText('Recevoir les alertes sur cet appareil');
+  });
+
+  it('abonné : l’essai, « Ne plus recevoir », et l’appareil reconnu dans la liste', async () => {
+    const adresse = 'https://web.push.apple.com/abonne';
+    const { empreinteAdresse } = await import('../lib/notificationsWeb');
+    const id = await empreinteAdresse(adresse);
+    const vue = await monter({ ...PRET, installee: true, ios: true }, { clePublique: CLE, appareils: [{ id, nom: 'iPhone', depuis: now }] }, adresse);
+    await vue.findByText('Ne plus recevoir sur cet appareil');
+    expect(vue.container.textContent).toContain('Envoyer une notification d’essai');
+    expect(vue.container.textContent).toContain('· cet appareil');
   });
 });
 

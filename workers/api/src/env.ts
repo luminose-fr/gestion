@@ -223,6 +223,17 @@ export type Env = {
    * répond en panne ; rien d'autre ne change.
    */
   BREVO_CLE?: string;
+  /**
+   * Les clés VAPID des notifications web (SPEC §14.6.9) : la publique (point non
+   * compressé, base64url — l'écran la donne au navigateur), la privée (`d`,
+   * base64url, SECRET), et le sujet (`mailto:` ou `https:`, facultatif).
+   * `node workers/api/scripts/cles-vapid.mjs` en tire une paire. FACULTATIVES :
+   * sans elles, les alertes ne partent que par e-mail, et Réglages › Alertes le dit.
+   * Changer de paire désabonne tous les appareils.
+   */
+  VAPID_CLE_PUBLIQUE?: string;
+  VAPID_CLE_PRIVEE?: string;
+  VAPID_SUJET?: string;
 
   /**
    * La page de paiement d'une séance (SPEC §14.6.6) : celle du lien

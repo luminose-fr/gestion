@@ -28,7 +28,9 @@ const TABLES_07 = ['messages_etats'];
 const TABLES_15 = ['codes_promo'];
 /** Les créneaux libérés (0017_creneaux_liberes.sql, §14.6.8). */
 const TABLES_17 = ['creneaux_liberes'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17];
+/** Les appareils qui reçoivent les alertes de Florent (0021_appareils.sql, §14.6.9). */
+const TABLES_21 = ['appareils'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });

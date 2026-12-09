@@ -3,12 +3,12 @@
  * mobiles et l'écran lui-même — pour qu'une section ajoutée le soit à un
  * seul endroit.
  */
-import { Mail, Cpu, Crosshair, KeyRound, Download, Gauge, Cloud, CalendarClock, CalendarCheck, SunMoon, DoorOpen, Clock, ListChecks, Database, Fingerprint } from 'lucide-react';
+import { Bell, Mail, Cpu, Crosshair, KeyRound, Download, Gauge, Cloud, CalendarClock, CalendarCheck, SunMoon, DoorOpen, Clock, ListChecks, Database, Fingerprint } from 'lucide-react';
 import type { AIModel } from '../../types';
 import type { ProviderKeyState } from '../../services/apiService';
 
 export type SettingsSection =
-    | 'reception' | 'types' | 'horaires' | 'regles' | 'messages' | 'agenda'
+    | 'reception' | 'types' | 'horaires' | 'regles' | 'messages' | 'alertes' | 'agenda'
     | 'models' | 'presets' | 'mesures' | 'providers' | 'personas'
     | 'etat' | 'securite' | 'quotas' | 'backup'
     | 'apparence';
@@ -33,6 +33,7 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'horaires',  groupe: 'Pratique', label: 'Horaires habituels',    sousTitre: 'La semaine type, et les dates d’exception à venir', icon: Clock },
     { id: 'regles',    groupe: 'Pratique', label: 'Règles',                sousTitre: 'Rappels, place retenue en attendant le paiement, liste d’attente.', icon: ListChecks },
     { id: 'messages',  groupe: 'Pratique', label: 'Messages',              sousTitre: 'Ce qui part seul, et pour qui : un texte commun, des textes adaptés à un type.', icon: Mail },
+    { id: 'alertes',   groupe: 'Pratique', label: 'Alertes',               sousTitre: 'Recevoir les alertes de la console en notification, sur cet appareil', icon: Bell },
     { id: 'agenda',    groupe: 'Pratique', label: 'Agenda Google',         sousTitre: 'Ce que la réservation lit et écrit dans votre agenda', icon: CalendarCheck },
     { id: 'models',    groupe: 'Rédaction IA', label: 'Modèles',            sousTitre: 'Le catalogue, rangé par adaptateur',     icon: Cpu },
     { id: 'presets',   groupe: 'Rédaction IA', label: 'Modèle par usage',   sousTitre: 'Quel modèle sert quel travail',          icon: Crosshair },

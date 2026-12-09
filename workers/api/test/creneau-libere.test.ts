@@ -31,7 +31,7 @@ let depuis = 0;
 const remis = (): { url: string; corps: any }[] => services.appels.slice(depuis).flatMap((a) =>
   a.url.includes('gmail.googleapis.com') ? [{ url: '/email', corps: lireMime(a.corps.raw) }]
     : a.url.includes('api.brevo.com/v3/transactionalSMS') ? [{ url: '/sms', corps: { texte: a.corps.content } }]
-    : a.url.startsWith('https://hook.example.org') ? [{ url: a.url, corps: a.corps }] : []);
+    : []);
 
 const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, passThroughOnException: () => {} }) as unknown as ExecutionContext;
 const libre = { limit: async () => ({ success: true }) };
@@ -67,7 +67,6 @@ const partir = async () => { await releverLesOrdres(env, Date.now(), 50); };
 beforeEach(() => {
   ({ env, base } = envPortes({
     ENVIRONNEMENT: 'recette', PAGE_CRENEAU: PAGE, PAGE_PAIEMENT: 'https://recette.luminose.fr/paiement/',
-    MAKE_WEBHOOK_NOTIFICATION_FLORENT: 'https://hook.example.org/florent', MAKE_SECRET: 'secret-make-essai',
     DETOURNEMENT_EMAIL: 'florent@example.org', DETOURNEMENT_SMS: '+33600000000', ORIGINE_CONSOLE: 'https://gestion-recette.luminose.fr',
   }));
   ficheEssai(base, 'c0', { prenom: 'Zoé' });
@@ -210,9 +209,8 @@ describe('confirmer : premier arrivé, premier servi', () => {
   it('après : l’e-mail et le SMS « déplacé », l’alerte « Rendez-vous avancé » ; les autres ne reçoivent rien de plus', async () => {
     await confirmer(ja);
     // L'alerte part aussitôt, comme une réservation.
-    const alertes = remis().filter((r) => r.url.endsWith('/florent'));
+    const alertes = remis().filter((r) => r.url.endsWith('/email') && r.corps.objet.includes('Rendez-vous avancé'));
     expect(alertes).toHaveLength(1);
-    expect(JSON.stringify(alertes[0].corps)).toContain('Rendez-vous avancé');
     depuis = services.appels.length;
     await partir();
     const emails = remis().filter((r) => r.url.endsWith('/email'));

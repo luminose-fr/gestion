@@ -284,7 +284,7 @@ const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' }> = ({ d, groupe 
   );
 };
 
-/** Les alertes de Florent (§14.6.4) : un réglage par évènement, un masque (1 e-mail, 2 iPhone). */
+/** Les alertes de Florent (§14.6.4) : un réglage par évènement, un masque (1 e-mail, 2 appareils abonnés — v3.19). */
 const ALERTES = [
   { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site' },
   { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
@@ -293,7 +293,7 @@ const ALERTES = [
   { cle: 'alerte_avance', libelle: 'Un rendez-vous avancé par la personne (créneau libéré)' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
 ] as const;
-const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et iPhone'], [1, 'E-mail'], [2, 'iPhone'], [0, 'Rien']];
+const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et notification'], [1, 'E-mail'], [2, 'Notification'], [0, 'Rien']];
 
 /** « Mes alertes », réduit à une ligne ; « Modifier » l'ouvre (maquette ReglagesMessages). Son contenu ne change pas. */
 const MesAlertes: React.FC = () => {
@@ -313,7 +313,7 @@ const MesAlertes: React.FC = () => {
       <div className="flex flex-wrap items-center gap-4">
         <div className="min-w-0 flex-1">
           <TitreCarte id="mes-alertes">Mes alertes</TitreCarte>
-          <Secondaire>Ce que vous recevez vous-même : réservation, questionnaire, message en échec, annulation. Jamais de donnée de santé.</Secondaire>
+          <Secondaire>Ce que vous recevez vous-même : réservation, questionnaire, message en échec, annulation. Jamais de donnée de santé. Les notifications arrivent sur les appareils abonnés dans <a href="#reglages/alertes" className="font-semibold underline">Alertes</a>.</Secondaire>
         </div>
         {!ouvert && <Secondaire>{resume}</Secondaire>}
         <Bouton taille="petit" intention="borde" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>{ouvert ? 'Fermer' : 'Modifier'}</Bouton>

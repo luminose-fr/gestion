@@ -204,6 +204,13 @@ export const modifierReglages = (valeurs: Record<string, number>) => appel<{ reg
 /** `gmail` : la connexion donne aussi le droit d'envoyer les e-mails (v3.19). */
 export type EtatAgenda = { clientPose: boolean; relie: boolean; compte: string | null; gmail: boolean };
 export const lireAgenda = () => appel<EtatAgenda>('/agenda');
+
+/** Réglages › Alertes (§14.6.9) : la clé publique VAPID (`null` : en attente) et les appareils abonnés, par empreinte. */
+export type EtatAppareils = { clePublique: string | null; appareils: { id: string; nom: string; depuis: number }[] };
+export const lireAppareils = () => appel<EtatAppareils>('/appareils');
+export const abonnerAppareil = (a: { adresse: string; p256dh: string; auth: string; nom: string }) => appel<{ id: string }>('/appareils', 'POST', a);
+export const retirerAppareil = (id: string) => appel<{ ok: true }>(`/appareils/${encodeURIComponent(id)}`, 'DELETE');
+export const essayerAppareil = (id: string) => appel<{ deposee: boolean; perime: boolean }>(`/appareils/${encodeURIComponent(id)}/essai`, 'POST');
 export const poserClientAgenda = (clientId: string, clientSecret: string) => appel<EtatAgenda>('/agenda/client', 'PUT', { clientId, clientSecret });
 export type AgendaGoogle = { id: string; nom: string; principal: boolean; ecriture: boolean };
 export type ChoixAgendas = { agendas: AgendaGoogle[]; lecture: string[]; ecriture: string };

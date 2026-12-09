@@ -11,16 +11,17 @@
  *   - `avance:<séance>:<révision>` — un rendez-vous avancé par la personne, sur
  *     un créneau libéré (§14.6.8).
  *
- * Le masque `alerte_<évènement>` (1 e-mail, 2 iPhone, 3 les deux, 0 rien) se lit
- * **au départ** : un réglage changé vaut pour les alertes encore en attente.
- * Make reçoit les canaux voulus et route : la notification par l'application
- * Make, l'e-mail par le Gmail de Florent. L'adresse n'est pas dans l'ordre :
- * elle est dans le scénario, et ce n'est jamais celle d'un client.
+ * Le masque `alerte_<évènement>` (1 e-mail, 2 appareils, 3 les deux, 0 rien) se
+ * lit **au départ** : un réglage changé vaut pour les alertes encore en attente.
+ * Gestion remet lui-même (v3.19, §14.6.9) : l'e-mail par Gmail, au compte
+ * Google connecté — au détournement hors production —, la notification aux
+ * appareils abonnés dans Réglages › Alertes (`appareils.ts`). « iPhone », dans
+ * le masque, veut dire depuis le 09/12 « les appareils abonnés ». L'adresse
+ * n'est jamais celle d'un client.
  *
  * Un ordre comme les autres : inscrit sans texte, composé au départ depuis
- * l'objet du moment, remis à Make avec le secret de gestion, confirmé par la
- * porte de service. Deux différences avec les messages aux clients, qui
- * tiennent à l'usage :
+ * l'objet du moment, remis une fois. Deux différences avec les messages aux
+ * clients, qui tiennent à l'usage :
  *
  *   - **la remise d'une réservation part tout de suite**, dans la suite de la
  *     réservation ; les autres attendent le passage de cinq minutes, qui est
@@ -37,7 +38,10 @@
  */
 import type { Env } from '../env';
 import { baseClients } from './base';
-import { inscrireOrdre, EN_TETE_SECRET_MAKE } from './ordres';
+import { inscrireOrdre, destinationDesRemises } from './ordres';
+import { ouvrirGmail } from './gmail';
+import { clesVapid, notifierLesAppareils } from './appareils';
+import type { Issue } from './remise';
 import { composerAlerte, type Alerte } from '@luminose/pratique';
 import { euros, jour, jourEtMois, quand, quandCourt } from './messages-seances';
 import { destinataireDepuis, lireQuestionnairePourAlerte } from './sensible';
@@ -45,21 +49,11 @@ import { messageDe } from './messages';
 import { origineConsole } from '../environnement';
 
 const MINUTE = 60_000;
-const DELAI_REMISE_MS = 10_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
 export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance';
 
-/**
- * Ce que Make reçoit (contrat §4.1) : l'objet (`titre`), une phrase (`texte`)
- * — les deux que la notification de l'iPhone affiche —, le HTML de l'e-mail
- * (gabarit des alertes, 06/12/2026) et les canaux voulus.
- */
-export type NotificationFlorent = {
-  ordre: string; type: 'notification.florent'; titre: string; texte: string; html: string;
-  canaux: { email: boolean; iphone: boolean };
-};
 
 const OBJETS: Record<Evenement, string> = { reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance' };
 
@@ -109,18 +103,8 @@ export const inscrireAlerteAvance = (db: D1Database, seanceId: string, revision:
     prevuLe: maintenant, cleUnicite: cleAlerteAvance(seanceId, revision),
   }, maintenant, condition);
 
-type Configuration = { webhook: string; secret: string; recette: boolean; origine: string };
-
-/**
- * Sans webhook ni secret, rien ne part et rien ne casse : l'ordre se périme.
- * C'est l'état de la production tant que Florent n'en a pas décidé autrement.
- */
-export const configurationDesNotifications = (env: Env): Configuration | null => {
-  const webhook = env.MAKE_WEBHOOK_NOTIFICATION_FLORENT?.trim();
-  const secret = env.MAKE_SECRET?.trim();
-  if (!webhook || !/^https:\/\//.test(webhook) || !secret) return null;
-  return { webhook, secret, recette: env.ENVIRONNEMENT !== 'production', origine: origineConsole(env) };
-};
+/** Où l'alerte se compose : l'environnement, et l'origine de sa console. */
+export const lieuDesAlertes = (env: Env): Lieu => ({ recette: env.ENVIRONNEMENT !== 'production', origine: origineConsole(env) });
 
 const qui = (prenom: unknown, nom: unknown) => `${prenom ?? ''} ${nom ?? ''}`.replace(/\s+/g, ' ').trim();
 
@@ -134,12 +118,15 @@ const identiteRecue = (brute: unknown): { prenom?: string; nom?: string } => {
  */
 export type Lieu = { recette: boolean; origine: string };
 
-/** Ce que Make reçoit d'une alerte composée : l'objet, la phrase (pour l'iPhone), le HTML. */
-type Composee = { titre: string; texte: string; html: string };
+/**
+ * Une alerte composée : l'objet et la phrase (ce que la notification affiche),
+ * le texte complet et le HTML de l'e-mail, l'adresse qu'ouvre le bouton.
+ */
+export type Composee = { titre: string; texte: string; texteComplet: string; html: string; lien: string };
 
 const habiller = (a: Alerte, ou: Lieu): Composee => {
   const c = composerAlerte(a, ou.recette);
-  return { titre: c.objet, texte: c.phrase, html: c.html };
+  return { titre: c.objet, texte: c.phrase, texteComplet: c.texte, html: c.html, lien: a.bouton?.adresse ?? `${ou.origine}/` };
 };
 
 const MODE: Record<string, string> = { visio: 'en visio', appel: 'par téléphone', sur_place: 'sur place' };
@@ -363,92 +350,149 @@ const evenementDe = (cleUnicite: string): Evenement | null => {
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
 
-export type BilanNotifications = { examines: number; remises: number; annulees: number; attente?: 'configuration_absente' };
+/** `aucun_canal` : ni Gmail, ni clés VAPID — rien ne peut partir, les alertes se périment. */
+export type BilanNotifications = { examines: number; remises: number; annulees: number; attente?: 'aucun_canal' };
+
+/** Les canaux du passage, ouverts une fois : un jeton Google, les clés VAPID. */
+type Canaux = {
+  email: { envoyer: (c: Composee) => Promise<Issue> } | null;
+  vapid: ReturnType<typeof clesVapid>;
+};
 
 /**
- * Remettre les alertes dues : les `prevu`, et les `en_cours` non
- * confirmées depuis `ordre_relance_min` sous `ordre_tentatives_max`. Une
+ * L'e-mail de Florent : au compte Google connecté en production, au
+ * détournement ailleurs — sans détournement valide, pas d'e-mail.
+ */
+const ouvrirLesCanaux = async (env: Env): Promise<Canaux> => {
+  const vapid = clesVapid(env);
+  const destination = destinationDesRemises(env, 'email');
+  const gmail = typeof destination === 'string' ? null : await ouvrirGmail(env);
+  if (typeof destination === 'string' || !gmail || typeof gmail === 'string') return { email: null, vapid };
+  const adresse = destination.detournement ?? gmail.compte;
+  if (!adresse) return { email: null, vapid };
+  const a = { nom: '', email: adresse };
+  return {
+    email: { envoyer: (c) => gmail.envoyer({ a, objet: c.titre, html: c.html, texte: c.texteComplet }) },
+    vapid,
+  };
+};
+
+/**
+ * Remettre les alertes dues : les `prevu` (une alerte repart, au passage
+ * suivant, si le service n'a pas répondu, dans la limite des tentatives). Une
  * alerte périmée, coupée par son réglage, ou dont l'objet n'est plus à
- * annoncer est annulée. `seulement` restreint à une seule clé — la remise
- * immédiate.
+ * annoncer est annulée. Une alerte prise et jamais écrite (le Worker
+ * interrompu) n'est pas renvoyée : on ne sait pas si elle est partie.
+ * `seulement` restreint à une seule clé — la remise immédiate.
  *
- * Requêtes : deux lectures, puis deux au plus par ordre. Make n'est appelé
- * qu'après avoir pris l'ordre par une mise à jour conditionnelle : deux
- * remises simultanées (la suite et le passage) n'appellent qu'une fois.
+ * Requêtes : deux lectures, puis, par ordre, la composition, la prise, la
+ * liste des appareils et l'écriture de l'issue. Appels : un jeton Google par
+ * passage (s'il y a une alerte), puis un e-mail et cinq appareils au plus par
+ * alerte. Le service n'est appelé qu'après avoir pris l'ordre par une mise à
+ * jour conditionnelle : deux remises simultanées (la suite et le passage)
+ * n'appellent qu'une fois.
  */
 export const releverLesNotifications = async (
   env: Env, maintenant: number, limite = 5, seulement?: string,
 ): Promise<BilanNotifications> => {
   const bilan: BilanNotifications = { examines: 0, remises: 0, annulees: 0 };
-  const configuration = configurationDesNotifications(env);
-  if (!configuration) return { ...bilan, attente: 'configuration_absente' };
   const db = baseClients(env);
+  const lieu = lieuDesAlertes(env);
 
   const [reglages, dus] = await db.batch([
-    db.prepare("SELECT cle, valeur FROM reglages WHERE cle LIKE 'alerte\\_%' ESCAPE '\\'"),
+    db.prepare("SELECT cle, valeur FROM reglages WHERE cle LIKE 'alerte\\_%' ESCAPE '\\' OR cle = 'ordre_tentatives_max'"),
     db.prepare(`
       SELECT id, objet_id, cle_unicite, etat, tentatives, prevu_le FROM ordres
       WHERE sorte = 'notification.florent' AND (?3 IS NULL OR cle_unicite = ?3) AND (
         (etat = 'prevu' AND prevu_le <= ?1)
         OR (etat = 'en_cours'
-          AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE}
-          AND tentatives < COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_tentatives_max'), 5))
+          AND confie_le <= ?1 - COALESCE((SELECT valeur FROM reglages WHERE cle = 'ordre_relance_min'), 15) * ${MINUTE})
       )
       ORDER BY prevu_le, id LIMIT ?2`).bind(maintenant, limite, seulement ?? null),
   ]);
+  const candidats = (dus.results ?? []) as Candidat[];
+  if (!candidats.length) return bilan;
   const masques = Object.fromEntries((reglages.results as { cle: string; valeur: number }[]).map((r) => [r.cle, Number(r.valeur)]));
+  const tentativesMax = masques.ordre_tentatives_max ?? 5;
+  const canaux = await ouvrirLesCanaux(env);
+  if (!canaux.email && !canaux.vapid) return { ...bilan, attente: 'aucun_canal' };
 
-  for (const o of (dus.results ?? []) as Candidat[]) {
+  const ecrire = (o: Candidat, etat: 'fait' | 'echec' | 'annule' | 'prevu', motif: string | null, resultat: string | null = null) =>
+    db.prepare(`
+      UPDATE ordres SET etat = ?2, motif = ?3, resultat = COALESCE(?4, resultat),
+        termine_le = CASE WHEN ?2 = 'prevu' THEN NULL ELSE ?5 END, updated_at = ?5
+      WHERE id = ?1 AND etat = 'en_cours' AND tentatives = ?6`).bind(o.id, etat, motif, resultat, maintenant, o.tentatives + 1).run();
+
+  for (const o of candidats) {
     bilan.examines += 1;
+    // Prise et jamais écrite : on ne sait pas si elle est partie. Pas d'alerte sur l'alerte.
+    if (o.etat === 'en_cours') {
+      await db.prepare(`
+        UPDATE ordres SET etat = 'echec', motif = 'issue_inconnue', termine_le = ?2, updated_at = ?2
+        WHERE id = ?1 AND etat = 'en_cours' AND tentatives = ?3`).bind(o.id, maintenant, o.tentatives).run();
+      continue;
+    }
     const evenement = evenementDe(o.cle_unicite);
     // Un réglage absent vaut « les deux » : c'était le comportement d'avant les réglages.
     const masque = evenement ? (masques[`alerte_${evenement}`] ?? 3) : 0;
+    const parEmail = (masque & 1) === 1 && canaux.email;
+    const surAppareils = (masque & 2) === 2 && canaux.vapid;
     let motif: string | null = null;
     let message: Composee | null = null;
     if (!evenement) motif = 'evenement_inconnu';
     else if (maintenant - Number(o.prevu_le) > PEREMPTION_MS) motif = 'perimee';
     else if ((masque & 3) === 0) motif = 'alerte_coupee';
+    // Le canal voulu n'est pas prêt : l'alerte attend, et se périmera s'il ne l'est jamais.
+    else if (!parEmail && !surAppareils) continue;
     else {
-      message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, configuration)
-        : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, configuration)
-          : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, configuration)
-            : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, configuration)
-              : evenement === 'avance' ? await composerAvance(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), configuration)
-                : await composerEchec(db, o.objet_id, configuration);
+      message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, lieu)
+        : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, lieu)
+          : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, lieu)
+            : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, lieu)
+              : evenement === 'avance' ? await composerAvance(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), lieu)
+                : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';
     }
     if (!message) {
-      // Une alerte qui n'a plus lieu d'être ne se représente pas. Une alerte
-      // déjà remise et jamais confirmée non plus : sans alerte sur l'alerte —
-      // la console dit la même chose.
+      // Une alerte qui n'a plus lieu d'être ne se représente pas.
       await db.prepare(`
         UPDATE ordres SET etat = 'annule', motif = ?2, termine_le = ?3, updated_at = ?3
-        WHERE id = ?1 AND etat = ?4 AND tentatives = ?5`)
-        .bind(o.id, motif === 'objet_change' && evenement === 'reservation' ? 'seance_changee' : motif, maintenant, o.etat, o.tentatives).run();
+        WHERE id = ?1 AND etat = 'prevu' AND tentatives = ?4`)
+        .bind(o.id, motif === 'objet_change' && evenement === 'reservation' ? 'seance_changee' : motif, maintenant, o.tentatives).run();
       bilan.annulees += 1;
       continue;
     }
     const prise = await db.prepare(`
       UPDATE ordres SET etat = 'en_cours', tentatives = tentatives + 1, confie_le = ?2,
         premiere_remise_le = COALESCE(premiere_remise_le, ?2), updated_at = ?2
-      WHERE id = ?1 AND etat = ?3 AND tentatives = ?4`).bind(o.id, maintenant, o.etat, o.tentatives).run();
+      WHERE id = ?1 AND etat = 'prevu' AND tentatives = ?3`).bind(o.id, maintenant, o.tentatives).run();
     if (prise.meta.changes !== 1) continue;
 
-    const corps: NotificationFlorent = {
-      ordre: o.id, type: 'notification.florent', ...message,
-      canaux: { email: (masque & 1) === 1, iphone: (masque & 2) === 2 },
-    };
-    try {
-      await fetch(configuration.webhook, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', [EN_TETE_SECRET_MAKE]: configuration.secret },
-        body: JSON.stringify(corps),
-        signal: AbortSignal.timeout(DELAI_REMISE_MS),
-      });
-    } catch {
-      console.warn('incident: remise_make_echouee');
+    // Les notifications partent une fois, à la première tentative : une reprise
+    // pour l'e-mail ne les redouble pas (§14.6.9). Seules, elles se reprennent.
+    const email = parEmail ? await canaux.email!.envoyer(message) : null;
+    const appareils = surAppareils && (!parEmail || o.tentatives === 0)
+      ? await notifierLesAppareils(db, canaux.vapid!, { titre: message.titre, texte: message.texte, lien: message.lien }, maintenant)
+      : null;
+    const resultat = JSON.stringify({
+      ...(email?.issue === 'fait' ? { identifiant_externe: email.identifiant ?? null } : {}),
+      ...(appareils ? { appareils: appareils.atteints } : {}),
+    });
+    // Demandée par e-mail : son issue fait celle de l'alerte. Seulement sur les appareils : un atteint suffit.
+    const remise = email ? email.issue === 'fait' : (appareils?.atteints ?? 0) > 0;
+    if (remise) {
+      await ecrire(o, 'fait', null, resultat);
+      bilan.remises += 1;
+    } else if (!email && appareils?.abonnes === 0) {
+      // Seulement les appareils, et aucun n'est abonné : rien à quoi la remettre.
+      await ecrire(o, 'annule', 'aucun_appareil');
+      bilan.annulees += 1;
+    } else {
+      const motifEmail = email && 'motif' in email ? email.motif : null;
+      const reessayer = email ? email.issue === 'passagere' || email.issue === 'acces' : !!appareils?.passagere;
+      if (reessayer && o.tentatives + 1 < tentativesMax) await ecrire(o, 'prevu', motifEmail ?? 'appareils_injoignables', resultat);
+      else await ecrire(o, 'echec', reessayer ? 'trop_de_tentatives' : motifEmail ?? 'appareils_refuses', resultat);
     }
-    bilan.remises += 1;
   }
   return bilan;
 };

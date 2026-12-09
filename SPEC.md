@@ -4368,8 +4368,9 @@ sans clé. La règle des 160 caractères et des accents reste celle de la consol
 - **Le texte** : l'objet et la phrase de l'alerte — l'évènement, le prénom et le nom. Jamais une
   réponse d'un questionnaire, jamais un motif de consultation.
 - Le masque `alerte_<évènement>` garde ses valeurs ; « iPhone » veut dire « mes appareils
-  abonnés ». Une alerte demandée sur les deux canaux est `fait` quand l'e-mail est parti ; les
-  notifications partent une fois, à la première tentative (`resultat.appareils`).
+  abonnés ». Une alerte demandée par e-mail est `fait` quand l'e-mail est parti ; sur les seuls
+  appareils, quand l'un d'eux l'a reçue. Avec l'e-mail, les notifications partent une fois, à la
+  première tentative (`resultat.appareils`) : une reprise pour l'e-mail ne les redouble pas.
 
 **La conversion Google Ads** (`clients/conversions.ts`, `google-ads.ts`). Les ordres
 `conversion.importer` et `conversion.retirer`, jusque-là déclarés et jamais inscrits :

@@ -99,6 +99,10 @@ export const simulerServices = (reponses: Record<string, number | ((a: Appel) =>
       return typeof r === 'number' ? new Response(JSON.stringify({ error: 'essai' }), { status: r }) : r(appel);
     }
     if (u.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'acces-de-test', expires_in: 3600 });
+    // L'agenda libre partout : la réservation lit les plages occupées.
+    if (u.includes('www.googleapis.com/calendar/v3/freeBusy')) {
+      return Response.json({ calendars: Object.fromEntries(((corps?.items ?? []) as { id: string }[]).map((i) => [i.id, { busy: [] }])) });
+    }
     if (u.includes('www.googleapis.com/calendar')) return Response.json({ id: `evenement-${++compteur}`, status: 'confirmed', etag: '"1"' });
     if (u.includes('gmail.googleapis.com')) return Response.json({ id: `gmail-${++compteur}`, threadId: 't' });
     if (u.includes('api.brevo.com/v3/transactionalSMS')) return Response.json({ messageId: ++compteur }, { status: 201 });
@@ -140,4 +144,50 @@ export const brancherBrevo = (env: any, base: { query: (sql: string, ...p: unkno
   base.query(`INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
     VALUES (?, 'mise_en_page', 'email', 'commun', ?, NULL, ?, 0, 0)`, `mep-${crypto.randomUUID()}`, (lue?.version ?? 0) + 1, JSON.stringify(corps));
   return env;
+};
+
+// ─── Les notifications web : un appareil simulé ─────────────────────────────
+
+const b64u = (o: Uint8Array) => Buffer.from(o).toString('base64url');
+const deB64u = (t: string) => new Uint8Array(Buffer.from(t, 'base64url'));
+
+/** Une paire VAPID pour l'environnement de test. */
+export const clesVapidDeTest = async () => {
+  const paire = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+  const publique = new Uint8Array(await crypto.subtle.exportKey('raw', paire.publicKey) as ArrayBuffer);
+  const { d } = await crypto.subtle.exportKey('jwk', paire.privateKey) as JsonWebKey;
+  return { VAPID_CLE_PUBLIQUE: b64u(publique), VAPID_CLE_PRIVEE: d!, VAPID_SUJET: 'mailto:alertes@example.org', cle: paire.publicKey };
+};
+
+/**
+ * Un appareil, comme un navigateur l'abonne : son adresse chez Apple, sa clé
+ * (p256dh) et son secret (auth). `lire` déchiffre ce qu'on lui a déposé
+ * (RFC 8291) — la preuve que seul cet appareil peut le lire.
+ */
+export const appareilDeTest = async (n = 1) => {
+  const paire = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']) as CryptoKeyPair;
+  const p256dh = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', paire.publicKey) as ArrayBuffer));
+  const auth = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const adresse = `https://web.push.apple.com/appareil-de-test-${n}`;
+  const hmac = async (cle: Uint8Array, d: Uint8Array) =>
+    new Uint8Array(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', cle, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), d));
+  const cat = (...m: Uint8Array[]) => Uint8Array.from(m.flatMap((x) => [...x]));
+  const t = (s: string) => new TextEncoder().encode(s);
+  const lire = async (corps: Uint8Array) => {
+    const sel = corps.slice(0, 16);
+    const longueur = corps[20];
+    const serveur = corps.slice(21, 21 + longueur);
+    const chiffre = corps.slice(21 + longueur);
+    const cleServeur = await crypto.subtle.importKey('raw', serveur, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const partage = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: cleServeur } as any, paire.privateKey, 256));
+    const ikm = await hmac(await hmac(deB64u(auth), partage), cat(t('WebPush: info\0'), deB64u(p256dh), serveur, new Uint8Array([1])));
+    const prk = await hmac(sel, ikm);
+    const cek = (await hmac(prk, cat(t('Content-Encoding: aes128gcm\0'), new Uint8Array([1])))).slice(0, 16);
+    const nonce = (await hmac(prk, cat(t('Content-Encoding: nonce\0'), new Uint8Array([1])))).slice(0, 12);
+    const clair = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce },
+      await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), chiffre));
+    if (clair[clair.length - 1] !== 2) throw new Error('délimiteur absent');
+    return JSON.parse(new TextDecoder().decode(clair.slice(0, -1)));
+  };
+  return { adresse, p256dh, auth, lire };
 };

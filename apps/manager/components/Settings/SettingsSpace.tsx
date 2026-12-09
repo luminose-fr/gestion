@@ -21,6 +21,7 @@ import { ReservationReglages } from './ReservationReglages';
 import { SecuriteReglages } from './SecuriteReglages';
 import { MessagesReglages } from './MessagesReglages';
 import { AgendaReglages } from './AgendaReglages';
+import { AlertesReglages } from './AlertesReglages';
 import { LigneClientGoogle } from './ClientGoogle';
 import * as Api from '../../services/apiService';
 import * as AiService from '../../services/aiService';
@@ -2164,6 +2165,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 {section === 'etat' && <BaseClients partie="etat" />}
                 {section === 'securite' && <SecuriteReglages />}
                 {section === 'agenda' && <AgendaReglages />}
+                {section === 'alertes' && <AlertesReglages />}
 
                 {section === 'apparence' && <ChoixTheme />}
 

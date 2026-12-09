@@ -3,3 +3,7 @@
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+# Le service worker des alertes : le navigateur doit voir une version publiée tout de suite.
+/sw.js
+  Cache-Control: no-cache

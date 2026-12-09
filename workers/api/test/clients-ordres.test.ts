@@ -452,7 +452,8 @@ describe('le passage planifié', () => {
     worker.scheduled({ cron: DECLENCHEURS.passage } as any, env, ctx);
     await Promise.all(attente);
     vi.useRealTimers();
-    expect(gmail()).toHaveLength(1);
+    // L'accusé à la personne ; l'alerte de Florent part aussi, par le même passage.
+    expect(services.emails().map((m) => m.objet).sort()).toEqual(["[Recette] Accusé d'essai pour Émilie", '[Recette] Questionnaire de santé reçu : Émilie Martin']);
   });
 
   it('wrangler.toml ne déclare que des déclencheurs nommés ; la production garde la seule veille', () => {
