@@ -38,6 +38,7 @@ import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { synchroniserAgenda } from '../agenda-seances';
 import { inscrireMessagesSeance } from '../messages-seances';
+import { inscrireImportConversion } from '../conversions';
 import { notifierReservation } from '../notifications';
 
 const MINUTE = 60_000;
@@ -246,6 +247,8 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     ...creation.instructions,
     // 4. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, commandeExiste(`'${commandeId}'`), maintenant),
+    // 5. La conversion Google Ads d'un premier rendez-vous venu d'une annonce (§14.6.9) : sans séance, rien.
+    inscrireImportConversion(db, seanceId, maintenant),
   ]);
 
   if (resultats[0].meta.changes === 1) {

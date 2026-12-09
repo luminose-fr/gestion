@@ -235,6 +235,24 @@ const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
     LEFT JOIN evenements e ON e.id = i.evenement_id
     WHERE o.id = ?1`).bind(ordreId).first<Record<string, string | null>>();
   if (!o || o.etat !== 'echec') return null;
+  if (o.sorte === 'conversion.importer' || o.sorte === 'conversion.retirer') {
+    const importer = o.sorte === 'conversion.importer';
+    const nomC = qui(o.prenom, o.nom);
+    return habiller({
+      titre: importer ? 'Une conversion Google Ads n’est pas importée' : 'Une conversion Google Ads n’est pas retirée',
+      precision: nomC || 'premier rendez-vous',
+      phrase: importer
+        ? `Le premier rendez-vous${nomC ? ` de ${nomC}` : ''}, venu d’une annonce, n’a pas pu être importé dans Google Ads.`
+        : `La conversion du rendez-vous annulé${nomC ? ` de ${nomC}` : ''} n’a pas pu être retirée de Google Ads.`,
+      faits: [
+        { nom: 'Personne', valeur: nomC },
+        { nom: 'Numéro de commande', valeur: String(o.objet_id) },
+        { nom: 'Raison', valeur: raisonDEchec(o.motif) },
+        { nom: 'À faire', etiquette: 'À vérifier', valeur: importer ? 'l’importer à la main dans Google Ads' : 'la retirer à la main dans Google Ads' },
+      ],
+      bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(String(o.objet_id))}`) },
+    }, ou);
+  }
   const canal = o.sorte === 'message.sms' ? 'SMS' : 'E-mail';
   const libelle = messageDe(o.modele_cle ?? '')?.libelle ?? (o.modele_cle === 'evenement_infos' ? 'Infos pratiques' : 'Message');
   const nom = qui(o.prenom, o.nom);

@@ -215,6 +215,18 @@ export type Env = {
    * FACULTATIVE : sans clé, payer en ligne est une panne pour la page (le site
    * affiche le téléphone de Florent), et rien d'autre ne casse.
    */
+  /**
+   * La conversion Google Ads (SPEC §14.6.9) : secrets posés par Florent. Absents,
+   * l'import attend ; hors production, rien ne part chez Google de toute façon.
+   */
+  GOOGLE_ADS_CLIENT_ID?: string;
+  GOOGLE_ADS_CLIENT_SECRET?: string;
+  GOOGLE_ADS_REFRESH_TOKEN?: string;
+  GOOGLE_ADS_DEVELOPER_TOKEN?: string;
+  GOOGLE_ADS_CUSTOMER_ID?: string;
+  GOOGLE_ADS_LOGIN_CUSTOMER_ID?: string;
+  /** Une variable : l'identifiant de l'action de conversion. */
+  GOOGLE_ADS_CONVERSION_ACTION?: string;
   STANCER_CLE?: string;
   /**
    * La clé d'API de Brevo (SPEC §14.6.9) : les SMS et la lettre d'information.

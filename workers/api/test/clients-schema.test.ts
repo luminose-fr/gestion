@@ -177,6 +177,7 @@ describe('les données de départ', () => {
       retenues_site_max_evenement: 8,
       // La liste Brevo de la lettre (0020) : 0, pas encore réglée.
       newsletter_liste_brevo: 0,
+      conversion_valeur_centimes: 13000,
       // Le créneau libéré (0017_creneaux_liberes.sql).
       alerte_avance: 3,
     });

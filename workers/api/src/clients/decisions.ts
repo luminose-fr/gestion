@@ -31,6 +31,7 @@
  */
 import { newId } from '../db';
 import type { Seance } from './db';
+import { lotConversionAnnulee } from './conversions';
 
 /** Qui fait le mouvement : Florent depuis la console, la personne elle-même, ou l'import. */
 export type Auteur = 'florent' | 'personne' | 'import';
@@ -231,6 +232,8 @@ export const lotAnnulation = (db: D1Database, seanceId: string, auteur: Auteur, 
       .bind(seanceId, maintenant, newId(), auteur, prevenir ? 1 : 0),
     db.prepare(`UPDATE seances SET statut = 'annulee', agenda_etat = 'a_ecrire', updated_at = ?2 WHERE ${siAnnulable('seances')}`)
       .bind(seanceId, maintenant),
+    // La conversion Google Ads d'une séance annulée : l'import qui attend tombe, l'import fait se retire (§14.6.9).
+    ...lotConversionAnnulee(db, seanceId, maintenant),
   ],
   decision: 1,
   // Sans objet : une annulation sans effet n'est pas un créneau pris. L'appelant lit `faite`.

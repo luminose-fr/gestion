@@ -29,6 +29,7 @@ export const REGLAGES_CONNUS = [
   'retenues_site_max_evenement',
   // La lettre d'information, inscrite dans Brevo par gestion (§14.6.9) : le numéro de la liste.
   'newsletter_liste_brevo',
+  'conversion_valeur_centimes',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

@@ -4393,7 +4393,12 @@ sans clé. La règle des 160 caractères et des accents reste celle de la consol
   échec, avec son alerte : Florent retire la conversion à la main.
 - **La balise Google reste en secours** sur le site : elle doit envoyer le même numéro de
   commande (`transaction_id` = l'identifiant de la séance) sur la même action de conversion,
-  pour que Google ne compte qu'une conversion.
+  pour que Google ne compte qu'une conversion. *Constat du 09/12/2026, en lecture dans Tag
+  Manager (version 46)* : la balise « GADS - Prise de rendez-vous » vise l'action « Luminose -
+  Prise de rendez-vous » (n° 6458118626, pages web) et n'envoie aucun numéro de commande ; le
+  site ne pousse que `type_rdv`. Tant que la page ne pousse pas l'identifiant de la séance, que la
+  balise ne l'envoie pas en `transaction_id` et que l'import ne vise pas la même action, Google
+  peut compter deux fois : question ouverte, à trancher par Florent.
 - Un refus de Google ouvre `conversion_non_importee` (une par séance) et l'alerte de Florent
   (`echec`). **Hors production, rien ne part chez Google** : l'ordre est marqué `fait`, motif
   `hors_production`, et la séance garde la date.
