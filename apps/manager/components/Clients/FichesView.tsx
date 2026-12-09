@@ -120,8 +120,10 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="pointer-events-none absolute left-3.5 top-[15px] text-second">
           <path d="M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3" />
         </svg>
+        {/* Pas le mot « e-mail » dans le texte indicatif : Safari y lit un identifiant et
+            propose les mots de passe enregistrés malgré autocomplete=off (09/12/2026). */}
         <input {...SANS_SUGGESTION} ref={champ} id="chercher-fiche" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-          aria-label="Chercher une fiche" placeholder={`Nom, e-mail ou téléphone, parmi les ${recents.fiches} fiches`}
+          aria-label="Chercher une fiche" placeholder={`Chercher parmi les ${recents.fiches} fiches`}
           className={cx('h-12 w-full rounded-controle border border-champ-bord bg-surface pl-[42px] pr-12 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque', FOCUS)} />
         <span aria-hidden="true" className="absolute right-3.5 top-3.5 hidden rounded border border-bord px-1.5 text-secondaire text-second md:inline">/</span>
       </div>
@@ -300,7 +302,7 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <input {...SANS_SUGGESTION} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtrer les fiches" placeholder="Nom, e-mail, téléphone"
+        <input {...SANS_SUGGESTION} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filtrer les fiches" placeholder="Filtrer les fiches"
           className={cx('h-11 w-full rounded-controle border border-champ-bord bg-champ-fond px-3 font-charte text-champ-tel text-texte placeholder:text-second hover:border-champ focus:border-marque focus:bg-surface sm:w-64 md:h-10 md:text-courant', FOCUS)} />
         <FiltreMenu nom="Statut" valeur={filtres.statut} libelleValeur={filtres.statut && STATUTS[filtres.statut]}
           options={(Object.keys(STATUTS) as StatutFiche[]).map((s) => ({ id: s, libelle: STATUTS[s] }))}
