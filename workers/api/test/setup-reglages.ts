@@ -23,7 +23,8 @@ vi.mock('../src/keys', async (importOriginal) => {
 
 vi.mock('../src/reglages', async (importOriginal) => {
   const vrai = await importOriginal<typeof import('../src/reglages')>();
-  const noms = [...vrai.REGLAGES_TEXTE.map((r) => r.nom as string), ...Object.values(vrai.CLES_DU_WORKER)];
+  // Les pages déduites de l'adresse du site : un essai peut encore poser l'une d'elles seule.
+  const noms = [...vrai.REGLAGES_TEXTE.map((r) => r.nom as string), ...Object.values(vrai.CLES_DU_WORKER), 'PAGE_PAIEMENT', 'PAGE_INSCRIPTION', 'PAGE_CRENEAU', 'PAGE_ORACLE'];
   return {
     ...vrai,
     avecReglages: async (env: any) => {

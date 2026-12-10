@@ -256,7 +256,7 @@ export const ecartsRecette = (source: string): string[] => {
   // « Code ou console » (10/12/2026) : l'environnement, et rien d'autre. L'origine des liens et
   // les pages du site se règlent dans la console de recette.
   const enTrop = Object.keys(r.vars).filter((v) => v !== 'ENVIRONNEMENT');
-  if (enTrop.length) ecarts.push(`vars ${enTrop.join(', ')} : à régler dans la console (Réglages › Site et adresses), pas dans wrangler.toml`);
+  if (enTrop.length) ecarts.push(`vars ${enTrop.join(', ')} : à régler dans la console (Réglages › Services), pas dans wrangler.toml`);
   // R2 reste hors de la recette : il facture au-delà du gratuit. Workers AI y est attendu depuis le
   // SPEC §16 (29/11/2026) : le résumé d'une séance enregistrée s'essaie en recette avant la production.
   if (r.r2.length > 0) ecarts.push('pas de R2 en recette : cette liaison est facultative, et elle facture');

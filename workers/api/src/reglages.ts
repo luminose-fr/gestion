@@ -43,16 +43,8 @@ export type ReglageTexte = {
 
 /** Les réglages lisibles, rangés par l'écran dans Réglages › Services et Réglages › Recette. */
 export const REGLAGES_TEXTE: ReglageTexte[] = [
-  { nom: 'ORIGINE_SITE', groupe: 'Pages du site', forme: 'url', libelle: 'Origine des liens envoyés',
-    aide: 'Le début des liens que reçoivent les personnes (questionnaire, rendez-vous) : https://luminose.fr.' },
-  { nom: 'PAGE_PAIEMENT', groupe: 'Pages du site', forme: 'url', libelle: 'Page de paiement d’une séance',
-    aide: 'Où mène le lien de paiement d’une séance, et où Stancer ramène la personne.' },
-  { nom: 'PAGE_INSCRIPTION', groupe: 'Pages du site', forme: 'url', libelle: 'Page d’inscription à un stage',
-    aide: 'Où Stancer ramène la personne après le paiement d’une inscription.' },
-  { nom: 'PAGE_CRENEAU', groupe: 'Pages du site', forme: 'url', libelle: 'Page du créneau libéré',
-    aide: 'Où l’on avance son rendez-vous sur un créneau qui s’est libéré.' },
-  { nom: 'PAGE_ORACLE', groupe: 'Pages du site', forme: 'url', libelle: 'Page de commande de l’Oracle',
-    aide: 'Où Stancer ramène l’acheteur. Vide, le site ne peut rien encaisser.' },
+  { nom: 'ORIGINE_SITE', groupe: 'Pages du site', forme: 'url', libelle: 'Adresse du site',
+    aide: 'Le début de tous les liens envoyés aux personnes : https://luminose.fr en production.' },
   { nom: 'SITE_BRANCHE', connexion: 'github', groupe: 'Stages sur le site', forme: 'texte', libelle: 'Branche du site',
     aide: 'La branche du dépôt du site où s’écrivent les stages. Vide, rien n’est écrit.' },
   { nom: 'SITE_DEPOT', connexion: 'github', facultatif: true, groupe: 'Stages sur le site', forme: 'texte', libelle: 'Dépôt du site',
@@ -126,6 +118,28 @@ const lire = async (db: D1Database): Promise<Map<string, string>> => {
  * saisir. Si la lecture échoue, tout ce qu'elle porte est absent : les
  * fonctions qui en dépendent attendent, le reste continue.
  */
+/**
+ * Les pages du site où mènent les liens envoyés (Florent, 10/12/2026) : seul le
+ * début de l'adresse change d'un environnement à l'autre, et c'est le seul qui
+ * se règle (`ORIGINE_SITE`). Les chemins décrivent le site (branche
+ * luminose-version-2027) : ils ne bougent que quand le site bouge, et alors ici.
+ */
+export const CHEMINS_DU_SITE = {
+  /** Le questionnaire de santé d'une séance, ouvert seul depuis le lien reçu (`#r=`). */
+  questionnaire: '/respiration-holotropique/questionnaire-sante.html',
+  PAGE_PAIEMENT: '/payer-seance.html',
+  /** Le paiement d'une inscription à un stage faite sans payer (`#paiement=`). */
+  PAGE_INSCRIPTION: '/respiration-holotropique/inscription-etape-2.html',
+  PAGE_CRENEAU: '/rendez-vous/avancer.html',
+  PAGE_ORACLE: '/outils/oracle/commande.html',
+} as const;
+
+/** Une page du site, ou `undefined` tant que l'adresse du site n'est pas saisie. */
+export const pageDuSite = (origine: string | undefined, chemin: string): string | undefined => {
+  if (!origine?.trim()) return undefined;
+  try { return new URL(chemin, origine.trim()).toString(); } catch { return undefined; }
+};
+
 export const avecReglages = async (env: Env): Promise<Env> => {
   if (!env?.DB) return env;
   let valeurs = new Map<string, string>();
@@ -137,6 +151,9 @@ export const avecReglages = async (env: Env): Promise<Env> => {
   const regle: Record<string, unknown> = { ...env };
   for (const r of REGLAGES_TEXTE) regle[r.nom] = valeurs.get(cleDeReglage(r.nom));
   for (const [id, nom] of Object.entries(CLES_DU_WORKER)) regle[nom] = valeurs.get(settingKeyFor(id));
+  for (const nom of ['PAGE_PAIEMENT', 'PAGE_INSCRIPTION', 'PAGE_CRENEAU', 'PAGE_ORACLE'] as const) {
+    regle[nom] = pageDuSite(regle.ORIGINE_SITE as string | undefined, CHEMINS_DU_SITE[nom]);
+  }
   return regle as unknown as Env;
 };
 

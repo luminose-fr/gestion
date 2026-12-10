@@ -35,23 +35,27 @@ describe('Réglages › Site et adresses', () => {
     expect(recette.reglages.find((x: any) => x.nom === 'DETOURNEMENT_EMAIL')).toMatchObject({ requis: true });
   });
 
-  it('posée dans la console, la valeur sert aussitôt — et l’écran de l’Oracle le voit', async () => {
+  it('l’adresse du site posée dans la console : les quatre pages en découlent, et l’Oracle le voit', async () => {
     env.PAGE_ORACLE = 'https://ancien-emplacement.example.org/oracle';
     expect((await (await appeler('GET', '/oracle')).json() as any).page).toBe('sans_page');
-    const r = await appeler('PUT', '/settings/reglages/PAGE_ORACLE', { valeur: ' https://exemple.org/oracle/commande.html ' });
+    const r = await appeler('PUT', '/settings/reglages/ORIGINE_SITE', { valeur: ' https://exemple.org ' });
     expect(r.status).toBe(200);
     expect((await (await appeler('GET', '/oracle')).json() as any).page).toBe('pret');
-    const liste = await (await appeler('GET', '/settings/reglages')).json() as any;
-    expect(liste.reglages.find((x: any) => x.nom === 'PAGE_ORACLE')).toMatchObject({ valeur: 'https://exemple.org/oracle/commande.html' });
+    const regle = await avecReglages(env);
+    expect(regle.PAGE_PAIEMENT).toBe('https://exemple.org/payer-seance.html');
+    expect(regle.PAGE_INSCRIPTION).toBe('https://exemple.org/respiration-holotropique/inscription-etape-2.html');
+    expect(regle.PAGE_CRENEAU).toBe('https://exemple.org/rendez-vous/avancer.html');
+    expect(regle.PAGE_ORACLE).toBe('https://exemple.org/outils/oracle/commande.html');
+    // Les pages ne se règlent plus une à une.
+    expect((await appeler('PUT', '/settings/reglages/PAGE_ORACLE', { valeur: 'https://x.org' })).status).toBe(404);
     // Effacée : plus rien, l'ancien emplacement ne revient pas.
-    await appeler('DELETE', '/settings/reglages/PAGE_ORACLE');
-    expect((await (await appeler('GET', '/settings/reglages')).json() as any).reglages.find((x: any) => x.nom === 'PAGE_ORACLE'))
-      .toMatchObject({ valeur: null, requis: true });
+    await appeler('DELETE', '/settings/reglages/ORIGINE_SITE');
+    expect((await avecReglages(env)).PAGE_ORACLE).toBeUndefined();
     expect((await (await appeler('GET', '/oracle')).json() as any).page).toBe('sans_page');
   });
 
   it('une valeur hors de sa forme est refusée en le disant ; un réglage inconnu, 404', async () => {
-    const r = await appeler('PUT', '/settings/reglages/PAGE_ORACLE', { valeur: 'http://exemple.org' });
+    const r = await appeler('PUT', '/settings/reglages/ORIGINE_SITE', { valeur: 'http://exemple.org' });
     expect(r.status).toBe(400);
     expect((await r.json() as any).error).toContain('https://');
     expect((await appeler('PUT', '/settings/reglages/ENVIRONNEMENT', { valeur: 'production' })).status).toBe(404);

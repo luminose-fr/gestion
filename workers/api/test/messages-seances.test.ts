@@ -82,7 +82,7 @@ describe('les messages d’une séance', () => {
     await releverLesOrdres(env, MAINTENANT);
     const [breathwork, rencontre] = [remis().find((m) => m.texte.includes('breathwork')), remis().find((m) => m.texte.includes('Rencontre'))];
     expect(breathwork.texte).toContain('en visio : https://meet.google.com/abc-defg-hij');
-    expect(breathwork.texte).toContain('https://recette.luminose.fr/#r=');
+    expect(breathwork.texte).toContain('https://recette.luminose.fr/respiration-holotropique/questionnaire-sante.html#r=');
     expect(rencontre.texte).toContain('enregistré');
     expect(rencontre.texte).not.toContain('#r=');
   });

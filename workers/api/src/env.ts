@@ -129,10 +129,10 @@ export type Env = {
   PORTES_SECRET?: string;
 
   /**
-   * L'origine du site de cet environnement (SPEC §14.5) : celle des liens
-   * envoyés aux personnes, `<ORIGINE_SITE>/#r=<jeton>`. En recette, la page
-   * d'essai (`https://essai-recette.luminose.fr`) ; en local, la porte en
-   * `wrangler dev`. ABSENTE à la racine : la production n'a pas de lien à
+   * L'adresse du site de cet environnement (SPEC §14.5) : le début de tous
+   * les liens envoyés aux personnes. Les pages (`PAGE_*`, le questionnaire)
+   * en découlent, chemins fixés dans `CHEMINS_DU_SITE` (reglages.ts,
+   * 10/12/2026). En recette, `https://recette.luminose.fr`. ABSENTE à la racine : la production n'a pas de lien à
    * fabriquer dans cette phase, et la route qui en fabrique répond par un
    * `Refus`.
    */

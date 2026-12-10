@@ -123,18 +123,15 @@ export const SERVICES: Service[] = [
       ] },
     ] },
   { id: 'site', nom: 'Site luminose.fr', famille: 'Site et hébergement', exigeBase: true,
-    role: 'Les pages vers lesquelles pointent les liens envoyés, et la branche où s’écrivent les stages',
-    presentation: 'Les adresses des pages du site vers lesquelles pointent les liens envoyés aux personnes, et l’endroit où Gestion écrit les stages publiés.',
+    role: 'L’adresse vers laquelle pointent les liens envoyés, et la branche où s’écrivent les stages',
+    presentation: 'L’adresse du site vers laquelle pointent les liens envoyés aux personnes, et l’endroit où Gestion écrit les stages publiés.',
     vitDans: 'Les liens envoyés aux personnes et les stages publiés',
     effet: 'Les liens envoyés aux personnes ou les stages publiés attendent.',
     sections: [
-      { titre: 'Pages du site', aide: 'Une adresse complète, qui commence par https://.', champs: [
-        { type: 'reglage', nom: 'ORIGINE_SITE', libelle: 'Début des liens envoyés aux personnes', forme: 'url', ph: 'https://luminose.fr',
-          aide: 'Le lien du questionnaire commence par cette adresse. Ce n’est pas l’origine admise par la porte publique, qui se règle hors de Gestion.' },
-        { type: 'reglage', nom: 'PAGE_PAIEMENT', libelle: 'Page de paiement d’une séance', forme: 'url', ph: 'https://…', aide: 'Le lien de paiement d’une séance mène à cette page.' },
-        { type: 'reglage', nom: 'PAGE_INSCRIPTION', libelle: 'Page de retour après une inscription à un stage', forme: 'url', ph: 'https://…', aide: 'Stancer y ramène la personne après son paiement.' },
-        { type: 'reglage', nom: 'PAGE_CRENEAU', libelle: 'Page pour avancer son rendez-vous', forme: 'url', ph: 'https://…', aide: 'Le lien envoyé quand un créneau se libère mène à cette page.' },
-        { type: 'reglage', nom: 'PAGE_ORACLE', libelle: 'Page de retour après un achat de l’Oracle', forme: 'url', ph: 'https://…', aide: 'Vide : le site ne vend pas l’Oracle.', facultatif: true },
+      { titre: 'Pages du site', aide: 'Seul le début de l’adresse change d’un environnement à l’autre : les pages, elles, sont celles du site.', champs: [
+        { type: 'reglage', nom: 'ORIGINE_SITE', libelle: 'Adresse du site', forme: 'url', ph: 'https://luminose.fr',
+          aide: 'Le début de tous les liens envoyés aux personnes : questionnaire de santé, paiement d’une séance, paiement d’une inscription à un stage, rendez-vous avancé, commande de l’Oracle.' },
+        { type: 'lu', libelle: 'Les pages où mènent ces liens', texte: '/respiration-holotropique/questionnaire-sante.html · /payer-seance.html · /respiration-holotropique/inscription-etape-2.html · /rendez-vous/avancer.html · /outils/oracle/commande.html' },
       ] },
       { titre: 'Publication des stages', aide: 'Gestion écrit chaque stage publié dans le dépôt du site, avec le jeton saisi dans la fiche GitHub.', champs: [
         { type: 'reglage', nom: 'SITE_BRANCHE', libelle: 'Branche du site', aide: 'Tant qu’elle est vide, aucun stage n’est écrit sur le site.', ph: 'master' },

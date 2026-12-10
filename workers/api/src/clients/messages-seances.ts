@@ -16,6 +16,7 @@
  * §3.1, point 3) : c'est l'appelant qui choisit le moment. Une séance reprise de
  * Notion n'en reçoit aucun.
  */
+import { CHEMINS_DU_SITE, pageDuSite } from '../reglages';
 import { lienDePaiement, seancePayable } from './paiements';
 import type { Env } from '../env';
 import { instantDuRappel } from '@luminose/pratique';
@@ -190,7 +191,7 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   const origine = env.ORIGINE_SITE?.trim();
   if (c.canal === 'email' && c.modele !== 'seance_annulation' && Number(s.questionnaire_requis) === 1 && !s.questionnaire_id && secretDesPortes(env) && origine) {
     const jeton = await signerJeton(env, { usage: 'questionnaire', objet: String(s.id), echeance: debut, version: Number(s.liens_version) });
-    questionnaire = `Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : ${origine}/#r=${jeton}`;
+    questionnaire = `Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : ${pageDuSite(origine, CHEMINS_DU_SITE.questionnaire)}#r=${jeton}`;
   }
   return {
     destinataire: { prenom, nom: (s.nom ?? recue.nom ?? '').toString(), email, telephone },

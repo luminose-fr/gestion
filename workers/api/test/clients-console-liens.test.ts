@@ -40,7 +40,7 @@ const avecClients = (extra: Record<string, unknown> = {}) => {
   seanceEssai(env.CLIENTS, 's1', null, LUNDI_9H30);
   return env;
 };
-const jetonDuLien = (lien: string) => lien.slice(`${SITE}/#r=`.length);
+const jetonDuLien = (lien: string) => lien.slice(`${SITE}/respiration-holotropique/questionnaire-sante.html#r=`.length);
 
 describe('POST /api/seances/:id/lien-questionnaire', () => {
   it('rend { lien } : l’origine du site, le jeton après le #, signé pour la séance à sa version, échu à son début', async () => {
@@ -50,7 +50,7 @@ describe('POST /api/seances/:id/lien-questionnaire', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     const { lien } = await res.json() as { lien: string };
-    expect(lien.startsWith(`${SITE}/#r=`)).toBe(true);
+    expect(lien.startsWith(`${SITE}/respiration-holotropique/questionnaire-sante.html#r=`)).toBe(true);
     expect(await verifierJeton(env, jetonDuLien(lien), 'questionnaire', LUNDI_9H30 - 1))
       .toEqual({ usage: 'questionnaire', objet: 's1', echeance: LUNDI_9H30, version: 4 });
     expect(await verifierJeton(env, jetonDuLien(lien), 'questionnaire', LUNDI_9H30)).toBeNull();

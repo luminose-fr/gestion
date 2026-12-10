@@ -8,6 +8,7 @@
  * Rien n'est écrit dans l'agenda Google : une séance posée garde
  * `agenda_etat = 'a_ecrire'`, et aucun message ne part.
  */
+import { CHEMINS_DU_SITE, pageDuSite } from '../reglages';
 import { z } from 'zod';
 import { instantDeParis, isoDeParis, jourDeParis, jourSuivant } from '@luminose/pratique';
 import { baseClients } from '../clients/base';
@@ -458,7 +459,7 @@ export const MESSAGE_SECRET_ABSENT = 'Le secret des portes n’est pas posé dan
 export const MESSAGE_SITE_ABSENT = 'L’adresse du site n’est pas configurée.';
 
 /**
- * Le lien de questionnaire d'une séance : `<ORIGINE_SITE>/#r=<jeton>`, jeton
+ * Le lien de questionnaire d'une séance : `<ORIGINE_SITE>` + la page du questionnaire + `#r=<jeton>`, jeton
  * d'usage `questionnaire`, objet la séance, version son `liens_version`,
  * échéance son début. **Le lien n'est rangé nulle part** et n'est jamais
  * journalisé : il se recalcule quand on en a besoin (§14.5). Une instruction.
@@ -475,7 +476,7 @@ seances.post('/:id/lien-questionnaire', async (c) => {
   const seance = await seancePourUnLien(db, id);
   if (!seance) throw new Refus(SEANCE_INTROUVABLE, 404);
   const jeton = await signerJeton(c.env, { usage: 'questionnaire', objet: id, echeance: seance.debut, version: seance.liens_version });
-  return c.json({ lien: `${origine}/#r=${jeton}` });
+  return c.json({ lien: `${pageDuSite(origine, CHEMINS_DU_SITE.questionnaire)}#r=${jeton}` });
 });
 
 export const MESSAGE_PAGE_PAIEMENT_ABSENTE = 'La page de paiement n’est pas configurée dans cet environnement (PAGE_PAIEMENT).';
