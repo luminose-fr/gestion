@@ -40,7 +40,7 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'mesures',   groupe: 'Rédaction IA', label: 'Coûts et durées',    sousTitre: 'Ce que chaque action consomme, et en combien de temps', icon: Gauge },
     // « Services » (passation 08, 10/12/2026) : Connexions, Site et adresses et Agenda Google fondus en
     // une fiche par service. « Recette » : les détournements, absente en production.
-    { id: 'services', groupe: 'Gestion', label: 'Services', sousTitre: 'Les services extérieurs dont Gestion se sert : leurs accès, votre compte chez eux, leurs réglages', icon: Plug },
+    { id: 'services', groupe: 'Gestion', label: 'Services', sousTitre: 'Les services extérieurs dont Gestion se sert, et ce qu’il leur faut pour fonctionner : leurs accès, les références de votre compte chez eux, et leurs réglages.', icon: Plug },
     { id: 'recette',  groupe: 'Gestion', label: 'Recette',  sousTitre: 'Où partent les e-mails et les SMS de la recette', icon: FlaskConical },
     { id: 'etat',      groupe: 'Gestion', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
     { id: 'securite',  groupe: 'Gestion', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },

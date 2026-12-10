@@ -44,11 +44,13 @@ export const ChoixDesAgendas: React.FC<{ nu?: boolean }> = ({ nu = false }) => {
 
   const contenu = (
     <>
-      <TitreSection
-        as="h3" titre="Vos agendas"
-        sousTitre={modifie ? <span className="text-alerte">Modifications non enregistrées.</span> : fait ? 'Enregistré.' : undefined}
-        action={<Bouton taille="petit" intention="principale" disabled={!modifie || choisis.length === 0} onClick={enregistrer}>Enregistrer</Bouton>}
-      />
+      {!nu && (
+        <TitreSection
+          as="h3" titre="Vos agendas"
+          sousTitre={modifie ? <span className="text-alerte">Modifications non enregistrées.</span> : fait ? 'Enregistré.' : undefined}
+          action={<Bouton taille="petit" intention="principale" disabled={!modifie || choisis.length === 0} onClick={enregistrer}>Enregistrer</Bouton>}
+        />
+      )}
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-semibold text-texte">Agendas lus pour les disponibilités</legend>
         {agendas.map((a) => (
@@ -66,6 +68,13 @@ export const ChoixDesAgendas: React.FC<{ nu?: boolean }> = ({ nu = false }) => {
         </select>
       </div>
       {refus && <Avis ton="erreur">{refus}</Avis>}
+      {/* Dans la fiche Google, la section porte déjà le titre : l'enregistrement passe en bas. */}
+      {nu && (
+        <div className="flex items-center gap-3">
+          <Bouton taille="petit" intention="principale" disabled={!modifie || choisis.length === 0} onClick={enregistrer}>Enregistrer</Bouton>
+          {modifie ? <span className="text-xs text-alerte">Modifications non enregistrées.</span> : fait ? <span className="text-xs text-second">Enregistré.</span> : null}
+        </div>
+      )}
     </>
   );
   return nu ? <div className="space-y-3">{contenu}</div> : <Carte densite="contenu" rythme>{contenu}</Carte>;

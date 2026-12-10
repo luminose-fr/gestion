@@ -99,10 +99,6 @@ const ListeServices: React.FC<{ d: Donnees; ouvrir: (id: string) => void }> = ({
   const manquent = aCompleter(d);
   return (
     <div className="space-y-4 animate-fade-in">
-      <p className="max-w-3xl text-sm text-second">
-        Les services extérieurs dont Gestion se sert, et ce qu’il leur faut pour fonctionner : leurs accès, les références
-        de votre compte chez eux, et leurs réglages.
-      </p>
       {manquent.length > 0 && (
         <div role="status" className="space-y-2 rounded-lg border border-alerte/30 bg-alerte/10 px-4 py-3">
           <p className="text-sm font-semibold text-alerte">
