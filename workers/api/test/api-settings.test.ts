@@ -40,7 +40,6 @@ beforeEach(async () => {
 
 describe('clés des fournisseurs', () => {
   it('liste les adaptateurs connus, sans clé posée', async () => {
-    // makeEnv fournit ONE_MIN_API_KEY : 1min est donc déjà servi par l'environnement.
     const { providers } = await json(await call('/api/settings/providers'));
     expect(providers.map((p: any) => p.id).sort()).toEqual(['anthropic', 'brevo', 'cloudflare', 'github', 'google_ads_client_id', 'google_ads_client_secret',
       'google_ads_developer_token', 'google_ads_refresh_token', 'onemin', 'openai', 'openrouter', 'openrouter_gestion', 'qonto', 'qonto_staging', 'stancer']);
@@ -81,11 +80,13 @@ describe('clés des fournisseurs', () => {
     expect(providers.find((p: any) => p.id === 'onemin')).toMatchObject({ source: 'base', hint: '…main' });
   });
 
-  it('effacer la clé fait retomber sur l’environnement quand il y en a un', async () => {
+  it('effacer la clé coupe l’accès, même avec un ancien secret du même nom (pas de repli, 10/12/2026)', async () => {
     await put('/api/settings/providers/onemin', { apiKey: 'cle-posee-a-la-main' });
     const res = await json(await call('/api/settings/providers/onemin', { method: 'DELETE' }));
-    // ONE_MIN_API_KEY existe dans makeEnv : couper la clé de base ne coupe pas l'accès.
-    expect(res).toMatchObject({ configured: true, source: 'environnement' });
+    // ONE_MIN_API_KEY existe dans makeEnv : il ne compte plus.
+    expect(res).toMatchObject({ configured: false, source: null });
+    const { providers } = await json(await call('/api/settings/providers'));
+    expect(providers.find((p: any) => p.id === 'onemin')).toMatchObject({ configured: false, source: null });
 
     expect((env.DB as unknown as TestD1).query("SELECT key FROM app_settings WHERE key LIKE 'provider_key:%'"))
       .toHaveLength(0);

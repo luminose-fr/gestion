@@ -29,7 +29,7 @@ import { z } from 'zod';
 import type { Env } from '../env';
 import { Refus } from '../refus';
 import { newId, rowToModel } from '../db';
-import { readEnvKey, resolveApiKey } from '../keys';
+import { resolveApiKey } from '../keys';
 import { OPENROUTER_BASE_URL, type Capacites } from '@luminose/ai';
 import { resolve } from './ai';
 
@@ -138,7 +138,7 @@ iaMcp.get('/modeles', async (c) => {
     id: m.id, name: m.name, apiCode: m.apiCode, provider: m.provider, vendor: m.vendor ?? null,
     cost: m.cost ?? null, strengths: m.strengths ?? null, bestUseCases: m.bestUseCases ?? null, textQuality: m.textQuality ?? null,
     isDefault: m.isDefault, familles: familles.get(m.id) ?? [],
-    cle: cles.has(m.provider) || readEnvKey(c.env, m.provider) !== null,
+    cle: cles.has(m.provider),
   }));
   return c.json({ items, jour, plafonds: plafondsMcp(c.env) });
 });

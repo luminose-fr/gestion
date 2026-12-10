@@ -9,7 +9,7 @@
  * gestion — jamais du navigateur.
  *
  * **La clé secrète** se pose dans Réglages → Connexions (`stancer`, sens
- * unique, §5.5) ; `STANCER_CLE` n'en est que le repli. Elle dit son mode :
+ * unique, §5.5) ; `STANCER_CLE` ne sert plus (pas de repli, 10/12/2026). Elle dit son mode :
  * `stest_` hors production et elle seule, `sprod_` en production et elle
  * seule — un paiement d'essai ne doit jamais passer pour un vrai.
  *

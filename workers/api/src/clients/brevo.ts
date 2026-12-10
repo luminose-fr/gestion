@@ -5,19 +5,18 @@
  * les e-mails partent par Gmail.
  *
  * La clé se pose dans Réglages → Connexions (`brevo`, sens unique) ; la
- * variable `BREVO_CLE` reste un repli. Ni la clé, ni le numéro, ni le texte ne
+ * variable `BREVO_CLE` ne sert plus (pas de repli, 10/12/2026). Ni la clé, ni le numéro, ni le texte ne
  * sont journalisés : l'issue d'un appel (`remise.ts`) ne porte qu'un motif.
  */
 import { segmentsSms } from '@luminose/pratique';
 import type { Env } from '../env';
-import { readEnvKey, resolveApiKey } from '../keys';
+import { resolveApiKey } from '../keys';
 import { appeler, type Issue } from './remise';
 
 export const BREVO = 'https://api.brevo.com/v3';
 
-/** La clé Brevo : la base d'abord, l'environnement ensuite. `null` : le canal attend. */
-export const cleBrevo = async (env: Env): Promise<string | null> =>
-  env.DB ? resolveApiKey(env, 'brevo') : readEnvKey(env, 'brevo');
+/** La clé Brevo, posée dans la console. `null` : le canal attend. */
+export const cleBrevo = (env: Env): Promise<string | null> => resolveApiKey(env, 'brevo');
 
 const entetes = (cle: string) => ({ 'api-key': cle, 'content-type': 'application/json', accept: 'application/json' });
 

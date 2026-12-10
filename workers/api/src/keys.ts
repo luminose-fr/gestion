@@ -52,8 +52,13 @@ export const settingKeyFor = (providerId: string) => `${PREFIX}${providerId}`;
 /** Les lignes de `app_settings` qui portent une clé — à ne jamais exporter (§9.4). */
 export const KEY_PATTERN = `${PREFIX}%`;
 
-/** Variable d'environnement historique de chaque adaptateur. */
-const ENV_VARS: Record<string, keyof Env> = {
+/**
+ * Les secrets du Worker qui portaient ces clés avant la console. Ils ne servent
+ * plus (« code ou console », Florent, 10/12/2026 : pas de repli) : la liste ne
+ * reste que pour la doublure des essais (test/setup-reglages.ts), où
+ * l'environnement de test tient lieu de console.
+ */
+export const SECRETS_D_AVANT: Record<string, keyof Env> = {
   onemin: 'ONE_MIN_API_KEY',
   openai: 'OPENAI_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
@@ -61,8 +66,6 @@ const ENV_VARS: Record<string, keyof Env> = {
   qonto: 'QONTO_CLE',
   stancer: 'STANCER_CLE',
   brevo: 'BREVO_CLE',
-  // Les clés posées depuis le 10/12/2026 (GitHub, Google Ads…, reglages.ts) n'ont pas
-  // de repli : la console seule (règle « code ou console »).
 };
 
 const clean = (value: unknown): string | null => {
@@ -72,20 +75,16 @@ const clean = (value: unknown): string | null => {
 
 /** 1 requête. La clé posée en base, si elle existe. */
 export const readStoredKey = async (env: Env, providerId: string): Promise<string | null> => {
+  if (!env.DB) return null;
   const row = await env.DB
     .prepare('SELECT value FROM app_settings WHERE key = ?')
     .bind(settingKeyFor(providerId)).first();
   return clean(row?.value);
 };
 
-export const readEnvKey = (env: Env, providerId: string): string | null => {
-  const name = ENV_VARS[providerId];
-  return name ? clean(env[name]) : null;
-};
-
-/** D'abord la base, ensuite l'environnement : l'administration a le dernier mot. */
+/** La clé posée dans la console, et nulle part ailleurs. 1 requête. */
 export const resolveApiKey = async (env: Env, providerId: string): Promise<string | null> =>
-  (await readStoredKey(env, providerId)) ?? readEnvKey(env, providerId);
+  readStoredKey(env, providerId);
 
 /**
  * Empreinte affichable d'une clé. Quatre caractères, jamais plus : on doit

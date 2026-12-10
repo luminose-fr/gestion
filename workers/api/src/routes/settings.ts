@@ -17,7 +17,7 @@ import { now } from '../db';
 import { connexionStancer } from '../stancer-api';
 import { nomEnvironnement } from '../environnement';
 import { REGLAGES_TEXTE, cleDeReglage, reglageConnu, valeurValide, oublierReglages } from '../reglages';
-import { readEnvKey, settingKeyFor, settingKeyForAction, settingKeyForFamille, settingKeyForVue, vueFromSettingKey, VUE_PATTERN, settingKeyForPose, poseFromSettingKey, POSE_PATTERN, fingerprint } from '../keys';
+import { settingKeyFor, settingKeyForAction, settingKeyForFamille, settingKeyForVue, vueFromSettingKey, VUE_PATTERN, settingKeyForPose, poseFromSettingKey, POSE_PATTERN, fingerprint } from '../keys';
 
 export const settings = new Hono<{ Bindings: Env }>();
 
@@ -73,8 +73,7 @@ settings.get('/providers', async (c) => {
   const providers = CONNUS.map((id) => {
     const enBase = stored.get(settingKeyFor(id));
     const cleEnBase = enBase?.value.trim();
-    const cleEnv = readEnvKey(c.env, id);
-    const clef = cleEnBase || cleEnv;
+    const clef = cleEnBase;
 
     return {
       id,
@@ -83,7 +82,7 @@ settings.get('/providers', async (c) => {
       configured: !!clef,
       // Jamais la clé : son empreinte seulement.
       hint: clef ? fingerprint(clef) : null,
-      source: cleEnBase ? 'base' : cleEnv ? 'environnement' : null,
+      source: cleEnBase ? 'base' : null,
       updatedAt: cleEnBase ? enBase!.updatedAt : null,
     };
   });
@@ -128,8 +127,7 @@ settings.delete('/providers/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM app_settings WHERE key = ?').bind(settingKeyFor(id)).run();
   oublierReglages(c.env);
 
-  const repli = readEnvKey(c.env, id);
-  return c.json({ id, configured: !!repli, source: repli ? 'environnement' : null });
+  return c.json({ id, configured: false, source: null });
 });
 
 // ── Modèle par famille, et par action (les « presets ») ──────────────────

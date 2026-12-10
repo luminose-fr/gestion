@@ -8,6 +8,19 @@
  */
 import { vi } from 'vitest';
 
+// Les clés des fournisseurs, de même : la console d'abord, puis le secret d'avant.
+vi.mock('../src/keys', async (importOriginal) => {
+  const vrai = await importOriginal<typeof import('../src/keys')>();
+  return {
+    ...vrai,
+    resolveApiKey: async (env: any, id: string) => {
+      const posee = env?.DB ? await vrai.readStoredKey(env, id) : null;
+      const nom = vrai.SECRETS_D_AVANT[id];
+      return posee ?? ((nom && typeof env[nom] === 'string' && env[nom].trim()) || null);
+    },
+  };
+});
+
 vi.mock('../src/reglages', async (importOriginal) => {
   const vrai = await importOriginal<typeof import('../src/reglages')>();
   const noms = [...vrai.REGLAGES_TEXTE.map((r) => r.nom as string), ...Object.values(vrai.CLES_DU_WORKER)];
