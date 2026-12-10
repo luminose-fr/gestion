@@ -15,7 +15,8 @@ import { SetProviderKeySchema, SetActionModelSchema, EtatDeVueSchema, VUES, Pose
 import type { Env } from '../env';
 import { now } from '../db';
 import { connexionStancer } from '../stancer-api';
-import { REGLAGES_TEXTE, cleDeReglage, reglageConnu, valeurValide, oublierReglages, environnementDOrigine } from '../reglages';
+import { nomEnvironnement } from '../environnement';
+import { REGLAGES_TEXTE, cleDeReglage, reglageConnu, valeurValide, oublierReglages } from '../reglages';
 import { readEnvKey, settingKeyFor, settingKeyForAction, settingKeyForFamille, settingKeyForVue, vueFromSettingKey, VUE_PATTERN, settingKeyForPose, poseFromSettingKey, POSE_PATTERN, fingerprint } from '../keys';
 
 export const settings = new Hono<{ Bindings: Env }>();
@@ -72,7 +73,7 @@ settings.get('/providers', async (c) => {
   const providers = CONNUS.map((id) => {
     const enBase = stored.get(settingKeyFor(id));
     const cleEnBase = enBase?.value.trim();
-    const cleEnv = readEnvKey(environnementDOrigine(c.env), id);
+    const cleEnv = readEnvKey(c.env, id);
     const clef = cleEnBase || cleEnv;
 
     return {
@@ -127,7 +128,7 @@ settings.delete('/providers/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM app_settings WHERE key = ?').bind(settingKeyFor(id)).run();
   oublierReglages(c.env);
 
-  const repli = readEnvKey(environnementDOrigine(c.env), id);
+  const repli = readEnvKey(c.env, id);
   return c.json({ id, configured: !!repli, source: repli ? 'environnement' : null });
 });
 
@@ -327,11 +328,7 @@ settings.put('/poses/:surface', async (c) => {
 
 // ── Site et adresses (« code ou console », 10/12/2026) ───────────────────
 
-/**
- * Les réglages qui ne sont pas des clés : leurs valeurs se lisent, d'où elles
- * viennent aussi (la console, ou l'ancien emplacement — une variable du Worker).
- * 1 requête.
- */
+/** Les réglages qui ne sont pas des clés : leurs valeurs se lisent. 1 requête. */
 settings.get('/reglages', async (c) => {
   const { results } = await c.env.DB.prepare("SELECT key, value, updated_at FROM app_settings WHERE key LIKE 'reglage:%'")
     .all<{ key: string; value: string | null; updated_at: number }>();
@@ -339,13 +336,12 @@ settings.get('/reglages', async (c) => {
   return c.json({
     reglages: REGLAGES_TEXTE.map((r) => {
       const b = enBase.get(cleDeReglage(r.nom));
-      const base = (b?.value ?? '').trim();
-      // `c.env` porte déjà la console par-dessus : l'environnement d'origine se lit sous elle.
-      const env = String((environnementDOrigine(c.env) as unknown as Record<string, unknown>)[r.nom] ?? '').trim();
+      const valeur = (b?.value ?? '').trim() || null;
       return {
         nom: r.nom, groupe: r.groupe, libelle: r.libelle, aide: r.aide, forme: r.forme,
-        valeur: base || env || null, source: base ? 'console' : env ? 'environnement' : null,
-        updatedAt: base ? b!.updated_at : null,
+        // À saisir : vide, sans valeur par défaut, et utile dans cet environnement.
+        requis: !r.facultatif && !(r.horsProduction && nomEnvironnement(c.env) === 'production'),
+        valeur, updatedAt: valeur ? b!.updated_at : null,
       };
     }),
   });
@@ -365,10 +361,10 @@ settings.put('/reglages/:nom', async (c) => {
   await c.env.DB.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(cleDeReglage(r.nom), valeur, ts).run();
   oublierReglages(c.env);
-  return c.json({ nom: r.nom, valeur, source: 'console', updatedAt: ts });
+  return c.json({ nom: r.nom, valeur, updatedAt: ts });
 });
 
-/** 1 requête. Effacer : le réglage retombe sur l'ancien emplacement, s'il y en a un. */
+/** 1 requête. Effacer : le réglage est vide, et ce qui en dépend attend. */
 settings.delete('/reglages/:nom', async (c) => {
   const r = reglageConnu(c.req.param('nom'));
   if (!r) return c.json({ error: 'Réglage inconnu.' }, 404);

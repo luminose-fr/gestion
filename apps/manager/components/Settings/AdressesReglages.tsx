@@ -5,11 +5,12 @@
  * numéros Google Ads, les détournements de recette, les plafonds du serveur
  * MCP. Des valeurs lisibles : les clés, elles, vont dans Connexions.
  *
- * Une valeur de la console l'emporte ; vide, l'ancien emplacement sert encore
- * de repli, et la ligne le dit. Aucun hook après un retour anticipé.
+ * La console seule fait foi : un réglage vide est absent, rien ne le remplace.
+ * Ceux qui manquent sont signalés en tête et sur leur ligne (« À saisir »).
+ * Aucun hook après un retour anticipé.
  */
 import React, { useState } from 'react';
-import { Bouton, CLASSES_CHAMP } from '../ui';
+import { Bouton, CLASSES_CHAMP, Etiquette } from '../ui';
 import * as Api from '../../services/apiService';
 import { Avis, EtatLecture, messageDe, useLecture } from '../Clients/commun';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
@@ -19,10 +20,10 @@ const TYPE_DE_CHAMP: Record<Api.ReglageTexte['forme'], string> = {
 };
 
 const Ligne: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ r, apres }) => {
-  const [saisie, setSaisie] = useState(r.source === 'console' ? r.valeur ?? '' : '');
+  const [saisie, setSaisie] = useState(r.valeur ?? '');
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
-  const change = saisie.trim() !== (r.source === 'console' ? r.valeur ?? '' : '');
+  const change = saisie.trim() !== (r.valeur ?? '');
 
   const agir = async (geste: () => Promise<unknown>) => {
     setEnCours(true); setRefus(null);
@@ -31,7 +32,10 @@ const Ligne: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ 
 
   return (
     <li className="flex flex-col gap-2 p-4">
-      <label htmlFor={`reglage-${r.nom}`} className="font-semibold text-sm text-texte">{r.libelle}</label>
+      <span className="flex flex-wrap items-center gap-2">
+        <label htmlFor={`reglage-${r.nom}`} className="font-semibold text-sm text-texte">{r.libelle}</label>
+        {r.requis && !r.valeur && <Etiquette forme="pastille" ton="alerte">À saisir</Etiquette>}
+      </span>
       <p className="text-micro text-second">{r.aide}</p>
       <form
         className="flex flex-col gap-2 md:flex-row md:items-center"
@@ -42,12 +46,11 @@ const Ligne: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ 
           type={TYPE_DE_CHAMP[r.forme]}
           inputMode={r.forme === 'nombre' ? 'decimal' : undefined}
           value={saisie}
-          placeholder={r.source === 'environnement' ? r.valeur ?? '' : ''}
           onChange={(e) => setSaisie(e.target.value)}
           className={`${CLASSES_CHAMP} min-w-0 flex-1`}
         />
         <span className="flex shrink-0 gap-2">
-          {r.source === 'console' && (
+          {r.valeur && (
             <Bouton type="button" intention="discrete" disabled={enCours} onClick={() => void agir(() => Api.effacerReglageTexte(r.nom))}>
               Effacer
             </Bouton>
@@ -57,9 +60,6 @@ const Ligne: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ 
           </Bouton>
         </span>
       </form>
-      {r.source === 'environnement' && (
-        <p className="text-micro text-second">Repris pour l’instant de l’ancien emplacement (wrangler.toml). Enregistrez-le ici pour qu’il vive dans la console.</p>
-      )}
       {refus && <Avis ton="erreur">{refus}</Avis>}
     </li>
   );
@@ -69,14 +69,21 @@ export const AdressesReglages: React.FC = () => {
   const lecture = useLecture(() => Api.lireReglagesTexte(), []);
   if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} titre="Lecture des réglages" />;
   const groupes = Array.from(new Set(lecture.donnees.reglages.map((r) => r.groupe)));
+  const manquent = lecture.donnees.reglages.filter((r) => r.requis && !r.valeur);
   return (
     <div className="space-y-6 animate-fade-in">
+      {manquent.length > 0 && (
+        <Avis ton="alerte">
+          {manquent.length === 1 ? 'Un réglage est à saisir' : `${manquent.length} réglages sont à saisir`} : {manquent.map((r) => r.libelle).join(', ')}.
+          {' '}Tant qu’il manque, ce qui en dépend attend.
+        </Avis>
+      )}
       {groupes.map((g) => (
         <section key={g} className="space-y-2">
           <h3 className="text-sm font-semibold text-texte">{g}</h3>
           <ul className="rounded-xl border border-bord bg-surface divide-y divide-bord">
             {lecture.donnees.reglages.filter((r) => r.groupe === g).map((r) => (
-              <Ligne key={`${r.nom}:${r.updatedAt ?? r.source ?? ''}`} r={r} apres={lecture.recharger} />
+              <Ligne key={`${r.nom}:${r.updatedAt ?? ''}`} r={r} apres={lecture.recharger} />
             ))}
           </ul>
         </section>

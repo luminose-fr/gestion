@@ -90,11 +90,13 @@ Un paramétrage vit à **un seul** endroit, et la règle dit lequel :
    s'ouvrir — identifiant et mot de passe, secret des sessions, `PORTES_SECRET`, jeton du serveur MCP.
 3. **Tout le reste se règle dans la console** : les clés des services dans Réglages › Connexions
    (sens unique, `keys.ts`), les adresses, numéros, branches et plafonds dans Réglages › Site et
-   adresses (`workers/api/src/reglages.ts`). Le code lit toujours `env.X` : `avecReglages` pose la
-   console par-dessus, à l'entrée de chaque invocation.
+   adresses (`workers/api/src/reglages.ts`). Le code lit toujours `env.X` : `avecReglages` y pose
+   la console à l'entrée de chaque invocation.
 
-Un nouveau paramètre s'ajoute à `REGLAGES_TEXTE` ou à `CLES_DU_WORKER`, jamais au `wrangler.toml`.
-Les variables d'avant y restent un repli le temps de la transition, puis s'en vont.
+**Pas de repli** (Florent, 10/12/2026) : une variable ou un secret du même nom laissé sur le Worker
+est ignoré. Une valeur absente de la console est absente ; l'écran l'annonce « À saisir », et ce
+qui en dépend attend. Un nouveau paramètre s'ajoute à `REGLAGES_TEXTE` ou à `CLES_DU_WORKER`,
+jamais au `wrangler.toml` — `configuration.ts` refuse toute autre variable que `ENVIRONNEMENT`.
 Le Worker `porte`, sans base ni console, garde sa configuration dans son propre fichier.
 
 ## Conventions de code

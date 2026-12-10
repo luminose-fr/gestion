@@ -1,10 +1,13 @@
 /**
  * « Code ou console » (règle de Florent du 10/12/2026, reglages.ts) : ce qui
- * n'est pas l'installation se règle dans la console. La valeur de la console
- * l'emporte sur l'ancien emplacement, qui reste un repli ; une clé ne ressort
- * jamais ; une écriture se voit à la requête suivante.
+ * n'est pas l'installation se règle dans la console, et seulement là : une
+ * variable ou un secret du même nom ne sert plus ; une clé ne ressort jamais ;
+ * une écriture se voit à la requête suivante.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// La console seule, sans la doublure des autres essais (setup-reglages.ts).
+vi.unmock('../src/reglages');
 import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { makeEnv } from './helpers/d1';
@@ -19,27 +22,32 @@ const appeler = async (methode: string, chemin: string, corps?: unknown) => app.
 beforeEach(() => { env = makeEnv({ clients: true }); });
 
 describe('Réglages › Site et adresses', () => {
-  it('la liste : chaque réglage, sa valeur et d’où elle vient', async () => {
+  it('la liste : chaque réglage et sa valeur ; une variable du Worker du même nom ne compte pas', async () => {
     env.SITE_BRANCHE = 'branche-du-toml';
     const r = await (await appeler('GET', '/settings/reglages')).json() as any;
     expect(r.reglages.map((x: any) => x.nom)).toEqual(REGLAGES_TEXTE.map((x) => x.nom));
-    expect(r.reglages.find((x: any) => x.nom === 'SITE_BRANCHE')).toMatchObject({ valeur: 'branche-du-toml', source: 'environnement' });
-    expect(r.reglages.find((x: any) => x.nom === 'PAGE_ORACLE')).toMatchObject({ valeur: null, source: null });
+    expect(r.reglages.find((x: any) => x.nom === 'SITE_BRANCHE')).toMatchObject({ valeur: null, requis: true });
+    // Facultatif (une valeur par défaut) : pas « à saisir ». Les détournements : pas en production.
+    expect(r.reglages.find((x: any) => x.nom === 'SITE_DEPOT')).toMatchObject({ valeur: null, requis: false });
+    expect(r.reglages.find((x: any) => x.nom === 'DETOURNEMENT_EMAIL')).toMatchObject({ requis: false });
+    env.ENVIRONNEMENT = 'recette';
+    const recette = await (await appeler('GET', '/settings/reglages')).json() as any;
+    expect(recette.reglages.find((x: any) => x.nom === 'DETOURNEMENT_EMAIL')).toMatchObject({ requis: true });
   });
 
-  it('posée dans la console, la valeur l’emporte aussitôt — et l’écran de l’Oracle le voit', async () => {
-    delete env.PAGE_ORACLE;
+  it('posée dans la console, la valeur sert aussitôt — et l’écran de l’Oracle le voit', async () => {
+    env.PAGE_ORACLE = 'https://ancien-emplacement.example.org/oracle';
     expect((await (await appeler('GET', '/oracle')).json() as any).page).toBe('sans_page');
     const r = await appeler('PUT', '/settings/reglages/PAGE_ORACLE', { valeur: ' https://exemple.org/oracle/commande.html ' });
     expect(r.status).toBe(200);
     expect((await (await appeler('GET', '/oracle')).json() as any).page).toBe('pret');
     const liste = await (await appeler('GET', '/settings/reglages')).json() as any;
-    expect(liste.reglages.find((x: any) => x.nom === 'PAGE_ORACLE')).toMatchObject({ valeur: 'https://exemple.org/oracle/commande.html', source: 'console' });
-    // Effacée : le repli revient.
-    env.PAGE_ORACLE = 'https://repli.example.org/oracle';
+    expect(liste.reglages.find((x: any) => x.nom === 'PAGE_ORACLE')).toMatchObject({ valeur: 'https://exemple.org/oracle/commande.html' });
+    // Effacée : plus rien, l'ancien emplacement ne revient pas.
     await appeler('DELETE', '/settings/reglages/PAGE_ORACLE');
     expect((await (await appeler('GET', '/settings/reglages')).json() as any).reglages.find((x: any) => x.nom === 'PAGE_ORACLE'))
-      .toMatchObject({ valeur: 'https://repli.example.org/oracle', source: 'environnement' });
+      .toMatchObject({ valeur: null, requis: true });
+    expect((await (await appeler('GET', '/oracle')).json() as any).page).toBe('sans_page');
   });
 
   it('une valeur hors de sa forme est refusée en le disant ; un réglage inconnu, 404', async () => {
@@ -70,15 +78,17 @@ describe('Réglages › Connexions : les accès qui étaient des secrets du Work
     expect(JSON.parse(liste).providers.find((p: any) => p.id === 'github')).toMatchObject({ configured: true, hint: '…1234', source: 'base' });
   });
 
-  it('sans valeur dans la console, l’ancien secret reste le repli, et la liste le dit', async () => {
+  it('un ancien secret du Worker ne sert plus : sans la console, la clé manque, et la liste le dit', async () => {
     env.QONTO_JETON_STAGING = 'jeton-du-secret-9876';
-    expect((await avecReglages(env)).QONTO_JETON_STAGING).toBe('jeton-du-secret-9876');
+    expect((await avecReglages(env)).QONTO_JETON_STAGING).toBeUndefined();
     const liste = await (await appeler('GET', '/settings/providers')).json() as any;
-    expect(liste.providers.find((p: any) => p.id === 'qonto_staging')).toMatchObject({ configured: true, source: 'environnement' });
+    expect(liste.providers.find((p: any) => p.id === 'qonto_staging')).toMatchObject({ configured: false, source: null });
   });
 
-  it('une base illisible n’emporte rien : l’environnement tel quel', async () => {
-    const casse = { ...env, DB: { prepare: () => { throw new Error('base indisponible'); } } };
-    expect(await avecReglages(casse)).toBe(casse);
+  it('une base illisible : ce que la console porte manque, le reste de l’environnement demeure', async () => {
+    const casse = { ...env, GITHUB_TOKEN: 'ancien', DB: { prepare: () => { throw new Error('base indisponible'); } } };
+    const r = await avecReglages(casse);
+    expect(r.GITHUB_TOKEN).toBeUndefined();
+    expect(r.ENVIRONNEMENT).toBe(casse.ENVIRONNEMENT);
   });
 });

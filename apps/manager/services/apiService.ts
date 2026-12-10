@@ -303,8 +303,8 @@ export type ReglageTexte = {
   nom: string; groupe: string; libelle: string; aide: string;
   forme: 'url' | 'texte' | 'email' | 'telephone' | 'nombre';
   valeur: string | null;
-  /** `environnement` : l'ancien emplacement (le wrangler.toml), en repli le temps de la transition. */
-  source: 'console' | 'environnement' | null;
+  /** Vide, il manque : rien ne le remplace (pas de repli, règle du 10/12/2026). */
+  requis: boolean;
   updatedAt: number | null;
 };
 export const lireReglagesTexte = () => api<{ reglages: ReglageTexte[] }>('/settings/reglages');

@@ -137,21 +137,8 @@ routes = [
 
 [env.recette.vars]
 ENVIRONNEMENT = "recette"
-# L'origine des liens envoyés aux personnes (§14.5) : la page d'essai, servie
-# par la porte de recette. La racine n'en a pas : la production ne fabrique pas
-# de lien dans cette phase.
-ORIGINE_SITE = "https://essai-recette.luminose.fr"
-# Les pages de paiement (§14.6.6) : celle du lien de paiement d'une séance, et celle
-# où Stancer ramène la personne après une inscription à un stage. En recette, celles
-# du site de recette : depuis le 03/12/2026 (décision de Florent), il affiche la page
-# de paiement de Stancer, et la clé de test de la recette n'y débite rien.
-PAGE_PAIEMENT = "https://recette.luminose.fr/payer-seance.html"
-PAGE_INSCRIPTION = "https://recette.luminose.fr/respiration-holotropique/inscription-etape-2.html"
-# La page où l'on avance son rendez-vous sur un créneau libéré (§14.6.8).
-PAGE_CRENEAU = "https://recette.luminose.fr/rendez-vous/avancer.html"
-# La page de commande de l'Oracle (§14.6.9), où Stancer ramène l'acheteur. Une
-# adresse, pas un secret : écrite ici comme ses voisines, rien à poser à la main.
-PAGE_ORACLE = "https://recette.luminose.fr/outils/oracle/commande.html"
+# Rien d'autre (« code ou console », 10/12/2026) : l'origine des liens et les pages du
+# site se règlent dans la console de recette, Réglages › Site et adresses.
 
 # Un seul déclencheur : le passage des portes (§14.6, src/declencheurs.ts) —
 # relever les ordres, compléter les fiches, purger les reçus. Le plan gratuit en
@@ -213,8 +200,8 @@ routes = []
 
 [env.local.vars]
 ENVIRONNEMENT = "local"
-# La porte en `wrangler dev`, si on la lance.
-ORIGINE_SITE = "http://localhost:8790"
+# L'origine des liens (la porte en `wrangler dev`, http://localhost:8790) se règle
+# dans la console locale, comme ailleurs.
 
 [env.local.triggers]
 crons = []

@@ -253,8 +253,10 @@ export const ecartsRecette = (source: string): string[] => {
     ecarts.push(`routes ${JSON.stringify(r.routes)}, attendues ${JSON.stringify(routesAttendues)}`);
   }
   if (r.vars.ENVIRONNEMENT !== 'recette') ecarts.push('vars.ENVIRONNEMENT doit valoir "recette"');
-  // L'origine des liens : la page d'essai de la recette, jamais le site de production.
-  if (r.vars.ORIGINE_SITE !== 'https://essai-recette.luminose.fr') ecarts.push('vars.ORIGINE_SITE doit valoir "https://essai-recette.luminose.fr"');
+  // « Code ou console » (10/12/2026) : l'environnement, et rien d'autre. L'origine des liens et
+  // les pages du site se règlent dans la console de recette.
+  const enTrop = Object.keys(r.vars).filter((v) => v !== 'ENVIRONNEMENT');
+  if (enTrop.length) ecarts.push(`vars ${enTrop.join(', ')} : à régler dans la console (Réglages › Site et adresses), pas dans wrangler.toml`);
   // R2 reste hors de la recette : il facture au-delà du gratuit. Workers AI y est attendu depuis le
   // SPEC §16 (29/11/2026) : le résumé d'une séance enregistrée s'essaie en recette avant la production.
   if (r.r2.length > 0) ecarts.push('pas de R2 en recette : cette liaison est facultative, et elle facture');

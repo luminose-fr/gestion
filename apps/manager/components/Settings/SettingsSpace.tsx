@@ -23,6 +23,7 @@ import { MessagesReglages } from './MessagesReglages';
 import { AgendaReglages } from './AgendaReglages';
 import { AlertesReglages } from './AlertesReglages';
 import { AdressesReglages } from './AdressesReglages';
+import { Avis } from '../Clients/commun';
 import { LigneClientGoogle } from './ClientGoogle';
 import * as Api from '../../services/apiService';
 import * as AiService from '../../services/aiService';
@@ -40,6 +41,10 @@ const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !==
 import { propositionsAVoir } from '../../services/catalogueModeles';
 import { Bouton, Carte, CLASSES_CHAMP, ControleSegmente, ecran, Etiquette, CLASSES_SURTITRE } from '../ui';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
+
+/** Les clés de services sans lesquelles une fonction de la console attend (les modèles d'IA : une suffit, aucune n'est exigée). */
+const CLES_ATTENDUES = ['qonto', 'stancer', 'brevo', 'github', 'google_ads_client_id', 'google_ads_client_secret',
+    'google_ads_refresh_token', 'google_ads_developer_token', 'cloudflare'];
 
 interface SettingsSpaceProps {
     section: SettingsSection;
@@ -1846,6 +1851,18 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                         {providers.length === 0 && !providerError && (
                             <Patience titre="Lecture des adaptateurs" />
                         )}
+
+                        {/* Les clés des services, sans repli (« code ou console », 10/12/2026) : une
+                            clé absente d'ici est absente, ce qui en dépend attend. */}
+                        {(() => {
+                            const manquent = providers.filter(p => CLES_ATTENDUES.includes(p.id) && !p.configured);
+                            return manquent.length > 0 && (
+                                <Avis ton="alerte">
+                                    {manquent.length === 1 ? 'Une clé est à saisir' : `${manquent.length} clés sont à saisir`} : {manquent.map(p => p.label).join(', ')}.
+                                    {' '}Tant qu’elle manque, ce qui en dépend attend.
+                                </Avis>
+                            );
+                        })()}
 
                         {/* Une ligne par fournisseur (29/11/2026). Une clé posée ne
                             montre pas de champ : « Modifier la clé » l'ouvre. */}

@@ -61,15 +61,8 @@ const ENV_VARS: Record<string, keyof Env> = {
   qonto: 'QONTO_CLE',
   stancer: 'STANCER_CLE',
   brevo: 'BREVO_CLE',
-  // Réglages › Connexions, depuis le 10/12/2026 (reglages.ts) : l'ancien secret reste un repli.
-  github: 'GITHUB_TOKEN',
-  google_ads_client_id: 'GOOGLE_ADS_CLIENT_ID',
-  google_ads_client_secret: 'GOOGLE_ADS_CLIENT_SECRET',
-  google_ads_refresh_token: 'GOOGLE_ADS_REFRESH_TOKEN',
-  google_ads_developer_token: 'GOOGLE_ADS_DEVELOPER_TOKEN',
-  qonto_staging: 'QONTO_JETON_STAGING',
-  cloudflare: 'CLOUDFLARE_ANALYTICS_TOKEN',
-  vapid: 'VAPID_CLE_PRIVEE',
+  // Les clés posées depuis le 10/12/2026 (GitHub, Google Ads…, reglages.ts) n'ont pas
+  // de repli : la console seule (règle « code ou console »).
 };
 
 const clean = (value: unknown): string | null => {

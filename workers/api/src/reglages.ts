@@ -14,9 +14,9 @@
  *
  * Le code continue de lire `env.PAGE_ORACLE`, `env.GITHUB_TOKEN`… :
  * `avecReglages` pose, à l'entrée de chaque invocation, la valeur de la console
- * par-dessus celle de l'environnement. Une requête, gardée trente secondes par
- * instance ; une écriture de la console l'oublie aussitôt. L'ancien emplacement
- * (variable, secret) reste un repli, le temps de la transition.
+ * à la place de celle de l'environnement — qui ne compte plus. Une requête,
+ * gardée trente secondes par instance ; une écriture de la console l'oublie
+ * aussitôt.
  */
 import type { Env } from './env';
 import { settingKeyFor } from './keys';
@@ -29,6 +29,10 @@ export type ReglageTexte = {
   libelle: string;
   aide: string;
   forme: FormeReglage;
+  /** Vide, il a une valeur par défaut : l'écran ne demande pas de le saisir. */
+  facultatif?: boolean;
+  /** Ne sert qu'hors production : en production, l'écran ne le demande pas. */
+  horsProduction?: boolean;
 };
 
 /** Les réglages de Réglages › Site et adresses, dans l'ordre de l'écran. */
@@ -45,25 +49,25 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
     aide: 'Où Stancer ramène l’acheteur. Vide, le site ne peut rien encaisser.' },
   { nom: 'SITE_BRANCHE', groupe: 'Stages sur le site', forme: 'texte', libelle: 'Branche du site',
     aide: 'La branche du dépôt du site où s’écrivent les stages. Vide, rien n’est écrit.' },
-  { nom: 'SITE_DEPOT', groupe: 'Stages sur le site', forme: 'texte', libelle: 'Dépôt du site',
+  { nom: 'SITE_DEPOT', facultatif: true, groupe: 'Stages sur le site', forme: 'texte', libelle: 'Dépôt du site',
     aide: 'propriétaire/nom. Vide : luminose-fr/luminose-fr.github.io.' },
-  { nom: 'QONTO_IBAN', groupe: 'Factures', forme: 'texte', libelle: 'IBAN des factures',
+  { nom: 'QONTO_IBAN', facultatif: true, groupe: 'Factures', forme: 'texte', libelle: 'IBAN des factures',
     aide: 'Le compte que portent les factures. Vide : le compte principal de Qonto.' },
   { nom: 'GOOGLE_ADS_CUSTOMER_ID', groupe: 'Google Ads', forme: 'texte', libelle: 'Compte Google Ads',
     aide: 'Le numéro du compte qui reçoit les conversions (123-456-7890).' },
-  { nom: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID', groupe: 'Google Ads', forme: 'texte', libelle: 'Compte gestionnaire',
+  { nom: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID', facultatif: true, groupe: 'Google Ads', forme: 'texte', libelle: 'Compte gestionnaire',
     aide: 'Seulement si l’accès passe par un compte administrateur. Sinon, vide.' },
   { nom: 'GOOGLE_ADS_CONVERSION_ACTION', groupe: 'Google Ads', forme: 'texte', libelle: 'Action de conversion',
     aide: 'Le numéro de l’action « premier rendez-vous ».' },
-  { nom: 'DETOURNEMENT_EMAIL', groupe: 'Recette', forme: 'email', libelle: 'E-mails détournés vers',
+  { nom: 'DETOURNEMENT_EMAIL', horsProduction: true, groupe: 'Recette', forme: 'email', libelle: 'E-mails détournés vers',
     aide: 'Hors production, tout e-mail part à cette adresse. Vide, aucun ne part.' },
-  { nom: 'DETOURNEMENT_SMS', groupe: 'Recette', forme: 'telephone', libelle: 'SMS détournés vers',
+  { nom: 'DETOURNEMENT_SMS', horsProduction: true, groupe: 'Recette', forme: 'telephone', libelle: 'SMS détournés vers',
     aide: 'Hors production, tout SMS part à ce numéro (+33…). Vide, aucun ne part.' },
-  { nom: 'MCP_IA_APPELS_MAX_JOUR', groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Appels aux modèles par jour',
+  { nom: 'MCP_IA_APPELS_MAX_JOUR', facultatif: true, groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Appels aux modèles par jour',
     aide: 'Au-delà, le serveur MCP refuse. Vide : 100.' },
-  { nom: 'MCP_IA_COUT_MAX_JOUR_USD', groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Dépense par jour (dollars)',
+  { nom: 'MCP_IA_COUT_MAX_JOUR_USD', facultatif: true, groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Dépense par jour (dollars)',
     aide: 'Au-delà, le serveur MCP refuse. Vide : 5.' },
-  { nom: 'MCP_IA_TAILLE_MAX', groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Taille d’une demande (caractères)',
+  { nom: 'MCP_IA_TAILLE_MAX', facultatif: true, groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Taille d’une demande (caractères)',
     aide: 'Pièces et consigne comprises. Vide : 200 000.' },
   { nom: 'CLOUDFLARE_ACCOUNT_ID', groupe: 'Quotas', forme: 'texte', libelle: 'Compte Cloudflare',
     aide: 'L’identifiant du compte dont Réglages › Quotas lit la consommation.' },
@@ -109,37 +113,27 @@ const lire = async (db: D1Database): Promise<Map<string, string>> => {
 };
 
 /**
- * L'environnement de l'invocation, la console par-dessus. Sans base (un essai
- * sans `DB`) ou si la lecture échoue, l'environnement tel quel : un réglage
- * illisible ne doit jamais emporter le reste.
+ * L'environnement de l'invocation : chaque réglage et chaque clé de la console
+ * vient de la console, et de nulle part ailleurs (Florent, 10/12/2026 : pas de
+ * repli). Une variable ou un secret du même nom laissé sur le Worker est
+ * ignoré ; une valeur absente de la console est absente, et l'écran invite à la
+ * saisir. Si la lecture échoue, tout ce qu'elle porte est absent : les
+ * fonctions qui en dépendent attendent, le reste continue.
  */
 export const avecReglages = async (env: Env): Promise<Env> => {
   if (!env?.DB) return env;
-  let valeurs: Map<string, string>;
+  let valeurs = new Map<string, string>();
   try {
     valeurs = await lire(env.DB);
   } catch {
     console.warn('incident: reglages_illisibles');
-    return env;
   }
-  const dessus: Record<string, string> = {};
-  for (const r of REGLAGES_TEXTE) {
-    const v = valeurs.get(cleDeReglage(r.nom));
-    if (v) dessus[r.nom] = v;
-  }
-  for (const [id, nom] of Object.entries(CLES_DU_WORKER)) {
-    const v = valeurs.get(settingKeyFor(id));
-    if (v) dessus[nom] = v;
-  }
-  if (!Object.keys(dessus).length) return env;
-  const regle = { ...env, ...dessus } as Env;
-  origines.set(regle, env);
-  return regle;
+  const regle: Record<string, unknown> = { ...env };
+  for (const r of REGLAGES_TEXTE) regle[r.nom] = valeurs.get(cleDeReglage(r.nom));
+  for (const [id, nom] of Object.entries(CLES_DU_WORKER)) regle[nom] = valeurs.get(settingKeyFor(id));
+  return regle as unknown as Env;
 };
 
-const origines = new WeakMap<Env, Env>();
-/** L'environnement sous la console : d'où vient une valeur, pour l'écran. */
-export const environnementDOrigine = (env: Env): Env => origines.get(env) ?? env;
 
 /** Une valeur reçue de l'écran, à la forme de son réglage ; `null` si elle n'y est pas. */
 export const valeurValide = (r: ReglageTexte, brute: string): string | null => {

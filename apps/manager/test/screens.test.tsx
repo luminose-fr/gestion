@@ -1198,23 +1198,25 @@ describe('Réglages › Site et adresses', () => {
     await waitFor(() => expect(vue.container.textContent).not.toContain('Lecture des réglages'));
   });
 
-  it('lue : par groupe, la valeur de la console, et le repli de l’ancien emplacement dit', async () => {
+  it('lue : par groupe, la valeur de la console, et ce qui manque à saisir', async () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ reglages: [
       { nom: 'PAGE_ORACLE', groupe: 'Pages du site', libelle: 'Page de commande de l’Oracle', aide: 'a', forme: 'url',
-        valeur: 'https://exemple.org/oracle', source: 'console', updatedAt: 1 },
+        valeur: 'https://exemple.org/oracle', requis: true, updatedAt: 1 },
       { nom: 'SITE_BRANCHE', groupe: 'Stages sur le site', libelle: 'Branche du site', aide: 'b', forme: 'texte',
-        valeur: 'essai', source: 'environnement', updatedAt: null },
+        valeur: null, requis: true, updatedAt: null },
+      { nom: 'SITE_DEPOT', groupe: 'Stages sur le site', libelle: 'Dépôt du site', aide: 'c', forme: 'texte',
+        valeur: null, requis: false, updatedAt: null },
     ] }), { status: 200 }));
     const vue = render(<AdressesReglages />);
     await vue.findByText('Page de commande de l’Oracle');
     expect((vue.getByLabelText('Page de commande de l’Oracle') as HTMLInputElement).value).toBe('https://exemple.org/oracle');
-    expect(vue.container.textContent).toContain('Stages sur le site');
-    expect(vue.container.textContent).toContain('Repris pour l’instant de l’ancien emplacement');
+    expect(vue.container.textContent).toContain('Un réglage est à saisir : Branche du site.');
+    expect(vue.getAllByText('À saisir')).toHaveLength(1);
   });
 });
 
 /*
- * Réglages › Alertes (§14.6.9) : un retour anticipé (la lecture), puis cinq
+ * Réglages › Alertes (§14.6.9) : un retour anticipé, puis cinq
  * états lus de l'appareil. Chacun est monté ici, comme l'exige la règle née
  * de la page blanche.
  */

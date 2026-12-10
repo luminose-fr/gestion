@@ -56,7 +56,7 @@ describe('NORMATIF — la recette', () => {
     expect(r.routes).toEqual(['gestion-recette.luminose.fr/api/*', 'gestion-recette.luminose.fr/auth/*']);
     expect(r.crons).toEqual([DECLENCHEURS.passage]);
     expect(r.workersDev).toBe(false);
-    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette', ORIGINE_SITE: 'https://essai-recette.luminose.fr', PAGE_PAIEMENT: 'https://recette.luminose.fr/payer-seance.html', PAGE_INSCRIPTION: 'https://recette.luminose.fr/respiration-holotropique/inscription-etape-2.html', PAGE_CRENEAU: 'https://recette.luminose.fr/rendez-vous/avancer.html', PAGE_ORACLE: 'https://recette.luminose.fr/outils/oracle/commande.html' });
+    expect(r.vars).toEqual({ ENVIRONNEMENT: 'recette' });
   });
 
   it('a ses deux bases, chacune avec ses migrations ; pas de R2, et Workers AI pour le résumé des séances (§16)', () => {
@@ -114,11 +114,14 @@ describe('NORMATIF — la recette', () => {
   });
 
   it('des variables oubliées ne s’héritent pas : la recette se dirait production — refusée', () => {
-    const sansVars = completee().replace(/\[env\.recette\.vars\]\nENVIRONNEMENT = "recette"\n(#.*\n)*ORIGINE_SITE = .*\n/, '');
+    const sansVars = completee().replace(/\[env\.recette\.vars\]\nENVIRONNEMENT = "recette"\n/, '');
     expect(resoudre(sansVars, 'recette').vars).toEqual({});
-    expect(ecartsRecette(sansVars)).toEqual([
-      'vars.ENVIRONNEMENT doit valoir "recette"', 'vars.ORIGINE_SITE doit valoir "https://essai-recette.luminose.fr"',
-    ]);
+    expect(ecartsRecette(sansVars)).toEqual(['vars.ENVIRONNEMENT doit valoir "recette"']);
+  });
+
+  it('un réglage remis dans wrangler.toml est refusé : il se règle dans la console', () => {
+    const avecPage = completee().replace('[env.recette.vars]\nENVIRONNEMENT = "recette"\n', '[env.recette.vars]\nENVIRONNEMENT = "recette"\nPAGE_ORACLE = "https://x"\n');
+    expect(ecartsRecette(avecPage).join('\n')).toMatch(/PAGE_ORACLE : à régler dans la console/);
   });
 });
 
@@ -127,7 +130,7 @@ describe('le poste local', () => {
 
   it('déclare la base des clients, que la racine ne porte pas', () => {
     expect(local.d1.map((b) => [b.binding, b.migrationsDir])).toEqual([['DB', 'migrations'], ['CLIENTS', 'migrations-clients']]);
-    expect(local.vars).toEqual({ ENVIRONNEMENT: 'local', ORIGINE_SITE: 'http://localhost:8790' });
+    expect(local.vars).toEqual({ ENVIRONNEMENT: 'local' });
   });
 
   it('ne peut atteindre aucune base distante de la production, et ne se déploie nulle part', () => {

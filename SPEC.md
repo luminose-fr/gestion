@@ -4467,8 +4467,9 @@ bac à sable Qonto et Cloudflare se posent dans Réglages › Connexions ; la cl
 crée elle-même au premier passage sur Réglages › Alertes (la publique s'en déduit, le sujet est
 l'adresse de la console). Les pages du site, l'origine des liens, la branche et le dépôt du site,
 l'IBAN, les numéros Google Ads, les détournements de recette, les plafonds du serveur MCP et le
-compte Cloudflare se règlent dans Réglages › Site et adresses. Le tableau ci-dessous dit l'ancien
-emplacement : il reste un repli jusqu'à ce que la console porte chaque valeur.
+compte Cloudflare se règlent dans Réglages › Site et adresses. Sans repli : une variable ou un
+secret du même nom ne sert plus, une valeur absente de la console est annoncée « À saisir ». Le
+tableau ci-dessous dit l'ancien emplacement, pour mémoire.
 
 *Retours de Florent (10/12/2026)*, migration `0025_achats.sql` :
 
