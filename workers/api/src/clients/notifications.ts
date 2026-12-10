@@ -232,7 +232,7 @@ const composerPaiement = async (db: D1Database, paiementId: string, ou: Lieu) =>
  * l'ancien e-mail d'alerte disait à Florent. `null` : la commande n'est plus payée.
  */
 export const composerCommande = async (db: D1Database, commandeId: string, ou: Lieu) => {
-  const c = await db.prepare('SELECT * FROM commandes_oracle WHERE id = ?1').bind(commandeId).first<CommandeLue>();
+  const c = await db.prepare('SELECT * FROM achats WHERE id = ?1').bind(commandeId).first<CommandeLue>();
   if (!c || (c.statut !== 'payee' && c.statut !== 'expediee')) return null;
   const montant = euros(Number(c.montant_centimes));
   const nom = qui(c.prenom, c.nom) || 'Quelqu’un';

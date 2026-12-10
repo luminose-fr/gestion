@@ -40,6 +40,7 @@ import { secretDesPortes, verifierJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { placesOccupees } from '../decisions';
 import { completerCivilite, identite as identiteDeFiche } from '../fiches';
+import { inscrireContactBrevo } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement } from '../stancer';
@@ -224,6 +225,8 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       : []),
     // 6. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, lie, maintenant),
+    // 7. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
+    inscrireContactBrevo(db, 'inscriptions', inscriptionId, maintenant),
   ]);
 
   if (resultats[0].meta.changes !== 1) {

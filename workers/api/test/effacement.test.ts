@@ -38,6 +38,9 @@ beforeEach(async () => {
   await seance('s-a', 'a');
   await seance('s-b', 'b');
   await base.prepare(`INSERT INTO paiements (id, seance_id, prestataire, reference, montant_centimes, statut, created_at, updated_at) VALUES ('p-a', 's-a', 'stancer', 'pi-a', 8000, 'reussi', 0, 0)`).run();
+  await base.prepare(`INSERT INTO achats (id, cle, reference, statut, prenom, nom, email, adresse, code_postal, ville, prix_centimes, port_centimes,
+    montant_centimes, client_id, created_at, updated_at) VALUES ('achat-a', 'cle-achat-a-0000000', 'ref-achat-a-0000000', 'payee', 'Émilie', 'Martin',
+    'emilie.martin@example.org', '1 rue', '33000', 'Bordeaux', 3500, 800, 3500, 'a', 0, 0)`).run();
   // À rapprocher : l'une porte son e-mail (casse différente), l'autre son téléphone en +33, la troisième un homonyme sans coordonnées.
   await seance('s-mail', null, { prenom: 'Émilie', nom: 'Martin', email: ' Emilie.Martin@Example.org ' });
   await seance('s-tel', null, { prenom: 'E.', telephone: '+33 6 39 98 00 01' });
@@ -74,6 +77,7 @@ describe('effacer une personne (règle 8, S4)', () => {
     expect(base.query('SELECT id FROM questionnaires').map((x) => x.id)).toEqual(['q-autre']);
     expect(base.query('SELECT id FROM alertes').map((x) => x.id)).toEqual(['al-b']);
     expect(base.query("SELECT seance_id FROM paiements WHERE id = 'p-a'")).toEqual([{ seance_id: null }]);
+    expect(base.query("SELECT client_id FROM achats WHERE id = 'achat-a'")).toEqual([{ client_id: null }]);
     expect(base.query("SELECT via_client_id FROM clients WHERE id = 'b'")).toEqual([{ via_client_id: null }]);
 
     // La trace : des identifiants, aucune identité.

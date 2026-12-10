@@ -220,6 +220,10 @@ export type CommandeOracle = {
   prenom: string; nom: string; email: string; telephone: string | null; adresse: string;
   quantite: number; montantCentimes: number; test: boolean; facturee: boolean; factureNumero: string | null;
   creeeLe: number; payeeLe: number | null; expedieeLe: number | null;
+  /** L'adresse de facturation, quand elle n'est pas celle de la livraison. */
+  facturation: string | null; facturationNom: string | null;
+  /** La fiche de l'acheteur ; vide tant que la commande n'est pas payée, ou s'il faut rapprocher. */
+  clientId: string | null;
 };
 /** `sans_page` : la page de commande n'est pas réglée (`PAGE_ORACLE`), le site ne peut rien commander. */
 export const lireCommandesOracle = () => appel<{ page: 'pret' | 'sans_page'; commandes: CommandeOracle[] }>('/oracle');

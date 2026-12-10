@@ -29,6 +29,11 @@ const Ligne: React.FC<{ c: Clients.CommandeOracle; premiere: boolean; enCours: b
     <div className="min-w-0 flex-1">
       <span className="block truncate font-semibold">{`${c.prenom} ${c.nom}`.trim()}{c.quantite > 1 ? ` · ${c.quantite} exemplaires` : ''}</span>
       <span className="block whitespace-pre-line text-secondaire text-second">{c.adresse}</span>
+      {c.facturation && (
+        <span className="block whitespace-pre-line text-secondaire text-second">
+          {`Facturation : ${c.facturationNom ? `${c.facturationNom}\n` : ''}${c.facturation}`}
+        </span>
+      )}
       <span className="block truncate text-secondaire text-second">
         {c.email}{c.telephone ? ` · ${c.telephone}` : ''} · commandée le {jourCourt(c.creeeLe)}
         {c.expedieeLe ? ` · expédiée le ${jourCourt(c.expedieeLe)}` : ''}

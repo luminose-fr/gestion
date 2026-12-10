@@ -37,6 +37,19 @@ export const commandeOracle = z.strictObject({
   ville: rempli(LONGUEURS.ville),
   pays: z.string().regex(/^[A-Z]{2}$/),
   quantite: z.number().int().min(1).max(QUANTITE_MAX_ORACLE),
+  /**
+   * L'adresse de facturation, quand elle n'est pas celle de la livraison
+   * (10/12/2026) : un cadeau livré à quelqu'un d'autre, une entreprise.
+   * Absente, la facture porte l'adresse de livraison.
+   */
+  facturation: z.strictObject({
+    nom: z.string().max(LONGUEURS.nom + LONGUEURS.prenom + 1).nullable().optional(),
+    adresse: rempli(LONGUEURS.adresse),
+    complement: z.string().max(LONGUEURS.adresse).nullable().optional(),
+    code_postal: rempli(LONGUEURS.code_postal),
+    ville: rempli(LONGUEURS.ville),
+    pays: z.string().regex(/^[A-Z]{2}$/),
+  }).nullable().optional(),
   site_web: z.string().max(LONGUEURS.site_web).optional(),
 });
 export type CommandeOracle = z.infer<typeof commandeOracle>;

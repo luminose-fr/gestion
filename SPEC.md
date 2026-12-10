@@ -4461,6 +4461,25 @@ produit. Gestion est à déployer AVANT la porte, comme toujours : la porte de r
 liaison vers l'entrée retirée. Le libellé « E-mails confiés à Make » des quotas devient « E-mails
 envoyés ».
 
+*Retours de Florent (10/12/2026)*, migration `0025_achats.sql` :
+
+- **Chaque nouvelle personne rejoint la lettre**, comme avec les anciens scénarios de Calendly et
+  des journées : une réservation, une inscription à un stage ou un achat payé qui porte une fiche
+  inscrit un ordre `contact.brevo` (clé `contact:brevo:client:<fiche>`, une fois par fiche). Le
+  passage le remet (`clients/contacts.ts`, trois au plus) : la liste de la lettre
+  (`newsletter_liste_brevo`), `PRENOM`, `NOM`, `SMS`, `ABONNE_VIA_CLIENT`. Un portable refusé par
+  Brevo, l'adresse repart sans lui. Hors production, l'adresse du détournement seule.
+- **Un stage dépublié ou supprimé quitte le site** : à venir et pas encore retiré, son fichier est
+  supprimé de la branche (`site_chemin`, sinon `cheminDuStage`), dans le budget de deux stages par
+  passage ; `site_retire_le` l'empêche de revenir. Republié, il se réécrit. Une adresse changée
+  retire l'ancien fichier. Un stage passé reste sur le site.
+- **Les achats** : `commandes_oracle` devient `achats` (`produit` = `oracle`). Payé, l'achat se
+  rattache à la fiche de même clé, ou en crée une (origine `oracle`) ; seule de sa clé, sinon à
+  rapprocher. La fiche sans adresse reçoit celle de la facturation. Une **adresse de facturation**
+  distincte (`facturation` dans la commande, avec un nom facultatif) va sur la facture Qonto ; un
+  nom de facturation donne un client Qonto « company ». `origine` et `externe_id` attendent la
+  reprise des ventes Stripe.
+
 **Les secrets et variables, désormais** (recette puis production, chacun les siens) :
 
 | Nom | Sorte | Pour |

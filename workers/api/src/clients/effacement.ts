@@ -82,6 +82,8 @@ export const planEffacement = (clientId: string, r: Retires): Instruction[] => {
     sqlEffacerQuestionnairesSansFiche(r.sante),
     { sql: 'DELETE FROM inscriptions WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))', params: [JSON.stringify(r.inscriptions)] },
     { sql: 'DELETE FROM seances WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))', params: [JSON.stringify(r.seances)] },
+    // Ses achats restent, détachés : ce sont des pièces comptables, comme ses paiements.
+    { sql: 'UPDATE achats SET client_id = NULL WHERE client_id = ?1', params: [clientId] },
     // La fiche, et la cascade de l'Annexe C.
     { sql: 'DELETE FROM clients WHERE id = ?1', params: [clientId] },
   ];

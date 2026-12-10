@@ -6,7 +6,9 @@
  *
  * Le passage compose le fichier de chaque stage publié et à venir, le compare
  * à l'empreinte du dernier écrit, et n'écrit que ce qui a changé, deux stages
- * au plus. Sans branche (`SITE_BRANCHE`), ou hors production, rien n'est
+ * au plus. Un stage à venir dépublié ou supprimé dans la console — ou dont
+ * l'adresse a changé — voit son fichier retiré du site (retours de Florent,
+ * 10/12/2026 : « dépublié veut dire non publié »), dans le même budget. Sans branche (`SITE_BRANCHE`), ou hors production, rien n'est
  * écrit. Un refus de GitHub ouvre `site_echec` sur le stage.
  */
 import type { Env } from '../env';
@@ -14,7 +16,7 @@ import { isoDeParis } from '@luminose/pratique';
 import { baseClients } from './base';
 import { ouvrirAlerte } from './alertes';
 import { placesOccupees } from './decisions';
-import { ecrireDansLeDepot } from '../github';
+import { ecrireDansLeDepot, retirerDuDepot } from '../github';
 
 export const DEPOT_DU_SITE = 'luminose-fr/luminose-fr.github.io';
 /** Combien de stages un passage écrit au plus : deux appels à GitHub chacun. */
@@ -86,36 +88,68 @@ export const composerFichierDuStage = (e: StagePourLeSite): string => {
 const empreinte = async (t: string) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((o) => o.toString(16).padStart(2, '0')).join('');
 
-export type BilanSite = { ecrits: number; echecs: number; attente?: EtatDuSite };
+export type BilanSite = { ecrits: number; echecs: number; retires?: number; attente?: EtatDuSite };
 
 /**
- * Écrire sur le site les stages qui ont changé. Requêtes : une lecture (les
- * stages publiés à venir, cinquante au plus), puis une écriture par stage
- * traité. Appels : deux à GitHub par stage, deux stages au plus.
+ * Écrire sur le site les stages qui ont changé, et en retirer ceux qui ne
+ * sont plus publiés. Requêtes : une lecture groupée (les stages publiés à
+ * venir, cinquante au plus ; ceux à retirer, dix au plus), puis une écriture
+ * par stage traité. Appels : deux à GitHub par stage (quatre si son adresse
+ * a changé), deux stages au plus.
  */
 export const ecrireLesStages = async (env: Env, maintenant: number): Promise<BilanSite> => {
   const etat = etatDuSite(env);
   if (etat !== 'pret') return { ecrits: 0, echecs: 0, attente: etat };
   const db = baseClients(env);
-  const lus = await db.prepare(`
-    SELECT e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.url_inscription, e.meta_description,
-      e.html_permalink, e.html_programme, e.html_prix, e.html_lieu_adresse, e.html_lieu_instructions, e.site_empreinte,
-      ${placesOccupees('e', '?1')} AS places_occupees
-    FROM evenements e
-    WHERE e.publie = 1 AND e.deleted_at IS NULL AND COALESCE(e.fin, e.debut) >= ?1
-    ORDER BY e.debut, e.id LIMIT 50`).bind(maintenant).all<StagePourLeSite & { site_empreinte: string | null }>();
+  const [lus, aRetirer] = await db.batch([
+    db.prepare(`
+      SELECT e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.url_inscription, e.meta_description,
+        e.html_permalink, e.html_programme, e.html_prix, e.html_lieu_adresse, e.html_lieu_instructions, e.site_empreinte, e.site_chemin,
+        ${placesOccupees('e', '?1')} AS places_occupees
+      FROM evenements e
+      WHERE e.publie = 1 AND e.deleted_at IS NULL AND COALESCE(e.fin, e.debut) >= ?1
+      ORDER BY e.debut, e.id LIMIT 50`).bind(maintenant),
+    // Dépublié ou supprimé, encore à venir, et pas encore retiré. Un stage passé reste :
+    // le site garde ses stages d'avant.
+    db.prepare(`
+      SELECT e.id, e.nom, e.debut, e.html_permalink, e.site_chemin FROM evenements e
+      WHERE (e.publie = 0 OR e.deleted_at IS NOT NULL) AND COALESCE(e.fin, e.debut) >= ?1 AND e.site_retire_le IS NULL
+      ORDER BY e.debut, e.id LIMIT 10`).bind(maintenant),
+  ]);
 
   const bilan: BilanSite = { ecrits: 0, echecs: 0 };
+  let retires = 0;
   const depot = env.SITE_DEPOT?.trim() || DEPOT_DU_SITE;
   const branche = env.SITE_BRANCHE!.trim();
-  for (const e of lus.results ?? []) {
-    if (bilan.ecrits + bilan.echecs >= STAGES_PAR_PASSAGE) break;
+  const fait = () => bilan.ecrits + bilan.echecs + retires >= STAGES_PAR_PASSAGE;
+
+  for (const e of (aRetirer.results ?? []) as (Pick<StagePourLeSite, 'id' | 'nom' | 'debut' | 'html_permalink'> & { site_chemin: string | null })[]) {
+    if (fait()) break;
+    const r = await retirerDuDepot(env, depot, branche, e.site_chemin ?? cheminDuStage(e), `Stage retiré : ${ligne(e.nom)} (console)`);
+    if (r.issue === 'retire' || r.issue === 'absent') {
+      await db.prepare('UPDATE evenements SET site_empreinte = NULL, site_chemin = NULL, site_retire_le = ?2 WHERE id = ?1').bind(e.id, maintenant).run();
+      retires += 1;
+    } else {
+      if (r.issue === 'refus') await ouvrirAlerte(db, { sorte: 'site_echec', objetType: 'evenement', objetId: e.id }, maintenant).run();
+      bilan.echecs += 1;
+    }
+  }
+
+  for (const e of (lus.results ?? []) as (StagePourLeSite & { site_empreinte: string | null; site_chemin: string | null })[]) {
+    if (fait()) break;
     const fichier = composerFichierDuStage(e);
     const marque = await empreinte(fichier);
-    if (marque === e.site_empreinte) continue;
-    const r = await ecrireDansLeDepot(env, depot, branche, cheminDuStage(e), fichier, `Stage : ${ligne(e.nom)} (console)`);
+    const chemin = cheminDuStage(e);
+    if (marque === e.site_empreinte && (e.site_chemin ?? chemin) === chemin) continue;
+    const r = await ecrireDansLeDepot(env, depot, branche, chemin, fichier, `Stage : ${ligne(e.nom)} (console)`);
     if (r.issue === 'ecrit' || r.issue === 'inchange') {
-      await db.prepare('UPDATE evenements SET site_empreinte = ?2, site_ecrit_le = ?3 WHERE id = ?1').bind(e.id, marque, maintenant).run();
+      // L'adresse a changé : l'ancien fichier part, sans quoi le stage paraîtrait deux fois.
+      const ancien = e.site_chemin && e.site_chemin !== chemin
+        ? await retirerDuDepot(env, depot, branche, e.site_chemin, `Stage déplacé : ${ligne(e.nom)} (console)`)
+        : null;
+      const garderAncien = ancien && ancien.issue !== 'retire' && ancien.issue !== 'absent';
+      await db.prepare(`UPDATE evenements SET site_empreinte = ?2, site_ecrit_le = ?3, site_chemin = ?4, site_retire_le = NULL WHERE id = ?1`)
+        .bind(e.id, garderAncien ? null : marque, maintenant, garderAncien ? e.site_chemin : chemin).run();
       bilan.ecrits += 1;
     } else {
       // Une panne se reprend au passage suivant ; un refus aussi, mais Florent en est averti.
@@ -123,5 +157,5 @@ export const ecrireLesStages = async (env: Env, maintenant: number): Promise<Bil
       bilan.echecs += 1;
     }
   }
-  return bilan;
+  return retires ? { ...bilan, retires } : bilan;
 };

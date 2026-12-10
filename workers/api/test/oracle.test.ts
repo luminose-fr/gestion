@@ -81,7 +81,7 @@ const commande = (champs: Record<string, unknown> = {}) => ({
   adresse: '1 rue de l’Exemple', complement: 'Bâtiment B', code_postal: '33000', ville: 'Bordeaux', pays: 'FR', quantite: 1, ...champs,
 });
 const payer = (id: string, amount?: number) => Object.assign(stancer.get(id)!, { status: 'captured', ...(amount ? { amount } : {}) });
-const lue = (): any => base.query('SELECT * FROM commandes_oracle')[0];
+const lue = (): any => base.query('SELECT * FROM achats')[0];
 
 beforeEach(() => {
   env = {
@@ -129,7 +129,7 @@ describe('commander — POST /v1/oracle/commande', () => {
     expect(c.corps.commande).toBe(a.corps.commande);
     expect(c.corps.url_paiement).not.toBe(a.corps.url_paiement);
     expect(lue().essais).toBe(2);
-    expect(base.query('SELECT COUNT(*) AS n FROM commandes_oracle')[0].n).toBe(1);
+    expect(base.query('SELECT COUNT(*) AS n FROM achats')[0].n).toBe(1);
     expect(appels.filter((x) => x.url.endsWith('/v2/payment_intents/'))).toHaveLength(2);
   });
 
@@ -148,7 +148,7 @@ describe('commander — POST /v1/oracle/commande', () => {
     expect((await envoyer('/v1/oracle/commande', commande())).corps).toEqual({ ok: false, motif: 'ferme' });
     base.query("UPDATE reglages SET valeur = 1 WHERE cle = 'porte_publique_ouverte'");
     for (let i = 0; i < COMMANDES_MAX_JOUR; i += 1) {
-      base.query(`INSERT INTO commandes_oracle (id, cle, reference, prenom, nom, email, adresse, code_postal, ville, prix_centimes, port_centimes,
+      base.query(`INSERT INTO achats (id, cle, reference, prenom, nom, email, adresse, code_postal, ville, prix_centimes, port_centimes,
         montant_centimes, created_at, updated_at) VALUES ('b${i}', 'cle-borne-${String(i).padStart(8, '0')}', 'ref-borne-${String(i).padStart(8, '0')}',
         'A', 'B', 'a@example.org', 'x', '1', 'y', 3500, 800, 3500, ${MAINTENANT - MINUTE}, 0)`);
     }
@@ -166,6 +166,7 @@ describe('payée — POST /v1/oracle/etat, et le passage', () => {
     expect((await envoyer('/v1/oracle/etat', { commande: r.corps.commande })).corps.paiement).toBe('recu');
     expect(lue()).toMatchObject({ statut: 'payee', payee_le: MAINTENANT });
     expect(base.query('SELECT sorte, modele_cle, objet_type FROM ordres ORDER BY sorte')).toEqual([
+      { sorte: 'contact.brevo', modele_cle: null, objet_type: 'client' },
       { sorte: 'facture.qonto.creer', modele_cle: null, objet_type: 'commande_oracle' },
       { sorte: 'message.email', modele_cle: 'oracle_confirmation', objet_type: 'commande_oracle' },
       { sorte: 'notification.florent', modele_cle: null, objet_type: 'commande_oracle' },
@@ -228,9 +229,39 @@ describe('ce qui suit le paiement', () => {
       { title: 'Livre "L\'Oracle de mes ressources"', quantity: '2', unit_price: { value: '25.59', currency: 'EUR' }, vat_rate: '0.055' },
       { title: 'Livraison Colissimo', quantity: '1', unit_price: { value: '15.17', currency: 'EUR' }, vat_rate: '0.055' },
     ]);
-    expect(base.query('SELECT facture_qonto_id, facture_qonto_numero FROM commandes_oracle WHERE id = ?', c.id)[0])
+    expect(base.query('SELECT facture_qonto_id, facture_qonto_numero FROM achats WHERE id = ?', c.id)[0])
       .toEqual({ facture_qonto_id: 'qi-oracle', facture_qonto_numero: 'F-2027-010' });
     expect(base.query("SELECT etat FROM ordres WHERE sorte = 'facture.qonto.creer'")[0].etat).toBe('fait');
+  });
+
+  it('l’acheteur devient une fiche, l’adresse de facturation y va ; une fiche connue est retrouvée', async () => {
+    const c = await payee();
+    const fiche: any = base.query('SELECT * FROM clients')[0];
+    expect(c.client_id).toBe(fiche.id);
+    expect(fiche).toMatchObject({ prenom: 'Camille', nom: 'Exemple', email: 'camille@example.org', origine: 'oracle',
+      adresse: '1 rue de l’Exemple, Bâtiment B', code_postal: '33000', ville: 'Bordeaux' });
+    // Un second achat de la même personne : la même fiche, et un seul contact Brevo.
+    await envoyer('/v1/oracle/commande', commande());
+    const deux: any = base.query("SELECT * FROM achats WHERE statut = 'en_attente'")[0];
+    payer(deux.stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: deux.reference });
+    expect(base.query('SELECT client_id FROM achats WHERE id = ?', deux.id)[0].client_id).toBe(fiche.id);
+    expect(base.query('SELECT COUNT(*) AS n FROM clients')[0].n).toBe(1);
+    expect(base.query("SELECT COUNT(*) AS n FROM ordres WHERE sorte = 'contact.brevo'")[0].n).toBe(1);
+  });
+
+  it('une adresse de facturation différente : la facture la porte, au nom donné', async () => {
+    await envoyer('/v1/oracle/commande', commande({
+      facturation: { nom: 'Atelier Exemple', adresse: '8 avenue des Tilleuls', code_postal: '75011', ville: 'Paris', pays: 'FR' },
+    }));
+    payer(lue().stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: lue().reference });
+    expect(await facturerLesSeancesPassees(env, MAINTENANT + MINUTE)).toBe(1);
+    const client = appels.find((a) => a.url.endsWith('/v2/clients') && a.methode === 'POST')!.corps;
+    expect(client).toMatchObject({ kind: 'company', name: 'Atelier Exemple',
+      billing_address: { street_address: '8 avenue des Tilleuls', zip_code: '75011', city: 'Paris', country_code: 'FR' } });
+    const r = await (await console_('GET', '/api/oracle')).json() as any;
+    expect(r.commandes[0]).toMatchObject({ facturation: '8 avenue des Tilleuls\n75011 Paris', facturationNom: 'Atelier Exemple' });
   });
 
   it('une facture d’une seule ligne reste celle d’une séance', () => {
@@ -250,12 +281,12 @@ describe('l’écran — /api/oracle', () => {
     expect(lue().statut).toBe('annulee');
 
     await envoyer('/v1/oracle/commande', commande());
-    const autre: any = base.query("SELECT id, stancer_paiement_id FROM commandes_oracle WHERE statut = 'en_attente'")[0];
+    const autre: any = base.query("SELECT id, stancer_paiement_id FROM achats WHERE statut = 'en_attente'")[0];
     payer(autre.stancer_paiement_id);
     await relancerLesCommandes(env, MAINTENANT + 3 * MINUTE);
     expect((await console_('POST', `/api/oracle/${autre.id}/expediee`)).status).toBe(200);
     expect((await console_('POST', `/api/oracle/${autre.id}/expediee`)).status).toBe(200);
-    expect(base.query('SELECT statut, expediee_le FROM commandes_oracle WHERE id = ?', autre.id)[0]).toMatchObject({ statut: 'expediee' });
+    expect(base.query('SELECT statut, expediee_le FROM achats WHERE id = ?', autre.id)[0]).toMatchObject({ statut: 'expediee' });
     r = await (await console_('GET', '/api/oracle')).json() as any;
     expect(r.commandes.map((c: any) => c.statut).sort()).toEqual(['annulee', 'expediee']);
   });

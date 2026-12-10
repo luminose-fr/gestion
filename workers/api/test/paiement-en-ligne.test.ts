@@ -357,9 +357,9 @@ describe('le paiement d’un stage — POST /v1/inscriptions/etat, et les places
     expect((await envoyer('/v1/inscriptions/etat', { inscription: reference })).corps).toEqual({ ok: true, paiement: 'recu' });
     expect(base.query('SELECT statut FROM inscriptions')[0].statut).toBe('payee');
     const ordres = base.query('SELECT sorte, cle_unicite FROM ordres ORDER BY sorte').map((o) => `${o.sorte} ${String(o.cle_unicite).split(':')[0]}`);
-    expect(ordres).toEqual(['facture.qonto.creer facture', 'message.email inscription_confirmation', 'notification.florent paiement']);
+    expect(ordres).toEqual(['contact.brevo contact', 'facture.qonto.creer facture', 'message.email inscription_confirmation', 'notification.florent paiement']);
     await envoyer('/v1/inscriptions/etat', { inscription: reference });
-    expect(compter(base, 'ordres')).toBe(3);
+    expect(compter(base, 'ordres')).toBe(4);
   });
 
   it('une référence inconnue : `lien_invalide`', async () => {

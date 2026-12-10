@@ -30,7 +30,7 @@ const TABLES_15 = ['codes_promo'];
 const TABLES_17 = ['creneaux_liberes'];
 /** Les appareils qui reçoivent les alertes de Florent (0021_appareils.sql, §14.6.9). */
 const TABLES_21 = ['appareils'];
-const TABLES_24 = ['commandes_oracle'];
+const TABLES_24 = ['achats'];
 const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21, ...TABLES_24];
 
 let base: TestD1;
@@ -179,7 +179,7 @@ describe('les données de départ', () => {
       // La liste Brevo de la lettre (0020) : 0, pas encore réglée.
       newsletter_liste_brevo: 0,
       conversion_valeur_centimes: 13000,
-      // L'Oracle (0024_commandes_oracle.sql).
+      // L'Oracle (0024_commandes_oracle.sql, achats depuis 0025).
       oracle_prix_centimes: 3500, oracle_port_centimes: 800, alerte_commande: 3,
       // Le créneau libéré (0017_creneaux_liberes.sql).
       alerte_avance: 3,

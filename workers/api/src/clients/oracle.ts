@@ -21,8 +21,12 @@
  * **Une commande ne passe à « payée » que lorsque gestion a vérifié, chez
  * Stancer, ce paiement-là et son montant** — comme une séance (contrat §3.4).
  *
- * Une commande n'est pas une fiche : la personne qui achète un jeu n'est pas
- * une personne accompagnée, et rien ne s'écrit dans `clients`.
+ * Un achat (table `achats`, migration 0025) se rattache à une fiche (retours
+ * de Florent, 10/12/2026) : retrouvée par sa clé (prénom, nom, adresse
+ * e-mail), ou créée au paiement — des personnes accompagnées ont acheté
+ * l'Oracle, et la facture Qonto en a besoin. La fiche reçoit l'adresse de
+ * facturation si elle n'en a pas, et la personne rejoint la liste de la lettre
+ * d'information (`contacts.ts`).
  */
 import {
   refuser, invalide, valider, champPiegeRempli, commandeOracle as schemaCommande, etatCommandeOracle as schemaEtat,
@@ -39,6 +43,8 @@ import { inscrireOrdre } from './ordres';
 import { ouvrirAlerte } from './alertes';
 import { stancerDe } from './stancer';
 import { newId } from '../db';
+import { identite as identiteDeFiche } from './fiches';
+import { inscrireContactBrevo } from './contacts';
 import { MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE } from './factures';
 
 const MINUTE = 60_000;
@@ -67,7 +73,15 @@ export type CommandeLue = {
   stancer_paiement_id: string | null; url_paiement: string | null; test: number; essais: number;
   verifiee_le: number | null; payee_le: number | null; expediee_le: number | null; annulee_le: number | null;
   facture_qonto_id: string | null; facture_qonto_numero: string | null; created_at: number;
+  client_id: string | null; facturation_nom: string | null; facturation_adresse: string | null; facturation_complement: string | null;
+  facturation_code_postal: string | null; facturation_ville: string | null; facturation_pays: string | null;
 };
+
+/** L'adresse de facturation : la sienne si elle est donnée, sinon celle de la livraison. */
+export const adresseDeFacturation = (c: CommandeLue) => c.facturation_adresse
+  ? { adresse: c.facturation_adresse, complement: c.facturation_complement, code_postal: c.facturation_code_postal ?? '',
+    ville: c.facturation_ville ?? '', pays: c.facturation_pays ?? 'FR' }
+  : { adresse: c.adresse, complement: c.complement, code_postal: c.code_postal, ville: c.ville, pays: c.pays };
 
 /** Une référence de commande : 24 caractères tirés au hasard, sans signification. */
 const tirerReference = () => {
@@ -129,7 +143,7 @@ const creerPaiement = async (env: Env, db: D1Database, c: CommandeLue, retour: s
     idempotence: `oracle:${c.id}:${c.montant_centimes}:${c.essais}`,
   });
   await db.prepare(`
-    UPDATE commandes_oracle SET stancer_paiement_id = ?2, url_paiement = ?3, test = ?4, essais = essais + 1, updated_at = ?5
+    UPDATE achats SET stancer_paiement_id = ?2, url_paiement = ?3, test = ?4, essais = essais + 1, updated_at = ?5
     WHERE id = ?1 AND statut = 'en_attente'`).bind(c.id, pi.id, pi.url, cx.test ? 1 : 0, maintenant).run();
   return pi.url!;
 };
@@ -148,9 +162,9 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
   const db = exigerLaBase(env);
   const [interrupteur, existante, reglages, jour] = await db.batch([
     db.prepare(INTERRUPTEUR),
-    db.prepare('SELECT * FROM commandes_oracle WHERE cle = ?1').bind(d.cle),
+    db.prepare('SELECT * FROM achats WHERE cle = ?1').bind(d.cle),
     db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('oracle_prix_centimes', 'oracle_port_centimes')"),
-    db.prepare('SELECT COUNT(*) AS n FROM commandes_oracle WHERE created_at > ?1').bind(maintenant - JOUR),
+    db.prepare('SELECT COUNT(*) AS n FROM achats WHERE created_at > ?1').bind(maintenant - JOUR),
   ]);
   if (Number((interrupteur.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return { reponse: refuser('ferme'), suite: RIEN };
   const r = Object.fromEntries((reglages.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
@@ -169,16 +183,20 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
     if (Number((jour.results?.[0] as { n?: number } | undefined)?.n ?? 0) >= COMMANDES_MAX_JOUR) return { reponse: refuser('trop_de_demandes'), suite: RIEN };
     const id = newId();
     const reference = tirerReference();
+    const f = d.facturation ?? null;
     await db.prepare(`
-      INSERT INTO commandes_oracle (id, cle, reference, statut, prenom, nom, email, telephone, adresse, complement, code_postal, ville, pays,
-        quantite, prix_centimes, port_centimes, montant_centimes, created_at, updated_at)
-      VALUES (?1, ?2, ?3, 'en_attente', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17)
+      INSERT INTO achats (id, cle, reference, statut, prenom, nom, email, telephone, adresse, complement, code_postal, ville, pays,
+        quantite, prix_centimes, port_centimes, montant_centimes, created_at, updated_at,
+        facturation_nom, facturation_adresse, facturation_complement, facturation_code_postal, facturation_ville, facturation_pays)
+      VALUES (?1, ?2, ?3, 'en_attente', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
       ON CONFLICT (cle) DO NOTHING`)
       .bind(id, d.cle, reference, d.prenom.trim(), d.nom.trim(), d.email.trim().toLowerCase(), d.telephone?.trim() || null,
         d.adresse.trim(), d.complement?.trim() || null, d.code_postal.trim(), d.ville.trim(), d.pays,
-        d.quantite, prix, port, prix * d.quantite, maintenant).run();
+        d.quantite, prix, port, prix * d.quantite, maintenant,
+        f?.nom?.trim() || null, f?.adresse.trim() ?? null, f?.complement?.trim() || null, f?.code_postal.trim() ?? null,
+        f?.ville.trim() ?? null, f?.pays ?? null).run();
     // Deux envois simultanés de la même clé : la commande écrite est celle de l'autre.
-    c = (await db.prepare('SELECT * FROM commandes_oracle WHERE cle = ?1').bind(d.cle).first<CommandeLue>()) ?? undefined;
+    c = (await db.prepare('SELECT * FROM achats WHERE cle = ?1').bind(d.cle).first<CommandeLue>()) ?? undefined;
     if (!c) throw new Error('incident: commande_absente');
   }
 
@@ -215,18 +233,43 @@ export const verifierCommande = async (
   if (!c.stancer_paiement_id) return 'en_cours';
   const cx = await stancerDe(env);
   const pi = await lirePaiementStancer(cx, c.stancer_paiement_id);
-  await db.prepare('UPDATE commandes_oracle SET verifiee_le = ?2 WHERE id = ?1').bind(c.id, maintenant).run();
+  await db.prepare('UPDATE achats SET verifiee_le = ?2 WHERE id = ?1').bind(c.id, maintenant).run();
   const etat = etatDuStatut(pi.statut);
   if (etat !== 'reussi') return etat;
   if (pi.montant !== Number(c.montant_centimes) || pi.devise !== 'EUR') {
     await ouvrirAlerte(db, { sorte: 'paiement_ecart', objetType: 'commande_oracle', objetId: c.id }, maintenant).run();
     return 'en_cours';
   }
-  const payeeIci = `EXISTS (SELECT 1 FROM commandes_oracle WHERE id = ?5 AND statut = 'payee' AND payee_le = ${Math.trunc(maintenant)})`;
+  const payeeIci = `EXISTS (SELECT 1 FROM achats WHERE id = ?5 AND statut = 'payee' AND payee_le = ${Math.trunc(maintenant)})`;
+  const a = await db.prepare('SELECT * FROM achats WHERE id = ?1').bind(c.id).first<CommandeLue>();
+  if (!a) return 'en_cours';
+  const fiche = identiteDeFiche(a.prenom, a.nom, a.email);
+  const fact = adresseDeFacturation(a);
+  const passee = `EXISTS (SELECT 1 FROM achats WHERE id = ?1 AND statut = 'payee' AND payee_le = ${Math.trunc(maintenant)})`;
   await db.batch([
     db.prepare(`
-      UPDATE commandes_oracle SET statut = 'payee', payee_le = ?2, test = ?3, updated_at = ?2
+      UPDATE achats SET statut = 'payee', payee_le = ?2, test = ?3, updated_at = ?2
       WHERE id = ?1 AND statut = 'en_attente' AND stancer_paiement_id = ?4`).bind(c.id, maintenant, cx.test ? 1 : 0, pi.id),
+    // La fiche de l'acheteur, si aucune n'a sa clé — comme une réservation du site.
+    db.prepare(`
+      INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, adresse, code_postal, ville, pays,
+        origine, created_at, updated_at)
+      SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'oracle', ?13, ?13
+      WHERE ${passee} AND ?6 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.cle_client = ?6)`)
+      .bind(c.id, newId(), fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, a.telephone,
+        [fact.adresse, fact.complement].filter(Boolean).join(', '), fact.code_postal, fact.ville, fact.pays, maintenant),
+    // Rattachée si elle est seule de sa clé ; sinon l'achat attend que Florent rapproche.
+    db.prepare(`
+      UPDATE achats SET client_id = (SELECT c.id FROM clients c WHERE c.cle_client = ?2), updated_at = ?3
+      WHERE id = ?1 AND client_id IS NULL AND ${passee} AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?2) = 1`)
+      .bind(c.id, fiche.cleClient, maintenant),
+    // Une fiche sans adresse reçoit celle de la facturation ; une adresse connue ne se remplace pas.
+    db.prepare(`
+      UPDATE clients SET adresse = ?2, code_postal = ?3, ville = ?4, pays = ?5, updated_at = ?6
+      WHERE id = (SELECT client_id FROM achats WHERE id = ?1) AND ${passee}
+        AND COALESCE(TRIM(adresse), '') = '' AND COALESCE(TRIM(code_postal), '') = '' AND COALESCE(TRIM(ville), '') = ''`)
+      .bind(c.id, [fact.adresse, fact.complement].filter(Boolean).join(', '), fact.code_postal, fact.ville, fact.pays, maintenant),
+    inscrireContactBrevo(db, 'achats', c.id, maintenant),
     inscrireOrdre(db, {
       sorte: 'message.email', modeleCle: 'oracle_confirmation', objetType: 'commande_oracle', objetId: c.id,
       prevuLe: maintenant, cleUnicite: `oracle_confirmation:email:${c.id}`,
@@ -248,7 +291,7 @@ export const etatCommandeOracle = async (env: Env, envoi: unknown, maintenant: n
   const v = valider(schemaEtat, envoi);
   if (!v.valide) return v.refus;
   const db = exigerLaBase(env);
-  const c = await db.prepare('SELECT id, statut, stancer_paiement_id, montant_centimes FROM commandes_oracle WHERE reference = ?1')
+  const c = await db.prepare('SELECT id, statut, stancer_paiement_id, montant_centimes FROM achats WHERE reference = ?1')
     .bind(v.donnees.commande).first<Pick<CommandeLue, 'id' | 'statut' | 'stancer_paiement_id' | 'montant_centimes'>>();
   if (!c) return refuser('lien_invalide');
   const montant = Number(c.montant_centimes);
@@ -271,7 +314,7 @@ export const etatCommandeOracle = async (env: Env, envoi: unknown, maintenant: n
 export const relancerLesCommandes = async (env: Env, maintenant: number, limite = 3): Promise<number> => {
   const db = baseClients(env);
   const { results } = await db.prepare(`
-    SELECT id, stancer_paiement_id, montant_centimes FROM commandes_oracle
+    SELECT id, stancer_paiement_id, montant_centimes FROM achats
     WHERE statut = 'en_attente' AND stancer_paiement_id IS NOT NULL
       AND created_at < ?1 - ${2 * MINUTE} AND created_at > ?1 - ${7 * JOUR}
       AND (verifiee_le IS NULL
@@ -285,7 +328,7 @@ export const relancerLesCommandes = async (env: Env, maintenant: number, limite 
       relues += 1;
     } catch {
       // Illisible (une autre clé, une clé absente) : notée vérifiée, pour ne pas revenir en tête.
-      await db.prepare('UPDATE commandes_oracle SET verifiee_le = ?2 WHERE id = ?1').bind(c.id, maintenant).run();
+      await db.prepare('UPDATE achats SET verifiee_le = ?2 WHERE id = ?1').bind(c.id, maintenant).run();
       console.warn('incident: verification_oracle');
     }
   }
@@ -303,7 +346,7 @@ const euros = (centimes: number) =>
 
 /** La confirmation d'une commande : relue au départ, toujours payée. */
 export const messageDeCommande = async (db: D1Database, commandeId: string): Promise<MessageDeCommande> => {
-  const c = await db.prepare('SELECT * FROM commandes_oracle WHERE id = ?1').bind(commandeId).first<CommandeLue>();
+  const c = await db.prepare('SELECT * FROM achats WHERE id = ?1').bind(commandeId).first<CommandeLue>();
   if (!c) return { annuler: 'objet_absent' };
   if (c.statut !== 'payee' && c.statut !== 'expediee') return { annuler: 'commande_changee' };
   return {
@@ -321,7 +364,7 @@ export const messageDeCommande = async (db: D1Database, commandeId: string): Pro
  * livraison), TVA à 5,5 %. Datée du jour du paiement.
  */
 export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeId: string, maintenant: number) => {
-  const c = await db.prepare('SELECT * FROM commandes_oracle WHERE id = ?1').bind(commandeId).first<CommandeLue>();
+  const c = await db.prepare('SELECT * FROM achats WHERE id = ?1').bind(commandeId).first<CommandeLue>();
   if (!c) throw new Refus(MESSAGE_COMMANDE_INTROUVABLE, 404);
   if (c.facture_qonto_id && !c.facture_qonto_id.startsWith('en_cours:')) throw new Refus(MESSAGE_DEJA_FACTUREE_COMMANDE, 409);
   if (c.statut !== 'payee' && c.statut !== 'expediee') throw new Refus(MESSAGE_COMMANDE_NON_PAYEE, 409);
@@ -329,18 +372,28 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
   const cx = connexionQonto(env, await resolveApiKey(env, 'qonto'));
   const jeton = `en_cours:${maintenant}`;
   const prise = await db.prepare(`
-    UPDATE commandes_oracle SET facture_qonto_id = ?3, updated_at = ?2
+    UPDATE achats SET facture_qonto_id = ?3, updated_at = ?2
     WHERE id = ?1 AND (facture_qonto_id IS NULL OR (facture_qonto_id LIKE 'en_cours:%' AND CAST(substr(facture_qonto_id, 10) AS INTEGER) < ?2 - 600000))`)
     .bind(commandeId, maintenant, jeton).run();
   if (prise.meta.changes !== 1) throw new Refus(MESSAGE_DEJA_FACTUREE_COMMANDE, 409);
   try {
+    const fact = adresseDeFacturation(c);
+    const connu = c.client_id
+      ? (await db.prepare('SELECT qonto_client_id FROM clients WHERE id = ?1').bind(c.client_id).first<{ qonto_client_id: string | null }>())?.qonto_client_id ?? null
+      : null;
+    // Un autre nom de facturation (une entreprise, la personne qui offre) : un client Qonto à ce nom.
+    const autreNom = c.facturation_nom?.trim();
     const [iban, client] = await Promise.all([
       ibanDeLOrganisation(cx, env.QONTO_IBAN),
-      clientQonto(cx, null, {
-        prenom: c.prenom, nom: c.nom, email: c.email, adresse: [c.adresse, c.complement].filter(Boolean).join(', '),
-        codePostal: c.code_postal, ville: c.ville, pays: c.pays,
+      clientQonto(cx, autreNom ? null : connu, {
+        prenom: c.prenom, nom: c.nom, email: autreNom ? null : c.email, raisonSociale: autreNom || null,
+        adresse: [fact.adresse, fact.complement].filter(Boolean).join(', '),
+        codePostal: fact.code_postal, ville: fact.ville, pays: fact.pays,
       }),
     ]);
+    if (!autreNom && c.client_id && client.nouveau) {
+      await db.prepare('UPDATE clients SET qonto_client_id = ?2, updated_at = ?3 WHERE id = ?1').bind(c.client_id, client.id, maintenant).run();
+    }
     const jour = isoDeParis(Number(c.payee_le ?? maintenant)).slice(0, 10);
     const livre = Number(c.prix_centimes) - Number(c.port_centimes);
     const facture = await creerFactureBrouillon(cx, {
@@ -351,11 +404,11 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
       ],
     });
     await db.prepare(`
-      UPDATE commandes_oracle SET facture_qonto_id = ?2, facture_qonto_numero = ?3, facture_creee_le = ?4, updated_at = ?4
+      UPDATE achats SET facture_qonto_id = ?2, facture_qonto_numero = ?3, facture_creee_le = ?4, updated_at = ?4
       WHERE id = ?1 AND facture_qonto_id = ?5`).bind(commandeId, facture.id, facture.numero, maintenant, jeton).run();
     return { ...facture, bacASable: cx.bacASable };
   } catch (e) {
-    await db.prepare('UPDATE commandes_oracle SET facture_qonto_id = NULL, updated_at = ?2 WHERE id = ?1 AND facture_qonto_id = ?3')
+    await db.prepare('UPDATE achats SET facture_qonto_id = NULL, updated_at = ?2 WHERE id = ?1 AND facture_qonto_id = ?3')
       .bind(commandeId, maintenant, jeton).run();
     throw e;
   }
@@ -366,10 +419,12 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
 /** Les commandes, les plus récentes d'abord : cent au plus. Une instruction. */
 export const lireCommandes = async (db: D1Database) => {
   const { results } = await db.prepare(`
-    SELECT * FROM commandes_oracle ORDER BY (statut = 'payee') DESC, created_at DESC LIMIT 100`).all<CommandeLue>();
+    SELECT * FROM achats ORDER BY (statut = 'payee') DESC, created_at DESC LIMIT 100`).all<CommandeLue>();
   return results.map((c) => ({
     id: c.id, statut: c.statut, prenom: c.prenom, nom: c.nom, email: c.email, telephone: c.telephone,
     adresse: adresseDeLivraison(c), quantite: Number(c.quantite), montantCentimes: Number(c.montant_centimes),
+    facturation: c.facturation_adresse ? adresseDeLivraison(adresseDeFacturation(c)) : null,
+    facturationNom: c.facturation_nom, clientId: c.client_id,
     test: Number(c.test) === 1, factureNumero: c.facture_qonto_numero,
     facturee: !!c.facture_qonto_id && !c.facture_qonto_id.startsWith('en_cours:'),
     creeeLe: Number(c.created_at), payeeLe: c.payee_le === null ? null : Number(c.payee_le),
@@ -383,7 +438,7 @@ export const MESSAGE_ANNULATION_IMPOSSIBLE = 'Seule une commande en attente de p
 /** « Marquer expédiée » : une commande payée. Rejouée, rien ne change. */
 export const marquerExpediee = async (db: D1Database, id: string, maintenant: number) => {
   const r = await db.prepare(`
-    UPDATE commandes_oracle SET statut = 'expediee', expediee_le = COALESCE(expediee_le, ?2), updated_at = ?2
+    UPDATE achats SET statut = 'expediee', expediee_le = COALESCE(expediee_le, ?2), updated_at = ?2
     WHERE id = ?1 AND statut IN ('payee', 'expediee')`)
     .bind(id, maintenant).run();
   if (r.meta.changes !== 1) throw new Refus(MESSAGE_EXPEDITION_IMPOSSIBLE, 409);
@@ -392,7 +447,7 @@ export const marquerExpediee = async (db: D1Database, id: string, maintenant: nu
 /** Annuler une commande dont le paiement n'est jamais venu : elle quitte la liste des attentes. */
 export const annulerCommande = async (db: D1Database, id: string, maintenant: number) => {
   const r = await db.prepare(`
-    UPDATE commandes_oracle SET statut = 'annulee', annulee_le = ?2, updated_at = ?2 WHERE id = ?1 AND statut = 'en_attente'`)
+    UPDATE achats SET statut = 'annulee', annulee_le = ?2, updated_at = ?2 WHERE id = ?1 AND statut = 'en_attente'`)
     .bind(id, maintenant).run();
   if (r.meta.changes !== 1) throw new Refus(MESSAGE_ANNULATION_IMPOSSIBLE, 409);
 };

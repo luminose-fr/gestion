@@ -1,6 +1,7 @@
 /**
  * Brevo, appelé par gestion lui-même (SPEC §14.6.9, v3.19) : les SMS, et
- * l'inscription à la lettre d'information. Rien d'autre ne passe par Brevo —
+ * l'inscription à la lettre d'information — depuis le site, et pour chaque
+ * nouvelle personne (`contacts.ts`). Rien d'autre ne passe par Brevo —
  * les e-mails partent par Gmail.
  *
  * La clé se pose dans Réglages → Connexions (`brevo`, sens unique) ; la
@@ -44,7 +45,10 @@ export const envoyerSms = (cle: string, sms: { expediteur: string; telephone: st
  * connue de Brevo est mise à jour et ajoutée à la liste — ce n'est pas une
  * erreur pour la personne qui s'inscrit deux fois.
  */
-export const inscrireContact = (cle: string, contact: { email: string; liste: number }): Promise<Issue> =>
+export const inscrireContact = (
+  cle: string,
+  contact: { email: string; liste: number; attributs?: Record<string, string | boolean> },
+): Promise<Issue> =>
   appeler('brevo', `${BREVO}/contacts`, {
     method: 'POST',
     headers: entetes(cle),
@@ -52,6 +56,6 @@ export const inscrireContact = (cle: string, contact: { email: string; liste: nu
       email: contact.email,
       listIds: [contact.liste],
       updateEnabled: true,
-      attributes: { ABONNE_VIA_SITE_WEB: true, OPT_IN: true },
+      attributes: contact.attributs ?? { ABONNE_VIA_SITE_WEB: true, OPT_IN: true },
     }),
   });

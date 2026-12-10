@@ -292,3 +292,35 @@ export async function ecrireDansLeDepot(
     return { issue: 'panne', statut: 0 };
   }
 }
+
+export type RetraitDepot = { issue: 'retire' | 'absent' } | { issue: 'refus' | 'panne'; statut: number };
+
+/** Retirer le fichier `chemin` de `branche` : lire son sha, puis le supprimer. Déjà absent, rien à faire. */
+export async function retirerDuDepot(
+  env: Env, depot: string, branche: string, chemin: string, message: string,
+): Promise<RetraitDepot> {
+  const jeton = env.GITHUB_TOKEN;
+  if (!jeton) return { issue: 'refus', statut: 401 };
+  const entetes = {
+    Authorization: `Bearer ${jeton}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': UA,
+  };
+  const adresse = `https://api.github.com/repos/${depot}/contents/${chemin.split('/').map(encodeURIComponent).join('/')}`;
+  const issueDe = (statut: number): RetraitDepot =>
+    statut >= 500 || statut === 429 ? { issue: 'panne', statut } : { issue: 'refus', statut };
+  try {
+    const lu = await fetch(`${adresse}?ref=${encodeURIComponent(branche)}`, { headers: entetes, signal: AbortSignal.timeout(10_000) });
+    if (lu.status === 404) return { issue: 'absent' };
+    if (!lu.ok) return issueDe(lu.status);
+    const f = await lu.json() as { sha?: string };
+    if (!f.sha) return { issue: 'absent' };
+    const r = await fetch(adresse, {
+      method: 'DELETE',
+      headers: { ...entetes, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, sha: f.sha, branch: branche }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return r.ok ? { issue: 'retire' } : r.status === 404 ? { issue: 'absent' } : issueDe(r.status);
+  } catch {
+    return { issue: 'panne', statut: 0 };
+  }
+}

@@ -94,9 +94,53 @@ describe('écrire les stages sur le site', () => {
     stage('brouillon', { publie: 0, html_permalink: 'd' });
     stage('passe', { debut: MAINTENANT - 48 * HEURE, fin: MAINTENANT - 40 * HEURE, html_permalink: 'e' });
     stage('supprime', { deleted_at: 1, html_permalink: 'f' });
+    // D'abord le brouillon et le supprimé, à venir : leur fichier, absent, est noté retiré — une fois.
+    expect(await ecrireLesStages(env, MAINTENANT)).toEqual({ ecrits: 0, echecs: 0, retires: 2 });
+    expect(services.vers('api.github.com').map((a) => a.init.method ?? 'GET')).toEqual(['GET', 'GET']);
     expect(await ecrireLesStages(env, MAINTENANT)).toEqual({ ecrits: 2, echecs: 0 });
     expect(await ecrireLesStages(env, MAINTENANT)).toEqual({ ecrits: 1, echecs: 0 });
     expect(await ecrireLesStages(env, MAINTENANT)).toEqual({ ecrits: 0, echecs: 0 });
+  });
+
+  it('dépublié ou supprimé dans la console : le fichier est retiré du site, avec le sha lu', async () => {
+    stage('s1');
+    await ecrireLesStages(env, MAINTENANT);
+    expect(base.query("SELECT site_chemin FROM evenements WHERE id = 's1'")[0].site_chemin).toBe('_evenements/journee-essai-2027-01-30.html');
+    executer(base, "UPDATE evenements SET publie = 0 WHERE id = 's1'");
+    services = simulerServices({
+      'api.github.com': (a) => (a.init.method === 'DELETE' ? Response.json({}) : Response.json({ sha: 'present', content: '' })),
+    });
+    expect(await ecrireLesStages(env, MAINTENANT + HEURE)).toEqual({ ecrits: 0, echecs: 0, retires: 1 });
+    const [, retrait] = services.vers('api.github.com');
+    expect(retrait.init.method).toBe('DELETE');
+    expect(retrait.url).toBe('https://api.github.com/repos/luminose-fr/luminose-fr.github.io/contents/_evenements/journee-essai-2027-01-30.html');
+    expect(retrait.corps).toEqual({ message: 'Stage retiré : Journée de respiration holotropique (console)', sha: 'present', branch: 'luminose-version-2027' });
+    expect(base.query("SELECT site_empreinte, site_chemin, site_retire_le FROM evenements WHERE id = 's1'")[0])
+      .toEqual({ site_empreinte: null, site_chemin: null, site_retire_le: MAINTENANT + HEURE });
+    // Retiré une fois : le passage suivant n'appelle plus GitHub.
+    expect(await ecrireLesStages(env, MAINTENANT + 2 * HEURE)).toEqual({ ecrits: 0, echecs: 0 });
+    expect(services.vers('api.github.com')).toHaveLength(2);
+    // Republié : il revient sur le site.
+    executer(base, "UPDATE evenements SET publie = 1 WHERE id = 's1'");
+    expect(await ecrireLesStages(env, MAINTENANT + 3 * HEURE)).toEqual({ ecrits: 1, echecs: 0 });
+    expect(base.query("SELECT site_retire_le FROM evenements WHERE id = 's1'")[0].site_retire_le).toBeNull();
+  });
+
+  it('l’adresse change : le nouveau fichier s’écrit, l’ancien part', async () => {
+    stage('s1');
+    await ecrireLesStages(env, MAINTENANT);
+    executer(base, "UPDATE evenements SET html_permalink = 'journee-renommee' WHERE id = 's1'");
+    services = simulerServices({
+      'api.github.com': (a) => (a.init.method === 'PUT' || a.init.method === 'DELETE' ? Response.json({})
+        : a.url.includes('renommee') ? new Response('{}', { status: 404 }) : Response.json({ sha: 'vieux', content: '' })),
+    });
+    expect(await ecrireLesStages(env, MAINTENANT + HEURE)).toEqual({ ecrits: 1, echecs: 0 });
+    const gestes = services.vers('api.github.com').map((a) => `${a.init.method ?? 'GET'} ${a.url.split('/contents/')[1]}`);
+    expect(gestes).toEqual([
+      'GET _evenements/journee-renommee.html?ref=luminose-version-2027', 'PUT _evenements/journee-renommee.html',
+      'GET _evenements/journee-essai-2027-01-30.html?ref=luminose-version-2027', 'DELETE _evenements/journee-essai-2027-01-30.html',
+    ]);
+    expect(base.query("SELECT site_chemin FROM evenements WHERE id = 's1'")[0].site_chemin).toBe('_evenements/journee-renommee.html');
   });
 
   it('GitHub refuse (403) : `site_echec` sur le stage, et l’empreinte n’avance pas', async () => {

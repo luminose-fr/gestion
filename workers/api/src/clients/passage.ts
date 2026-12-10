@@ -14,6 +14,7 @@ import { baseClients, clientsReliee } from './base';
 import { releverLesOrdres, type Bilan } from './ordres';
 import { releverLesNotifications } from './notifications';
 import { releverLesConversions } from './conversions';
+import { releverLesContacts } from './contacts';
 import { ecrireLesStages } from './site';
 import { relancerLesCommandes } from './oracle';
 import { purgerLesCommandes } from './commandes';
@@ -57,6 +58,11 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     await releverLesConversions(env, maintenant);
   } catch {
     console.error('incident: passage_conversions');
+  }
+  try {
+    await releverLesContacts(env, maintenant);
+  } catch {
+    console.error('incident: passage_contacts');
   }
   try {
     await ecrireLesStages(env, maintenant);

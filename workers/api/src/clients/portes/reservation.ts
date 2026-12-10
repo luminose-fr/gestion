@@ -34,6 +34,7 @@ import { secretDesPortes, signerJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { lotCreation } from '../decisions';
 import { completerCivilite, identite as identiteDeFiche } from '../fiches';
+import { inscrireContactBrevo } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { synchroniserAgenda } from '../agenda-seances';
@@ -249,6 +250,8 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, commandeExiste(`'${commandeId}'`), maintenant),
     // 5. La conversion Google Ads d'un premier rendez-vous venu d'une annonce (§14.6.9) : sans séance, rien.
     inscrireImportConversion(db, seanceId, maintenant),
+    // 6. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
+    inscrireContactBrevo(db, 'seances', seanceId, maintenant),
   ]);
 
   if (resultats[0].meta.changes === 1) {

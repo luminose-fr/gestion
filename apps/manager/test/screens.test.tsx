@@ -3315,6 +3315,7 @@ describe('L’Oracle', () => {
     id: 'o1', statut: 'payee', prenom: 'Camille', nom: 'Exemple', email: 'camille@example.org', telephone: null,
     adresse: '1 rue des Lilas\n33000 Bordeaux', quantite: 2, montantCentimes: 7000, test: true, facturee: false, factureNumero: null,
     creeeLe: Date.UTC(2027, 0, 4), payeeLe: Date.UTC(2027, 0, 4), expedieeLe: null,
+    facturation: '8 avenue des Tilleuls\n75011 Paris', facturationNom: 'Atelier Exemple', clientId: 'f1',
   };
 
   it('la lecture en cours', () => {
@@ -3335,5 +3336,6 @@ describe('L’Oracle', () => {
     await vue.findByText('Marquer expédiée');
     expect(vue.container.textContent).toContain('Camille Exemple · 2 exemplaires');
     expect(vue.container.textContent).toContain('À expédier');
+    expect(vue.container.textContent).toContain('Facturation : Atelier Exemple');
   });
 });

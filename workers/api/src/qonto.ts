@@ -130,6 +130,8 @@ export const ibanValide = (iban: string): boolean => {
 
 export type Personne = {
   prenom: string; nom: string; email: string | null;
+  /** Un nom de facturation qui n'est pas une personne (une entreprise, l'Oracle offert) : un client « company ». */
+  raisonSociale?: string | null;
   adresse: string | null; codePostal: string | null; ville: string | null; pays: string | null;
 };
 
@@ -155,10 +157,10 @@ export const corpsClient = (p: Personne) => {
       },
     }
     : {};
-  return {
-    kind: 'individual', first_name: p.prenom.trim(), last_name: nom,
-    ...(p.email ? { email: p.email } : {}), currency: 'EUR', locale: 'FR', ...adresse,
-  };
+  const qui = p.raisonSociale?.trim()
+    ? { kind: 'company', name: p.raisonSociale.trim() }
+    : { kind: 'individual', first_name: p.prenom.trim(), last_name: nom };
+  return { ...qui, ...(p.email ? { email: p.email } : {}), currency: 'EUR', locale: 'FR', ...adresse };
 };
 
 type ClientLu = { id?: string; billing_address?: { street_address?: string | null; zip_code?: string | null; city?: string | null } | null };

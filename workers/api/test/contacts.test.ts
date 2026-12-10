@@ -1,0 +1,89 @@
+/**
+ * Chaque nouvelle personne dans la liste de la lettre (clients/contacts.ts,
+ * retours de Florent du 10/12/2026) : ce que faisaient les anciens scénarios de
+ * Calendly et des journées — l'adresse, le prénom, le nom, le portable,
+ * `ABONNE_VIA_CLIENT`. Une fois par fiche ; rien de nominatif hors production.
+ * Brevo est simulé ; identités fictives seulement.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { TestD1 } from './helpers/d1';
+import { MAINTENANT, MINUTE } from './helpers/clients';
+import { envPortes, executer, nouvelleCle, seanceEssai } from './helpers/portes';
+import { simulerServices } from './helpers/services';
+import { reserver } from '../src/clients/portes/reservation';
+import { releverLesContacts, inscrireContactBrevo } from '../src/clients/contacts';
+
+let env: any;
+let base: TestD1;
+let services: ReturnType<typeof simulerServices>;
+let reponseBrevo: number;
+
+const LUNDI_ISO = '2027-01-11T09:30:00+01:00';
+const reservation = () => ({
+  cle: nouvelleCle(), type: 'seance', debut: LUNDI_ISO,
+  identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '06 39 98 00 01' },
+  conditions: { acceptees: true, version: 1 },
+});
+const contacts = () => base.query("SELECT * FROM ordres WHERE sorte = 'contact.brevo'") as any[];
+
+beforeEach(() => {
+  ({ env, base } = envPortes({ ENVIRONNEMENT: 'production', BREVO_CLE: 'cle-brevo-essai' }));
+  executer(base, "UPDATE reglages SET valeur = 5 WHERE cle = 'newsletter_liste_brevo'");
+  reponseBrevo = 201;
+  services = simulerServices({ 'api.brevo.com': () => new Response('{}', { status: reponseBrevo }) });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('la personne qui prend rendez-vous rejoint la lettre', () => {
+  it('une réservation du site : un ordre pour la fiche, un seul même pour un second rendez-vous', async () => {
+    expect((await reserver(env, reservation(), MAINTENANT)).reponse).toMatchObject({ ok: true });
+    const fiche = base.query('SELECT id FROM clients')[0].id as string;
+    seanceEssai(base, 'seconde', fiche, MAINTENANT + 30 * 24 * 60 * MINUTE);
+    await inscrireContactBrevo(env.CLIENTS, 'seances', 'seconde', MAINTENANT).run();
+    expect(contacts()).toMatchObject([{ objet_type: 'client', objet_id: fiche, etat: 'prevu', cle_unicite: `contact:brevo:client:${fiche}` }]);
+  });
+
+  it('remis à Brevo : la liste de la lettre, prénom, nom, portable, ABONNE_VIA_CLIENT', async () => {
+    await reserver(env, reservation(), MAINTENANT);
+    expect(await releverLesContacts(env, MAINTENANT)).toEqual({ remis: 1, enEchec: 0 });
+    const [appel] = services.vers('api.brevo.com');
+    expect(appel.url).toBe('https://api.brevo.com/v3/contacts');
+    expect(appel.corps).toEqual({
+      email: 'emilie.martin@example.org', listIds: [5], updateEnabled: true,
+      attributes: { PRENOM: 'Émilie', NOM: 'Martin', ABONNE_VIA_CLIENT: true, SMS: '+33639980001' },
+    });
+    expect(contacts()[0].etat).toBe('fait');
+    expect(await releverLesContacts(env, MAINTENANT + MINUTE)).toEqual({ remis: 0, enEchec: 0 });
+  });
+
+  it('le portable refusé (déjà porté par un autre contact) : l’adresse part sans lui', async () => {
+    await reserver(env, reservation(), MAINTENANT);
+    let n = 0;
+    services = simulerServices({ 'api.brevo.com': () => new Response('{}', { status: ++n === 1 ? 400 : 201 }) });
+    expect(await releverLesContacts(env, MAINTENANT)).toEqual({ remis: 1, enEchec: 0 });
+    expect(services.vers('api.brevo.com')[1].corps.attributes).toEqual({ PRENOM: 'Émilie', NOM: 'Martin', ABONNE_VIA_CLIENT: true });
+  });
+
+  it('sans liste réglée, sans clé : les ordres attendent ; une panne se reprend', async () => {
+    await reserver(env, reservation(), MAINTENANT);
+    executer(base, "UPDATE reglages SET valeur = 0 WHERE cle = 'newsletter_liste_brevo'");
+    expect(await releverLesContacts(env, MAINTENANT)).toMatchObject({ attente: 'sans_liste' });
+    executer(base, "UPDATE reglages SET valeur = 5 WHERE cle = 'newsletter_liste_brevo'");
+    expect(await releverLesContacts({ ...env, BREVO_CLE: undefined }, MAINTENANT)).toMatchObject({ attente: 'sans_cle' });
+    expect(services.appels).toEqual([]);
+    reponseBrevo = 503;
+    expect(await releverLesContacts(env, MAINTENANT)).toEqual({ remis: 0, enEchec: 0 });
+    expect(contacts()[0]).toMatchObject({ etat: 'prevu', tentatives: 1 });
+  });
+
+  it('hors production : l’adresse du détournement, ni prénom, ni nom, ni portable', async () => {
+    ({ env, base } = envPortes({ ENVIRONNEMENT: 'recette', BREVO_CLE: 'cle-brevo-essai', DETOURNEMENT_EMAIL: 'florent@example.org' }));
+    executer(base, "UPDATE reglages SET valeur = 2 WHERE cle = 'newsletter_liste_brevo'");
+    await reserver(env, reservation(), MAINTENANT);
+    expect(await releverLesContacts(env, MAINTENANT)).toEqual({ remis: 1, enEchec: 0 });
+    expect(services.vers('api.brevo.com')[0].corps).toEqual({
+      email: 'florent@example.org', listIds: [2], updateEnabled: true, attributes: { ABONNE_VIA_CLIENT: true },
+    });
+    expect(contacts()[0]).toMatchObject({ etat: 'fait', motif: 'hors_production' });
+  });
+});
