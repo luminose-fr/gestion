@@ -305,6 +305,8 @@ export type ReglageTexte = {
   valeur: string | null;
   /** Vide, il manque : rien ne le remplace (pas de repli, règle du 10/12/2026). */
   requis: boolean;
+  /** Le service dont il complète l'accès : rangé dans Connexions, à côté de la clé. */
+  connexion: 'qonto' | 'github' | 'google_ads' | 'cloudflare' | null;
   updatedAt: number | null;
 };
 export const lireReglagesTexte = () => api<{ reglages: ReglageTexte[] }>('/settings/reglages');

@@ -42,9 +42,9 @@ export const SETTINGS_SECTIONS: Array<{
     // ont quitté Rédaction IA quand Qonto les a rejointes, et le client OAuth de
     // Google y est venu d'Agenda Google. L'identifiant reste `providers` : les
     // adresses d'avant mènent toujours ici.
-    { id: 'providers', groupe: 'Console', label: 'Connexions', sousTitre: 'Les accès aux services tiers : IA, Qonto, Stancer, Brevo, GitHub, Google. Écriture seule — rien ne revient', icon: KeyRound },
+    { id: 'providers', groupe: 'Console', label: 'Connexions', sousTitre: 'Une fiche par service : paiements, messages, site, Google Ads, Cloudflare, modèles d’IA. Les clés ne reviennent jamais', icon: KeyRound },
     // « Code ou console » (10/12/2026, demande de Florent) : ce qui vivait dans le wrangler.toml.
-    { id: 'adresses',  groupe: 'Console', label: 'Site et adresses', sousTitre: 'Les pages du site, la branche des stages, l’IBAN, Google Ads, la recette, le serveur MCP', icon: Link2 },
+    { id: 'adresses',  groupe: 'Console', label: 'Site et adresses', sousTitre: 'Les pages du site, les détournements de la recette, les plafonds du serveur MCP', icon: Link2 },
     { id: 'etat',      groupe: 'Console', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
     { id: 'securite',  groupe: 'Console', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
     // « Quotas » (02/12/2026, demande de Florent) : ex-« Hébergement », depuis que le

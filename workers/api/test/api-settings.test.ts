@@ -42,11 +42,12 @@ describe('clés des fournisseurs', () => {
   it('liste les adaptateurs connus, sans clé posée', async () => {
     const { providers } = await json(await call('/api/settings/providers'));
     expect(providers.map((p: any) => p.id).sort()).toEqual(['anthropic', 'brevo', 'cloudflare', 'github', 'google_ads_client_id', 'google_ads_client_secret',
-      'google_ads_developer_token', 'google_ads_refresh_token', 'onemin', 'openai', 'openrouter', 'openrouter_gestion', 'qonto', 'qonto_staging', 'stancer']);
+      'google_ads_developer_token', 'google_ads_refresh_token', 'onemin', 'openai', 'openrouter', 'openrouter_gestion', 'qonto', 'stancer']);
+    // Le bac à sable de Qonto ne se montre qu'hors production.
     // Qonto (29/11/2026) : une clé posée au même endroit, mais pas un adaptateur de modèles. Les accès
     // qui étaient des secrets du Worker les ont rejoints le 10/12/2026 (« code ou console »).
     expect(providers.filter((p: any) => p.service).map((p: any) => p.id)).toEqual(['qonto', 'stancer', 'openrouter_gestion', 'brevo',
-      'github', 'google_ads_client_id', 'google_ads_client_secret', 'google_ads_refresh_token', 'google_ads_developer_token', 'qonto_staging', 'cloudflare']);
+      'github', 'google_ads_client_id', 'google_ads_client_secret', 'google_ads_refresh_token', 'google_ads_developer_token', 'cloudflare']);
 
     const openrouter = providers.find((p: any) => p.id === 'openrouter');
     expect(openrouter).toMatchObject({ configured: false, hint: null, source: null });

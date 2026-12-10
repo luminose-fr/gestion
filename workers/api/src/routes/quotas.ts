@@ -255,15 +255,14 @@ quotas.get('/', async (c) => {
   // chercher les deux.
   if (!jeton) {
     throw new Refus(
-      'Aucun jeton d’analytics Cloudflare. Posez-le en secret : ' +
-      'npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN (portée « Account Analytics: Read »).',
+      'Aucun jeton Cloudflare. Renseignez-le dans Réglages › Connexions, Cloudflare ' +
+      '(portée « Account Analytics: Read »).',
       409,
     );
   }
   if (!compte) {
     throw new Refus(
-      'Identifiant de compte Cloudflare absent. Posez-le en secret : ' +
-      'npx wrangler secret put CLOUDFLARE_ACCOUNT_ID.',
+      'Identifiant du compte Cloudflare absent. Renseignez-le dans Réglages › Connexions, Cloudflare.',
       409,
     );
   }

@@ -80,6 +80,7 @@ describe('Réglages › Connexions : les accès qui étaient des secrets du Work
 
   it('un ancien secret du Worker ne sert plus : sans la console, la clé manque, et la liste le dit', async () => {
     env.QONTO_JETON_STAGING = 'jeton-du-secret-9876';
+    env.ENVIRONNEMENT = 'recette';
     expect((await avecReglages(env)).QONTO_JETON_STAGING).toBeUndefined();
     const liste = await (await appeler('GET', '/settings/providers')).json() as any;
     expect(liste.providers.find((p: any) => p.id === 'qonto_staging')).toMatchObject({ configured: false, source: null });

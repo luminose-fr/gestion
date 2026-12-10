@@ -1,9 +1,10 @@
 /**
  * Réglages › Site et adresses (« code ou console », règle de Florent du
  * 10/12/2026) : ce qui vivait dans le wrangler.toml sans décrire
- * l'installation — les pages du site, la branche des stages, l'IBAN, les
- * numéros Google Ads, les détournements de recette, les plafonds du serveur
- * MCP. Des valeurs lisibles : les clés, elles, vont dans Connexions.
+ * l'installation — les pages du site, les détournements de recette, les
+ * plafonds du serveur MCP. Des valeurs lisibles ; ce qui complète l'accès à
+ * un service (IBAN, numéros Google Ads, branche du site, compte Cloudflare)
+ * est rangé dans Connexions, à côté de sa clé.
  *
  * La console seule fait foi : un réglage vide est absent, rien ne le remplace.
  * Ceux qui manquent sont signalés en tête et sur leur ligne (« À saisir »).
@@ -19,7 +20,7 @@ const TYPE_DE_CHAMP: Record<Api.ReglageTexte['forme'], string> = {
   url: 'url', email: 'email', telephone: 'tel', nombre: 'text', texte: 'text',
 };
 
-const Ligne: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ r, apres }) => {
+export const LigneReglage: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ r, apres }) => {
   const [saisie, setSaisie] = useState(r.valeur ?? '');
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
@@ -68,8 +69,10 @@ const Ligne: React.FC<{ r: Api.ReglageTexte; apres: () => Promise<void> }> = ({ 
 export const AdressesReglages: React.FC = () => {
   const lecture = useLecture(() => Api.lireReglagesTexte(), []);
   if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} titre="Lecture des réglages" />;
-  const groupes = Array.from(new Set(lecture.donnees.reglages.map((r) => r.groupe)));
-  const manquent = lecture.donnees.reglages.filter((r) => r.requis && !r.valeur);
+  // Ceux qui complètent l'accès à un service vivent dans Connexions, à côté de sa clé.
+  const reglages = lecture.donnees.reglages.filter((r) => !r.connexion);
+  const groupes = Array.from(new Set(reglages.map((r) => r.groupe)));
+  const manquent = reglages.filter((r) => r.requis && !r.valeur);
   return (
     <div className="space-y-6 animate-fade-in">
       {manquent.length > 0 && (
@@ -82,8 +85,8 @@ export const AdressesReglages: React.FC = () => {
         <section key={g} className="space-y-2">
           <h3 className="text-sm font-semibold text-texte">{g}</h3>
           <ul className="rounded-xl border border-bord bg-surface divide-y divide-bord">
-            {lecture.donnees.reglages.filter((r) => r.groupe === g).map((r) => (
-              <Ligne key={`${r.nom}:${r.updatedAt ?? ''}`} r={r} apres={lecture.recharger} />
+            {reglages.filter((r) => r.groupe === g).map((r) => (
+              <LigneReglage key={`${r.nom}:${r.updatedAt ?? ''}`} r={r} apres={lecture.recharger} />
             ))}
           </ul>
         </section>

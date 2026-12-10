@@ -70,7 +70,8 @@ settings.get('/providers', async (c) => {
     (results as any[]).map((r) => [String(r.key), { value: String(r.value ?? ''), updatedAt: r.updated_at as number }])
   );
 
-  const providers = CONNUS.map((id) => {
+  // Le bac à sable de Qonto ne sert qu'hors production : la production ne le montre pas.
+  const providers = CONNUS.filter((id) => !(id === 'qonto_staging' && nomEnvironnement(c.env) === 'production')).map((id) => {
     const enBase = stored.get(settingKeyFor(id));
     const cleEnBase = enBase?.value.trim();
     const clef = cleEnBase;
@@ -336,7 +337,7 @@ settings.get('/reglages', async (c) => {
       const b = enBase.get(cleDeReglage(r.nom));
       const valeur = (b?.value ?? '').trim() || null;
       return {
-        nom: r.nom, groupe: r.groupe, libelle: r.libelle, aide: r.aide, forme: r.forme,
+        nom: r.nom, groupe: r.groupe, libelle: r.libelle, aide: r.aide, forme: r.forme, connexion: r.connexion ?? null,
         // À saisir : vide, sans valeur par défaut, et utile dans cet environnement.
         requis: !r.facultatif && !(r.horsProduction && nomEnvironnement(c.env) === 'production'),
         valeur, updatedAt: valeur ? b!.updated_at : null,

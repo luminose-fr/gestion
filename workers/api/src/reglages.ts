@@ -33,6 +33,12 @@ export type ReglageTexte = {
   facultatif?: boolean;
   /** Ne sert qu'hors production : en production, l'écran ne le demande pas. */
   horsProduction?: boolean;
+  /**
+   * Le service dont il complète l'accès : l'écran le range dans Connexions, à
+   * côté de la clé (Florent, 10/12/2026 — le compte Cloudflare à côté de son
+   * jeton), et non dans Site et adresses.
+   */
+  connexion?: 'qonto' | 'github' | 'google_ads' | 'cloudflare';
 };
 
 /** Les réglages de Réglages › Site et adresses, dans l'ordre de l'écran. */
@@ -47,17 +53,17 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
     aide: 'Où l’on avance son rendez-vous sur un créneau qui s’est libéré.' },
   { nom: 'PAGE_ORACLE', groupe: 'Pages du site', forme: 'url', libelle: 'Page de commande de l’Oracle',
     aide: 'Où Stancer ramène l’acheteur. Vide, le site ne peut rien encaisser.' },
-  { nom: 'SITE_BRANCHE', groupe: 'Stages sur le site', forme: 'texte', libelle: 'Branche du site',
+  { nom: 'SITE_BRANCHE', connexion: 'github', groupe: 'Stages sur le site', forme: 'texte', libelle: 'Branche du site',
     aide: 'La branche du dépôt du site où s’écrivent les stages. Vide, rien n’est écrit.' },
-  { nom: 'SITE_DEPOT', facultatif: true, groupe: 'Stages sur le site', forme: 'texte', libelle: 'Dépôt du site',
+  { nom: 'SITE_DEPOT', connexion: 'github', facultatif: true, groupe: 'Stages sur le site', forme: 'texte', libelle: 'Dépôt du site',
     aide: 'propriétaire/nom. Vide : luminose-fr/luminose-fr.github.io.' },
-  { nom: 'QONTO_IBAN', facultatif: true, groupe: 'Factures', forme: 'texte', libelle: 'IBAN des factures',
+  { nom: 'QONTO_IBAN', connexion: 'qonto', facultatif: true, groupe: 'Factures', forme: 'texte', libelle: 'IBAN des factures',
     aide: 'Le compte que portent les factures. Vide : le compte principal de Qonto.' },
-  { nom: 'GOOGLE_ADS_CUSTOMER_ID', groupe: 'Google Ads', forme: 'texte', libelle: 'Compte Google Ads',
+  { nom: 'GOOGLE_ADS_CUSTOMER_ID', connexion: 'google_ads', groupe: 'Google Ads', forme: 'texte', libelle: 'Compte Google Ads',
     aide: 'Le numéro du compte qui reçoit les conversions (123-456-7890).' },
-  { nom: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID', facultatif: true, groupe: 'Google Ads', forme: 'texte', libelle: 'Compte gestionnaire',
+  { nom: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID', connexion: 'google_ads', facultatif: true, groupe: 'Google Ads', forme: 'texte', libelle: 'Compte gestionnaire',
     aide: 'Seulement si l’accès passe par un compte administrateur. Sinon, vide.' },
-  { nom: 'GOOGLE_ADS_CONVERSION_ACTION', groupe: 'Google Ads', forme: 'texte', libelle: 'Action de conversion',
+  { nom: 'GOOGLE_ADS_CONVERSION_ACTION', connexion: 'google_ads', groupe: 'Google Ads', forme: 'texte', libelle: 'Action de conversion',
     aide: 'Le numéro de l’action « premier rendez-vous ».' },
   { nom: 'DETOURNEMENT_EMAIL', horsProduction: true, groupe: 'Recette', forme: 'email', libelle: 'E-mails détournés vers',
     aide: 'Hors production, tout e-mail part à cette adresse. Vide, aucun ne part.' },
@@ -69,8 +75,8 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
     aide: 'Au-delà, le serveur MCP refuse. Vide : 5.' },
   { nom: 'MCP_IA_TAILLE_MAX', facultatif: true, groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Taille d’une demande (caractères)',
     aide: 'Pièces et consigne comprises. Vide : 200 000.' },
-  { nom: 'CLOUDFLARE_ACCOUNT_ID', groupe: 'Quotas', forme: 'texte', libelle: 'Compte Cloudflare',
-    aide: 'L’identifiant du compte dont Réglages › Quotas lit la consommation.' },
+  { nom: 'CLOUDFLARE_ACCOUNT_ID', connexion: 'cloudflare', groupe: 'Quotas', forme: 'texte', libelle: 'Compte Cloudflare',
+    aide: 'L’identifiant du compte (32 caractères, dans l’adresse du tableau de bord Cloudflare) dont Réglages › Quotas lit la consommation.' },
 ];
 
 /** Les clés de Réglages › Connexions qui se posent par-dessus une variable du Worker. */

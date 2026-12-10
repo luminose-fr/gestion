@@ -43,7 +43,7 @@ const exigerJeton = (env: Env): string => {
   if (!env.GITHUB_TOKEN) {
     throw new Refus(
       'Aucun jeton GitHub configuré. Le corpus reste lisible ; pour le modifier depuis ici, ' +
-      'posez GITHUB_TOKEN en secret Cloudflare (wrangler secret put GITHUB_TOKEN).',
+      'renseignez le jeton dans Réglages › Connexions, GitHub.',
       409,
     );
   }

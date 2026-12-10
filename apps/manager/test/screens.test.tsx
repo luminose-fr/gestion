@@ -34,6 +34,7 @@ import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
 import { BaseClients } from '../components/Settings/BaseClients';
 import { AlertesReglages } from '../components/Settings/AlertesReglages';
+import { ConnexionsReglages } from '../components/Settings/ConnexionsReglages';
 import { AdressesReglages } from '../components/Settings/AdressesReglages';
 import { OracleView } from '../components/Oracle/OracleView';
 import type { Capacites } from '../lib/notificationsWeb';
@@ -265,20 +266,20 @@ describe('espace Réglages', () => {
   });
 
   /**
-   * Un jeton absent est un refus, pas une panne : l'écran doit afficher la
-   * commande à taper, pas « Erreur interne ». C'est le défaut qui avait rendu
+   * Un jeton absent est un refus, pas une panne : l'écran doit dire où le
+   * saisir, pas « Erreur interne ». C'est le défaut qui avait rendu
    * invisible le conseil le plus utile de l'application (§ refus.ts).
    */
-  it('affiche la commande à taper quand le jeton manque', async () => {
+  it('dit où saisir le jeton quand il manque', async () => {
     vi.stubGlobal('fetch', async (url: string) => String(url).includes('/quotas/openrouter')
       ? new Response(JSON.stringify(SOLDE), { status: 200 })
       : new Response(
-        JSON.stringify({ error: 'Aucun jeton d’analytics Cloudflare. Posez-le en secret : npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN (portée « Account Analytics: Read »).' }),
+        JSON.stringify({ error: 'Aucun jeton Cloudflare. Renseignez-le dans Réglages › Connexions, Cloudflare (portée « Account Analytics: Read »).' }),
         { status: 409 },
       ));
 
     const { findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
-    expect(await findByText(/CLOUDFLARE_ANALYTICS_TOKEN/)).toBeTruthy();
+    expect(await findByText(/Réglages › Connexions, Cloudflare/)).toBeTruthy();
     // Le crédit OpenRouter se lit quand même : l'échec de Cloudflare ne l'emporte pas.
     expect(await findByText('12,35 $')).toBeTruthy();
   });
@@ -602,28 +603,6 @@ describe('espace Réglages', () => {
     fireEvent.click(getByText('Vérifier maintenant'));
     await waitFor(() => expect(changer).toHaveBeenCalledWith(VEILLE));
     expect(lancer).toHaveBeenCalledTimes(1);
-  });
-
-  it('n’affiche jamais autre chose que l’empreinte d’une clé', () => {
-    const { container } = render(<SettingsSpace {...(props as any)} section="providers" />);
-    expect(container.textContent).toContain('…f4d9');
-    expect(container.textContent).toContain('Aucune clé');
-  });
-
-  it('une ligne par fournisseur ; une clé posée ne montre son champ qu’après « Modifier la clé »', () => {
-    const { container, getAllByText, getByLabelText, queryByLabelText, getByText } = render(<SettingsSpace {...(props as any)} section="providers" />);
-    const lignes = container.querySelectorAll('ul > li');
-    // Plus une : le client OAuth de Google, dans la même liste (Connexions, 30/11/2026).
-    expect(lignes.length).toBe((props as any).providers.length + 1);
-    expect(container.textContent).toContain('Google Agenda');
-    const posee = (props as any).providers.find((p: any) => p.configured);
-    const libre = (props as any).providers.find((p: any) => !p.configured);
-    expect(queryByLabelText(`Clé de ${posee.label}`)).toBeNull();
-    expect(getByLabelText(`Clé de ${libre.label}`)).toBeTruthy();
-    fireEvent.click(getAllByText('Modifier la clé')[0]);
-    expect(container.querySelectorAll('input[type="password"]').length).toBeGreaterThan(1);
-    fireEvent.click(getByText('Annuler'));
-    expect(getAllByText('Modifier la clé').length).toBeGreaterThan(0);
   });
 
   /**
@@ -1220,6 +1199,54 @@ describe('Réglages › Site et adresses', () => {
  * états lus de l'appareil. Chacun est monté ici, comme l'exige la règle née
  * de la page blanche.
  */
+/*
+ * Réglages › Connexions, refait le 10/12/2026 : une fiche par service, ses
+ * clés et ses réglages ensemble. Un retour anticipé (la lecture) : les deux états.
+ */
+describe('Réglages › Connexions', () => {
+  const CLES = [
+    { id: 'stancer', label: 'Stancer', configured: true, hint: '…f4d9', source: 'base', updatedAt: 1, service: true },
+    { id: 'qonto', label: 'Qonto', configured: false, hint: null, source: null, updatedAt: null, service: true },
+    { id: 'cloudflare', label: 'Cloudflare', configured: false, hint: null, source: null, updatedAt: null, service: true },
+    { id: 'onemin', label: '1min.ai', configured: false, hint: null, source: null, updatedAt: null },
+    { id: 'nouveau', label: 'Un service nouveau', configured: false, hint: null, source: null, updatedAt: null, service: true },
+  ];
+  const REGLAGES = [
+    { nom: 'CLOUDFLARE_ACCOUNT_ID', groupe: 'Quotas', libelle: 'Compte Cloudflare', aide: 'a', forme: 'texte', connexion: 'cloudflare', valeur: null, requis: true, updatedAt: null },
+    { nom: 'PAGE_ORACLE', groupe: 'Pages du site', libelle: 'Page de commande de l’Oracle', aide: 'b', forme: 'url', connexion: null, valeur: null, requis: true, updatedAt: null },
+  ];
+  const servir = () => vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(
+    String(url).includes('/settings/providers') ? { providers: CLES }
+      : String(url).includes('/settings/reglages') ? { reglages: REGLAGES } : {}), { status: 200 }));
+
+  it('la lecture en cours : le retour anticipé, sans hook après lui', async () => {
+    // Une réponse qui finit par venir : un filet d'activité resté ouvert gênerait les témoins d'attente.
+    servir();
+    const vue = render(<ConnexionsReglages />);
+    expect(vue.container.textContent).toContain('Lecture des connexions');
+    await vue.findByText('Jeton Cloudflare');
+  });
+
+  it('lue : chaque clé dans la fiche de son service, le compte Cloudflare à côté de son jeton', async () => {
+    servir();
+    const vue = render(<ConnexionsReglages />);
+    await vue.findByText('Jeton Cloudflare');
+    const fiche = (titre: string) => vue.getByText(titre).closest('section')!;
+    expect(fiche('Cloudflare').textContent).toContain('Compte Cloudflare');
+    expect(fiche('Paiements et factures').textContent).toContain('Stancer');
+    // Seule l'empreinte d'une clé posée ; « Modifier » ouvre son champ.
+    expect(vue.container.textContent).toContain('…f4d9');
+    expect(vue.queryByLabelText('Clé : Stancer')).toBeNull();
+    fireEvent.click(vue.getByText('Modifier'));
+    expect(vue.getByLabelText('Clé : Stancer')).toBeTruthy();
+    // Ce qui manque, en tête ; un modèle d'IA n'est pas exigé ; l'inconnu tombe dans « Autres ».
+    expect(vue.container.textContent).toContain('À saisir : Qonto, Jeton Cloudflare, Compte Cloudflare.');
+    expect(fiche('Autres').textContent).toContain('Un service nouveau');
+    // La page de l'Oracle reste dans Site et adresses.
+    expect(vue.container.textContent).not.toContain('Page de commande de l’Oracle');
+  });
+});
+
 describe('Réglages › Alertes, dans chaque état de l’appareil', () => {
   const CLE = 'B'.repeat(87);
   const PRET: Capacites = { serviceWorker: true, pushManager: true, notification: true, permission: 'default', ios: false, installee: false };
