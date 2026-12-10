@@ -4362,8 +4362,9 @@ sans clé. La règle des 160 caractères et des accents reste celle de la consol
   « Ne plus recevoir sur cet appareil » le retire. Sur iPhone, cela ne marche que depuis la
   console ouverte depuis l'écran d'accueil : l'écran le dit quand il le détecte. Le Worker signe
   (VAPID, ES256) et chiffre (`aes128gcm`, RFC 8291) l'envoi lui-même avec WebCrypto, sans service
-  tiers ; ses clés sont des secrets du Worker (`VAPID_CLE_PUBLIQUE`, `VAPID_CLE_PRIVEE`,
-  `VAPID_SUJET`), produites par `workers/api/scripts/cles-vapid.mjs`. Un abonnement que le
+  tiers ; un seul secret, `VAPID_CLE_PRIVEE`, produit par `workers/api/scripts/cles-vapid.mjs` —
+  la clé publique s'en déduit (d·G sur P-256), le sujet est `https://gestion.luminose.fr`
+  (10/12/2026). Un abonnement que le
   service dit expiré (404, 410) est retiré. Cinq appareils au plus.
 - **Le texte** : l'objet et la phrase de l'alerte — l'évènement, le prénom et le nom. Jamais une
   réponse d'un questionnaire, jamais un motif de consultation.
@@ -4486,11 +4487,11 @@ envoyés ».
 | :--- | :--- | :--- |
 | `DETOURNEMENT_EMAIL`, `DETOURNEMENT_SMS` | variable, recette seulement | le détournement |
 | clé `brevo` (Réglages → Connexions) ou `BREVO_CLE` | clé | SMS, lettre d'information |
-| `VAPID_CLE_PUBLIQUE`, `VAPID_CLE_PRIVEE`, `VAPID_SUJET` | secrets | notifications web |
+| `VAPID_CLE_PRIVEE` | secret | notifications web (la clé publique s'en déduit) |
 | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REFRESH_TOKEN`, `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_CUSTOMER_ID`, `GOOGLE_ADS_LOGIN_CUSTOMER_ID` | secrets, production seulement | conversions |
 | `GOOGLE_ADS_CONVERSION_ACTION` | variable, production | conversions |
 | `GITHUB_TOKEN` (étendu au dépôt du site), `SITE_BRANCHE`, `SITE_DEPOT` | secret, variables, production | stages du site |
-| `PAGE_ORACLE` | variable | le retour de Stancer après une commande de l'Oracle |
+| `PAGE_ORACLE` | variable du `wrangler.toml` (écrite, comme les autres `PAGE_*`) | le retour de Stancer après une commande de l'Oracle |
 
 ### 14.7 Le temps
 

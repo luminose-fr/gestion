@@ -151,12 +151,12 @@ export const brancherBrevo = (env: any, base: { query: (sql: string, ...p: unkno
 const b64u = (o: Uint8Array) => Buffer.from(o).toString('base64url');
 const deB64u = (t: string) => new Uint8Array(Buffer.from(t, 'base64url'));
 
-/** Une paire VAPID pour l'environnement de test. */
+/** Une paire VAPID pour l'environnement de test. `VAPID_CLE_PUBLIQUE` : l'attendu, que gestion doit retrouver seule. */
 export const clesVapidDeTest = async () => {
   const paire = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
   const publique = new Uint8Array(await crypto.subtle.exportKey('raw', paire.publicKey) as ArrayBuffer);
   const { d } = await crypto.subtle.exportKey('jwk', paire.privateKey) as JsonWebKey;
-  return { VAPID_CLE_PUBLIQUE: b64u(publique), VAPID_CLE_PRIVEE: d!, VAPID_SUJET: 'mailto:alertes@example.org', cle: paire.publicKey };
+  return { VAPID_CLE_PUBLIQUE: b64u(publique), VAPID_CLE_PRIVEE: d!, cle: paire.publicKey };
 };
 
 /**

@@ -76,7 +76,7 @@ export const OracleView: React.FC = () => {
           {lecture.donnees.page === 'sans_page' && (
             <Carte className="px-4 py-3">
               <p className="font-semibold">La commande sur le site est en attente.</p>
-              <Secondaire>Il manque l’adresse de la page de commande (variable PAGE_ORACLE du Worker) : le site ne peut rien encaisser pour l’instant.</Secondaire>
+              <Secondaire>Il manque l’adresse de la page de commande (PAGE_ORACLE, dans le wrangler.toml du Worker) : le site ne peut rien encaisser pour l’instant.</Secondaire>
             </Carte>
           )}
           <p className="flex flex-wrap items-baseline gap-x-3">

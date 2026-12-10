@@ -204,16 +204,14 @@ export type Env = {
    */
   BREVO_CLE?: string;
   /**
-   * Les clés VAPID des notifications web (SPEC §14.6.9) : la publique (point non
-   * compressé, base64url — l'écran la donne au navigateur), la privée (`d`,
-   * base64url, SECRET), et le sujet (`mailto:` ou `https:`, facultatif).
-   * `node workers/api/scripts/cles-vapid.mjs` en tire une paire. FACULTATIVES :
-   * sans elles, les alertes ne partent que par e-mail, et Réglages › Alertes le dit.
-   * Changer de paire désabonne tous les appareils.
+   * La clé privée VAPID des notifications web (SPEC §14.6.9) : le scalaire `d`,
+   * base64url, SECRET. La publique s'en déduit, le sujet est l'adresse de la
+   * console (retours du 10/12/2026 : un seul secret, rien dans wrangler.toml).
+   * `node workers/api/scripts/cles-vapid.mjs` la tire. FACULTATIVE : sans elle,
+   * les alertes ne partent que par e-mail, et Réglages › Alertes le dit.
+   * En changer désabonne tous les appareils.
    */
-  VAPID_CLE_PUBLIQUE?: string;
   VAPID_CLE_PRIVEE?: string;
-  VAPID_SUJET?: string;
 
   /**
    * La page de paiement d'une séance (SPEC §14.6.6) : celle du lien

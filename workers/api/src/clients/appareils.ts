@@ -70,19 +70,67 @@ const hmac = async (cle: Uint8Array, donnees: Uint8Array): Promise<Uint8Array> =
 
 export type ClesVapid = { publique: string; privee: string; sujet: string };
 
+// La courbe P-256 (SEC 2) : de quoi tirer la clé publique de la privée.
+const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+const A = P - 3n;
+const G: [bigint, bigint] = [
+  0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n,
+  0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n,
+];
+const mod = (x: bigint) => ((x % P) + P) % P;
+const inverse = (x: bigint) => {
+  // Fermat : x^(p-2) mod p.
+  let r = 1n, b = mod(x), e = P - 2n;
+  while (e > 0n) { if (e & 1n) r = (r * b) % P; b = (b * b) % P; e >>= 1n; }
+  return r;
+};
+type Point = [bigint, bigint] | null;
+const ajouter = (u: Point, v: Point): Point => {
+  if (!u) return v;
+  if (!v) return u;
+  if (u[0] === v[0] && mod(u[1] + v[1]) === 0n) return null;
+  const l = u[0] === v[0] && u[1] === v[1]
+    ? mod((3n * u[0] * u[0] + A) * inverse(2n * u[1]))
+    : mod((v[1] - u[1]) * inverse(v[0] - u[0]));
+  const x = mod(l * l - u[0] - v[0]);
+  return [x, mod(l * (u[0] - x) - u[1])];
+};
+const octets32 = (n: bigint) => Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * (31 - i))) & 0xffn));
+
+const publiques = new Map<string, string>();
+/**
+ * La clé publique VAPID, tirée de la privée (le point d·G, non compressé) :
+ * Florent ne pose qu'un secret (retours du 10/12/2026). Calculée une fois par
+ * clé et par instance.
+ */
+export const publiqueVapid = (privee: string): string => {
+  const connue = publiques.get(privee);
+  if (connue) return connue;
+  let d = 0n;
+  for (const o of depuisBase64Url(privee)) d = (d << 8n) | BigInt(o);
+  let r: Point = null, q: Point = G;
+  while (d > 0n) { if (d & 1n) r = ajouter(r, q); q = ajouter(q, q); d >>= 1n; }
+  if (!r) throw new Error('incident: vapid_invalide');
+  const pub = new Uint8Array(65);
+  pub[0] = 4; pub.set(octets32(r[0]), 1); pub.set(octets32(r[1]), 33);
+  const t = versBase64Url(pub);
+  publiques.set(privee, t);
+  return t;
+};
+
+/** Le sujet du jeton VAPID : l'adresse de la console, que Apple et Google acceptent. */
+export const SUJET_VAPID = 'https://gestion.luminose.fr';
+
 /**
  * Les clés VAPID du Worker, ou `null` : sans elles, aucune notification ne
- * part — c'est un état « en attente », pas une panne. La publique est le point
- * non compressé (65 octets), la privée le scalaire `d` (32 octets), en base64url
- * — ce que rend `scripts/cles-vapid.mjs`. Le sujet : `mailto:` ou `https:`.
+ * part — c'est un état « en attente », pas une panne. Un seul secret, la
+ * privée (le scalaire `d`, 32 octets en base64url, ce que rend
+ * `scripts/cles-vapid.mjs`) ; la publique s'en déduit.
  */
 export const clesVapid = (env: Env): ClesVapid | null => {
-  const publique = env.VAPID_CLE_PUBLIQUE?.trim();
   const privee = env.VAPID_CLE_PRIVEE?.trim();
-  const sujet = env.VAPID_SUJET?.trim() || 'https://gestion.luminose.fr';
-  if (!publique || !privee) return null;
-  if (depuisBase64Url(publique).length !== 65 || depuisBase64Url(privee).length !== 32) return null;
-  return { publique, privee, sujet };
+  if (!privee || depuisBase64Url(privee).length !== 32) return null;
+  return { publique: publiqueVapid(privee), privee, sujet: SUJET_VAPID };
 };
 
 /** La clé privée en JWK : WebCrypto veut aussi x et y, lus dans la publique. */

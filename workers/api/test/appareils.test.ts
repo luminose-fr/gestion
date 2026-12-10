@@ -8,7 +8,7 @@ import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { makeEnv } from './helpers/d1';
 import { simulerServices, clesVapidDeTest, appareilDeTest } from './helpers/services';
-import { empreinteAdresse, APPAREILS_MAX } from '../src/clients/appareils';
+import { empreinteAdresse, APPAREILS_MAX, publiqueVapid } from '../src/clients/appareils';
 
 let env: any;
 let services: ReturnType<typeof simulerServices>;
@@ -36,9 +36,18 @@ const sAbonner = async (n = 1, nom = 'iPhone') => {
   return { a, r, corps: await r.json() as any };
 };
 
+describe('la clé publique VAPID, déduite de la privée', () => {
+  it('le même point que WebCrypto, pour dix paires tirées au hasard', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const { VAPID_CLE_PUBLIQUE, VAPID_CLE_PRIVEE } = await clesVapidDeTest();
+      expect(publiqueVapid(VAPID_CLE_PRIVEE)).toBe(VAPID_CLE_PUBLIQUE);
+    }
+  });
+});
+
 describe('les appareils des alertes', () => {
   it('sans clés VAPID : la clé publique est nulle, et s’abonner est refusé en le disant', async () => {
-    env.VAPID_CLE_PUBLIQUE = undefined;
+    env.VAPID_CLE_PRIVEE = undefined;
     expect(await (await appeler('GET', '/')).json()).toEqual({ clePublique: null, appareils: [] });
     const { r, corps } = await sAbonner();
     expect(r.status).toBe(409);

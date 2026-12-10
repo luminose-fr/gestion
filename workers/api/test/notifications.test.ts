@@ -92,7 +92,7 @@ describe('une réservation du site prévient Florent', () => {
     const [, jeton, cle] = /^vapid t=([^,]+), k=(.+)$/.exec(h.Authorization)!;
     expect(cle).toBe(env.VAPID_CLE_PUBLIQUE);
     const [tete, charge, signature] = jeton.split('.');
-    expect(JSON.parse(Buffer.from(charge, 'base64url').toString())).toMatchObject({ aud: 'https://web.push.apple.com', sub: 'mailto:alertes@example.org' });
+    expect(JSON.parse(Buffer.from(charge, 'base64url').toString())).toMatchObject({ aud: 'https://web.push.apple.com', sub: 'https://gestion.luminose.fr' });
     const publique = await crypto.subtle.importKey('raw', Buffer.from(cle, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
     expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publique, Buffer.from(signature, 'base64url'), new TextEncoder().encode(`${tete}.${charge}`))).toBe(true);
     // Le service transporte sans lire : rien du message en clair dans le corps.
@@ -111,7 +111,7 @@ describe('une réservation du site prévient Florent', () => {
   });
 
   it('ni Google, ni clés VAPID : l’ordre est inscrit, rien n’est appelé, la réservation passe', async () => {
-    Object.assign(env, { DB: undefined, VAPID_CLE_PUBLIQUE: undefined });
+    Object.assign(env, { DB: undefined, VAPID_CLE_PRIVEE: undefined });
     const { reponse, suite } = await reserver(env, reservation(), MAINTENANT);
     await suite();
     expect(reponse).toMatchObject({ ok: true });
