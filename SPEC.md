@@ -4462,6 +4462,14 @@ produit. Gestion est à déployer AVANT la porte, comme toujours : la porte de r
 liaison vers l'entrée retirée. Le libellé « E-mails confiés à Make » des quotas devient « E-mails
 envoyés ».
 
+*Code ou console (10/12/2026)* — la règle est au CLAUDE.md. Les clés GitHub, Google Ads (quatre),
+bac à sable Qonto et Cloudflare se posent dans Réglages › Connexions ; la clé VAPID, la console la
+crée elle-même au premier passage sur Réglages › Alertes (la publique s'en déduit, le sujet est
+l'adresse de la console). Les pages du site, l'origine des liens, la branche et le dépôt du site,
+l'IBAN, les numéros Google Ads, les détournements de recette, les plafonds du serveur MCP et le
+compte Cloudflare se règlent dans Réglages › Site et adresses. Le tableau ci-dessous dit l'ancien
+emplacement : il reste un repli jusqu'à ce que la console porte chaque valeur.
+
 *Retours de Florent (10/12/2026)*, migration `0025_achats.sql` :
 
 - **Chaque nouvelle personne rejoint la lettre**, comme avec les anciens scénarios de Calendly et

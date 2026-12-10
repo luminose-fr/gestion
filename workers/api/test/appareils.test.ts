@@ -46,12 +46,20 @@ describe('la clé publique VAPID, déduite de la privée', () => {
 });
 
 describe('les appareils des alertes', () => {
-  it('sans clés VAPID : la clé publique est nulle, et s’abonner est refusé en le disant', async () => {
+  it('sans clé VAPID : la console la crée elle-même, une fois, et elle ne ressort jamais', async () => {
     env.VAPID_CLE_PRIVEE = undefined;
-    expect(await (await appeler('GET', '/')).json()).toEqual({ clePublique: null, appareils: [] });
-    const { r, corps } = await sAbonner();
-    expect(r.status).toBe(409);
-    expect(corps.error).toContain('clés VAPID');
+    const premiere = (await (await appeler('GET', '/')).json() as any).clePublique;
+    expect(premiere).toMatch(/^[A-Za-z0-9_-]{87}$/);
+    const rangee = env.DB.query("SELECT value FROM app_settings WHERE key = 'provider_key:vapid'")[0].value;
+    expect(publiqueVapid(rangee)).toBe(premiere);
+    expect((await (await appeler('GET', '/')).json() as any).clePublique).toBe(premiere);
+    const { r } = await sAbonner();
+    expect(r.status).toBe(200);
+    // La liste des connexions ne la montre pas : c'est la console qui la tient.
+    const liste = await (await app.fetch(new Request('https://gestion-recette.luminose.fr/api/settings/providers', {
+      headers: { 'X-Session-Token': await createSessionToken(env, true) } }), env)).json() as any;
+    expect(liste.providers.map((p: any) => p.id)).not.toContain('vapid');
+    expect(JSON.stringify(liste)).not.toContain(rangee);
   });
 
   it('s’abonner : l’écran reçoit l’empreinte, jamais l’adresse', async () => {

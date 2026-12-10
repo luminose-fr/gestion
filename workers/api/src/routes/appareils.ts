@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import { baseClients } from '../clients/base';
 import {
-  abonner, adresseDeNotificationConnue, clesVapid, desabonner, listerAppareils, notifierLesAppareils,
+  abonner, adresseDeNotificationConnue, assurerClesVapid, desabonner, listerAppareils, notifierLesAppareils,
 } from '../clients/appareils';
 import { lieuDesAlertes } from '../clients/notifications';
 import { Refus } from '../refus';
@@ -18,7 +18,8 @@ export const appareils = famille();
 
 /** La clé publique (`null` : les notifications sont en attente) et les appareils abonnés. Une requête. */
 appareils.get('/', async (c) => c.json({
-  clePublique: clesVapid(c.env)?.publique ?? null,
+  // Sans clé encore : la console la crée (assurerClesVapid). Une écriture, une fois.
+  clePublique: (await assurerClesVapid(c.env)).publique,
   appareils: await listerAppareils(baseClients(c.env)),
 }));
 
@@ -32,7 +33,7 @@ const Abonnement = z.strictObject({
 
 /** S'abonner (ou renouveler ses clés). Un lot de deux instructions. */
 appareils.post('/', async (c) => {
-  if (!clesVapid(c.env)) throw new Refus('Les notifications ne sont pas encore prêtes : il manque les clés VAPID du Worker.', 409);
+  await assurerClesVapid(c.env);
   const a = await corps(c, Abonnement);
   return c.json({ id: await abonner(baseClients(c.env), a, Date.now()) });
 });
@@ -50,8 +51,7 @@ appareils.delete('/:id', async (c) => {
  */
 appareils.post('/:id/essai', async (c) => {
   const { id } = valider(z.strictObject({ id: base64Url(22, 22) }), { id: c.req.param('id') });
-  const cles = clesVapid(c.env);
-  if (!cles) throw new Refus('Les notifications ne sont pas encore prêtes : il manque les clés VAPID du Worker.', 409);
+  const cles = await assurerClesVapid(c.env);
   const lieu = lieuDesAlertes(c.env);
   const r = await notifierLesAppareils(baseClients(c.env), cles, {
     titre: `${lieu.recette ? '[Recette] ' : ''}Essai des alertes`,

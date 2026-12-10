@@ -22,6 +22,7 @@ import { SecuriteReglages } from './SecuriteReglages';
 import { MessagesReglages } from './MessagesReglages';
 import { AgendaReglages } from './AgendaReglages';
 import { AlertesReglages } from './AlertesReglages';
+import { AdressesReglages } from './AdressesReglages';
 import { LigneClientGoogle } from './ClientGoogle';
 import * as Api from '../../services/apiService';
 import * as AiService from '../../services/aiService';
@@ -2166,6 +2167,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 {section === 'securite' && <SecuriteReglages />}
                 {section === 'agenda' && <AgendaReglages />}
                 {section === 'alertes' && <AlertesReglages />}
+
+                {section === 'adresses' && <AdressesReglages />}
 
                 {section === 'apparence' && <ChoixTheme />}
 

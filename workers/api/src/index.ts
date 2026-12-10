@@ -34,6 +34,7 @@ import { ai } from './routes/ai';
 import { iaMcp, executerDemande, purgerIa } from './routes/ia-mcp';
 import { exportRoute } from './routes/export';
 import { settings } from './routes/settings';
+import { avecReglages } from './reglages';
 import { catalogue } from './routes/catalogue';
 import { corpus } from './routes/corpus';
 import { inbox } from './routes/inbox';
@@ -371,13 +372,17 @@ const abonnement = async (requete: Request, env: Env): Promise<Response> => {
 };
 
 export default {
-  fetch: (requete: Request, env: Env, ctx?: ExecutionContext) =>
-    new URL(requete.url).pathname === CHEMIN_ABONNEMENT ? abonnement(requete, env) : app.fetch(requete, env, ctx),
-  scheduled: (evenement: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    // Le passage peut compléter une fiche, remettre un message : l'app relit la pratique, s'il a changé quelque chose.
-    if (evenement.cron === DECLENCHEURS.passage) ctx.waitUntil(passer(env, Date.now()).then((bilan) => { if (passageAChange(bilan)) signaler(env, ctx, FAMILLES_DU_SITE); }));
-    // Avec la veille, une fois par jour : le ménage des demandes du serveur MCP (§7.1), qui passe aussi à chaque demande.
-    else ctx.waitUntil(Promise.all([lancerVeille(env), purgerIa(env, Date.now()).catch(() => undefined)]).then(() => undefined));
+  // La console par-dessus l'environnement (reglages.ts) : à l'entrée de chaque invocation, une fois.
+  fetch: async (requete: Request, env: Env, ctx?: ExecutionContext) =>
+    new URL(requete.url).pathname === CHEMIN_ABONNEMENT ? abonnement(requete, env) : app.fetch(requete, await avecReglages(env), ctx),
+  scheduled: (evenement: ScheduledController, envBrut: Env, ctx: ExecutionContext) => {
+    // Tout sous `waitUntil`, la lecture des réglages comprise : le gestionnaire rend la main aussitôt.
+    ctx.waitUntil(avecReglages(envBrut).then((env) =>
+      // Le passage peut compléter une fiche, remettre un message : l'app relit la pratique, s'il a changé quelque chose.
+      evenement.cron === DECLENCHEURS.passage
+        ? passer(env, Date.now()).then((bilan) => { if (passageAChange(bilan)) signaler(env, ctx, FAMILLES_DU_SITE); })
+        // Avec la veille, une fois par jour : le ménage des demandes du serveur MCP (§7.1), qui passe aussi à chaque demande.
+        : Promise.all([lancerVeille(env), purgerIa(env, Date.now()).catch(() => undefined)]).then(() => undefined)));
   },
   /**
    * Les demandes du serveur MCP aux modèles (SPEC §7.1) : une par invocation
@@ -385,7 +390,8 @@ export default {
    * arrive ; le message s'acquitte donc toujours — une seconde livraison ne
    * rappellerait pas le fournisseur, mais elle coûterait une lecture de file.
    */
-  queue: async (lot: MessageBatch<{ numero: number }>, env: Env) => {
+  queue: async (lot: MessageBatch<{ numero: number }>, envBrut: Env) => {
+    const env = await avecReglages(envBrut);
     for (const message of lot.messages) {
       try {
         await executerDemande(env, Number(message.body?.numero));

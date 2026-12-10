@@ -34,6 +34,7 @@ import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
 import { BaseClients } from '../components/Settings/BaseClients';
 import { AlertesReglages } from '../components/Settings/AlertesReglages';
+import { AdressesReglages } from '../components/Settings/AdressesReglages';
 import { OracleView } from '../components/Oracle/OracleView';
 import type { Capacites } from '../lib/notificationsWeb';
 import { PortePublique } from '../components/Settings/PortePublique';
@@ -1184,6 +1185,34 @@ describe('écrans autonomes', () => {
   });
 });
 
+/* Réglages › Site et adresses (« code ou console », 10/12/2026) : la lecture, puis les réglages et leur source. */
+describe('Réglages › Site et adresses', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('la lecture en cours : le retour anticipé, sans hook après lui', async () => {
+    // Une réponse qui finit par venir : l'activité suivie par apiService doit se refermer
+    // (un filet resté ouvert ferait échouer les témoins d'attente plus bas).
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ reglages: [] }), { status: 200 }));
+    const vue = render(<AdressesReglages />);
+    expect(vue.container.textContent).toContain('Lecture des réglages');
+    await waitFor(() => expect(vue.container.textContent).not.toContain('Lecture des réglages'));
+  });
+
+  it('lue : par groupe, la valeur de la console, et le repli de l’ancien emplacement dit', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ reglages: [
+      { nom: 'PAGE_ORACLE', groupe: 'Pages du site', libelle: 'Page de commande de l’Oracle', aide: 'a', forme: 'url',
+        valeur: 'https://exemple.org/oracle', source: 'console', updatedAt: 1 },
+      { nom: 'SITE_BRANCHE', groupe: 'Stages sur le site', libelle: 'Branche du site', aide: 'b', forme: 'texte',
+        valeur: 'essai', source: 'environnement', updatedAt: null },
+    ] }), { status: 200 }));
+    const vue = render(<AdressesReglages />);
+    await vue.findByText('Page de commande de l’Oracle');
+    expect((vue.getByLabelText('Page de commande de l’Oracle') as HTMLInputElement).value).toBe('https://exemple.org/oracle');
+    expect(vue.container.textContent).toContain('Stages sur le site');
+    expect(vue.container.textContent).toContain('Repris pour l’instant de l’ancien emplacement');
+  });
+});
+
 /*
  * Réglages › Alertes (§14.6.9) : un retour anticipé (la lecture), puis cinq
  * états lus de l'appareil. Chacun est monté ici, comme l'exige la règle née
@@ -1211,7 +1240,7 @@ describe('Réglages › Alertes, dans chaque état de l’appareil', () => {
 
   it('les clés VAPID absentes : en attente, dit sans erreur', async () => {
     const vue = await monter(PRET, { clePublique: null, appareils: [] });
-    expect(vue.container.textContent).toContain('il manque les clés VAPID');
+    expect(vue.container.textContent).toContain('la console n’a pas pu créer sa clé');
   });
 
   it('non pris en charge', async () => {

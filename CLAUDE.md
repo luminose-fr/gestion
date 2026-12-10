@@ -80,6 +80,23 @@ interdits à toute session :
 3. **Lancer le jeu d'essai ou un import ailleurs qu'en local ou en recette.** La commande
    vérifie sa cible ; ne pas la contourner, et ne jamais poser de données réelles en recette.
 
+## Code ou console (Florent, 10/12/2026)
+
+Un paramétrage vit à **un seul** endroit, et la règle dit lequel :
+
+1. **Dans le code** (`wrangler.toml`) : seulement ce qui décrit l'installation — l'environnement,
+   les liaisons (bases, R2, files, Workers AI, Durable Objects), les routes, le déclencheur planifié.
+2. **En secret du Worker** (`wrangler secret put`) : seulement ce dont la console dépend pour
+   s'ouvrir — identifiant et mot de passe, secret des sessions, `PORTES_SECRET`, jeton du serveur MCP.
+3. **Tout le reste se règle dans la console** : les clés des services dans Réglages › Connexions
+   (sens unique, `keys.ts`), les adresses, numéros, branches et plafonds dans Réglages › Site et
+   adresses (`workers/api/src/reglages.ts`). Le code lit toujours `env.X` : `avecReglages` pose la
+   console par-dessus, à l'entrée de chaque invocation.
+
+Un nouveau paramètre s'ajoute à `REGLAGES_TEXTE` ou à `CLES_DU_WORKER`, jamais au `wrangler.toml`.
+Les variables d'avant y restent un repli le temps de la transition, puis s'en vont.
+Le Worker `porte`, sans base ni console, garde sa configuration dans son propre fichier.
+
 ## Conventions de code
 
 - **Zod à la frontière.** Toute entrée d'API est validée avant d'atteindre la logique.

@@ -237,9 +237,11 @@ describe('NORMATIF — règle 2 : la liaison CLIENTS est facultative', () => {
       const res = await parSession(env, '/api/environnement');
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual(attendu);
-      // Seule reste la lecture de révocation de toute route protégée (§7).
-      expect(db).toHaveLength(1);
-      expect(db[0]).toMatch(/auth_revocations/);
+      // Seules restent la lecture des réglages de la console (reglages.ts, une par instance et
+      // par demi-minute) et celle de révocation de toute route protégée (§7).
+      expect(db).toHaveLength(2);
+      expect(db[0]).toMatch(/app_settings/);
+      expect(db[1]).toMatch(/auth_revocations/);
       expect(clients).toEqual([]);
     }
     for (const nom of ['recette', 'local'] as const) {

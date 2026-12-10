@@ -298,6 +298,21 @@ export const setProviderKey = (id: string, apiKey: string) =>
 export const deleteProviderKey = (id: string) =>
   api<ProviderKeyState>(`/settings/providers/${id}`, { method: 'DELETE' });
 
+/** Réglages › Site et adresses (« code ou console », 10/12/2026) : des valeurs lisibles, pas des clés. */
+export type ReglageTexte = {
+  nom: string; groupe: string; libelle: string; aide: string;
+  forme: 'url' | 'texte' | 'email' | 'telephone' | 'nombre';
+  valeur: string | null;
+  /** `environnement` : l'ancien emplacement (le wrangler.toml), en repli le temps de la transition. */
+  source: 'console' | 'environnement' | null;
+  updatedAt: number | null;
+};
+export const lireReglagesTexte = () => api<{ reglages: ReglageTexte[] }>('/settings/reglages');
+export const poserReglageTexte = (nom: string, valeur: string) =>
+  api<{ nom: string; valeur: string }>(`/settings/reglages/${encodeURIComponent(nom)}`, { method: 'PUT', ...body({ valeur }) });
+export const effacerReglageTexte = (nom: string) =>
+  api<{ nom: string }>(`/settings/reglages/${encodeURIComponent(nom)}`, { method: 'DELETE' });
+
 // ── Modèle par famille, et par action ────────────────────────────────────
 
 /**

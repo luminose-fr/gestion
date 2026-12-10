@@ -15,6 +15,7 @@ import { SetProviderKeySchema, SetActionModelSchema, EtatDeVueSchema, VUES, Pose
 import type { Env } from '../env';
 import { now } from '../db';
 import { connexionStancer } from '../stancer-api';
+import { REGLAGES_TEXTE, cleDeReglage, reglageConnu, valeurValide, oublierReglages, environnementDOrigine } from '../reglages';
 import { readEnvKey, settingKeyFor, settingKeyForAction, settingKeyForFamille, settingKeyForVue, vueFromSettingKey, VUE_PATTERN, settingKeyForPose, poseFromSettingKey, POSE_PATTERN, fingerprint } from '../keys';
 
 export const settings = new Hono<{ Bindings: Env }>();
@@ -29,6 +30,13 @@ const LABELS: Record<string, string> = {
   stancer: 'Stancer (paiements en ligne)',
   openrouter_gestion: 'OpenRouter (clé de gestion, pour le solde)',
   brevo: 'Brevo (SMS et lettre d’information)',
+  github: 'GitHub (stages sur le site, corpus)',
+  google_ads_client_id: 'Google Ads — identifiant client OAuth',
+  google_ads_client_secret: 'Google Ads — secret client OAuth',
+  google_ads_refresh_token: 'Google Ads — jeton de renouvellement',
+  google_ads_developer_token: 'Google Ads — jeton développeur',
+  qonto_staging: 'Qonto — jeton du bac à sable (recette)',
+  cloudflare: 'Cloudflare (lecture des quotas)',
 };
 
 /**
@@ -42,7 +50,10 @@ const LABELS: Record<string, string> = {
  * peut pas. Brevo, le 09/12/2026 (§14.6.9) : les SMS et la lettre d'information,
  * directement.
  */
-const SERVICES = ['qonto', 'stancer', 'openrouter_gestion', 'brevo'];
+const SERVICES = ['qonto', 'stancer', 'openrouter_gestion', 'brevo',
+  // Le 10/12/2026 (« code ou console », reglages.ts) : les accès qui vivaient en secrets du Worker.
+  'github', 'google_ads_client_id', 'google_ads_client_secret', 'google_ads_refresh_token', 'google_ads_developer_token',
+  'qonto_staging', 'cloudflare'];
 const CONNUS = [...PROVIDER_IDS, ...SERVICES];
 
 /**
@@ -61,7 +72,7 @@ settings.get('/providers', async (c) => {
   const providers = CONNUS.map((id) => {
     const enBase = stored.get(settingKeyFor(id));
     const cleEnBase = enBase?.value.trim();
-    const cleEnv = readEnvKey(c.env, id);
+    const cleEnv = readEnvKey(environnementDOrigine(c.env), id);
     const clef = cleEnBase || cleEnv;
 
     return {
@@ -96,6 +107,7 @@ settings.put('/providers/:id', async (c) => {
     `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
   ).bind(settingKeyFor(id), apiKey.trim(), ts).run();
+  oublierReglages(c.env);
 
   // La réponse dit ce qui a été posé, pas ce que ça vaut.
   return c.json({ id, configured: true, hint: fingerprint(apiKey.trim()), source: 'base', updatedAt: ts });
@@ -113,8 +125,9 @@ settings.delete('/providers/:id', async (c) => {
   }
 
   await c.env.DB.prepare('DELETE FROM app_settings WHERE key = ?').bind(settingKeyFor(id)).run();
+  oublierReglages(c.env);
 
-  const repli = readEnvKey(c.env, id);
+  const repli = readEnvKey(environnementDOrigine(c.env), id);
   return c.json({ id, configured: !!repli, source: repli ? 'environnement' : null });
 });
 
@@ -310,4 +323,56 @@ settings.put('/poses/:surface', async (c) => {
   ).bind(settingKeyForPose(surface), JSON.stringify(pose), ts).run();
 
   return c.json({ surface, pose: { ...pose, poseeLe: ts } });
+});
+
+// ── Site et adresses (« code ou console », 10/12/2026) ───────────────────
+
+/**
+ * Les réglages qui ne sont pas des clés : leurs valeurs se lisent, d'où elles
+ * viennent aussi (la console, ou l'ancien emplacement — une variable du Worker).
+ * 1 requête.
+ */
+settings.get('/reglages', async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT key, value, updated_at FROM app_settings WHERE key LIKE 'reglage:%'")
+    .all<{ key: string; value: string | null; updated_at: number }>();
+  const enBase = new Map(results.map((r) => [r.key, r]));
+  return c.json({
+    reglages: REGLAGES_TEXTE.map((r) => {
+      const b = enBase.get(cleDeReglage(r.nom));
+      const base = (b?.value ?? '').trim();
+      // `c.env` porte déjà la console par-dessus : l'environnement d'origine se lit sous elle.
+      const env = String((environnementDOrigine(c.env) as unknown as Record<string, unknown>)[r.nom] ?? '').trim();
+      return {
+        nom: r.nom, groupe: r.groupe, libelle: r.libelle, aide: r.aide, forme: r.forme,
+        valeur: base || env || null, source: base ? 'console' : env ? 'environnement' : null,
+        updatedAt: base ? b!.updated_at : null,
+      };
+    }),
+  });
+});
+
+/** 1 requête. Poser une valeur ; elle l'emporte aussitôt sur l'ancien emplacement. */
+settings.put('/reglages/:nom', async (c) => {
+  const r = reglageConnu(c.req.param('nom'));
+  if (!r) return c.json({ error: 'Réglage inconnu.' }, 404);
+  const corps = await c.req.json().catch(() => null) as { valeur?: unknown } | null;
+  const valeur = typeof corps?.valeur === 'string' ? valeurValide(r, corps.valeur) : null;
+  if (!valeur) {
+    const attendu = { url: 'une adresse en https://', email: 'une adresse e-mail', telephone: 'un numéro au format +33…', nombre: 'un nombre', texte: 'une ligne de texte' }[r.forme];
+    return c.json({ error: `« ${r.libelle} » attend ${attendu}.` }, 400);
+  }
+  const ts = now();
+  await c.env.DB.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(cleDeReglage(r.nom), valeur, ts).run();
+  oublierReglages(c.env);
+  return c.json({ nom: r.nom, valeur, source: 'console', updatedAt: ts });
+});
+
+/** 1 requête. Effacer : le réglage retombe sur l'ancien emplacement, s'il y en a un. */
+settings.delete('/reglages/:nom', async (c) => {
+  const r = reglageConnu(c.req.param('nom'));
+  if (!r) return c.json({ error: 'Réglage inconnu.' }, 404);
+  await c.env.DB.prepare('DELETE FROM app_settings WHERE key = ?').bind(cleDeReglage(r.nom)).run();
+  oublierReglages(c.env);
+  return c.json({ nom: r.nom });
 });

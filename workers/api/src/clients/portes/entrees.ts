@@ -13,6 +13,7 @@
  * porte sert un 5xx. Gestion journalise ce code, et rien d'autre (règle 7).
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { avecReglages } from '../../reglages';
 import type {
   PortePublique as ContratPublique, Reponse,
 } from '@luminose/contrat';
@@ -52,7 +53,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
    */
   async questionnaire(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await questionnaire(this.env, envoi, Date.now());
+      const { reponse, suite } = await questionnaire(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
@@ -62,7 +63,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
 
   async lienQuestionnaire(envoi: unknown): Promise<Reponse> {
     try {
-      return await verifierLienQuestionnaire(this.env, envoi, Date.now());
+      return await verifierLienQuestionnaire(await avecReglages(this.env), envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }
@@ -71,7 +72,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Une lecture : rien n'est écrit (contrat §3.1). */
   async creneaux(lecture: unknown): Promise<Reponse> {
     try {
-      return await creneaux(this.env, lecture, Date.now());
+      return await creneaux(await avecReglages(this.env), lecture, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }
@@ -80,7 +81,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Ce qui dépend de qui est la personne — l'alerte d'une fiche ambiguë — se fait après la réponse. */
   async reserver(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await reserver(this.env, envoi, Date.now());
+      const { reponse, suite } = await reserver(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
@@ -91,7 +92,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** L'adresse part chez Brevo dans la réponse ; gestion n'en garde rien (newsletter.ts). */
   async newsletter(envoi: unknown): Promise<Reponse> {
     try {
-      return await inscrireNewsletter(this.env, envoi);
+      return await inscrireNewsletter(await avecReglages(this.env), envoi);
     } catch (erreur) {
       return panne(erreur);
     }
@@ -100,7 +101,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Une inscription à un stage (§14.6.6) : l'alerte d'une fiche ambiguë, ou l'annulation d'un paiement inutile, après la réponse. */
   async inscrire(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await inscrire(this.env, envoi, Date.now());
+      const { reponse, suite } = await inscrire(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
@@ -111,7 +112,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Ce que ferait un code promo : rien n'est écrit. */
   async codePromo(envoi: unknown): Promise<Reponse> {
     try {
-      return await verifierCodePromo(this.env, envoi, Date.now());
+      return await verifierCodePromo(await avecReglages(this.env), envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }
@@ -119,7 +120,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
 
   async etatInscription(envoi: unknown): Promise<Reponse> {
     try {
-      const reponse = await etatInscription(this.env, envoi, Date.now());
+      const reponse = await etatInscription(await avecReglages(this.env), envoi, Date.now());
       signaler(this.env, this.ctx, FAMILLES_DU_SITE);
       return reponse;
     } catch (erreur) {
@@ -130,7 +131,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Payer une inscription par le lien reçu (03/12/2026) : une place reprise se voit dans la console. */
   async paiementInscription(envoi: unknown): Promise<Reponse> {
     try {
-      const reponse = await payerInscription(this.env, envoi, Date.now());
+      const reponse = await payerInscription(await avecReglages(this.env), envoi, Date.now());
       signaler(this.env, this.ctx, FAMILLES_DU_SITE);
       return reponse;
     } catch (erreur) {
@@ -141,7 +142,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Le paiement d'une séance (§14.6.6) : le paiement se crée chez Stancer, par gestion. */
   async paiementSeance(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await ouvrirPaiementSeance(this.env, envoi, Date.now());
+      const { reponse, suite } = await ouvrirPaiementSeance(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
       return reponse;
     } catch (erreur) {
@@ -152,7 +153,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** L'adresse de facturation, puis le paiement se prépare : l'ordre de Stancer part après la réponse. */
   async adressePaiementSeance(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await adressePaiementSeance(this.env, envoi, Date.now());
+      const { reponse, suite } = await adressePaiementSeance(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {
@@ -162,7 +163,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
 
   async etatPaiementSeance(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await etatPaiementSeance(this.env, envoi, Date.now());
+      const { reponse, suite } = await etatPaiementSeance(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
       return reponse;
     } catch (erreur) {
@@ -173,7 +174,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Ce que propose le lien d'un créneau libéré (§14.6.8). Une lecture : rien n'est écrit. */
   async creneauLibere(envoi: unknown): Promise<Reponse> {
     try {
-      return await lireCreneauLibere(this.env, envoi, Date.now());
+      return await lireCreneauLibere(await avecReglages(this.env), envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }
@@ -182,7 +183,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Commander l'Oracle (lot 7) : la commande, son montant fixé par gestion, le paiement chez Stancer. */
   async commanderOracle(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await commanderOracle(this.env, envoi, Date.now());
+      const { reponse, suite } = await commanderOracle(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }));
       return reponse;
     } catch (erreur) {
@@ -193,7 +194,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Au retour de Stancer : gestion relit le paiement de la commande et décide. */
   async etatCommandeOracle(envoi: unknown): Promise<Reponse> {
     try {
-      return await etatCommandeOracle(this.env, envoi, Date.now());
+      return await etatCommandeOracle(await avecReglages(this.env), envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }
@@ -202,7 +203,7 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Avancer son rendez-vous : l'agenda, les messages, l'alerte et la cascade après la réponse. */
   async confirmerCreneauLibere(envoi: unknown): Promise<Reponse> {
     try {
-      const { reponse, suite } = await confirmerCreneauLibere(this.env, envoi, Date.now());
+      const { reponse, suite } = await confirmerCreneauLibere(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
     } catch (erreur) {

@@ -85,7 +85,7 @@ export const AlertesReglages: React.FC<{ capacites?: Capacites }> = ({ capacites
           sousTitre="Les alertes de la console — une réservation, un questionnaire reçu, un message qui n’a pas pu partir — en notification. Le nom de la personne et l’évènement, jamais de réponse de santé."
         />
         {!clePublique && (
-          <Avis ton="alerte">Les notifications ne sont pas encore prêtes : il manque les clés VAPID du Worker. Les alertes par e-mail, elles, partent.</Avis>
+          <Avis ton="alerte">Les notifications ne sont pas prêtes : la console n’a pas pu créer sa clé. Les alertes par e-mail, elles, partent.</Avis>
         )}
         {clePublique && etat === 'non_pris_en_charge' && (
           <Avis ton="neutre">Ce navigateur ne sait pas recevoir de notification web. Les alertes arrivent par e-mail.</Avis>

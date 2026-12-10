@@ -19,6 +19,9 @@
  */
 import type { Env } from '../env';
 import { appeler, type Issue } from './remise';
+import { settingKeyFor } from '../keys';
+import { oublierReglages } from '../reglages';
+
 
 /** Au-delà, le plus ancien abonnement s'efface : un appareil oublié ne doit pas garder les alertes. */
 export const APPAREILS_MAX = 5;
@@ -131,6 +134,26 @@ export const clesVapid = (env: Env): ClesVapid | null => {
   const privee = env.VAPID_CLE_PRIVEE?.trim();
   if (!privee || depuisBase64Url(privee).length !== 32) return null;
   return { publique: publiqueVapid(privee), privee, sujet: SUJET_VAPID };
+};
+
+/**
+ * Les clés VAPID, créées par la console si elle n'en a pas encore (10/12/2026) :
+ * Florent n'a rien à poser. La privée se range avec les autres clés
+ * (`provider_key:vapid`, le sens unique : elle ne ressort jamais) ; deux
+ * premiers appels simultanés gardent la même, celle écrite la première.
+ */
+export const assurerClesVapid = async (env: Env): Promise<ClesVapid> => {
+  const deja = clesVapid(env);
+  if (deja) return deja;
+  const paire = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+  const { d } = await crypto.subtle.exportKey('jwk', paire.privateKey) as JsonWebKey;
+  await env.DB.prepare('INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES (?1, ?2, ?3)')
+    .bind(settingKeyFor('vapid'), d!, Date.now()).run();
+  oublierReglages(env);
+  const posee = await env.DB.prepare('SELECT value FROM app_settings WHERE key = ?1').bind(settingKeyFor('vapid')).first<{ value: string }>();
+  const cles = clesVapid({ ...env, VAPID_CLE_PRIVEE: posee?.value ?? d! });
+  if (!cles) throw new Error('incident: vapid_invalide');
+  return cles;
 };
 
 /** La clé privée en JWK : WebCrypto veut aussi x et y, lus dans la publique. */
