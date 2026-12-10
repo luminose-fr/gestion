@@ -20,10 +20,9 @@ import { RoleIA } from './RoleIA';
 import { ReservationReglages } from './ReservationReglages';
 import { SecuriteReglages } from './SecuriteReglages';
 import { MessagesReglages } from './MessagesReglages';
-import { AgendaReglages } from './AgendaReglages';
 import { AlertesReglages } from './AlertesReglages';
-import { AdressesReglages } from './AdressesReglages';
-import { ConnexionsReglages } from './ConnexionsReglages';
+import { ServicesReglages, RecetteReglages } from './ServicesReglages';
+import type { Donnees as DonneesServices } from './services';
 import * as Api from '../../services/apiService';
 import * as AiService from '../../services/aiService';
 import { ConfirmModal } from '../CommonModals';
@@ -46,6 +45,11 @@ interface SettingsSpaceProps {
     section: SettingsSection;
     /** Le rôle ouvert sous Personas — il vient de la route, comme le bloc du Corpus. */
     persona: string | null;
+    /** La fiche ouverte sous Services (`#reglages/services/<id>`), et comment en changer. */
+    service?: string | null;
+    onOuvrirService?: (id: string | null) => void;
+    /** Ce que Services a lu : l'application en tire la pastille de la navigation. */
+    onDonneesServices?: (d: DonneesServices) => void;
     aiModels: AIModel[];
     onModelsChange: (models: AIModel[]) => void;
     /** Modèle IA actif global — un identifiant du catalogue, jamais un code d'API. */
@@ -220,7 +224,7 @@ const CreditOpenRouter: React.FC<{ solde: SoldeOpenRouter | null; erreur: string
                 {!solde.gestionPosee && (
                     <p className="mt-1 text-xs text-second">
                         OpenRouter ne donne le solde du compte qu'à une clé de gestion (« Management key », dans ses
-                        réglages). Posez-la dans Connexions, ligne « OpenRouter (clé de gestion, pour le solde) » :
+                        réglages). Posez-la dans Réglages › Services › OpenRouter, « Clé de lecture du solde » :
                         elle ne sert à rien d'autre, et ne ressort pas.
                     </p>
                 )}
@@ -270,7 +274,7 @@ const CreditOpenRouter: React.FC<{ solde: SoldeOpenRouter | null; erreur: string
                     </p>
                 )}
                 {!solde.clePosee && (
-                    <p className="text-xs text-second">Aucune clé OpenRouter dans Connexions : les modèles d'OpenRouter ne répondent pas.</p>
+                    <p className="text-xs text-second">Aucune clé dans Réglages › Services › OpenRouter : les modèles d'OpenRouter ne répondent pas.</p>
                 )}
             </div>
         </div>
@@ -419,7 +423,7 @@ const VeilleModeles: React.FC<{
 };
 
 export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
-    section, persona,
+    section, persona, service = null, onOuvrirService = () => {}, onDonneesServices,
     aiModels, onModelsChange, activeModelId, onActiveModelChange,
     actionModels, onActionModelsChange, familleModels, onFamilleModelsChange, providers, onProvidersChange,
     veille = null, onVeilleChange,
@@ -1590,7 +1594,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                                         )}
                                     </select>
                                     <p className="mt-1.5 text-micro text-second">
-                                        Par où passe l'appel. Sa clé se pose dans Console › Connexions.
+                                        Par où passe l'appel. Sa clé se pose dans Gestion › Services.
                                     </p>
                                 </div>
 
@@ -1789,8 +1793,10 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 })()}
 
                 {/* ─── CONNEXIONS : les clés des fournisseurs, et le client OAuth de Google ─── */}
-                {/* Une fiche par service, ses clés et ses réglages ensemble (10/12/2026). */}
-                {section === 'providers' && <ConnexionsReglages onProvidersChange={onProvidersChange} />}
+                {/* Une fiche par service, ses accès, son compte, ses réglages (passation 08, 10/12/2026). */}
+                {section === 'services' && <ServicesReglages service={service} onOuvrir={onOuvrirService}
+                    onDonnees={(d) => { onDonneesServices?.(d); onProvidersChange(d.cles); }} />}
+                {section === 'recette' && <RecetteReglages onDonnees={onDonneesServices} />}
 
                 {/*
                     ─── PERSONAS ───
@@ -2027,10 +2033,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 {/* Données et fonctionnement → État : la base des clients (SPEC §14.8). */}
                 {section === 'etat' && <BaseClients partie="etat" />}
                 {section === 'securite' && <SecuriteReglages />}
-                {section === 'agenda' && <AgendaReglages />}
                 {section === 'alertes' && <AlertesReglages />}
 
-                {section === 'adresses' && <AdressesReglages />}
 
                 {section === 'apparence' && <ChoixTheme />}
 

@@ -298,7 +298,7 @@ export const setProviderKey = (id: string, apiKey: string) =>
 export const deleteProviderKey = (id: string) =>
   api<ProviderKeyState>(`/settings/providers/${id}`, { method: 'DELETE' });
 
-/** Réglages › Site et adresses (« code ou console », 10/12/2026) : des valeurs lisibles, pas des clés. */
+/** Les réglages lisibles (« code ou console », 10/12/2026), rangés dans Réglages › Services : des valeurs lisibles, pas des clés. */
 export type ReglageTexte = {
   nom: string; groupe: string; libelle: string; aide: string;
   forme: 'url' | 'texte' | 'email' | 'telephone' | 'nombre';

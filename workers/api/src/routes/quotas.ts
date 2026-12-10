@@ -255,14 +255,14 @@ quotas.get('/', async (c) => {
   // chercher les deux.
   if (!jeton) {
     throw new Refus(
-      'Aucun jeton Cloudflare. Renseignez-le dans Réglages › Connexions, Cloudflare ' +
+      'Aucun jeton Cloudflare. Renseignez-le dans Réglages › Services › Cloudflare ' +
       '(portée « Account Analytics: Read »).',
       409,
     );
   }
   if (!compte) {
     throw new Refus(
-      'Identifiant du compte Cloudflare absent. Renseignez-le dans Réglages › Connexions, Cloudflare.',
+      'Identifiant du compte Cloudflare absent. Renseignez-le dans Réglages › Services › Cloudflare.',
       409,
     );
   }
@@ -372,7 +372,7 @@ const lireOpenRouter = async (chemin: string, cle: string): Promise<{ data: any 
     const corps: any = await res.json().catch(() => null);
     if (res.ok && corps?.data) return { data: corps.data };
     const message = typeof corps?.error?.message === 'string' ? corps.error.message : `HTTP ${res.status}`;
-    if (res.status === 401) return { erreur: `OpenRouter refuse cette clé (${message}). Remplacez-la dans Connexions.` };
+    if (res.status === 401) return { erreur: `OpenRouter refuse cette clé (${message}). Remplacez-la dans Réglages › Services › OpenRouter.` };
     if (res.status === 403) return { erreur: `OpenRouter refuse : ${message}. Le solde du compte exige une clé de gestion (« Management key »).` };
     return { erreur: `OpenRouter n’a pas répondu (${message}).` };
   } catch (e) {

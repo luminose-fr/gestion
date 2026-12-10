@@ -149,14 +149,14 @@ describe('quotas Cloudflare', () => {
     env.CLOUDFLARE_ANALYTICS_TOKEN = undefined;
     const { res, body } = await lire();
     expect(res.status).toBe(409);
-    expect(body.error).toContain('Aucun jeton Cloudflare. Renseignez-le dans Réglages › Connexions');
+    expect(body.error).toContain('Aucun jeton Cloudflare. Renseignez-le dans Réglages › Services › Cloudflare');
   });
 
   it('distingue le jeton manquant de l’identifiant de compte manquant', async () => {
     env.CLOUDFLARE_ACCOUNT_ID = undefined;
     const { res, body } = await lire();
     expect(res.status).toBe(409);
-    expect(body.error).toContain('Identifiant du compte Cloudflare absent. Renseignez-le dans Réglages › Connexions');
+    expect(body.error).toContain('Identifiant du compte Cloudflare absent. Renseignez-le dans Réglages › Services › Cloudflare');
   });
 
   /** NORMATIF — un refus ne s'écrit pas dans les journaux (CLAUDE.md). */

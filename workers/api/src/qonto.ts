@@ -31,11 +31,11 @@ export const LIGNE_SEANCE = {
 };
 
 export const MESSAGE_CLE_QONTO_ABSENTE =
-  'La clé de Qonto n’est pas posée. Renseignez-la dans Réglages → Connexions, sous la forme identifiant:clé-secrète.';
+  'La clé de Qonto n’est pas posée. Renseignez-la dans Réglages › Services › Qonto, sous la forme identifiant:clé-secrète.';
 export const MESSAGE_BAC_A_SABLE_ABSENT =
   'Le bac à sable de Qonto n’est pas configuré dans cet environnement : il manque le jeton du portail des développeurs.';
 export const MESSAGE_CLE_QONTO_REFUSEE =
-  'Qonto refuse la clé posée. Vérifiez-la dans Réglages → Connexions (identifiant:clé-secrète).';
+  'Qonto refuse la clé posée. Vérifiez-la dans Réglages › Services › Qonto (identifiant:clé-secrète).';
 
 const DELAI_MS = 15_000;
 

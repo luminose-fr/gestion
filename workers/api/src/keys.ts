@@ -58,6 +58,17 @@ export const KEY_PATTERN = `${PREFIX}%`;
  * reste que pour la doublure des essais (test/setup-reglages.ts), où
  * l'environnement de test tient lieu de console.
  */
+/**
+ * Où se pose une clé, dans les mots de l'écran (passation 08, 10/12/2026) :
+ * un message d'erreur nomme « Réglages › Services › [service] ».
+ */
+const NOMS_DES_SERVICES: Record<string, string> = {
+  onemin: '1min.ai', openai: 'OpenAI', openrouter: 'OpenRouter', openrouter_gestion: 'OpenRouter',
+  anthropic: 'Anthropic', github: 'GitHub', cloudflare: 'Cloudflare', stancer: 'Stancer',
+  qonto: 'Qonto', qonto_staging: 'Qonto', brevo: 'Brevo',
+};
+export const ouSePose = (id: string) => `Réglages › Services › ${NOMS_DES_SERVICES[id] ?? id}`;
+
 export const SECRETS_D_AVANT: Record<string, keyof Env> = {
   onemin: 'ONE_MIN_API_KEY',
   openai: 'OPENAI_API_KEY',

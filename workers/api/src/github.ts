@@ -43,7 +43,7 @@ const exigerJeton = (env: Env): string => {
   if (!env.GITHUB_TOKEN) {
     throw new Refus(
       'Aucun jeton GitHub configuré. Le corpus reste lisible ; pour le modifier depuis ici, ' +
-      'renseignez le jeton dans Réglages › Connexions, GitHub.',
+      'renseignez le jeton dans Réglages › Services › GitHub.',
       409,
     );
   }

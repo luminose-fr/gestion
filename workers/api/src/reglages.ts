@@ -41,7 +41,7 @@ export type ReglageTexte = {
   connexion?: 'qonto' | 'github' | 'google_ads' | 'cloudflare';
 };
 
-/** Les réglages de Réglages › Site et adresses, dans l'ordre de l'écran. */
+/** Les réglages lisibles, rangés par l'écran dans Réglages › Services et Réglages › Recette. */
 export const REGLAGES_TEXTE: ReglageTexte[] = [
   { nom: 'ORIGINE_SITE', groupe: 'Pages du site', forme: 'url', libelle: 'Origine des liens envoyés',
     aide: 'Le début des liens que reçoivent les personnes (questionnaire, rendez-vous) : https://luminose.fr.' },
@@ -79,7 +79,7 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
     aide: 'L’identifiant du compte (32 caractères, dans l’adresse du tableau de bord Cloudflare) dont Réglages › Quotas lit la consommation.' },
 ];
 
-/** Les clés de Réglages › Connexions qui se posent par-dessus une variable du Worker. */
+/** Les clés de Réglages › Services qui se posent par-dessus une variable du Worker. */
 export const CLES_DU_WORKER: Record<string, keyof Env & string> = {
   github: 'GITHUB_TOKEN',
   google_ads_client_id: 'GOOGLE_ADS_CLIENT_ID',

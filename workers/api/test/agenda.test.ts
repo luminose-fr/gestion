@@ -59,7 +59,7 @@ describe('l’agenda Google : relier', () => {
     vi.stubGlobal('fetch', async () => Response.json({ refresh_token: 'renouvellement-essai', id_token: `x.${charge}.y`,
       scope: 'openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.send' }));
     const bon = await appeler('GET', `/api/agenda/retour?code=code-essai&state=${encodeURIComponent(etat)}`, undefined, false);
-    expect(bon.headers.get('Location')).toBe('https://gestion-recette.luminose.fr/#reglages/agenda?agenda=relie');
+    expect(bon.headers.get('Location')).toBe('https://gestion-recette.luminose.fr/#reglages/services/google?agenda=relie');
     vi.unstubAllGlobals();
     const etatFinal = await (await appeler('GET', '/api/agenda')).text();
     expect(JSON.parse(etatFinal)).toEqual({ clientPose: true, relie: true, compte: 'florent@luminose.fr', gmail: true });

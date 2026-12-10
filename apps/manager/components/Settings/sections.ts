@@ -3,27 +3,28 @@
  * mobiles et l'écran lui-même — pour qu'une section ajoutée le soit à un
  * seul endroit.
  */
-import { Bell, Link2, Mail, Cpu, Crosshair, KeyRound, Download, Gauge, Cloud, CalendarClock, CalendarCheck, SunMoon, DoorOpen, Clock, ListChecks, Database, Fingerprint } from 'lucide-react';
+import { Bell, Mail, Cpu, Crosshair, Plug, FlaskConical, Download, Gauge, Cloud, CalendarClock, SunMoon, DoorOpen, Clock, ListChecks, Database, Fingerprint } from 'lucide-react';
 import type { AIModel } from '../../types';
 import type { ProviderKeyState } from '../../services/apiService';
 
 export type SettingsSection =
-    | 'reception' | 'types' | 'horaires' | 'regles' | 'messages' | 'alertes' | 'agenda'
-    | 'models' | 'presets' | 'mesures' | 'providers' | 'personas'
-    | 'adresses' | 'etat' | 'securite' | 'quotas' | 'backup'
+    | 'reception' | 'types' | 'horaires' | 'regles' | 'messages' | 'alertes'
+    | 'models' | 'presets' | 'mesures' | 'personas'
+    | 'services' | 'recette' | 'etat' | 'securite' | 'quotas' | 'backup'
     | 'apparence';
 
 /**
  * Trois groupes (refonte, lot 9 — docs/refonte/01, §3, « Réglages ») : la
  * pratique d'abord, puis la rédaction IA, puis la console. « Données et
  * fonctionnement » passait sur deux lignes et « Console » n'avait qu'une
- * entrée : les deux ont fusionné (retours du 28/11, §2.1). Les anciennes adresses (`reservation`) sont reprises
- * par `sectionDAvant`.
+ * entrée : les deux ont fusionné (retours du 28/11, §2.1). « Console » devient « Gestion » le 10/12/2026
+ * (règle de vocabulaire de Florent). Les anciennes adresses (`reservation`, `providers`, `adresses`,
+ * `agenda`) sont reprises par `sectionDAvant`.
  */
 export const SETTINGS_SECTIONS: Array<{
     id: SettingsSection;
     label: string;
-    groupe: 'Pratique' | 'Rédaction IA' | 'Console';
+    groupe: 'Pratique' | 'Rédaction IA' | 'Gestion';
     /** Ce que la section donne à voir, sous le titre de l'écran. */
     sousTitre: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -34,24 +35,20 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'regles',    groupe: 'Pratique', label: 'Règles',                sousTitre: 'Rappels, place retenue en attendant le paiement, liste d’attente.', icon: ListChecks },
     { id: 'messages',  groupe: 'Pratique', label: 'Messages',              sousTitre: 'Ce qui part seul, et pour qui : un texte commun, des textes adaptés à un type.', icon: Mail },
     { id: 'alertes',   groupe: 'Pratique', label: 'Alertes',               sousTitre: 'Recevoir les alertes de la console en notification, sur cet appareil', icon: Bell },
-    { id: 'agenda',    groupe: 'Pratique', label: 'Agenda Google',         sousTitre: 'Ce que la réservation lit et écrit dans votre agenda', icon: CalendarCheck },
     { id: 'models',    groupe: 'Rédaction IA', label: 'Modèles',            sousTitre: 'Le catalogue, rangé par adaptateur',     icon: Cpu },
     { id: 'presets',   groupe: 'Rédaction IA', label: 'Modèle par usage',   sousTitre: 'Quel modèle sert quel travail',          icon: Crosshair },
     { id: 'mesures',   groupe: 'Rédaction IA', label: 'Coûts et durées',    sousTitre: 'Ce que chaque action consomme, et en combien de temps', icon: Gauge },
-    // « Connexions » (30/11/2026, demande de Florent) : les clés des fournisseurs
-    // ont quitté Rédaction IA quand Qonto les a rejointes, et le client OAuth de
-    // Google y est venu d'Agenda Google. L'identifiant reste `providers` : les
-    // adresses d'avant mènent toujours ici.
-    { id: 'providers', groupe: 'Console', label: 'Connexions', sousTitre: 'Une fiche par service : paiements, messages, site, Google Ads, Cloudflare, modèles d’IA. Les clés ne reviennent jamais', icon: KeyRound },
-    // « Code ou console » (10/12/2026, demande de Florent) : ce qui vivait dans le wrangler.toml.
-    { id: 'adresses',  groupe: 'Console', label: 'Site et adresses', sousTitre: 'Les pages du site, les détournements de la recette, les plafonds du serveur MCP', icon: Link2 },
-    { id: 'etat',      groupe: 'Console', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
-    { id: 'securite',  groupe: 'Console', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
+    // « Services » (passation 08, 10/12/2026) : Connexions, Site et adresses et Agenda Google fondus en
+    // une fiche par service. « Recette » : les détournements, absente en production.
+    { id: 'services', groupe: 'Gestion', label: 'Services', sousTitre: 'Les services extérieurs dont Gestion se sert : leurs accès, votre compte chez eux, leurs réglages', icon: Plug },
+    { id: 'recette',  groupe: 'Gestion', label: 'Recette',  sousTitre: 'Où partent les e-mails et les SMS de la recette', icon: FlaskConical },
+    { id: 'etat',      groupe: 'Gestion', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
+    { id: 'securite',  groupe: 'Gestion', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
     // « Quotas » (02/12/2026, demande de Florent) : ex-« Hébergement », depuis que le
     // crédit OpenRouter s'y lit à côté des plafonds de Cloudflare.
-    { id: 'quotas',    groupe: 'Console', label: 'Quotas', sousTitre: 'Le crédit OpenRouter, et la consommation du jour face au plan gratuit Cloudflare', icon: Cloud },
-    { id: 'backup',    groupe: 'Console', label: 'Export éditorial', sousTitre: 'Les contenus, les séries, le corpus : un fichier JSON', icon: Download },
-    { id: 'apparence', groupe: 'Console', label: 'Apparence',               sousTitre: 'Le thème : celui de l’appareil, clair ou sombre', icon: SunMoon },
+    { id: 'quotas',    groupe: 'Gestion', label: 'Quotas', sousTitre: 'Le crédit OpenRouter, et la consommation du jour face au plan gratuit Cloudflare', icon: Cloud },
+    { id: 'backup',    groupe: 'Gestion', label: 'Export éditorial', sousTitre: 'Les contenus, les séries, le corpus : un fichier JSON', icon: Download },
+    { id: 'apparence', groupe: 'Gestion', label: 'Apparence',               sousTitre: 'Le thème : celui de l’appareil, clair ou sombre', icon: SunMoon },
 ];
 
 /**
@@ -60,7 +57,12 @@ export const SETTINGS_SECTIONS: Array<{
  * d'avant), mais elle a quitté la liste : les rôles IA vivent dans Corpus → Carte.
  */
 export const sectionDAvant = (valeur: string): SettingsSection | null =>
-    valeur === 'reservation' ? 'types' : null;
+    valeur === 'reservation' ? 'types'
+    : valeur === 'providers' || valeur === 'adresses' || valeur === 'agenda' ? 'services'
+    : null;
+
+/** La fiche qu'ouvre une adresse d'avant : `#reglages/agenda` mène à la fiche Google. */
+export const serviceDAvant = (valeur: string): string | null => (valeur === 'agenda' ? 'google' : null);
 
 export const isSettingsSection = (value: string): value is SettingsSection =>
     SETTINGS_SECTIONS.some(s => s.id === value);

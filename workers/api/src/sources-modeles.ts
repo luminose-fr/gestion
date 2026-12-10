@@ -156,7 +156,7 @@ export const listerAnthropic = async (cle: string): Promise<ModeleSource[]> => {
     }
     if (res.status === 401 || res.status === 403) {
       throw new Refus(
-        `Anthropic refuse la clé posée (${res.status})${await motifDuRefus(res)}. Vérifiez-la dans Réglages → Connexions.`,
+        `Anthropic refuse la clé posée (${res.status})${await motifDuRefus(res)}. Vérifiez-la dans Réglages › Services › Anthropic.`,
         409,
       );
     }

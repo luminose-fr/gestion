@@ -99,7 +99,7 @@ agenda.get('/connexion', async (c) => {
 
 /** Hors session (voir l'en-tête) : l'état signé seul l'authentifie. Revient toujours à l'écran des réglages. */
 agenda.get('/retour', async (c) => {
-  const ecran = (issue: string) => c.redirect(`${new URL(c.req.url).origin}/#reglages/agenda?agenda=${issue}`, 302);
+  const ecran = (issue: string) => c.redirect(`${new URL(c.req.url).origin}/#reglages/services/google?agenda=${issue}`, 302);
   const code = c.req.query('code');
   const etat = c.req.query('state') ?? '';
   if (!(await etatValable(c.env, etat, Date.now()))) return ecran('lien_echu');

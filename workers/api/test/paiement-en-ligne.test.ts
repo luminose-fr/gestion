@@ -95,8 +95,8 @@ describe('les clés de Stancer', () => {
     expect(modeDeLaCleStancer('stest_Abc')).toBe('test');
     expect(modeDeLaCleStancer('sprod_Abc')).toBe('prod');
     expect(modeDeLaCleStancer('ptest_Abc')).toBeNull();
-    expect(() => connexionStancer({ ENVIRONNEMENT: 'recette' }, 'sprod_Abc')).toThrow(/bon mode/);
-    expect(() => connexionStancer({ ENVIRONNEMENT: 'production' }, 'stest_Abc')).toThrow(/bon mode/);
+    expect(() => connexionStancer({ ENVIRONNEMENT: 'recette' }, 'sprod_Abc')).toThrow('En recette, Gestion n’accepte qu’une clé d’essai, qui commence par stest_.');
+    expect(() => connexionStancer({ ENVIRONNEMENT: 'production' }, 'stest_Abc')).toThrow(/qui commence par sprod_/);
     expect(() => connexionStancer({ ENVIRONNEMENT: 'recette' }, null)).toThrow(/pas posée/);
     expect(connexionStancer({ ENVIRONNEMENT: 'recette' }, CLE).autorisation).toBe(`Basic ${btoa(`${CLE}:`)}`);
   });

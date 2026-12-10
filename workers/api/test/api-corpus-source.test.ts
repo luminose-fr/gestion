@@ -234,6 +234,6 @@ describe('sans jeton GitHub — NORMATIF', () => {
       method: 'PUT', body: JSON.stringify({ contenu: FICHE, sha: 'x' }),
     });
     expect(res.status).toBe(409);
-    expect((await json(res)).error).toContain('Réglages › Connexions, GitHub');
+    expect((await json(res)).error).toContain('Réglages › Services › GitHub');
   });
 });

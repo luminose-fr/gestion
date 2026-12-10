@@ -17,7 +17,7 @@ import { DOCUMENTS } from '../genere/corpus';
 import type { Env } from '../env';
 import { Refus } from '../refus';
 import { rowToModel, newId, now } from '../db';
-import { resolveApiKey } from '../keys';
+import { ouSePose, resolveApiKey } from '../keys';
 
 export const ai = new Hono<{ Bindings: Env }>();
 
@@ -44,7 +44,7 @@ export const resolve = async (providerId: string, env: Env): Promise<AIProvider>
   if (!apiKey) {
     throw new Refus(
       `Aucune clé configurée pour le fournisseur « ${providerId} ». ` +
-      `Renseignez-la dans Réglages → Connexions.`,
+      `Renseignez-la dans ${ouSePose(providerId)}.`,
       409,
     );
   }
@@ -234,7 +234,7 @@ ai.post('/image', async (c) => {
   if (!apiKey) {
     throw new Refus(
       'Les illustrations passent par OpenRouter, et aucune clé n’est configurée pour lui. '
-      + 'Renseignez-la dans Réglages → Connexions.',
+      + 'Renseignez-la dans Réglages › Services › OpenRouter.',
       409,
     );
   }

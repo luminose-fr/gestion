@@ -157,32 +157,6 @@ const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> =
   );
 };
 
-// ─── La lettre d'information (sous Réception du site) ──────────────────────
-
-/**
- * La liste Brevo où le site inscrit les adresses (§14.6.9). Un numéro, propre à
- * chaque environnement : « Actualités de Luminose » en production, « Testeurs »
- * en recette. 0 : pas réglée, et l'inscription répond la panne.
- */
-const LettreDInformation: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
-  const r = useReglages(reservation, ['newsletter_liste_brevo'], onEnregistre);
-  const liste = r.valeur('newsletter_liste_brevo');
-  return (
-    <SectionPhrases titre="Lettre d’information">
-      {!liste && (
-        <p role="status" className="mb-2 rounded-carte border border-sens-alerte bg-sens-alerte-fond px-3 py-2 text-secondaire text-sens-alerte">
-          <span className="font-semibold">Pas de liste.</span> L’inscription depuis le site répond qu’elle ne peut pas se faire pour l’instant.
-        </p>
-      )}
-      <Champ id="reglage-newsletter_liste_brevo" label="Numéro de la liste Brevo" inputMode="numeric"
-        aide="Dans Brevo › Contacts › Listes, la colonne ID. La clé Brevo se pose dans Connexions."
-        value={liste ? String(liste) : ''} onChange={(e) => r.poser('newsletter_liste_brevo')(Number(e.target.value.replace(/\D/g, '')) || 0)}
-        className={cx('max-w-48', r.modifie('newsletter_liste_brevo') && '[&_input]:!border-marque')} />
-      {r.barre}
-    </SectionPhrases>
-  );
-};
-
 // ─── Les limites de sécurité (sous Réception du site) ──────────────────────
 
 const CLES_LIMITES = ['commandes_questionnaire_max_jour', 'commandes_reservation_max_jour', 'emails_max_jour',
@@ -525,7 +499,8 @@ export const ReservationReglages: React.FC<{ partie: PartieReservation }> = ({ p
   const relire = () => void lecture.recharger();
   if (partie === 'horaires') return <div className="flex flex-col gap-5"><Semaine reservation={r} onEnregistre={relire} /><Dates reservation={r} onEnregistre={relire} /></div>;
   if (partie === 'regles') return <Regles reservation={r} onEnregistre={relire} />;
-  if (partie === 'gardefous') return <div className="flex flex-col gap-5">{'newsletter_liste_brevo' in r.reglages && <LettreDInformation reservation={r} onEnregistre={relire} />}<Limites reservation={r} onEnregistre={relire} /></div>;
+  // La liste de la lettre est passée dans Réglages › Services › Brevo (passation 08, 10/12/2026).
+  if (partie === 'gardefous') return <div className="flex flex-col gap-5"><Limites reservation={r} onEnregistre={relire} /></div>;
   return <Types reservation={r} onEnregistre={relire} />;
 };
 

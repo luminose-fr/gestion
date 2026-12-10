@@ -8,7 +8,7 @@
  * (`/v2/payment_intents/`, `/v2/customers/`). Le montant vient toujours de
  * gestion — jamais du navigateur.
  *
- * **La clé secrète** se pose dans Réglages → Connexions (`stancer`, sens
+ * **La clé secrète** se pose dans Réglages › Services › Stancer (`stancer`, sens
  * unique, §5.5) ; `STANCER_CLE` ne sert plus (pas de repli, 10/12/2026). Elle dit son mode :
  * `stest_` hors production et elle seule, `sprod_` en production et elle
  * seule — un paiement d'essai ne doit jamais passer pour un vrai.
@@ -24,10 +24,12 @@ const API = 'https://api.stancer.com';
 const DELAI_MS = 8_000;
 
 export const MESSAGE_CLE_STANCER_ABSENTE =
-  'La clé de Stancer n’est pas posée. Renseignez-la dans Réglages → Connexions (clé secrète, stest_… ou sprod_…).';
-export const MESSAGE_CLE_STANCER_MODE =
-  'La clé de Stancer posée n’est pas du bon mode : une clé de test (stest_) hors production, une clé réelle (sprod_) en production.';
-export const MESSAGE_CLE_STANCER_REFUSEE = 'Stancer refuse la clé posée. Vérifiez-la dans Réglages → Connexions.';
+  'La clé de Stancer n’est pas posée. Renseignez-la dans Réglages › Services › Stancer (clé secrète, stest_… en recette, sprod_… en production).';
+/** Le mode de la clé contre celui de l'environnement, dans les mots de la passation 08. */
+export const messageCleStancerMode = (production: boolean) => production
+  ? 'En production, Gestion n’accepte qu’une clé réelle, qui commence par sprod_.'
+  : 'En recette, Gestion n’accepte qu’une clé d’essai, qui commence par stest_.';
+export const MESSAGE_CLE_STANCER_REFUSEE = 'Stancer refuse la clé posée. Vérifiez-la dans Réglages › Services › Stancer.';
 
 export type ConnexionStancer = { autorisation: string; test: boolean };
 
@@ -42,7 +44,7 @@ export const connexionStancer = (env: Pick<Env, 'ENVIRONNEMENT'>, cle: string | 
   if (!cle) throw new Refus(MESSAGE_CLE_STANCER_ABSENTE, 400);
   const mode = modeDeLaCleStancer(cle);
   const attendu = env.ENVIRONNEMENT === 'production' ? 'prod' : 'test';
-  if (mode !== attendu) throw new Refus(MESSAGE_CLE_STANCER_MODE, 400);
+  if (mode !== attendu) throw new Refus(messageCleStancerMode(attendu === 'prod'), 400);
   return { autorisation: `Basic ${btoa(`${cle.trim()}:`)}`, test: mode === 'test' };
 };
 

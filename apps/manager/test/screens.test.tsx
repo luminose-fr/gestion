@@ -34,8 +34,7 @@ import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
 import { BaseClients } from '../components/Settings/BaseClients';
 import { AlertesReglages } from '../components/Settings/AlertesReglages';
-import { ConnexionsReglages } from '../components/Settings/ConnexionsReglages';
-import { AdressesReglages } from '../components/Settings/AdressesReglages';
+import { ServicesReglages, RecetteReglages } from '../components/Settings/ServicesReglages';
 import { OracleView } from '../components/Oracle/OracleView';
 import type { Capacites } from '../lib/notificationsWeb';
 import { PortePublique } from '../components/Settings/PortePublique';
@@ -274,12 +273,12 @@ describe('espace Réglages', () => {
     vi.stubGlobal('fetch', async (url: string) => String(url).includes('/quotas/openrouter')
       ? new Response(JSON.stringify(SOLDE), { status: 200 })
       : new Response(
-        JSON.stringify({ error: 'Aucun jeton Cloudflare. Renseignez-le dans Réglages › Connexions, Cloudflare (portée « Account Analytics: Read »).' }),
+        JSON.stringify({ error: 'Aucun jeton Cloudflare. Renseignez-le dans Réglages › Services › Cloudflare (portée « Account Analytics: Read »).' }),
         { status: 409 },
       ));
 
     const { findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
-    expect(await findByText(/Réglages › Connexions, Cloudflare/)).toBeTruthy();
+    expect(await findByText(/Réglages › Services › Cloudflare/)).toBeTruthy();
     // Le crédit OpenRouter se lit quand même : l'échec de Cloudflare ne l'emporte pas.
     expect(await findByText('12,35 $')).toBeTruthy();
   });
@@ -289,7 +288,7 @@ describe('espace Réglages', () => {
       ? { ...SOLDE, gestionPosee: false, compte: null }
       : { postes: [], depuis: '2026-12-02T00:00:00Z', seuilsReleves: '2026-09-01' }), { status: 200 }));
     const { findByText, container } = render(<SettingsSpace {...(props as any)} section="quotas" />);
-    expect(await findByText(/ligne « OpenRouter \(clé de gestion, pour le solde\) »/)).toBeTruthy();
+    expect(await findByText(/Réglages › Services › OpenRouter, « Clé de lecture du solde »/)).toBeTruthy();
     expect(container.textContent).toContain('Consommé : 0,42 $ aujourd\'hui');
   });
 
@@ -1164,86 +1163,74 @@ describe('écrans autonomes', () => {
   });
 });
 
-/* Réglages › Site et adresses (« code ou console », 10/12/2026) : la lecture, puis les réglages et leur source. */
-describe('Réglages › Site et adresses', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
+/*
+ * Réglages › Services (passation 08, 10/12/2026) : une fiche par service, un état
+ * calculé selon l'environnement. Un retour anticipé (la lecture) : les deux états.
+ */
+describe('Réglages › Services', () => {
+  const cle = (id: string, pose = false) => ({ id, label: id, configured: pose, hint: pose ? '…7c2e' : null, source: pose ? 'base' : null, updatedAt: pose ? 1796342400000 : null });
+  const reglage = (nom: string, valeur: string | null = null) => ({ nom, groupe: '', libelle: nom, aide: '', forme: 'texte', connexion: null, valeur, requis: true, updatedAt: null });
+  const servir = (o: { nom: string; base: boolean; cles: string[]; reglages?: Record<string, string> }) => {
+    const appels: { url: string; methode: string; corps?: string }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      appels.push({ url: u, methode: init?.method ?? 'GET', corps: init?.body as string | undefined });
+      const corps = u.endsWith('/environnement') ? { nom: o.nom, clientsReliee: o.base }
+        : u.includes('/settings/providers') ? (init?.method === 'PUT' ? { error: 'En recette, Gestion n’accepte qu’une clé d’essai, qui commence par stest_.' } : { providers: ['openrouter', 'openrouter_gestion', 'anthropic', 'onemin', 'openai', 'github', 'cloudflare', 'stancer', 'qonto', 'qonto_staging', 'brevo'].map((id) => cle(id, o.cles.includes(id))) })
+          : u.includes('/settings/reglages') ? { reglages: ['CLOUDFLARE_ACCOUNT_ID', 'ORIGINE_SITE', 'SITE_BRANCHE', 'DETOURNEMENT_EMAIL', 'DETOURNEMENT_SMS'].map((n) => reglage(n, o.reglages?.[n] ?? null)) }
+            : u.endsWith('/reservation') ? { types: [], semaine: [], dates: [], reglages: { newsletter_liste_brevo: 4, conversion_valeur_centimes: 13000 } }
+              : u.endsWith('/agenda') ? { clientPose: true, relie: true, compte: 'agenda@example.org', gmail: true } : {};
+      return new Response(JSON.stringify(corps), { status: u.includes('/settings/providers') && init?.method === 'PUT' ? 400 : 200 });
+    });
+    return appels;
+  };
 
   it('la lecture en cours : le retour anticipé, sans hook après lui', async () => {
-    // Une réponse qui finit par venir : l'activité suivie par apiService doit se refermer
-    // (un filet resté ouvert ferait échouer les témoins d'attente plus bas).
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ reglages: [] }), { status: 200 }));
-    const vue = render(<AdressesReglages />);
-    expect(vue.container.textContent).toContain('Lecture des réglages');
-    await waitFor(() => expect(vue.container.textContent).not.toContain('Lecture des réglages'));
+    servir({ nom: 'production', base: false, cles: [] });
+    const vue = render(<ServicesReglages service={null} onOuvrir={() => {}} />);
+    expect(vue.container.textContent).toContain('Lecture des services');
+    await vue.findByText('GitHub');
   });
 
-  it('lue : par groupe, la valeur de la console, et ce qui manque à saisir', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ reglages: [
-      { nom: 'PAGE_ORACLE', groupe: 'Pages du site', libelle: 'Page de commande de l’Oracle', aide: 'a', forme: 'url',
-        valeur: 'https://exemple.org/oracle', requis: true, updatedAt: 1 },
-      { nom: 'SITE_BRANCHE', groupe: 'Stages sur le site', libelle: 'Branche du site', aide: 'b', forme: 'texte',
-        valeur: null, requis: true, updatedAt: null },
-      { nom: 'SITE_DEPOT', groupe: 'Stages sur le site', libelle: 'Dépôt du site', aide: 'c', forme: 'texte',
-        valeur: null, requis: false, updatedAt: null },
-    ] }), { status: 200 }));
-    const vue = render(<AdressesReglages />);
-    await vue.findByText('Page de commande de l’Oracle');
-    expect((vue.getByLabelText('Page de commande de l’Oracle') as HTMLInputElement).value).toBe('https://exemple.org/oracle');
-    expect(vue.container.textContent).toContain('Un réglage est à saisir : Branche du site.');
-    expect(vue.getAllByText('À saisir')).toHaveLength(1);
-  });
-});
-
-/*
- * Réglages › Alertes (§14.6.9) : un retour anticipé, puis cinq
- * états lus de l'appareil. Chacun est monté ici, comme l'exige la règle née
- * de la page blanche.
- */
-/*
- * Réglages › Connexions, refait le 10/12/2026 : une fiche par service, ses
- * clés et ses réglages ensemble. Un retour anticipé (la lecture) : les deux états.
- */
-describe('Réglages › Connexions', () => {
-  const CLES = [
-    { id: 'stancer', label: 'Stancer', configured: true, hint: '…f4d9', source: 'base', updatedAt: 1, service: true },
-    { id: 'qonto', label: 'Qonto', configured: false, hint: null, source: null, updatedAt: null, service: true },
-    { id: 'cloudflare', label: 'Cloudflare', configured: false, hint: null, source: null, updatedAt: null, service: true },
-    { id: 'onemin', label: '1min.ai', configured: false, hint: null, source: null, updatedAt: null },
-    { id: 'nouveau', label: 'Un service nouveau', configured: false, hint: null, source: null, updatedAt: null, service: true },
-  ];
-  const REGLAGES = [
-    { nom: 'CLOUDFLARE_ACCOUNT_ID', groupe: 'Quotas', libelle: 'Compte Cloudflare', aide: 'a', forme: 'texte', connexion: 'cloudflare', valeur: null, requis: true, updatedAt: null },
-    { nom: 'PAGE_ORACLE', groupe: 'Pages du site', libelle: 'Page de commande de l’Oracle', aide: 'b', forme: 'url', connexion: null, valeur: null, requis: true, updatedAt: null },
-  ];
-  const servir = () => vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(
-    String(url).includes('/settings/providers') ? { providers: CLES }
-      : String(url).includes('/settings/reglages') ? { reglages: REGLAGES } : {}), { status: 200 }));
-
-  it('la lecture en cours : le retour anticipé, sans hook après lui', async () => {
-    // Une réponse qui finit par venir : un filet d'activité resté ouvert gênerait les témoins d'attente.
-    servir();
-    const vue = render(<ConnexionsReglages />);
-    expect(vue.container.textContent).toContain('Lecture des connexions');
-    await vue.findByText('Jeton Cloudflare');
+  it('production sans base : six services repliés, seul GitHub est réclamé', async () => {
+    servir({ nom: 'production', base: false, cles: ['openrouter', 'cloudflare'], reglages: { CLOUDFLARE_ACCOUNT_ID: 'abc' } });
+    const vue = render(<ServicesReglages service={null} onOuvrir={() => {}} />);
+    await vue.findByText('GitHub');
+    expect(vue.container.textContent).toContain('Attendent la base des clients · 6 services');
+    expect(vue.container.textContent).toContain('1 service à compléter');
+    expect(vue.getByRole('status').textContent).toContain('GitHub › Jeton');
+    expect(vue.getByRole('status').textContent).not.toContain('Stancer');
   });
 
-  it('lue : chaque clé dans la fiche de son service, le compte Cloudflare à côté de son jeton', async () => {
-    servir();
-    const vue = render(<ConnexionsReglages />);
-    await vue.findByText('Jeton Cloudflare');
-    const fiche = (titre: string) => vue.getByText(titre).closest('section')!;
-    expect(fiche('Cloudflare').textContent).toContain('Compte Cloudflare');
-    expect(fiche('Paiements et factures').textContent).toContain('Stancer');
-    // Seule l'empreinte d'une clé posée ; « Modifier » ouvre son champ.
-    expect(vue.container.textContent).toContain('…f4d9');
-    expect(vue.queryByLabelText('Clé : Stancer')).toBeNull();
-    fireEvent.click(vue.getByText('Modifier'));
-    expect(vue.getByLabelText('Clé : Stancer')).toBeTruthy();
-    // Ce qui manque, en tête ; un modèle d'IA n'est pas exigé ; l'inconnu tombe dans « Autres ».
-    expect(vue.container.textContent).toContain('À saisir : Qonto, Jeton Cloudflare, Compte Cloudflare.');
-    expect(fiche('Autres').textContent).toContain('Un service nouveau');
-    // La page de l'Oracle reste dans Site et adresses.
-    expect(vue.container.textContent).not.toContain('Page de commande de l’Oracle');
+  it('recette : la fiche Stancer dit le compte d’essai, une clé sprod_ est refusée', async () => {
+    const appels = servir({ nom: 'recette', base: true, cles: [] });
+    const vue = render(<ServicesReglages service="stancer" onOuvrir={() => {}} />);
+    await vue.findByText('Clé secrète');
+    expect(vue.container.textContent).toContain('Recette : le compte d’essai de Stancer');
+    fireEvent.change(vue.getByLabelText('Clé secrète'), { target: { value: 'sprod_abc' } });
+    fireEvent.click(vue.getByText('Enregistrer'));
+    expect(await vue.findByText('En recette, Gestion n’accepte qu’une clé d’essai, qui commence par stest_.')).toBeTruthy();
+    expect(appels.some((a) => a.methode === 'PUT' && a.url.includes('/settings/providers/stancer'))).toBe(true);
+  });
+
+  it('Qonto : le jeton du bac à sable en recette, absent du DOM en production', async () => {
+    servir({ nom: 'production', base: true, cles: ['qonto'] });
+    const prod = render(<ServicesReglages service="qonto" onOuvrir={() => {}} />);
+    await prod.findByText('IBAN porté par les factures');
+    expect(prod.queryByText('Jeton du bac à sable')).toBeNull();
+    expect(prod.container.textContent).toContain('•••• 7c2e');
+    prod.unmount();
+    servir({ nom: 'recette', base: true, cles: ['qonto'] });
+    const recette = render(<ServicesReglages service="qonto" onOuvrir={() => {}} />);
+    await recette.findByText('Jeton du bac à sable');
+    expect(recette.getByText('Clé du bac à sable')).toBeTruthy();
+  });
+
+  it('Recette : les détournements, réclamés tant qu’ils sont vides', async () => {
+    servir({ nom: 'recette', base: true, cles: [] });
+    const vue = render(<RecetteReglages />);
+    await vue.findByText('Adresse qui reçoit tous les e-mails');
+    expect(vue.getAllByText('! À saisir')).toHaveLength(2);
   });
 });
 

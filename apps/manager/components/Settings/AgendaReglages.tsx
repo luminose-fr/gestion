@@ -1,32 +1,26 @@
 /**
- * Réglages → Agenda Google (SPEC §14.12).
- *
- * Trois temps, une fois : poser l'identifiant et le secret du client OAuth
- * (créé par Florent dans Google Cloud) — depuis le 30/11/2026 dans Console ›
- * Connexions (`ClientGoogle.tsx`) —, partir chez Google autoriser gestion,
- * revenir ici relié. Le secret ne revient jamais : l'écran ne dit que « posé »,
- * et le compte connecté.
- *
- * Fonctionnel d'abord : le visuel de la console sera repris en entier.
+ * L'agenda Google (SPEC §14.12), dans la fiche Google de Réglages › Services
+ * depuis le 10/12/2026 (passation 08) : l'entrée Pratique › Agenda Google a
+ * disparu. Restent ici le choix des agendas et ce que dit le retour de Google ;
+ * le client OAuth et le compte connecté sont dans `ServicesReglages.tsx`.
  */
 import React, { useState } from 'react';
-import { CalendarCheck, Unlink } from 'lucide-react';
 import { Bouton, Carte, TitreSection } from '../ui';
 import * as Clients from '../../services/clientsService';
 import { Avis, CLASSES_SELECT, EtatLecture, messageDe, useLecture } from '../Clients/commun';
 
-/** Ce que le retour de Google a dit, lu dans l'adresse (`#reglages/agenda?agenda=…`). */
-const ISSUES: Record<string, { ton: 'neutre' | 'erreur'; texte: string }> = {
+/** Ce que le retour de Google a dit, lu dans l'adresse (`#reglages/services/google?agenda=…`). */
+export const ISSUES_AGENDA: Record<string, { ton: 'neutre' | 'erreur'; texte: string }> = {
   relie: { ton: 'neutre', texte: 'Votre agenda est relié.' },
   refuse: { ton: 'erreur', texte: 'Google n’a pas donné l’autorisation. Recommencez, et acceptez l’accès à l’agenda.' },
   lien_echu: { ton: 'erreur', texte: 'La demande a expiré (dix minutes). Recommencez.' },
   echec: { ton: 'erreur', texte: 'Google a refusé l’échange. Vérifiez l’identifiant, le secret et l’adresse de retour du client OAuth.' },
 };
 
-const issueDeLAdresse = () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('agenda');
+export const issueAgendaDeLAdresse = () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('agenda');
 
 /** Les agendas du compte : lesquels rendent Florent indisponible, et lequel reçoit les rendez-vous. */
-const ChoixDesAgendas: React.FC = () => {
+export const ChoixDesAgendas: React.FC<{ nu?: boolean }> = ({ nu = false }) => {
   const lecture = useLecture(() => Clients.lireAgendas(), []);
   const [lus, setLus] = useState<string[] | null>(null);
   const [ecrit, setEcrit] = useState<string | null>(null);
@@ -48,15 +42,15 @@ const ChoixDesAgendas: React.FC = () => {
     } catch (e) { setRefus(messageDe(e)); }
   };
 
-  return (
-    <Carte densite="contenu" rythme>
+  const contenu = (
+    <>
       <TitreSection
         as="h3" titre="Vos agendas"
         sousTitre={modifie ? <span className="text-alerte">Modifications non enregistrées.</span> : fait ? 'Enregistré.' : undefined}
         action={<Bouton taille="petit" intention="principale" disabled={!modifie || choisis.length === 0} onClick={enregistrer}>Enregistrer</Bouton>}
       />
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold text-texte">Ce qui vous rend indisponible</legend>
+        <legend className="mb-2 text-sm font-semibold text-texte">Agendas lus pour les disponibilités</legend>
         {agendas.map((a) => (
           <label key={a.id} className="flex items-center gap-2 text-sm text-texte">
             <input type="checkbox" checked={choisis.includes(a.id)}
@@ -66,66 +60,14 @@ const ChoixDesAgendas: React.FC = () => {
         ))}
       </fieldset>
       <div>
-        <label htmlFor="agenda-ecriture" className="mb-1 block text-sm font-semibold text-texte">Où écrire les rendez-vous</label>
+        <label htmlFor="agenda-ecriture" className="mb-1 block text-sm font-semibold text-texte">Agenda où s’écrivent les rendez-vous</label>
         <select id="agenda-ecriture" className={CLASSES_SELECT} value={cible} onChange={(e) => { setFait(false); setEcrit(e.target.value); }}>
           {agendas.filter((a) => a.ecriture).map((a) => <option key={a.id} value={a.id}>{a.nom}{a.principal ? ' (principal)' : ''}</option>)}
         </select>
       </div>
       {refus && <Avis ton="erreur">{refus}</Avis>}
-    </Carte>
+    </>
   );
+  return nu ? <div className="space-y-3">{contenu}</div> : <Carte densite="contenu" rythme>{contenu}</Carte>;
 };
 
-export const AgendaReglages: React.FC = () => {
-  const lecture = useLecture(() => Clients.lireAgenda(), []);
-  const [refus, setRefus] = useState<string | null>(null);
-  const [issue] = useState(issueDeLAdresse);
-
-  if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} />;
-  const etat = lecture.donnees;
-
-  const oublier = async () => {
-    try { await Clients.oublierAgenda(); await lecture.recharger(); } catch (e) { setRefus(messageDe(e)); }
-  };
-
-  return (
-    <div className="space-y-4">
-      {issue && ISSUES[issue] && <Avis ton={ISSUES[issue].ton}>{ISSUES[issue].texte}</Avis>}
-
-      <Carte densite="contenu" rythme>
-        <TitreSection
-          as="h3"
-          titre="L’agenda"
-          sousTitre={etat.relie
-            ? `Relié${etat.compte ? ` : ${etat.compte}` : ''}. La réservation lit les plages occupées des agendas choisis ci-dessous, et écrit chaque rendez-vous dans le vôtre, avec un lien Meet en visio.`
-            : 'Pas encore relié. La réservation fait sans lui : elle ne lit ni n’écrit rien dans Google.'}
-        />
-        <div className="flex flex-wrap gap-2">
-          {etat.clientPose && (
-            <a href={Clients.adresseConnexionAgenda()} className="inline-flex">
-              <Bouton intention="principale" taille="petit"><CalendarCheck /> {etat.relie ? 'Reconnecter mon agenda' : 'Connecter mon agenda'}</Bouton>
-            </a>
-          )}
-          {etat.relie && <Bouton intention="secondaire" taille="petit" onClick={oublier}><Unlink /> Oublier l’autorisation</Bouton>}
-        </div>
-        {etat.relie && !etat.gmail && (
-          <Avis ton="alerte">
-            <span className="font-semibold">Le droit d’envoyer les e-mails manque.</span> Depuis le 09/12, les e-mails aux personnes partent de ce compte Google : tant que vous ne l’avez pas reconnecté, ils attendent. Cliquez sur « Reconnecter mon agenda » et acceptez l’envoi d’e-mails.
-          </Avis>
-        )}
-        {refus && <Avis ton="erreur">{refus}</Avis>}
-      </Carte>
-
-      {etat.relie && <ChoixDesAgendas />}
-
-      {!etat.clientPose && (
-        <Avis ton="neutre">
-          Avant de relier l’agenda, posez le client OAuth de Google dans{' '}
-          <a href="#reglages/providers" className="font-semibold underline">Console › Connexions</a>.
-        </Avis>
-      )}
-    </div>
-  );
-};
-
-export default AgendaReglages;

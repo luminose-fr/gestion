@@ -18,9 +18,11 @@ import { PERSONAS_NAV, personaParId, cheminPersona } from './components/Settings
 import { BLOCS, CORPUS_SECTIONS, CorpusSection, isBloc, isCorpusSection } from './components/Corpus/sections';
 import { fetchDocumentsCorpus, fetchInbox } from './services/apiService';
 import {
-  SettingsSection, isSettingsSection, sectionDAvant,
+  SettingsSection, isSettingsSection, sectionDAvant, serviceDAvant,
   grouperParAdaptateur,
 } from './components/Settings/sections';
+import { SERVICES } from './components/Settings/services';
+import { comptesDeNavigation, lireDonnees as lireDonneesServices } from './components/Settings/ServicesReglages';
 import AnalysisModal from './components/AnalysisModal';
 import { LoginPage } from './components/LoginPage';
 import { isAuthenticated, logout } from './auth';
@@ -116,6 +118,12 @@ const getHashState = () => {
         settingsSection === 'personas'
             ? (personaParId(parts[2])?.id ?? PERSONAS_NAV[0].id)
             : null;
+    // La fiche ouverte sous Services (passation 08) : `#reglages/services/stancer`.
+    // `#reglages/agenda` (le retour de Google d'avant) mène à la fiche Google.
+    const settingsService: string | null =
+        settingsSection !== 'services' ? null
+        : parts[1] === 'services' ? (parts[2] && SERVICES.some((x) => x.id === parts[2]) ? parts[2] : null)
+        : serviceDAvant(parts[1] ?? '');
 
     /**
      * Sur Corpus, deux segments : la section, puis le bloc quand on lit des
@@ -155,7 +163,7 @@ const getHashState = () => {
     const brut = parts[etapeIndex];
     if (brut) step = estEtape(brut) ? brut : ETAPES_D_AVANT[brut] ?? null;
 
-    return { space, tab, settingsSection, settingsPersona, corpusSection, corpusBloc, serieId, itemId, step, vuePublies };
+    return { space, tab, settingsSection, settingsPersona, settingsService, corpusSection, corpusBloc, serieId, itemId, step, vuePublies };
 };
 
 /**
@@ -210,6 +218,9 @@ function App() {
   const [corpusCounts, setCorpusCounts] = useState<{ inbox?: number; parBloc?: Record<string, number> }>({});
   const [currentSettingsSection, setCurrentSettingsSection] = useState<SettingsSection>('models');
   const [currentSettingsPersona, setCurrentSettingsPersona] = useState<string | null>(null);
+  const [currentSettingsService, setCurrentSettingsService] = useState<string | null>(null);
+  /** Les pastilles de Services et de Recette, relues à chaque lecture de ces écrans. */
+  const [comptesServices, setComptesServices] = useState<{ services: number; recette: number }>({ services: 0, recette: 0 });
   
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingSerieId, setEditingSerieId] = useState<string | null>(null);
@@ -384,7 +395,7 @@ function App() {
           if (remplacee) {
               window.history.replaceState(null, '', `#${remplacee}`);
           }
-          const { space, tab, settingsSection, settingsPersona, corpusSection, corpusBloc, serieId, itemId, step, vuePublies } = getHashState();
+          const { space, tab, settingsSection, settingsPersona, settingsService, corpusSection, corpusBloc, serieId, itemId, step, vuePublies } = getHashState();
           setCurrentSpace(space);
           if (space === 'corpus') {
               setCurrentCorpusSection(corpusSection);
@@ -397,6 +408,7 @@ function App() {
           if (space === 'settings') {
               setCurrentSettingsSection(settingsSection);
               setCurrentSettingsPersona(settingsPersona);
+              setCurrentSettingsService(settingsService);
           }
           setEditingItemId(itemId);
           setEditingSerieId(serieId);
@@ -430,6 +442,7 @@ function App() {
       if (section === 'personas') {
           hash += `/${cheminPersona(persona ?? currentSettingsPersona ?? PERSONAS_NAV[0].id)}`;
       }
+      if (section === 'services' && persona) hash += `/${persona}`;
       if (window.location.hash !== `#${hash}`) window.location.hash = hash;
   };
 
@@ -494,6 +507,15 @@ function App() {
       .catch(() => {});
     return () => { vivant = false; };
   }, [authenticated]);
+
+  // Les pastilles de Services et de Recette : lues à la première ouverture de
+  // Réglages, comme celles du Corpus, puis à chaque lecture de ces deux écrans.
+  const servicesLus = useRef(false);
+  useEffect(() => {
+    if (!authenticated || currentSpace !== 'settings' || servicesLus.current) return;
+    servicesLus.current = true;
+    lireDonneesServices().then((d) => setComptesServices(comptesDeNavigation(d))).catch(() => {});
+  }, [authenticated, currentSpace]);
 
   // Les pastilles du panneau Corpus. Rechargées à chaque changement de section :
   // capturer puis revenir sur l'état doit faire bouger le compteur, sinon la
@@ -1527,7 +1549,12 @@ function App() {
                 onChoisir={(id) => updateSettingsRoute(id)}
                 entrees={SETTINGS_SECTIONS
                     .filter(r => !(r.groupe === 'Pratique' && baseReliee === false))
-                    .map(r => ({ id: r.id, libelle: r.label, groupe: r.groupe, compte: r.id === 'models' ? propositionsAVoir(veille, aiModels).length : undefined }))}
+                    // La page Recette n'existe pas en production (passation 08).
+                    .filter(r => !(r.id === 'recette' && (nomEnvironnement === 'production' || nomEnvironnement === null)))
+                    .map(r => ({ id: r.id, libelle: r.label, groupe: r.groupe,
+                        compte: r.id === 'models' ? propositionsAVoir(veille, aiModels).length
+                            : r.id === 'services' ? comptesServices.services
+                            : r.id === 'recette' ? comptesServices.recette : undefined }))}
             />
             {currentSettingsSection === 'personas' && (
                 <ListeSecondNiveau
@@ -1541,6 +1568,9 @@ function App() {
             <SettingsSpace
                 section={currentSettingsSection}
                 persona={currentSettingsPersona}
+                service={currentSettingsService}
+                onOuvrirService={(id) => updateSettingsRoute('services', id)}
+                onDonneesServices={(d) => setComptesServices(comptesDeNavigation(d))}
                 aiModels={aiModels}
                 onModelsChange={handleModelsChange}
                 activeModelId={activeModelId}

@@ -412,7 +412,7 @@ catalogue.get('/anthropic', (c) => servir(c, async () => {
   if (!cle) {
     throw new Refus(
       "Aucune clé posée pour « anthropic » : la liste est celle de votre compte. " +
-      'Renseignez-la dans Réglages → Connexions.',
+      'Renseignez-la dans Réglages › Services › Anthropic.',
       409,
     );
   }

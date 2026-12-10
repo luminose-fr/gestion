@@ -111,7 +111,7 @@ describe('refus explicites', () => {
     env.OPENAI_API_KEY = undefined;
     const res = await call('/api/ai/chat', { modelId: 'm-sans-cle', messages: [{ role: 'user', content: 'x' }] });
     expect(res.status).toBe(409);
-    expect((await json(res)).error).toContain('Réglages → Connexions');
+    expect((await json(res)).error).toContain('Réglages › Services › OpenAI');
   });
 
   it('échoue clairement si la colonne provider ne correspond à aucun adaptateur', async () => {
@@ -403,7 +403,7 @@ describe('POST /api/ai/image', () => {
   it('dit où poser la clé OpenRouter quand elle manque', async () => {
     const res = await call('/api/ai/image', demande());
     expect(res.status).toBe(409);
-    expect((await json(res)).error).toContain('Réglages → Connexions');
+    expect((await json(res)).error).toContain('Réglages › Services › OpenRouter');
   });
 
   it('les trois modèles d’avant sont amorcés au catalogue, comme modèles d’image', async () => {
