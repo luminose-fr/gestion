@@ -33,6 +33,19 @@ export const MESSAGE_CLE_STANCER_REFUSEE = 'Stancer refuse la clé posée. Véri
 
 export type ConnexionStancer = { autorisation: string; test: boolean };
 
+/**
+ * Stancer refuse ce qu'on lui envoie (400, 404, 422) : une donnée invalide — un
+ * libellé trop long, un nom, une adresse —, pas une panne passagère. Réessayer
+ * ne changerait rien : l'appelant dit à la page quoi faire et alerte Florent
+ * (13/12/2026). Le statut et l'étape seulement, jamais le corps : il peut
+ * reprendre ce qu'on a envoyé.
+ */
+export class StancerRefuse extends Error {
+  constructor(readonly etape: string, readonly statut: number) {
+    super(`incident: stancer_${etape}_refuse_${statut}`);
+  }
+}
+
 /** Le mode d'une clé secrète, ou `null` si ce n'en est pas une (une clé publique `ptest_` ne sert à rien ici). */
 export const modeDeLaCleStancer = (cle: string): 'test' | 'prod' | null => {
   const m = /^s(test|prod)_[A-Za-z0-9]+$/.exec(cle.trim());
@@ -66,6 +79,10 @@ const appeler = async (
     throw new Error(`incident: stancer_${etape}_injoignable`);
   }
   if (reponse.status === 401 || reponse.status === 403) throw new Refus(MESSAGE_CLE_STANCER_REFUSEE, 400);
+  if (reponse.status === 400 || reponse.status === 404 || reponse.status === 422) {
+    console.warn(`incident: stancer_${etape}_refuse_${reponse.status}`);
+    throw new StancerRefuse(etape, reponse.status);
+  }
   if (!reponse.ok) {
     console.error(`incident: stancer_${etape}_${reponse.status}`);
     throw new Error(`incident: stancer_${etape}`);

@@ -34,8 +34,10 @@ import { creerFactureDeCommande } from './oracle';
 import { MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_REFUSEE } from '../qonto';
 import { resolveApiKey } from '../keys';
 import {
-  connexionStancer, creerClientStancer, creerPaiementStancer, lirePaiementStancer, etatDuStatut, type ConnexionStancer,
+  connexionStancer, creerClientStancer, creerPaiementStancer, lirePaiementStancer, etatDuStatut, StancerRefuse, type ConnexionStancer,
 } from '../stancer-api';
+import { EMAIL_CLIENT_MAX, LIBELLE_MAX, identifiantStancer, nomClientStancer, raccourcir } from '../stancer-libelle';
+import { inscrireAlertePaiementRefuse } from './notifications';
 
 /** Les refus connus de la facture, par leur début : leur rang se journalise, jamais leur texte. -1 : un refus de Qonto. */
 const REFUS_FACTURE = [
@@ -88,16 +90,25 @@ export const preparerPaiement = async (env: Env, db: D1Database, p: APayer, main
     client = null;
   }
   const objet = p.seanceId ? `seance:${p.seanceId}` : `inscription:${p.inscriptionId}`;
-  if (!client) {
-    // `external_id` : un identifiant nu, 36 caractères au plus — au-delà, Stancer refuse (422,
-    // vu en recette le 02/12/2026 avec « inscription:<uuid> »).
-    const reference = (p.clientId ?? p.seanceId ?? p.inscriptionId ?? '').slice(0, 36);
-    client = await creerClientStancer(cx, { nom: p.nom.slice(0, 170), email, reference });
+  let pi: Awaited<ReturnType<typeof creerPaiementStancer>>;
+  try {
+    // Une adresse que Stancer refuserait (plus de 64 caractères) : le même chemin qu'un refus.
+    if (email.length > EMAIL_CLIENT_MAX) throw new StancerRefuse('client', 422);
+    if (!client) {
+      // `external_id` : un identifiant nu, 36 caractères au plus — au-delà, Stancer refuse (422,
+      // vu en recette le 02/12/2026 avec « inscription:<uuid> »).
+      const reference = (p.clientId ?? p.seanceId ?? p.inscriptionId ?? '').slice(0, 36);
+      client = await creerClientStancer(cx, { nom: nomClientStancer(p.nom), email, reference });
+    }
+    pi = await creerPaiementStancer(cx, {
+      // Le libellé arrive composé par `libelleDePaiement` ; la borne se garantit encore ici.
+      montantCentimes: p.montantCentimes, description: raccourcir(p.description, LIBELLE_MAX), commande: identifiantStancer(p.commande),
+      retour: p.retour, client, idempotence: `${objet}:${p.montantCentimes}:${p.essai}`,
+    });
+  } catch (e) {
+    if (e instanceof StancerRefuse) await signalerPaiementRefuse(db, p, maintenant);
+    throw e;
   }
-  const pi = await creerPaiementStancer(cx, {
-    montantCentimes: p.montantCentimes, description: p.description.slice(0, 200), commande: p.commande.slice(0, 36),
-    retour: p.retour, client, idempotence: `${objet}:${p.montantCentimes}:${p.essai}`,
-  });
   await db.batch([
     db.prepare(`
       INSERT INTO paiements (id, seance_id, inscription_id, prestataire, reference, montant_centimes, devise, statut, test,
@@ -111,6 +122,21 @@ export const preparerPaiement = async (env: Env, db: D1Database, p: APayer, main
       : []),
   ]);
   return { id: pi.id, url: pi.url! };
+};
+
+/**
+ * Stancer a refusé une donnée (13/12/2026) : Florent est alerté — une
+ * notification, et pour une inscription l'alerte « à contacter » de la
+ * console. La page, elle, reçoit `ferme` de l'appelant : réessayer n'y
+ * changerait rien.
+ */
+const signalerPaiementRefuse = async (db: D1Database, p: APayer, maintenant: number) => {
+  const objetType = p.seanceId ? 'seance' : 'inscription';
+  const objetId = (p.seanceId ?? p.inscriptionId)!;
+  await db.batch([
+    inscrireAlertePaiementRefuse(db, objetType, objetId, maintenant),
+    ...(p.inscriptionId ? [ouvrirAlerte(db, { sorte: 'a_contacter', objetType: 'inscription', objetId: p.inscriptionId }, maintenant)] : []),
+  ]);
 };
 
 /**

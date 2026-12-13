@@ -44,6 +44,8 @@ import { inscrireContactBrevo } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement } from '../stancer';
+import { StancerRefuse } from '../../stancer-api';
+import { libelleDePaiement } from '../../stancer-libelle';
 import { conditionCode, lireCodeApplicable, montantApresCode, laisseAPayer, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
 import { rattachementALInscription, questionnaireDeLInscription, lotCompletionFiche } from '../sensible';
 import { inscrireMessageInscription, dates } from '../messages-inscriptions';
@@ -142,7 +144,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const [reglage, evenements, commande, retenue, codes] = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare(`
-      SELECT e.id, e.nom, e.debut, e.prix_centimes, e.places_totales, ${placesOccupees('e', '?2')} AS occupees
+      SELECT e.id, e.nom, e.debut, e.fin, e.prix_centimes, e.places_totales, ${placesOccupees('e', '?2')} AS occupees
       FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`).bind(r.evenement, maintenant),
     lireCommande(db, 'publique', r.cle),
     db.prepare("SELECT valeur FROM reglages WHERE cle = 'retenue_carte_h'"),
@@ -151,7 +153,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   if (Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return { reponse: refuser('ferme'), suite: rien };
   const deja = (commande.results?.[0] as CommandeVue | undefined) ?? null;
   if (deja) return { reponse: await rejouer(db, deja, empreinte), suite: rien };
-  const e = evenements.results?.[0] as { id: string; nom: string; debut: number; prix_centimes: number | null; places_totales: number; occupees: number } | undefined;
+  const e = evenements.results?.[0] as { id: string; nom: string; debut: number; fin: number | null; prix_centimes: number | null; places_totales: number; occupees: number } | undefined;
   if (!e) return { reponse: invalide(['evenement']), suite: rien };
   if (Number(e.occupees) >= Number(e.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
 
@@ -268,11 +270,20 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const fichee = await db.prepare(`SELECT c.id, c.stancer_customer_id FROM inscriptions i LEFT JOIN clients c ON c.id = i.client_id WHERE i.id = ?1`)
     .bind(inscriptionId).first<{ id: string | null; stancer_customer_id: string | null }>();
   const nom = net(`${r.identite.prenom} ${r.identite.nom}`);
-  const p = await preparerPaiement(env, db, {
-    seanceId: null, inscriptionId, clientId: fichee?.id ?? null, stancerClientId: fichee?.stancer_customer_id ?? null,
-    nom, email: r.identite.email, montantCentimes: montant, description: net(`Inscription : ${e.nom} — ${nom}`),
-    commande: reference.replace(/[^A-Za-z0-9]/g, ''), retour: retour!, essai: 0,
-  }, maintenant);
+  let p: { url: string };
+  try {
+    p = await preparerPaiement(env, db, {
+      seanceId: null, inscriptionId, clientId: fichee?.id ?? null, stancerClientId: fichee?.stancer_customer_id ?? null,
+      nom, email: r.identite.email, montantCentimes: montant,
+      description: libelleDePaiement({ sorte: 'inscription', stage: e.nom, debut: Number(e.debut), fin: e.fin === null ? null : Number(e.fin), nom }),
+      commande: reference.replace(/[^A-Za-z0-9]/g, ''), retour: retour!, essai: 0,
+    }, maintenant);
+  } catch (err) {
+    // Stancer refuse une donnée (13/12/2026) : la place reste gardée, Florent est alerté
+    // et contacte la personne ; la page le dit au lieu d'un 503 muet.
+    if (err instanceof StancerRefuse) return { reponse: refuser('ferme'), suite };
+    throw err;
+  }
   return { reponse: { ...recu, paiement: { mode: 'carte', url_paiement: p.url } }, suite };
 };
 
@@ -436,11 +447,18 @@ export const payerInscription = async (env: Env, envoi: unknown, maintenant: num
   const email = String(i.email ?? recue.email ?? '').trim();
   // Trop d'essais, ou personne à qui rattacher le paiement : la page dit d'appeler Florent.
   if (essais >= CREATIONS_MAX || !nom || !email) return refuser('ferme');
-  const p = await preparerPaiement(env, db, {
-    seanceId: null, inscriptionId: i.id, clientId: i.client_id, stancerClientId: i.stancer_customer_id,
-    nom, email, montantCentimes: montant, description: net(`Inscription : ${i.evenement} — ${nom}`),
-    commande: i.reference.replace(/[^A-Za-z0-9]/g, ''), retour: retourDe(env, i.reference), essai: essais,
-  }, maintenant);
+  let p: { url: string };
+  try {
+    p = await preparerPaiement(env, db, {
+      seanceId: null, inscriptionId: i.id, clientId: i.client_id, stancerClientId: i.stancer_customer_id,
+      nom, email, montantCentimes: montant,
+      description: libelleDePaiement({ sorte: 'inscription', stage: i.evenement, debut: Number(i.debut), fin: i.fin === null ? null : Number(i.fin), nom }),
+      commande: i.reference.replace(/[^A-Za-z0-9]/g, ''), retour: retourDe(env, i.reference), essai: essais,
+    }, maintenant);
+  } catch (err) {
+    if (err instanceof StancerRefuse) return refuser('ferme');
+    throw err;
+  }
   return { ...base, paiement: 'pret', url_paiement: p.url };
 };
 

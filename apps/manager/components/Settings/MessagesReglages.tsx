@@ -292,10 +292,12 @@ const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' | 'oracle' }> = ({
 const ALERTES = [
   { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site' },
   { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
-  { cle: 'alerte_echec', libelle: 'Un e-mail, un SMS ou une conversion Google Ads qui n’a pas pu partir' },
+  { cle: 'alerte_echec', libelle: 'Un e-mail, un SMS, une conversion Google Ads ou une facture qui n’a pas pu partir' },
   { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
   { cle: 'alerte_avance', libelle: 'Un rendez-vous avancé par la personne (créneau libéré)' },
   { cle: 'alerte_commande', libelle: 'Une commande de l’Oracle payée' },
+  { cle: 'alerte_paiement_refuse', libelle: 'Un paiement par carte que Stancer a refusé de créer' },
+  { cle: 'alerte_questionnaire_manquant', libelle: 'La veille, un questionnaire de santé toujours manquant' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
 ] as const;
 const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et notification'], [1, 'E-mail'], [2, 'Notification'], [0, 'Rien']];

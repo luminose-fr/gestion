@@ -30,6 +30,8 @@ let appels: { url: string; methode: string; corps: any; entetes: Record<string, 
 /** L'état des paiements chez le faux Stancer. */
 let stancer: Map<string, { id: string; status: string; amount: number; currency: string; url: string; return_url: string }>;
 let echecStancer = false;
+/** Le faux Stancer refuse une donnée (422), comme le vrai au-delà de 64 caractères de libellé. */
+let refusStancer = false;
 
 const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, passThroughOnException: () => {} }) as unknown as ExecutionContext;
 const libre = { limit: async () => ({ success: true }) };
@@ -54,6 +56,9 @@ const fauxFetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
   const corps = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
   appels.push({ url, methode: init?.method ?? 'GET', corps, entetes: (init?.headers ?? {}) as Record<string, string> });
   if (echecStancer) return new Response('', { status: 500 });
+  if (url === 'https://api.stancer.com/v2/payment_intents/' && (refusStancer || String(corps?.description ?? '').length > 64)) {
+    return Response.json({ error: { message: 'description: too long' } }, { status: 422 });
+  }
   if (url === 'https://api.stancer.com/v2/customers/') return Response.json({ id: `cust_${appels.length}` });
   if (url === 'https://api.stancer.com/v2/payment_intents/' && init?.method === 'POST') {
     // L'idempotence de Stancer : la même clé rend le même paiement.
@@ -79,6 +84,7 @@ beforeEach(async () => {
   appels = [];
   stancer = new Map();
   echecStancer = false;
+  refusStancer = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(fauxFetch as typeof fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -651,5 +657,52 @@ describe('la facture d’un stage payé en ligne', () => {
     expect(await facturerLesSeancesPassees(env, Date.now())).toBe(0);
     expect(base.query("SELECT etat FROM ordres WHERE sorte = 'facture.qonto.creer'")[0].etat).toBe('echec');
     expect(compter(base, 'alertes', "sorte = 'message_echec'")).toBe(1);
+  });
+});
+
+describe('le libellé et les refus de Stancer (lot 1, 13/12/2026)', () => {
+  /** Un stage de deux jours au nom long, comme celui de la recette le 12/12. */
+  beforeEach(async () => {
+    await ajouterEvenement(base, 'ev1', 5, 23000);
+    base.query(`UPDATE evenements SET nom = 'Stage d''essai — deux jours de breathwork', fin = ?1 WHERE id = 'ev1'`, LUNDI_9H30 + 32 * HEURE);
+  });
+
+  it('le stage de deux jours payé par carte : le libellé tient en 64 caractères, le paiement se crée', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription({ identite: { prenom: 'Inès', nom: 'Essai-Lot-Un-Deux-Jours', email: 'ines@example.org' } }));
+    expect(r.statut).toBe(200);
+    expect(r.corps).toMatchObject({ ok: true, paiement: { mode: 'carte' } });
+    const description = creations()[0].corps.description as string;
+    expect(description.length).toBeLessThanOrEqual(64);
+    expect(description).toContain('11–12 janvier 2027');
+  });
+
+  it('Stancer refuse une donnée : la page reçoit `ferme` et non un 503 ; la place reste gardée ; Florent est alerté', async () => {
+    refusStancer = true;
+    const r = await envoyer('/v1/inscriptions', inscription());
+    expect(r.statut).toBe(200);
+    expect(r.corps).toEqual({ ok: false, motif: 'ferme' });
+    expect(base.query('SELECT statut FROM inscriptions')).toEqual([{ statut: 'retenue' }]);
+    expect(compter(base, 'ordres', "sorte = 'notification.florent' AND cle_unicite LIKE 'paiement_refuse:inscription:%'")).toBe(1);
+    expect(compter(base, 'alertes', "sorte = 'a_contacter' AND objet_type = 'inscription'")).toBe(1);
+    // Par le lien de paiement aussi : `ferme`, et l'alerte ne se double pas.
+    const id = String(base.query('SELECT id FROM inscriptions')[0].id);
+    const lien = (await lienDePaiementInscription(env, id, 1, LUNDI_9H30, Date.now()))!.split('#paiement=')[1];
+    expect((await envoyer('/v1/inscriptions/paiement', { jeton: lien })).corps).toEqual({ ok: false, motif: 'ferme' });
+    expect(compter(base, 'ordres', "cle_unicite LIKE 'paiement_refuse:%'")).toBe(1);
+  });
+
+  it('une séance : le libellé dit le type et « 1er » ; un refus de Stancer rend `ferme` et alerte Florent', async () => {
+    ficheEssai(base, 'c1', AVEC_ADRESSE);
+    seanceEssai(base, 's1', 'c1');
+    base.query("UPDATE seances SET montant_centimes = 8000 WHERE id = 's1'");
+    const jeton = await lienPaiement('s1');
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps.libelle).toMatch(/ du 11 janvier 2027$/);
+    // Un nouvel essai : le même jeton redemanderait la tentative prête.
+    base.query('DELETE FROM paiements');
+    refusStancer = true;
+    const r = await envoyer('/v1/paiement-seance', { jeton });
+    expect(r.statut).toBe(200);
+    expect(r.corps).toEqual({ ok: false, motif: 'ferme' });
+    expect(compter(base, 'ordres', "cle_unicite = 'paiement_refuse:seance:s1'")).toBe(1);
   });
 });

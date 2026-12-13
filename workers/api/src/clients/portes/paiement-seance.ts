@@ -30,6 +30,8 @@ import { baseClients, clientsReliee } from '../base';
 import { verifierJeton } from '../jetons';
 import { seancePayable, lienDePaiement } from '../paiements';
 import { preparerPaiement, verifierPaiement, facturerApresPaiement } from '../stancer';
+import { libelleDePaiement, dateLongue } from '../../stancer-libelle';
+import { StancerRefuse } from '../../stancer-api';
 
 const INTERRUPTEUR = "SELECT valeur FROM reglages WHERE cle = 'porte_publique_ouverte'";
 const JOUR = 24 * 3_600_000;
@@ -49,9 +51,6 @@ type Lue = {
   lieu: string | null;
 };
 type Tentative = { id: string; reference: string; statut: string; montant_centimes: number; url_paiement: string | null; n: number };
-
-const jourLong = (instant: number) =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' }).format(instant);
 
 /**
  * UNE lecture groupée : l'interrupteur, la séance et sa fiche, sa dernière
@@ -87,7 +86,7 @@ const lire = async (env: Env, jeton: string, maintenant: number) => {
   return { db, ouverte, seance: valable ? s! : null, tentative: t, essais: Number(t?.n ?? 0) };
 };
 
-const libelleDe = (s: Lue) => `${s.type ?? 'Séance'} du ${jourLong(Number(s.debut))}`.slice(0, 200);
+const libelleDe = (s: Lue) => `${s.type ?? 'Séance'} du ${dateLongue(Number(s.debut))}`.slice(0, 200);
 
 /** Ni guillemet double ni barre oblique inverse dans ce qui part chez Stancer : un libellé, pas du code. */
 const net = (t: string) => t.replace(/["\\]/g, '').replace(/\s+/g, ' ').trim();
@@ -112,7 +111,7 @@ const creer = async (env: Env, l: Awaited<ReturnType<typeof lire>>, s: Lue, main
   retour.searchParams.set('retour', 'stancer');
   const p = await preparerPaiement(env, l.db, {
     seanceId: s.id, inscriptionId: null, clientId: s.client_id, stancerClientId: s.stancer_customer_id, nom, email,
-    montantCentimes: Number(s.montant_centimes), description: net(`Séance du ${jourLong(Number(s.debut))} — ${nom}`),
+    montantCentimes: Number(s.montant_centimes), description: libelleDePaiement({ sorte: 'seance', type: s.type, debut: Number(s.debut), nom }),
     commande: s.id.replace(/[^A-Za-z0-9]/g, ''), retour: retour.toString(), essai: l.essais,
   }, maintenant);
   return p.url;
@@ -141,7 +140,14 @@ export const ouvrirPaiementSeance = async (env: Env, envoi: unknown, maintenant:
   if (l.tentative?.statut === 'cree' && l.tentative.url_paiement && Number(l.tentative.montant_centimes) === montant) {
     return { reponse: { ...base, montant_centimes: montant, paiement: 'pret', url_paiement: l.tentative.url_paiement }, suite: RIEN };
   }
-  const url = await creer(env, l, s, maintenant);
+  let url: string | null;
+  try {
+    url = await creer(env, l, s, maintenant);
+  } catch (e) {
+    // Stancer refuse une donnée (13/12/2026) : Florent est alerté, la page dit d'appeler.
+    if (e instanceof StancerRefuse) return { reponse: refuser('ferme'), suite: RIEN };
+    throw e;
+  }
   // Sans paiement possible, la page dit d'appeler Florent : la même réponse qu'une porte coupée.
   if (!url) return { reponse: refuser('ferme'), suite: RIEN };
   return { reponse: { ...base, montant_centimes: montant, paiement: 'pret', url_paiement: url }, suite: RIEN };

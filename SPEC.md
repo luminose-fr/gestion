@@ -1,4 +1,4 @@
-# SPEC v3.19 — gestion.luminose.fr
+# SPEC v3.20 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -277,6 +277,9 @@
 > `ia_resultat`. Une clé d'idempotence, des pièces déposées une fois (`ia_pieces`), l'effort de
 > raisonnement et la longueur de réponse, un journal sans contenu. Contenus et réponses effacés
 > 24 heures après. Migration `0020_ia_demandes.sql`.
+> **v3.20 (13/12/2026, proposition à relire par Florent)** : les corrections avant la bascule
+> (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
+> en 503 muet.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4501,6 +4504,43 @@ tableau ci-dessous dit l'ancien emplacement, pour mémoire.
 | `GOOGLE_ADS_CONVERSION_ACTION` | variable, production | conversions |
 | `GITHUB_TOKEN` (étendu au dépôt du site), `SITE_BRANCHE`, `SITE_DEPOT` | secret, variables, production | stages du site |
 | `PAGE_ORACLE` | variable du `wrangler.toml` (écrite, comme les autres `PAGE_*`) | le retour de Stancer après une commande de l'Oracle |
+
+#### 14.6.10 Les corrections avant la bascule — v3.20, proposition du 13/12/2026, à relire par Florent
+
+Le brief du 13/12/2026 (« Console : les corrections avant la bascule ») corrige ce que la passe
+de tests des 12 et 13/12 a trouvé. Chaque point ci-dessous est une **proposition du 13/12/2026,
+à relire par Florent**.
+
+**Le libellé d'un paiement (lot 1).** Stancer refuse un `description` de plus de 64 caractères,
+et refuse alors tout le paiement : le 12/12, un stage de deux jours payé par carte est tombé en
+503 (72 caractères, coupés à 200 seulement). Une seule fonction compose désormais le libellé de
+tout paiement — séance, stage, Oracle (`workers/api/src/stancer-libelle.ts`,
+`libelleDePaiement`) — et garantit 64 caractères :
+
+- séance : « Séance individuelle du 1er février 2027 — Prénom Nom » (le type, sinon « Séance ») ;
+- stage : « Journée de breathwork — 13–14 février 2027 — Prénom Nom » (les jours d'un stage de
+  plusieurs jours) ;
+- Oracle : « L’Oracle de mes ressources × 2 — Prénom Nom » (une commande n'a pas de date de
+  prestation).
+
+Trop long, il se raccourcit dans cet ordre : le nom du stage ou de la séance (jusqu'à 18
+caractères), puis le nom de la personne (jusqu'à 10), puis la personne disparaît. **La date
+reste toujours.** Une coupe tombe entre deux mots, suivie de « … » ; jamais au milieu d'une
+lettre accentuée (forme composée NFC, coupe par graphème). Les émoticônes, les guillemets
+doubles et les barres obliques inverses ne partent pas. Le premier du mois s'écrit « 1er »,
+chez Stancer comme sur la page de paiement d'une séance.
+
+Les autres bornes de Stancer, au même endroit : le nom du client à 64 caractères (il était
+coupé à 170), son adresse e-mail à 64 (au-delà, le paiement n'est pas tenté : c'est un refus),
+`external_id` et `order_id` à 36.
+
+**Un refus de Stancer n'est plus un 503.** Un 400, 404 ou 422 de Stancer est une donnée
+refusée (`StancerRefuse`), pas une panne : réessayer n'y changerait rien. La porte répond
+`ferme` — la page de paiement affiche alors sa vue « momentanément indisponible », qui donne le
+téléphone et l'e-mail de Florent — et Florent reçoit l'alerte « Un paiement par carte n'a pas pu
+s'ouvrir » (`paiement_refuse:<type>:<objet>`, réglage `alerte_paiement_refuse`, une par objet).
+Pour une inscription, la place reste gardée (« retenue ») et l'alerte « à contacter » s'ouvre
+dans Gestion. Le site pourra donner à ce refus sa propre phrase (brief du site).
 
 ### 14.7 Le temps
 

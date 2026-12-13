@@ -9,7 +9,11 @@
  *   - `echec:<ordre>` — un e-mail ou un SMS qui n'est pas parti ;
  *   - `paiement:<paiement>` — un paiement en ligne abouti (§14.6.6) ;
  *   - `avance:<séance>:<révision>` — un rendez-vous avancé par la personne, sur
- *     un créneau libéré (§14.6.8).
+ *     un créneau libéré (§14.6.8) ;
+ *   - `paiement_refuse:<type>:<objet>` — Stancer a refusé de créer un paiement
+ *     (une donnée invalide) : la personne n'a pas pu payer (13/12/2026) ;
+ *   - `questionnaire_manquant:<type>:<objet>` — la veille, le questionnaire de
+ *     santé demandé n'est toujours pas arrivé (13/12/2026).
  *
  * Le masque `alerte_<évènement>` (1 e-mail, 2 appareils, 3 les deux, 0 rien) se
  * lit **au départ** : un réglage changé vaut pour les alertes encore en attente.
@@ -53,12 +57,13 @@ const MINUTE = 60_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
-export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande';
+export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande'
+  | 'paiement_refuse' | 'questionnaire_manquant';
 
 
 const OBJETS: Record<Evenement, string> = {
   reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance',
-  commande: 'commande_oracle',
+  commande: 'commande_oracle', paiement_refuse: 'seance', questionnaire_manquant: 'seance',
 };
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
@@ -66,6 +71,16 @@ const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, m
     sorte: 'notification.florent', modeleCle: null, objetType: OBJETS[evenement], objetId,
     prevuLe: maintenant, cleUnicite: `${evenement}:${objetId}`,
   }, maintenant, condition);
+
+/**
+ * Stancer a refusé de créer un paiement (13/12/2026) : une alerte par objet,
+ * la clé porte son type — une séance, une inscription, une commande.
+ */
+export const inscrireAlertePaiementRefuse = (db: D1Database, objetType: 'seance' | 'inscription' | 'commande_oracle', objetId: string, maintenant: number) =>
+  inscrireOrdre(db, {
+    sorte: 'notification.florent', modeleCle: null, objetType, objetId,
+    prevuLe: maintenant, cleUnicite: `paiement_refuse:${objetType}:${objetId}`,
+  }, maintenant);
 
 /** L'alerte d'une réservation. Rejouée, l'inscription ne double rien. */
 export const inscrireNotificationReservation = (db: D1Database, seanceId: string, maintenant: number) =>
@@ -253,6 +268,80 @@ export const composerCommande = async (db: D1Database, commandeId: string, ou: L
   }, ou);
 };
 
+/** Ce qu'une alerte dit d'un objet : qui, pour quoi, où l'ouvrir. `null` : il n'existe plus. */
+const decrireObjet = async (db: D1Database, objetType: string, objetId: string, ou: Lieu) => {
+  if (objetType === 'commande_oracle') {
+    const c = await db.prepare('SELECT prenom, nom, quantite FROM achats WHERE id = ?1').bind(objetId).first<Record<string, string | number | null>>();
+    if (!c) return null;
+    return { nom: qui(c.prenom, c.nom), pour: `L’Oracle de mes ressources × ${c.quantite}`, bouton: { libelle: 'Ouvrir les commandes', adresse: lien(ou, 'oracle') } };
+  }
+  if (objetType === 'inscription') {
+    const i = await db.prepare(`
+      SELECT e.id AS evenement_id, e.nom AS evenement, e.debut, COALESCE(c.prenom, json_extract(i.identite_recue, '$.prenom')) AS prenom,
+        COALESCE(c.nom, json_extract(i.identite_recue, '$.nom')) AS nom
+      FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id WHERE i.id = ?1`)
+      .bind(objetId).first<Record<string, string | number | null>>();
+    if (!i) return null;
+    return {
+      nom: qui(i.prenom, i.nom), pour: `${i.evenement}\n${jour(Number(i.debut))}`, debut: Number(i.debut),
+      bouton: { libelle: 'Ouvrir le stage', adresse: lien(ou, `stages/${encodeURIComponent(String(i.evenement_id))}`) },
+    };
+  }
+  const s = await db.prepare(`
+    SELECT s.debut, s.statut, t.libelle AS type, COALESCE(c.prenom, json_extract(s.identite_recue, '$.prenom')) AS prenom,
+      COALESCE(c.nom, json_extract(s.identite_recue, '$.nom')) AS nom
+    FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id WHERE s.id = ?1`)
+    .bind(objetId).first<Record<string, string | number | null>>();
+  if (!s || s.statut === 'annulee') return null;
+  return {
+    nom: qui(s.prenom, s.nom), pour: `${s.type ?? 'Séance'}\n${quand(Number(s.debut))}`, debut: Number(s.debut),
+    bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(objetId)}`) },
+  };
+};
+
+/**
+ * Stancer a refusé de créer le paiement (13/12/2026) : la personne a vu « le
+ * paiement est momentanément indisponible ». Florent l'appelle, ou encaisse autrement.
+ */
+const composerPaiementRefuse = async (db: D1Database, objetType: string, objetId: string, ou: Lieu) => {
+  const o = await decrireObjet(db, objetType, objetId, ou);
+  if (!o) return null;
+  const nom = o.nom || 'Quelqu’un';
+  return habiller({
+    titre: 'Un paiement par carte n’a pas pu s’ouvrir',
+    precision: nom,
+    phrase: `Stancer a refusé de créer le paiement de ${nom}. La personne a vu « Le paiement est momentanément indisponible ».`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: o.pour },
+      { nom: 'Raison', valeur: 'Stancer refuse une donnée du paiement (le nom ou l’adresse e-mail, trop longs ou invalides)' },
+      { nom: 'À faire', etiquette: 'À contacter', valeur: 'l’appeler, et proposer le virement ou un autre moyen de paiement' },
+    ],
+    bouton: o.bouton,
+  }, ou);
+};
+
+/**
+ * Le questionnaire de santé demandé n'est toujours pas arrivé, la veille de
+ * la séance ou du stage (13/12/2026). Rien de santé : seulement qu'il manque.
+ */
+const composerQuestionnaireManquant = async (db: D1Database, objetType: string, objetId: string, ou: Lieu) => {
+  const o = await decrireObjet(db, objetType, objetId, ou);
+  if (!o) return null;
+  const nom = o.nom || 'Quelqu’un';
+  return habiller({
+    titre: 'Questionnaire de santé manquant',
+    precision: nom,
+    phrase: `Le questionnaire de santé de ${nom} n’est pas arrivé, et ${objetType === 'inscription' ? 'le stage a lieu' : 'la séance a lieu'} demain.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: o.pour },
+      { nom: 'À faire', etiquette: 'À contacter', valeur: 'lui demander de le remplir, ou le remplir ensemble' },
+    ],
+    bouton: o.bouton,
+  }, ou);
+};
+
 /** Un message parti en échec : lequel, pour qui. `null` : l'ordre n'est plus en échec. */
 const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
   const o = await db.prepare(`
@@ -394,7 +483,7 @@ const raisonDEchec = (motif: string | null): string => {
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
   return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance'
-    || e === 'commande' ? e : null;
+    || e === 'commande' || e === 'paiement_refuse' || e === 'questionnaire_manquant' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
@@ -500,7 +589,9 @@ export const releverLesNotifications = async (
             : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, lieu)
               : evenement === 'avance' ? await composerAvance(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), lieu)
                 : evenement === 'commande' ? await composerCommande(db, o.objet_id, lieu)
-                  : await composerEchec(db, o.objet_id, lieu);
+                  : evenement === 'paiement_refuse' ? await composerPaiementRefuse(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
+                    : evenement === 'questionnaire_manquant' ? await composerQuestionnaireManquant(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
+                      : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';
     }
     if (!message) {

@@ -32,6 +32,8 @@ export const REGLAGES_CONNUS = [
   'conversion_valeur_centimes',
   // L'Oracle (§14.6.9, lot 7) : le prix d'un exemplaire port compris, la part du port ; l'alerte d'une commande.
   'oracle_prix_centimes', 'oracle_port_centimes', 'alerte_commande',
+  // 13/12/2026 : un paiement que Stancer refuse de créer ; la veille, un questionnaire manquant.
+  'alerte_paiement_refuse', 'alerte_questionnaire_manquant',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

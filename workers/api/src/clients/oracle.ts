@@ -37,7 +37,9 @@ import type { Env } from '../env';
 import { Refus } from '../refus';
 import { resolveApiKey } from '../keys';
 import { clientQonto, connexionQonto, creerFactureBrouillon, ibanDeLOrganisation } from '../qonto';
-import { creerClientStancer, creerPaiementStancer, lirePaiementStancer, etatDuStatut } from '../stancer-api';
+import { creerClientStancer, creerPaiementStancer, lirePaiementStancer, etatDuStatut, StancerRefuse } from '../stancer-api';
+import { EMAIL_CLIENT_MAX, identifiantStancer, libelleDePaiement, nomClientStancer } from '../stancer-libelle';
+import { inscrireAlertePaiementRefuse } from './notifications';
 import { baseClients, clientsReliee } from './base';
 import { inscrireOrdre } from './ordres';
 import { ouvrirAlerte } from './alertes';
@@ -134,14 +136,22 @@ const creerPaiement = async (env: Env, db: D1Database, c: CommandeLue, retour: s
     if (!ADRESSE_UNIQUE.test(detour)) throw new Error('incident: detournement_absent');
     email = detour;
   }
-  const nom = net(`${c.prenom} ${c.nom}`).slice(0, 170);
-  const client = await creerClientStancer(cx, { nom, email, reference: c.id.slice(0, 36) });
-  const pi = await creerPaiementStancer(cx, {
-    montantCentimes: c.montant_centimes,
-    description: net(`L’Oracle de mes ressources × ${c.quantite} — ${nom}`).slice(0, 200),
-    commande: c.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 36), retour, client,
-    idempotence: `oracle:${c.id}:${c.montant_centimes}:${c.essais}`,
-  });
+  const nom = net(`${c.prenom} ${c.nom}`);
+  let pi: Awaited<ReturnType<typeof creerPaiementStancer>>;
+  try {
+    if (email.length > EMAIL_CLIENT_MAX) throw new StancerRefuse('client', 422);
+    const client = await creerClientStancer(cx, { nom: nomClientStancer(nom), email, reference: c.id.slice(0, 36) });
+    pi = await creerPaiementStancer(cx, {
+      montantCentimes: c.montant_centimes,
+      description: libelleDePaiement({ sorte: 'oracle', quantite: Number(c.quantite), nom }),
+      commande: identifiantStancer(c.id), retour, client,
+      idempotence: `oracle:${c.id}:${c.montant_centimes}:${c.essais}`,
+    });
+  } catch (e) {
+    // Une donnée refusée (13/12/2026) : Florent est alerté ; la page dit d'écrire (`ferme`).
+    if (e instanceof StancerRefuse) await inscrireAlertePaiementRefuse(db, 'commande_oracle', c.id, maintenant).run();
+    throw e;
+  }
   await db.prepare(`
     UPDATE achats SET stancer_paiement_id = ?2, url_paiement = ?3, test = ?4, essais = essais + 1, updated_at = ?5
     WHERE id = ?1 AND statut = 'en_attente'`).bind(c.id, pi.id, pi.url, cx.test ? 1 : 0, maintenant).run();
@@ -215,8 +225,8 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
     const url = await creerPaiement(env, db, c, retour, maintenant);
     return { reponse: { ...base, paiement: 'pret', url_paiement: url }, suite: RIEN };
   } catch (e) {
-    // Sans clé Stancer (ou une clé refusée) : la page dit d'écrire à Florent. Pas une panne.
-    if (e instanceof Refus) return { reponse: refuser('ferme'), suite: RIEN };
+    // Sans clé Stancer (ou une clé refusée), ou une donnée refusée : la page dit d'écrire à Florent. Pas une panne.
+    if (e instanceof Refus || e instanceof StancerRefuse) return { reponse: refuser('ferme'), suite: RIEN };
     throw e;
   }
 };
