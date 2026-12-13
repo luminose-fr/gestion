@@ -2,10 +2,13 @@
  * Le second facteur à la connexion : les clés d'accès (SPEC §14.11, phase S4).
  *
  * Choix de Florent du 29/11/2026 : Touch ID plutôt qu'un code à six chiffres.
- * La connexion se fait en deux temps : le mot de passe, puis la clé. Le défi
- * de la clé n'est créé qu'après un mot de passe juste ; il ne sert qu'une fois
- * et vit cinq minutes. Une session ouverte ainsi porte `af` (auth.ts), et elle
- * seule ouvre les données des clients.
+ * Deux chemins mènent à une session `af` (auth.ts), la seule qui ouvre les
+ * données des clients :
+ *  - la clé seule (Florent, 13/12/2026) : la clé est « découvrable », le
+ *    navigateur la propose sans identifiant. Elle vaut déjà deux facteurs à
+ *    elle seule — l'appareil qu'on tient, et Face ID / Touch ID ou son code ;
+ *  - le mot de passe, puis la clé : le chemin d'avant, gardé tel quel.
+ * Un défi ne sert qu'une fois et vit cinq minutes.
  *
  * La vérification cryptographique est celle de `@simplewebauthn/server` ; ce
  * module ne fait que ranger les clés publiques et les défis, et dire quelle
@@ -17,6 +20,7 @@ import {
 } from '@simplewebauthn/server';
 import type { Env } from './env';
 import { originesAcceptees } from './environnement';
+import { empreinteSession } from './auth';
 
 const DUREE_DEFI_MS = 5 * 60 * 1000;
 
@@ -48,10 +52,14 @@ const poserDefi = (db: D1Database, defi: string, sorte: 'inscription' | 'connexi
   db.prepare('INSERT INTO defis_cle (defi, sorte, expires_at) VALUES (?, ?, ?)').bind(defi, sorte, maintenant + DUREE_DEFI_MS),
 ]);
 
+/** Le défi que porte une réponse, tel que le navigateur l'a signé. */
+const defiLu = (clientDataJSON: string): string | null => {
+  try { return String(JSON.parse(new TextDecoder().decode(depuisB64url(clientDataJSON))).challenge ?? '') || null; } catch { return null; }
+};
+
 /** Le défi que porte une réponse, consommé s'il est valable : à usage unique. */
 const consommerDefi = async (db: D1Database, clientDataJSON: string, sorte: 'inscription' | 'connexion', maintenant: number): Promise<string | null> => {
-  let defi: string;
-  try { defi = String(JSON.parse(new TextDecoder().decode(depuisB64url(clientDataJSON))).challenge ?? ''); } catch { return null; }
+  const defi = defiLu(clientDataJSON);
   if (!defi) return null;
   const pris = await db.prepare('DELETE FROM defis_cle WHERE defi = ? AND sorte = ? AND expires_at > ? RETURNING defi')
     .bind(defi, sorte, maintenant).first<{ defi: string }>();
@@ -97,6 +105,55 @@ export const inscrire = async (
 
 // ─── Se connecter ───────────────────────────────────────────────────────────
 
+/**
+ * Le défi de la clé seule est SIGNÉ, pas rangé : la page le demande sans être
+ * connectée, et une route ouverte à tous qui écrirait en base à chaque appel
+ * mangerait le quota d'écritures de D1. Il porte son échéance et la signature
+ * du secret des sessions ; l'usage unique s'inscrit seulement après une
+ * signature de clé juste (`auth_revocations`), donc par Florent seul.
+ */
+const PREFIXE_SEULE = 'cle-seule:';
+const signature = async (secret: string, corps: Uint8Array) => {
+  const cle = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const prefixe = new TextEncoder().encode(PREFIXE_SEULE);
+  const message = new Uint8Array(prefixe.length + corps.length);
+  message.set(prefixe); message.set(corps, prefixe.length);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', cle, message));
+};
+
+/** Seize octets au hasard, l'échéance (8 octets), puis la signature (32). */
+const defiSigne = async (secret: string, maintenant: number) => {
+  const corps = new Uint8Array(24);
+  crypto.getRandomValues(corps.subarray(0, 16));
+  new DataView(corps.buffer).setFloat64(16, maintenant + DUREE_DEFI_MS);
+  const sig = await signature(secret, corps);
+  const defi = new Uint8Array(56);
+  defi.set(corps); defi.set(sig, 24);
+  return defi;
+};
+
+/** L'échéance d'un défi signé et encore valable ; `null` sinon. */
+const echeanceDefiSigne = async (secret: string, defi: string, maintenant: number): Promise<number | null> => {
+  let octets: Uint8Array;
+  try { octets = depuisB64url(defi); } catch { return null; }
+  if (octets.length !== 56 || !secret) return null;
+  const attendue = await signature(secret, octets.slice(0, 24));
+  let ecart = 0;
+  for (let i = 0; i < 32; i++) ecart |= attendue[i] ^ octets[24 + i];
+  if (ecart) return null;
+  const echeance = new DataView(octets.buffer, octets.byteOffset).getFloat64(16);
+  return echeance > maintenant ? echeance : null;
+};
+
+/**
+ * La clé seule : sans liste de clés, le navigateur propose celles qu'il connaît
+ * pour ce site. `null` s'il n'y en a aucune — la page passe au mot de passe.
+ */
+export const optionsConnexionSeule = async (db: D1Database, secret: string, site: { rpID: string }, maintenant: number) => {
+  if ((await nombreDeCles(db)) === 0) return null;
+  return generateAuthenticationOptions({ rpID: site.rpID, challenge: await defiSigne(secret, maintenant), userVerification: 'required' });
+};
+
 /** Après un mot de passe juste seulement. */
 export const optionsConnexion = async (db: D1Database, site: { rpID: string }, maintenant: number) => {
   const cles = await lireCles(db);
@@ -109,10 +166,14 @@ export const optionsConnexion = async (db: D1Database, site: { rpID: string }, m
   return options;
 };
 
+/** Les deux chemins finissent ici : le défi est soit signé (clé seule), soit rangé (après le mot de passe). */
 export const verifierConnexion = async (
-  db: D1Database, site: { origine: string; rpID: string }, reponse: AuthenticationResponseJSON, maintenant: number,
+  db: D1Database, secret: string, site: { origine: string; rpID: string }, reponse: AuthenticationResponseJSON, maintenant: number,
 ): Promise<boolean> => {
-  const defi = await consommerDefi(db, reponse.response?.clientDataJSON ?? '', 'connexion', maintenant);
+  const lu = defiLu(reponse.response?.clientDataJSON ?? '');
+  if (!lu) return false;
+  const echeance = await echeanceDefiSigne(secret, lu, maintenant);
+  const defi = echeance ? lu : await consommerDefi(db, reponse.response?.clientDataJSON ?? '', 'connexion', maintenant);
   if (!defi) return false;
   const ligne = await db.prepare('SELECT * FROM cles_acces WHERE id = ?').bind(String(reponse.id ?? '')).first<Ligne>();
   if (!ligne) return false;
@@ -124,6 +185,12 @@ export const verifierConnexion = async (
     });
   } catch { return false; }
   if (!verdict.verified) return false;
+  if (echeance) {
+    // L'usage unique du défi signé : s'il était déjà inscrit, c'est un rejeu.
+    const pris = await db.prepare('INSERT OR IGNORE INTO auth_revocations (token_hash, expires_at) VALUES (?, ?) RETURNING token_hash')
+      .bind(await empreinteSession(`${PREFIXE_SEULE}${defi}`), echeance).first<{ token_hash: string }>();
+    if (!pris) return false;
+  }
   await db.prepare('UPDATE cles_acces SET compteur = ?, utilisee_le = ? WHERE id = ?')
     .bind(verdict.authenticationInfo.newCounter, maintenant, ligne.id).run();
   return true;

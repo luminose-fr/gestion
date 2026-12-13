@@ -4853,6 +4853,18 @@ la vérification est celle de `@simplewebauthn/server`.
    de session : il rend un défi (`{ etape: 'cle', options }`), créé seulement après un mot de
    passe juste, à usage unique, valable cinq minutes (`defis_cle`). `POST /auth/cle/connexion`
    le signe et pose la session.
+1 bis. **La clé seule (Florent, 13/12/2026).** La page de connexion propose d'abord un bouton,
+   « Se connecter avec la clé d'accès » : ni identifiant ni mot de passe. `POST /auth/cle/options`,
+   ouvert sans session, rend `{ options }` sans liste de clés — le navigateur propose les clés
+   « découvrables » qu'il connaît pour ce site — ou `{ aucune: true }` s'il n'en existe pas, et
+   la page passe au mot de passe. Ce défi-là est **signé** (secret des sessions, préfixe
+   `cle-seule:`) et porte son échéance de cinq minutes : la route n'écrit rien en base, pour
+   qu'un appel anonyme ne coûte aucune écriture D1. Son usage unique s'inscrit dans
+   `auth_revocations`, **après** une signature de clé juste. `POST /auth/cle/connexion` accepte
+   les deux défis et pose la même session `af`. Une clé vaut à elle seule deux facteurs —
+   l'appareil, et Face ID, Touch ID ou son code (`userVerification: 'required'`) — ; le mot de
+   passe reste à un geste (« Utiliser le mot de passe ») et mène toujours à la clé quand il en
+   existe une.
 2. **Une session porte `af`** quand elle a été ouverte avec une clé. **Sans `af`, les familles de
    la base des clients répondent 403** (`code: 'cle_acces'`) : `/api/clients`, `portes`,
    `seances`, `evenements`, `inscriptions`, `professionnels`, `reservation`, `messages`,

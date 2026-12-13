@@ -8,7 +8,7 @@
  * l'inscription, la connexion en deux temps, le défi à usage unique, la clé
  * inconnue, et la porte fermée aux données des clients sans la clé.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { makeEnv } from './helpers/d1';
@@ -155,5 +155,54 @@ describe('les clés d’accès (SPEC §14.11, S4)', () => {
     expect((await appeler('POST', '/auth/cles', deux, { reponse: await seconde.creer(await (await appeler('POST', '/auth/cles/options', deux)).json() as any), appareil: 'iPhone' })).status).toBe(201);
     const apres = jetonDe(await appeler('POST', '/auth/cle/connexion', null, await seconde.signer((await (await motDePasse()).json() as any).options, 1)))!;
     expect((await appeler('DELETE', `/auth/cles/${cle.id}`, apres)).status).toBe(200);
+  });
+
+  describe('la clé seule, sans identifiant (Florent, 13/12/2026)', () => {
+    const inscrireUne = async () => {
+      const cle = await authentificateur();
+      const sansCle = jetonDe(await motDePasse())!;
+      await appeler('POST', '/auth/cles', sansCle, { reponse: await cle.creer(await (await appeler('POST', '/auth/cles/options', sansCle)).json() as any) });
+      return cle;
+    };
+    const optionsSeule = async () => (await (await appeler('POST', '/auth/cle/options', null)).json() as any).options;
+
+    it('aucune clé : la page est envoyée au mot de passe', async () => {
+      expect(await (await appeler('POST', '/auth/cle/options', null)).json()).toEqual({ aucune: true });
+    });
+
+    it('la clé seule ouvre une session à deux facteurs, sans liste de clés ni écriture avant la signature', async () => {
+      const cle = await inscrireUne();
+      const options = await optionsSeule();
+      expect(options.allowCredentials ?? []).toEqual([]);
+      expect(options.userVerification).toBe('required');
+      const ouverte = await appeler('POST', '/auth/cle/connexion', null, await cle.signer(options, 1));
+      expect(ouverte.status).toBe(200);
+      expect((await appeler('GET', '/api/clients/recents', jetonDe(ouverte))).status).toBe(200);
+    });
+
+    it('un défi signé ne sert qu’une fois, ne se falsifie pas et expire', async () => {
+      const cle = await inscrireUne();
+      const options = await optionsSeule();
+      const reponse = await cle.signer(options, 1);
+      expect((await appeler('POST', '/auth/cle/connexion', null, reponse)).status).toBe(200);
+      expect((await appeler('POST', '/auth/cle/connexion', null, reponse)).status).toBe(401);
+
+      // Un octet du hasard changé : la signature du serveur ne tient plus.
+      const octets = deB64url((await optionsSeule()).challenge);
+      octets[0] ^= 1;
+      expect((await appeler('POST', '/auth/cle/connexion', null, await cle.signer({ challenge: b64url(octets) }, 2))).status).toBe(401);
+
+      // Une autre clé, inconnue de la base : refusée.
+      const autre = await authentificateur();
+      expect((await appeler('POST', '/auth/cle/connexion', null, await autre.signer(await optionsSeule()))).status).toBe(401);
+
+      // Six minutes plus tard, le défi a expiré.
+      const vieux = await optionsSeule();
+      const maintenant = Date.now();
+      const horloge = vi.spyOn(Date, 'now').mockReturnValue(maintenant + 6 * 60 * 1000);
+      try {
+        expect((await appeler('POST', '/auth/cle/connexion', null, await cle.signer(vieux, 3))).status).toBe(401);
+      } finally { horloge.mockRestore(); }
+    });
   });
 });

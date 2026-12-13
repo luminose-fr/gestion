@@ -29,6 +29,37 @@ export const login = async (username: string, password: string): Promise<boolean
   return true;
 };
 
+/**
+ * La clé seule, sans identifiant (Florent, 13/12/2026) : le défi se demande
+ * dès l'arrivée sur la page, pour que le geste de Florent déclenche Face ID
+ * sans attendre le réseau — Safari ne laisse appeler la clé que tout près d'un
+ * toucher. `null` : aucune clé n'existe, la page passe au mot de passe.
+ */
+export type OptionsCle = { options: unknown; lueLe: number };
+export const preparerCleSeule = async (): Promise<OptionsCle | null> => {
+  const [r] = await Promise.all([envoyer('/auth/cle/options', 'POST'), import('@simplewebauthn/browser')]);
+  if (!r.ok) throw await erreurDe(r, 'Connexion impossible. Réessayez.');
+  const data = await r.json();
+  return data?.options ? { options: data.options, lueLe: Date.now() } : null;
+};
+
+/** `false` : Florent a annulé, ou l'appareil n'a pas de clé pour Gestion. */
+export const loginCleSeule = async (prete: OptionsCle): Promise<boolean> => {
+  const { startAuthentication } = await import('@simplewebauthn/browser');
+  let signee;
+  try { signee = await startAuthentication({ optionsJSON: prete.options as never }); } catch { return false; }
+  const fin = await envoyer('/auth/cle/connexion', 'POST', signee);
+  if (!fin.ok) throw await erreurDe(fin, 'Clé d’accès refusée. Reprenez la connexion.');
+  localStorage.removeItem('session_token');
+  return true;
+};
+
+/** Le défi vit cinq minutes : au-delà de quatre, on en reprend un. */
+export const cleSeuleFraiche = (prete: OptionsCle | null) => prete !== null && Date.now() - prete.lueLe < 4 * 60 * 1000;
+
+/** Le navigateur sait-il faire une clé d'accès ? (jsdom, un vieux navigateur : non.) */
+export const clesPossibles = () => typeof window !== 'undefined' && typeof (window as { PublicKeyCredential?: unknown }).PublicKeyCredential === 'function';
+
 // ─── Les clés d'accès (Réglages › Sécurité) ─────────────────────────────────
 
 export type CleAcces = { id: string; appareil: string | null; creeeLe: number; utiliseeLe: number | null };

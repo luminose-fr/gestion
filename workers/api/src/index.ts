@@ -26,7 +26,7 @@ import { Refus } from './refus';
 import type { Contexte, Env } from './env';
 import { createSessionToken, verifySessionToken, getSessionSecret, sessionDe, cookieSession, empreinteSession, expirationSession } from './auth';
 import { routeOuverteAuMcp, verifierJetonMcp } from './acces-mcp';
-import { clesEnSortie, inscrire, nombreDeCles, optionsConnexion, optionsInscription, retirerCle, siteAttendu, verifierConnexion } from './cles-acces';
+import { clesEnSortie, inscrire, nombreDeCles, optionsConnexion, optionsConnexionSeule, optionsInscription, retirerCle, siteAttendu, verifierConnexion } from './cles-acces';
 import { contents } from './routes/contents';
 import { series } from './routes/series';
 import { models } from './routes/models';
@@ -134,14 +134,26 @@ app.post('/auth/login', async (c) => {
   return c.json({ success: true, sessionToken });
 });
 
-/** La seconde étape : la clé d'accès répond au défi posé après le mot de passe. */
+/**
+ * La clé seule (Florent, 13/12/2026) : le défi que la page de connexion
+ * présente au navigateur, sans identifiant. `{ aucune: true }` quand aucune clé
+ * n'existe encore : la page passe alors au mot de passe.
+ */
+app.post('/auth/cle/options', async (c) => {
+  if (!getSessionSecret(c.env)) return c.json({ error: 'Authentification non configurée.' }, 503);
+  const site = siteAttendu(c.env, c.req.url, c.req.header('Origin'));
+  const options = await optionsConnexionSeule(c.env.DB, getSessionSecret(c.env), site, Date.now());
+  return c.json(options ? { options } : { aucune: true });
+});
+
+/** La clé d'accès répond à un défi : celui de la clé seule, ou celui posé après le mot de passe. */
 const ReponseCle = z.object({ id: z.string().min(1).max(1024), response: z.object({ clientDataJSON: z.string().max(10_000) }).passthrough() }).passthrough();
 app.post('/auth/cle/connexion', async (c) => {
   const lu = ReponseCle.safeParse(await c.req.json().catch(() => null));
   if (!lu.success) return c.json({ error: 'Clé d’accès refusée' }, 401);
   const site = siteAttendu(c.env, c.req.url, c.req.header('Origin'));
-  if (!(await verifierConnexion(c.env.DB, site, lu.data as never, Date.now()))) {
-    return c.json({ error: 'Clé d’accès refusée. Reprenez la connexion depuis le mot de passe.' }, 401);
+  if (!(await verifierConnexion(c.env.DB, getSessionSecret(c.env), site, lu.data as never, Date.now()))) {
+    return c.json({ error: 'Clé d’accès refusée. Reprenez la connexion.' }, 401);
   }
   const sessionToken = await createSessionToken(c.env, true);
   c.header('Set-Cookie', cookieSession(c.req.url, sessionToken));

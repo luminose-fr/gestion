@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { login } from '../auth';
+import React, { useEffect, useState } from 'react';
+import { Eye, EyeOff, AlertCircle, Fingerprint } from 'lucide-react';
+import { cleSeuleFraiche, clesPossibles, login, loginCleSeule, preparerCleSeule, type OptionsCle } from '../auth';
 import { EnCours } from './Feedback';
 import { Bouton, CLASSES_CHAMP, Etiquette } from './ui';
 
@@ -11,12 +11,46 @@ import { Bouton, CLASSES_CHAMP, Etiquette } from './ui';
  */
 const dansLApp = () => typeof window !== 'undefined' && (window as { __LUMINOSE_APP__?: boolean }).__LUMINOSE_APP__ === true;
 
+/**
+ * La clé seule d'abord (Florent, 13/12/2026) : un bouton, Face ID ou Touch ID,
+ * et rien à taper. Le mot de passe reste à un geste — et il est le seul chemin
+ * tant qu'aucune clé n'existe, ou sur un navigateur qui n'en sait rien.
+ */
 export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) => {
+  const [mode, setMode] = useState<'cle' | 'motDePasse'>(() => (clesPossibles() && !dansLApp() ? 'cle' : 'motDePasse'));
+  const [prete, setPrete] = useState<OptionsCle | null>(null);
+  const [avecCles, setAvecCles] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Le défi se demande à l'arrivée : au toucher, Face ID part sans attendre le réseau.
+  useEffect(() => {
+    if (mode !== 'cle' || prete) return;
+    let vivant = true;
+    preparerCleSeule()
+      // Passé au mot de passe entre-temps : le défi reste bon à prendre pour « Revenir à la clé ».
+      .then((p) => { if (p) { setPrete(p); setAvecCles(true); } else if (vivant) setMode('motDePasse'); })
+      .catch(() => { if (vivant) setMode('motDePasse'); });
+    return () => { vivant = false; };
+  }, [mode, prete]);
+
+  const avecLaCle = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const options = cleSeuleFraiche(prete) ? prete! : await preparerCleSeule();
+      if (!options) { setMode('motDePasse'); return; }
+      if (await loginCleSeule(options)) { onLoginSuccess(); return; }
+      setError('La clé d’accès n’a pas répondu. Touchez à nouveau le bouton, ou passez par le mot de passe.');
+      setPrete(null);
+    } catch (e: any) {
+      setError(e?.message || 'Connexion impossible. Réessayez.');
+      setPrete(null);
+    } finally { setLoading(false); }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,10 +87,25 @@ export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) =>
           {dansLApp() ? (
             <div className="space-y-5">
               <p className="text-sm text-second">
-                La connexion se fait dans Safari, avec votre mot de passe et Touch ID. Revenez ensuite ici : l’app s’ouvre d’elle-même.
+                La connexion se fait dans Safari, avec Touch ID. Revenez ensuite ici : l’app s’ouvre d’elle-même.
               </p>
               <Bouton type="button" intention="principale" posee className="w-full" onClick={() => { void fetch('/__luminose/connexion'); }}>
                 Se connecter dans Safari
+              </Bouton>
+            </div>
+          ) : mode === 'cle' ? (
+            <div className="space-y-5">
+              {error && (
+                <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-erreur/10 border border-erreur/30 text-erreur text-sm">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span className="font-semibold">{error}</span>
+                </div>
+              )}
+              <Bouton type="button" intention="principale" taille="grand" posee className="w-full" onClick={() => { void avecLaCle(); }} disabled={loading}>
+                {loading ? <EnCours label="Connexion…" taille="md" /> : <><Fingerprint />Se connecter avec la clé d’accès</>}
+              </Bouton>
+              <Bouton type="button" intention="discrete" className="w-full" onClick={() => { setError(''); setMode('motDePasse'); }} disabled={loading}>
+                Utiliser le mot de passe
               </Bouton>
             </div>
           ) : (
@@ -127,6 +176,11 @@ export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) =>
             >
               {loading ? <EnCours label="Connexion…" taille="md" /> : 'Se connecter'}
             </Bouton>
+            {avecCles && (
+              <Bouton type="button" intention="discrete" className="w-full" onClick={() => { setError(''); setMode('cle'); }} disabled={loading}>
+                Revenir à la clé d’accès
+              </Bouton>
+            )}
           </form>
           )}
         </div>

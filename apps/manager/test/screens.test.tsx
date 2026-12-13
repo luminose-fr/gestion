@@ -1142,6 +1142,25 @@ describe('écrans autonomes', () => {
     expect(() => render(<LoginPage onLoginSuccess={noop} />)).not.toThrow();
   });
 
+  // La clé seule (13/12/2026) : le bouton d'abord, le mot de passe à un geste ; sans clé, le mot de passe d'emblée.
+  it('LoginPage propose la clé seule quand une clé existe, le mot de passe sinon', async () => {
+    vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
+    try {
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ options: { challenge: 'abc', rpId: 'gestion.luminose.fr' } }), { status: 200 }));
+      const avec = render(<LoginPage onLoginSuccess={noop} />);
+      expect(avec.container.textContent).toContain('Se connecter avec la clé d’accès');
+      expect(avec.container.querySelector('#login-username')).toBeNull();
+      fireEvent.click(avec.getByText('Utiliser le mot de passe'));
+      expect(avec.container.querySelector('#login-password')).not.toBeNull();
+      await waitFor(() => expect(avec.container.textContent).toContain('Revenir à la clé d’accès'));
+      cleanup();
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ aucune: true }), { status: 200 }));
+      const sans = render(<LoginPage onLoginSuccess={noop} />);
+      await waitFor(() => expect(sans.container.querySelector('#login-username')).not.toBeNull());
+      expect(sans.container.textContent).not.toContain('Revenir à la clé d’accès');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   // Retour anticipé : monté sans demande (l'erreur) et avec une demande (l'attente, puis la connexion).
   it('PontAppMac se monte, sans demande et avec', async () => {
     expect(() => render(<PontAppMac />)).not.toThrow();
