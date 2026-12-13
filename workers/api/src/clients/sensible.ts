@@ -685,3 +685,43 @@ export const neufChiffres = (expr: string) =>
  */
 export const sqlEffacerQuestionnairesSansFiche = (ids: string[]) =>
   ({ sql: 'DELETE FROM questionnaires WHERE client_id IS NULL AND id IN (SELECT value FROM json_each(?1))', params: [JSON.stringify(ids)] });
+
+// ═══ Lot 5 du 13/12/2026 : le questionnaire de santé qui manque ═════════════
+//
+// La veille d'une séance ou d'un stage qui demande le questionnaire, Florent est
+// prévenu s'il n'est pas arrivé (`questionnaire_manquant`). Ces deux lectures ne
+// rendent que des identifiants et des instants : rien du questionnaire.
+
+/** Une séance prévue dont le type demande le questionnaire, et qui n'en a pas. */
+const SEANCE_SANS_QUESTIONNAIRE = `s.statut = 'prevue' AND s.origine <> 'import' AND s.questionnaire_id IS NULL
+  AND EXISTS (SELECT 1 FROM types_seance t WHERE t.id = s.type_seance_id AND t.questionnaire_requis = 1)`;
+
+/** Une inscription active à un stage qui demande le questionnaire, sans questionnaire pour ce stage. */
+const INSCRIPTION_SANS_QUESTIONNAIRE = `i.statut IN ('retenue', 'payee', 'confirmee') AND e.questionnaire_requis = 1 AND e.deleted_at IS NULL
+  AND ${questionnaireInscriptionSql('i').id} IS NULL`;
+
+/**
+ * Les séances et les inscriptions qui commencent dans `(maintenant, maintenant + fenetre]`
+ * sans leur questionnaire : de quoi inscrire l'alerte de la veille. Une instruction,
+ * bornée à `limite` lignes.
+ */
+export const objetsSansQuestionnaire = async (db: D1Database, maintenant: number, fenetre: number, limite: number) => {
+  const { results } = await db.prepare(`
+    SELECT 'seance' AS objet_type, s.id AS objet_id, s.debut FROM seances s
+    WHERE s.debut > ?1 AND s.debut <= ?1 + ?2 AND ${SEANCE_SANS_QUESTIONNAIRE}
+    UNION ALL
+    SELECT 'inscription', i.id, e.debut FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+    WHERE e.debut > ?1 AND e.debut <= ?1 + ?2 AND ${INSCRIPTION_SANS_QUESTIONNAIRE}
+    ORDER BY 3 LIMIT ?3`).bind(maintenant, fenetre, limite).all<{ objet_type: 'seance' | 'inscription'; objet_id: string; debut: number }>();
+  return results;
+};
+
+/** Le questionnaire manque-t-il toujours, et l'objet est-il encore à venir ? Relu au départ de l'alerte. */
+export const questionnaireManqueEncore = async (db: D1Database, objetType: string, objetId: string, maintenant: number) => {
+  const l = objetType === 'inscription'
+    ? await db.prepare(`SELECT 1 AS manque FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+        WHERE i.id = ?1 AND e.debut > ?2 AND ${INSCRIPTION_SANS_QUESTIONNAIRE}`).bind(objetId, maintenant).first()
+    : await db.prepare(`SELECT 1 AS manque FROM seances s WHERE s.id = ?1 AND s.debut > ?2 AND ${SEANCE_SANS_QUESTIONNAIRE}`)
+      .bind(objetId, maintenant).first();
+  return !!l;
+};

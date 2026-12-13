@@ -107,7 +107,7 @@ const SectionPhrases: React.FC<{ titre: string; children: React.ReactNode }> = (
 
 // ─── Les règles ─────────────────────────────────────────────────────────────
 
-const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'retenue_carte_h',
+const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h', 'retenue_carte_h',
   'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
   'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max'] as const;
 
@@ -125,6 +125,9 @@ const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> =
         <Phrase>Les rappels partent à <Liste r={r} cle="rappel_heure" libelle="Heure des rappels" options={OPTIONS.heure} />, heure de Paris.</Phrase>
         {r.existe('rappel_paiement_avant_h') && (
           <Phrase>Un rappel de paiement part <Liste r={r} cle="rappel_paiement_avant_h" libelle="Délai du rappel de paiement" options={OPTIONS.rappel} /> avant la séance, si elle n’est ni payée ni en attente d’espèces.</Phrase>
+        )}
+        {r.existe('rappel_questionnaire_avant_h') && (
+          <Phrase>Un rappel du questionnaire de santé part <Liste r={r} cle="rappel_questionnaire_avant_h" libelle="Délai du rappel du questionnaire" options={OPTIONS.rappel} /> avant la séance, s’il n’est pas arrivé, une seule fois.</Phrase>
         )}
         <Secondaire className="pt-1">
           Exemple, pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h :{' '}

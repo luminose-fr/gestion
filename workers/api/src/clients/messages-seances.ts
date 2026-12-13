@@ -25,7 +25,8 @@ import { secretDesPortes, signerJeton } from './jetons';
 
 const HEURE = 3_600_000;
 
-export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation' | 'seance_paiement_rappel' | 'seance_deplacement' | 'seance_avancee';
+export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation' | 'seance_paiement_rappel' | 'seance_deplacement' | 'seance_avancee'
+  | 'questionnaire_rappel';
 export type Canal = 'email' | 'sms';
 
 /** Un SMS porte le préfixe `sms:` : la clé d'unicité vaut pour toutes les sortes. */
@@ -34,7 +35,7 @@ const cle = (modele: ModeleSeance, seanceId: string, revision: number, canal: Ca
 
 /** Lire la clé d'un ordre de séance : le canal, le modèle, la séance, la révision. `null` : ce n'en est pas un. */
 export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeance; seanceId: string; revision: number } | null => {
-  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation|seance_paiement_rappel|seance_deplacement|seance_avancee):(.+):(\d+)$/.exec(cleUnicite);
+  const m = /^(sms:)?(seance_confirmation|seance_rappel|seance_annulation|seance_paiement_rappel|seance_deplacement|seance_avancee|questionnaire_rappel):(.+):(\d+)$/.exec(cleUnicite);
   return m ? { canal: m[1] ? 'sms' : 'email', modele: m[2] as ModeleSeance, seanceId: m[3], revision: Number(m[4]) } : null;
 };
 
@@ -60,11 +61,15 @@ export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeanc
  */
 export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, maintenant: number): Promise<number> => {
   const [lu, reglage, mouvement] = await db.batch([
-    db.prepare('SELECT id, statut, revision, debut, origine, montant_centimes, etat_paiement FROM seances WHERE id = ?1').bind(seanceId),
-    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h')"),
+    db.prepare(`SELECT s.id, s.statut, s.revision, s.debut, s.origine, s.montant_centimes, s.etat_paiement, s.questionnaire_id,
+      t.questionnaire_requis FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = ?1`).bind(seanceId),
+    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h')"),
     db.prepare('SELECT nature, par, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
   ]);
-  const s = lu.results?.[0] as { id: string; statut: string; revision: number; debut: number; origine: string; montant_centimes: number; etat_paiement: string } | undefined;
+  const s = lu.results?.[0] as {
+    id: string; statut: string; revision: number; debut: number; origine: string; montant_centimes: number; etat_paiement: string;
+    questionnaire_id: string | null; questionnaire_requis: number | null;
+  } | undefined;
   if (!s || s.origine === 'import') return 0;
   const r = Object.fromEntries((reglage.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
   const m = mouvement.results?.[0] as { nature: string; par: string; revision: number; prevenir: number } | undefined;
@@ -93,6 +98,12 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
     const paiementH = r.rappel_paiement_avant_h ?? 168;
     if (paiementH > 0 && Number(s.montant_centimes) > 0 && !REGLEE.includes(s.etat_paiement) && utile(aHeureFixe(paiementH))) {
       inscrire('email', 'seance_paiement_rappel', aHeureFixe(paiementH));
+    }
+    // Le rappel du questionnaire de santé (lot 5 du 13/12/2026) : J-3 par défaut, pour un type
+    // qui le demande ; au départ, il s'annule si le questionnaire est arrivé entre-temps.
+    const questionnaireH = r.rappel_questionnaire_avant_h ?? 72;
+    if (questionnaireH > 0 && Number(s.questionnaire_requis) === 1 && !s.questionnaire_id && utile(aHeureFixe(questionnaireH))) {
+      inscrire('email', 'questionnaire_rappel', aHeureFixe(questionnaireH));
     }
   } else if (s.statut === 'annulee' && Number(s.debut) > maintenant && !(m?.nature === 'annulee' && Number(m.prevenir) === 0)) {
     for (const canal of ['email', 'sms'] as const) inscrire(canal, 'seance_annulation', maintenant);
@@ -177,6 +188,15 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   if (c.modele === 'seance_paiement_rappel'
     && (REGLEE.includes(String(s.etat_paiement)) || Number(s.paiement_reussi) === 1 || Number(s.montant_centimes) <= 0)) return { annuler: 'deja_reglee' };
 
+  // Le rappel du questionnaire : seulement s'il manque encore, et une seule fois pour la séance,
+  // même déplacée (un rappel d'une révision précédente déjà parti compte).
+  if (c.modele === 'questionnaire_rappel') {
+    if (Number(s.questionnaire_requis) !== 1 || s.questionnaire_id) return { annuler: 'questionnaire_recu' };
+    const deja = await db.prepare(`SELECT 1 AS la FROM ordres WHERE objet_type = 'seance' AND objet_id = ?1
+      AND modele_cle = 'questionnaire_rappel' AND etat = 'fait' LIMIT 1`).bind(c.seanceId).first();
+    if (deja) return { annuler: 'deja_rappele' };
+  }
+
   let recue: { prenom?: string; nom?: string; email?: string; telephone?: string } = {};
   try { recue = JSON.parse(String(s.identite_recue ?? '{}')); } catch { /* sans identité reçue */ }
   const email = (s.email ?? recue.email ?? '').toString().trim() || null;
@@ -191,8 +211,13 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   const origine = env.ORIGINE_SITE?.trim();
   if (c.canal === 'email' && c.modele !== 'seance_annulation' && Number(s.questionnaire_requis) === 1 && !s.questionnaire_id && secretDesPortes(env) && origine) {
     const jeton = await signerJeton(env, { usage: 'questionnaire', objet: String(s.id), echeance: debut, version: Number(s.liens_version) });
-    questionnaire = `Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : ${pageDuSite(origine, CHEMINS_DU_SITE.questionnaire)}#r=${jeton}`;
+    const adresse = `${pageDuSite(origine, CHEMINS_DU_SITE.questionnaire)}#r=${jeton}`;
+    // Le rappel dit déjà pourquoi : le bouton seul, sans la phrase d'avant.
+    questionnaire = c.modele === 'questionnaire_rappel' ? adresse
+      : `Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : ${adresse}`;
   }
+  // Sans lien à donner (pas d'adresse du site, pas de secret), le rappel n'a rien à offrir.
+  if (c.modele === 'questionnaire_rappel' && !questionnaire) return { annuler: 'sans_lien' };
   return {
     destinataire: { prenom, nom: (s.nom ?? recue.nom ?? '').toString(), email, telephone },
     valeurs: {

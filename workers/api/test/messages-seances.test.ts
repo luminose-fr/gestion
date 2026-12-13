@@ -9,7 +9,7 @@ import { MAINTENANT, LUNDI_9H30, HEURE, TYPES } from './helpers/clients';
 import { isoDeParis } from '@luminose/pratique';
 import { inscrireMessagesSeance, quand } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
-import { notifierReservation } from '../src/clients/notifications';
+import { notifierReservation, inscrireLesAlertesQuestionnaire, releverLesNotifications } from '../src/clients/notifications';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { relierGoogle, simulerServices, brancherBrevo, CLE_BREVO } from './helpers/services';
@@ -347,5 +347,96 @@ describe('les messages retenus jusqu’au « go » (envois_ouverts)', () => {
     await releverLesOrdres(env, rappel2 + 2 * 3_600_000, 50);
     expect(remis().filter((m: any) => m.objet === '[Recette] Rappel')).toHaveLength(1);
     expect(base.query("SELECT etat FROM ordres WHERE sorte = 'message.email' AND modele_cle = 'seance_rappel' AND objet_id = 's2'")).toEqual([{ etat: 'fait' }]);
+  });
+});
+
+/**
+ * Le rappel du questionnaire de santé (lot 5 du 13/12/2026) : J-3 à 8 h, pour un type
+ * qui le demande, seulement s'il manque, une seule fois ; et la veille, l'alerte de Florent.
+ */
+describe('le rappel du questionnaire de santé (lot 5)', () => {
+  const rappel = (id: string) => base.query("SELECT prevu_le, etat, motif FROM ordres WHERE modele_cle = 'questionnaire_rappel' AND objet_id = ?", id);
+
+  it('inscrit à J-3, 8 h, pour un type qui le demande ; aucun pour un type qui ne le demande pas', async () => {
+    seance('s1', { type_seance_id: TYPES.breathwork });
+    seance('s2', { debut: LUNDI_9H30 + 24 * HEURE, occupe_jusqua: LUNDI_9H30 + 25 * HEURE });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    await inscrireMessagesSeance(base, 's2', MAINTENANT);
+    expect(rappel('s1').map((o: any) => isoDeParis(o.prevu_le))).toEqual(['2027-01-08T08:00:00+01:00']);
+    expect(rappel('s2')).toEqual([]);
+  });
+
+  it('au départ : le texte du brief et le bouton du questionnaire, une seule fois ; arrivé entre-temps, il s’annule', async () => {
+    seance('s1', { type_seance_id: TYPES.breathwork });
+    seance('s2', { type_seance_id: TYPES.breathwork, debut: LUNDI_9H30 + 2 * HEURE, occupe_jusqua: LUNDI_9H30 + 3 * HEURE });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    await inscrireMessagesSeance(base, 's2', MAINTENANT);
+    executer(base, "UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'questionnaire_rappel'");
+    // Le questionnaire de s2 est arrivé.
+    executer(base, "INSERT INTO questionnaires (id, client_id, contexte, created_at, updated_at) VALUES ('q-essai', 'c1', 'seance', 0, 0); UPDATE seances SET questionnaire_id = 'q-essai' WHERE id = 's2'");
+    const jour = Number(rappel('s1')[0].prevu_le);
+    await releverLesOrdres(env, jour + 60_000);
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].objet).toBe('[Recette] Votre questionnaire de santé avant le lundi 11 janvier');
+    expect(remis()[0].texte).toContain('Bonjour Émilie,');
+    expect(remis()[0].texte).toContain('Votre questionnaire de santé n’est pas encore arrivé. Il est nécessaire avant votre séance du lundi 11 janvier à 9 h 30.');
+    expect(remis()[0].texte).toContain('https://recette.luminose.fr/respiration-holotropique/questionnaire-sante.html#r=');
+    expect(remis()[0].html).toContain('Remplir le questionnaire de santé');
+    expect(rappel('s1')).toMatchObject([{ etat: 'fait' }]);
+    expect(rappel('s2')).toMatchObject([{ etat: 'annule', motif: 'questionnaire_recu' }]);
+    await releverLesOrdres(env, jour + 3_600_000);
+    expect(remis()).toHaveLength(1);
+  });
+
+  it('déplacée après le rappel : la nouvelle date n’en refait pas un', async () => {
+    seance('s1', { type_seance_id: TYPES.breathwork });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    executer(base, "UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'questionnaire_rappel'");
+    const jour = Number(rappel('s1')[0].prevu_le);
+    await releverLesOrdres(env, jour + 60_000);
+    expect(remis()).toHaveLength(1);
+    // Déplacée d'une semaine : une nouvelle révision, de nouveaux ordres.
+    executer(base, `UPDATE seances SET revision = 1, debut = ${LUNDI_9H30 + 7 * 24 * HEURE}, occupe_jusqua = ${LUNDI_9H30 + 7 * 24 * HEURE + 90 * 60_000} WHERE id = 's1'`);
+    await inscrireMessagesSeance(base, 's1', jour + 2 * 60_000);
+    executer(base, "UPDATE ordres SET etat = 'annule' WHERE modele_cle <> 'questionnaire_rappel' AND etat = 'prevu'");
+    const nouveau = Number(base.query("SELECT prevu_le FROM ordres WHERE cle_unicite = 'questionnaire_rappel:s1:1'")[0].prevu_le);
+    await releverLesOrdres(env, nouveau + 60_000);
+    expect(remis()).toHaveLength(1);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE cle_unicite = 'questionnaire_rappel:s1:1'")).toEqual([{ etat: 'annule', motif: 'deja_rappele' }]);
+  });
+
+  it('la veille, s’il manque encore : l’alerte de Florent ; arrivé, elle s’annule', async () => {
+    seance('s1', { type_seance_id: TYPES.breathwork });
+    seance('s2', { type_seance_id: TYPES.breathwork, debut: LUNDI_9H30 + 2 * HEURE, occupe_jusqua: LUNDI_9H30 + 3 * HEURE });
+    seance('s3', { debut: LUNDI_9H30 + 4 * HEURE, occupe_jusqua: LUNDI_9H30 + 5 * HEURE });
+    const avant = LUNDI_9H30 - 40 * HEURE;
+    expect(await inscrireLesAlertesQuestionnaire(base, avant)).toBe(2);
+    expect(await inscrireLesAlertesQuestionnaire(base, avant + HEURE)).toBe(0);
+    const alertes = base.query("SELECT cle_unicite, prevu_le FROM ordres WHERE sorte = 'notification.florent' ORDER BY cle_unicite");
+    expect(alertes.map((a: any) => [a.cle_unicite, isoDeParis(a.prevu_le)])).toEqual([
+      ['questionnaire_manquant:seance:s1', '2027-01-10T08:00:00+01:00'],
+      ['questionnaire_manquant:seance:s2', '2027-01-10T08:00:00+01:00'],
+    ]);
+    executer(base, "INSERT INTO questionnaires (id, client_id, contexte, created_at, updated_at) VALUES ('q-essai', 'c1', 'seance', 0, 0); UPDATE seances SET questionnaire_id = 'q-essai' WHERE id = 's2'");
+    await releverLesNotifications(env, Number(alertes[0].prevu_le) + 60_000);
+    expect(base.query("SELECT cle_unicite, etat, motif FROM ordres WHERE sorte = 'notification.florent' ORDER BY cle_unicite")).toEqual([
+      { cle_unicite: 'questionnaire_manquant:seance:s1', etat: 'fait', motif: null },
+      { cle_unicite: 'questionnaire_manquant:seance:s2', etat: 'annule', motif: 'objet_change' },
+    ]);
+    expect(remis().map((m: any) => m.objet).join(' ')).toContain('Questionnaire de santé manquant');
+  });
+});
+
+describe('le questionnaire manquant d’un stage (lot 5)', () => {
+  it('une inscription active à un stage qui le demande, sans questionnaire : l’alerte de la veille', async () => {
+    const debut = LUNDI_9H30;
+    executer(base, `INSERT INTO evenements (id, nom, type, debut, fin, questionnaire_requis, created_at, updated_at)
+      VALUES ('ev-q', 'Journée d’essai', 'respiration-holotropique', ${debut}, ${debut + 8 * HEURE}, 1, 0, 0),
+             ('ev-sans', 'Méditation d’essai', 'meditation', ${debut}, ${debut + 2 * HEURE}, 0, 0, 0);
+      INSERT INTO inscriptions (id, evenement_id, client_id, statut, reference, origine, created_at, updated_at)
+      VALUES ('i-q', 'ev-q', 'c1', 'confirmee', 'ref-q', 'site', 0, 0), ('i-sans', 'ev-sans', 'c1', 'confirmee', 'ref-s', 'site', 0, 0)`);
+    expect(await inscrireLesAlertesQuestionnaire(base, debut - 30 * HEURE)).toBe(1);
+    expect(base.query("SELECT cle_unicite, objet_type FROM ordres WHERE sorte = 'notification.florent'"))
+      .toEqual([{ cle_unicite: 'questionnaire_manquant:inscription:i-q', objet_type: 'inscription' }]);
   });
 });

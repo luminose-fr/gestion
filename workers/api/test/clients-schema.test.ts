@@ -161,7 +161,7 @@ describe('les données de départ', () => {
   it('les réglages, en heures et en nombres ; aucun texte encore', () => {
     const reglages = Object.fromEntries(base.query('SELECT cle, valeur FROM reglages').map((r) => [r.cle, r.valeur]));
     expect(reglages).toEqual({
-      rappel_email_avant_h: 72, rappel_sms_avant_h: 48, rappel_paiement_avant_h: 168, retenue_carte_h: 1, retenue_virement_h: 168,
+      rappel_email_avant_h: 72, rappel_sms_avant_h: 48, rappel_paiement_avant_h: 168, rappel_questionnaire_avant_h: 72, retenue_carte_h: 1, retenue_virement_h: 168,
       liste_attente_creneau_min_h: 48, liste_attente_seance_min_h: 48, liste_attente_personnes_max: 8,
       // Phase S2a (0003_portes.sql).
       porte_publique_ouverte: 1, commandes_questionnaire_max_jour: 30, emails_max_jour: 50,
@@ -321,6 +321,8 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
       { cle: 'inscription_relance', canal: 'email', cible: 'commun' },
       // 0024 : la confirmation d'une commande de l'Oracle.
       { cle: 'oracle_confirmation', canal: 'email', cible: 'commun' },
+      // 0028 : le rappel du questionnaire de santé (lot 5 du 13/12/2026).
+      { cle: 'questionnaire_rappel', canal: 'email', cible: 'commun' },
       { cle: 'seance_avancee', canal: 'email', cible: 'commun' },
       { cle: 'seance_avancee', canal: 'sms', cible: 'commun' },
       { cle: 'seance_confirmation', canal: 'sms', cible: 'commun' },

@@ -281,7 +281,7 @@
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
 > en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
 > avec son questionnaire, ses conditions et ses jours, et son essai à blanc ; les factures en
-> souffrance et leur alerte.
+> souffrance et leur alerte ; le rappel du questionnaire de santé.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4620,6 +4620,29 @@ Ce qui restait :
 Les dates : une séance se facture à sa fin, un stage à son dernier jour, une commande au jour
 du paiement ; aucune n'est future. La date d'émission est le jour de Paris : entre minuit et
 1 h (2 h l'été), elle précède d'un jour la date UTC — non observé, à surveiller.
+
+**Le rappel du questionnaire de santé (lot 5).** Un nouveau message, `questionnaire_rappel`
+(Réglages › Messages, « Rappel du questionnaire », e-mail) : pour une séance dont le type demande
+le questionnaire, J-3 à l'heure des rappels (`rappel_questionnaire_avant_h`, 72 par défaut,
+réglable dans Règles ; 0 le coupe). Au départ, il s'annule si le questionnaire est arrivé
+(`questionnaire_recu`), s'il en est déjà parti un pour cette séance — même déplacée
+(`deja_rappele`) —, ou s'il n'y a pas de lien à donner (`sans_lien`). Le texte par défaut
+(migration `0028_rappel_questionnaire.sql`) : « Bonjour {{prenom}}, votre questionnaire de
+santé n'est pas encore arrivé. Il est nécessaire avant votre séance du {{quand}}. », puis le
+bouton « Remplir le questionnaire de santé » (le lien signé de la séance, `#r=`). Retenu plus
+d'un jour, il se périme comme le rappel.
+
+**La veille, Florent est prévenu** s'il manque encore : « Questionnaire de santé manquant »
+(`questionnaire_manquant:<seance|inscription>:<id>`, réglage `alerte_questionnaire_manquant`),
+pour une séance comme pour une inscription active à un stage qui le demande. Le passage
+l'inscrit pour ce qui commence dans les deux jours (une lecture, `clients/sensible.ts`), à
+l'heure des rappels de la veille, au plus tôt une heure après ; au départ, elle se relit et
+s'annule si le questionnaire est arrivé.
+
+Écart au brief : **un stage n'a pas de rappel à la personne.** Le questionnaire d'un stage se
+remplit dans le parcours d'inscription ; il n'existe pas de lien qui l'ouvre seul pour une
+inscription. Le faire demande un jeton `questionnaire` dont l'objet est une inscription, son
+rattachement côté porte et la page du site qui l'accepte — un lot à part (Gestion et site).
 
 ### 14.7 Le temps
 

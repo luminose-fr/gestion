@@ -19,6 +19,8 @@ export const REGLAGES_CONNUS = [
   'rappel_heure', 'sms_max_jour', 'alerte_reservation', 'alerte_annulation', 'alerte_questionnaire', 'alerte_echec',
   // Lot 07 : le rappel de paiement, J-n à l'heure des rappels.
   'rappel_paiement_avant_h',
+  // Lot 5 du 13/12/2026 : le rappel du questionnaire de santé, J-3 par défaut ; 0 le coupe.
+  'rappel_questionnaire_avant_h',
   // Le paiement en ligne (§14.6.6) : la borne des inscriptions du site, l'alerte d'un paiement reçu.
   'commandes_inscription_max_jour', 'alerte_paiement',
   // Un créneau libéré (§14.6.8) : l'alerte d'un rendez-vous avancé par la personne.

@@ -97,6 +97,9 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
       ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
       : <>Le rappel de paiement est coupé dans Règles. {regles}</>,
     seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h. {regles}</>,
+    questionnaire_rappel: (r.rappel_questionnaire_avant_h ?? 0) > 0
+      ? <>Un e-mail part {g(`${enJours(r.rappel_questionnaire_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si {g('le questionnaire de santé demandé n’est pas arrivé')}, et une seule fois. La veille, s’il manque encore, vous êtes prévenu. {regles}</>
+      : <>Le rappel du questionnaire est coupé dans Règles. {regles}</>,
     questionnaire_accuse: <>Un e-mail part {g('dès que le questionnaire de santé arrive')}. Il ne reprend aucune réponse.</>,
     seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,
     creneau_libere: <>Un e-mail part {g('quand un rendez-vous est annulé ou déplacé')}, à toutes les personnes qui ont coché la liste d’attente et dont le rendez-vous du même type et de la même durée est plus tard. La première qui confirme prend le créneau. {regles}</>,

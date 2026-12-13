@@ -49,7 +49,8 @@ import type { Issue } from './remise';
 import { composerAlerte, type Alerte } from '@luminose/pratique';
 import { euros, jour, jourEtMois, quand, quandCourt } from './messages-seances';
 import { adresseDeLivraison, type CommandeLue } from './oracle';
-import { destinataireDepuis, lireQuestionnairePourAlerte } from './sensible';
+import { destinataireDepuis, lireQuestionnairePourAlerte, objetsSansQuestionnaire, questionnaireManqueEncore } from './sensible';
+import { instantDuRappel } from '@luminose/pratique';
 import { messageDe } from './messages';
 import { origineConsole } from '../environnement';
 
@@ -300,6 +301,28 @@ const decrireObjet = async (db: D1Database, objetType: string, objetId: string, 
 };
 
 /**
+ * Lot 5 du 13/12/2026 : inscrire l'alerte de la veille pour chaque séance ou
+ * inscription qui commence dans les deux jours sans son questionnaire de santé.
+ * Elle part la veille, à l'heure des rappels — au plus tôt une heure après
+ * l'inscription : une réservation du jour pour le lendemain laisse le temps de
+ * remplir le questionnaire du parcours. Rejouée, rien ne double (clé
+ * `questionnaire_manquant:<type>:<objet>`). Deux instructions.
+ */
+export const inscrireLesAlertesQuestionnaire = async (db: D1Database, maintenant: number): Promise<number> => {
+  const [objets, heure] = await Promise.all([
+    objetsSansQuestionnaire(db, maintenant, 2 * 24 * 3_600_000, 50),
+    db.prepare("SELECT valeur FROM reglages WHERE cle = 'rappel_heure'").first<{ valeur: number }>(),
+  ]);
+  if (!objets.length) return 0;
+  const res = await db.batch(objets.map((o) => inscrireOrdre(db, {
+    sorte: 'notification.florent', modeleCle: null, objetType: o.objet_type, objetId: o.objet_id,
+    prevuLe: Math.max(instantDuRappel(Number(o.debut), 1, Number(heure?.valeur ?? 8)), maintenant + 3_600_000),
+    cleUnicite: `questionnaire_manquant:${o.objet_type}:${o.objet_id}`,
+  }, maintenant)));
+  return res.reduce((n, x) => n + (x.meta.changes ?? 0), 0);
+};
+
+/**
  * Stancer a refusé de créer le paiement (13/12/2026) : la personne a vu « le
  * paiement est momentanément indisponible ». Florent l'appelle, ou encaisse autrement.
  */
@@ -325,7 +348,9 @@ const composerPaiementRefuse = async (db: D1Database, objetType: string, objetId
  * Le questionnaire de santé demandé n'est toujours pas arrivé, la veille de
  * la séance ou du stage (13/12/2026). Rien de santé : seulement qu'il manque.
  */
-const composerQuestionnaireManquant = async (db: D1Database, objetType: string, objetId: string, ou: Lieu) => {
+const composerQuestionnaireManquant = async (db: D1Database, objetType: string, objetId: string, ou: Lieu, maintenant: number) => {
+  // Arrivé depuis, ou la séance annulée, déplacée hors du lendemain… : l'alerte n'a plus lieu d'être.
+  if (!await questionnaireManqueEncore(db, objetType, objetId, maintenant)) return null;
   const o = await decrireObjet(db, objetType, objetId, ou);
   if (!o) return null;
   const nom = o.nom || 'Quelqu’un';
@@ -616,7 +641,7 @@ export const releverLesNotifications = async (
               : evenement === 'avance' ? await composerAvance(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), lieu)
                 : evenement === 'commande' ? await composerCommande(db, o.objet_id, lieu)
                   : evenement === 'paiement_refuse' ? await composerPaiementRefuse(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
-                    : evenement === 'questionnaire_manquant' ? await composerQuestionnaireManquant(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
+                    : evenement === 'questionnaire_manquant' ? await composerQuestionnaireManquant(db, o.cle_unicite.split(':')[1], o.objet_id, lieu, maintenant)
                       : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';
     }

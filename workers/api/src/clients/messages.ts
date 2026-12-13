@@ -59,7 +59,8 @@ const STAGE: Champ[] = ['prenom', 'faits', 'evenement', 'dates', 'lieu', 'montan
 /**
  * Les messages, dans l'ordre où ils arrivent dans une relation. Volontairement
  * courte (Florent, 01/12/2026) : pas de message « lien de paiement » à part,
- * il est dans la confirmation ; pas de rappel du questionnaire.
+ * il est dans la confirmation. Le rappel du questionnaire est venu le 13/12/2026
+ * (lot 5) : une fois, s'il manque encore à J-3.
  */
 export const MESSAGES = [
   {
@@ -76,6 +77,11 @@ export const MESSAGES = [
     cle: 'seance_rappel', groupe: 'rdv', libelle: 'Rappel', canaux: ['email', 'sms'],
     quand: 'avant la séance, au délai réglé dans Règles',
     variables: [...RDV, 'questionnaire'],
+  },
+  {
+    cle: 'questionnaire_rappel', groupe: 'rdv', libelle: 'Rappel du questionnaire', canaux: ['email'],
+    quand: 'avant la séance, au délai réglé dans Règles, seulement si le questionnaire de santé demandé n’est pas arrivé ; une seule fois',
+    variables: ['prenom', 'faits', 'seance', 'jour', 'quand', 'lieu', 'questionnaire', 'mon_telephone'],
   },
   {
     cle: 'questionnaire_accuse', groupe: 'rdv', libelle: 'Questionnaire reçu', canaux: ['email'],
@@ -184,7 +190,7 @@ export const lireMessages = async (db: D1Database) => {
     db.prepare("SELECT cle, cible, etat FROM messages_etats WHERE cible NOT LIKE 'evenement:%'"),
     db.prepare(`SELECT id, libelle, lieu, montant_centimes, etat_paiement_defaut, questionnaire_requis
       FROM types_seance WHERE deleted_at IS NULL AND actif = 1 ORDER BY ordre, cle`),
-    db.prepare(`SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h')`),
+    db.prepare(`SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h')`),
   ]);
   const lignes = textes.results as Ligne[];
   const page = lignes.find((l) => l.cle === CLE_MISE_EN_PAGE && l.canal === 'email' && l.cible === 'commun');

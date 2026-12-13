@@ -12,7 +12,7 @@
 import type { Env } from '../env';
 import { baseClients, clientsReliee } from './base';
 import { releverLesOrdres, type Bilan } from './ordres';
-import { releverLesNotifications } from './notifications';
+import { releverLesNotifications, inscrireLesAlertesQuestionnaire } from './notifications';
 import { releverLesConversions } from './conversions';
 import { releverLesContacts } from './contacts';
 import { ecrireLesStages } from './site';
@@ -48,6 +48,12 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     bilan.ordres = await releverLesOrdres(env, maintenant);
   } catch {
     console.error('incident: passage_ordres');
+  }
+  try {
+    // Lot 5 : la veille, le questionnaire de santé qui manque — inscrit avant d'être relevé.
+    await inscrireLesAlertesQuestionnaire(db, maintenant);
+  } catch {
+    console.error('incident: passage_questionnaires_manquants');
   }
   try {
     await releverLesNotifications(env, maintenant);
