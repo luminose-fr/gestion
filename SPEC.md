@@ -281,7 +281,7 @@
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
 > en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
 > avec son questionnaire, ses conditions et ses jours, et son essai à blanc ; les factures en
-> souffrance et leur alerte ; le rappel du questionnaire de santé.
+> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4643,6 +4643,25 @@ s'annule si le questionnaire est arrivé.
 remplit dans le parcours d'inscription ; il n'existe pas de lien qui l'ouvre seul pour une
 inscription. Le faire demande un jeton `questionnaire` dont l'objet est une inscription, son
 rattachement côté porte et la page du site qui l'accepte — un lot à part (Gestion et site).
+
+**L'agenda à l'annulation (lot 6).** Le chemin ordinaire retirait déjà l'évènement d'une séance
+annulée dans Gestion (test « poser, déplacer, annuler »). Le constat venait d'ailleurs, et il est
+reproduit par un test : en recette, une séance posée puis annulée **115 ms** plus tard a gardé son
+évènement. Les deux synchronisations, parties après la réponse, couraient ensemble : celle de
+l'annulation, finie la première, n'avait rien à retirer ; celle de la pose a écrit l'évènement
+ensuite, et l'a noté sur une séance déjà annulée. Désormais :
+
+- un évènement écrit ou mis à jour ne se note que sur une séance **toujours prévue, à la révision
+  lue** ; sinon il est retiré aussitôt, et la séance relue (deux reprises au plus) ;
+- une synchronisation perdue (le Worker arrêté avant la fin) laissait la séance « à écrire » sans
+  reprise : le passage reprend aussi celles qui le sont depuis plus de dix minutes ;
+- un échec d'agenda — écriture, déplacement ou retrait — envoie à Florent « Un rendez-vous annulé
+  est resté dans l'agenda » ou « Un rendez-vous n'a pas pu être écrit dans l'agenda » (clé
+  `agenda:<séance>:<révision>-<état>`, un quart d'heure après, réglage `alerte_agenda`, migration
+  `0029_alerte_agenda.sql`) ; si le passage l'a reprise entre-temps, l'alerte s'annule.
+
+La personne n'annule pas encore elle-même (aucune page du site) : quand elle le pourra, son
+annulation passera par la même synchronisation.
 
 ### 14.7 Le temps
 

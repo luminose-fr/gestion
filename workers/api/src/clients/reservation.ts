@@ -36,6 +36,8 @@ export const REGLAGES_CONNUS = [
   'oracle_prix_centimes', 'oracle_port_centimes', 'alerte_commande',
   // 13/12/2026 : un paiement que Stancer refuse de créer ; la veille, un questionnaire manquant.
   'alerte_paiement_refuse', 'alerte_questionnaire_manquant',
+  // Lot 6 : l'agenda Google qui n'a pas pu suivre une séance. Absent, il vaut 3 (e-mail et appareils).
+  'alerte_agenda',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

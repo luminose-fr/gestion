@@ -22,6 +22,7 @@ import type { Env } from '../env';
 import { baseClients, clientsReliee } from './base';
 import { ouvrirAgenda, type Agenda } from './agenda';
 import { inscrireMessagesSeance } from './messages-seances';
+import { inscrireOrdre } from './ordres';
 
 const MINUTE = 60_000;
 const LIBELLES_MODE: Record<string, string> = { sur_place: 'sur place', visio: 'en visio', appel: 'par téléphone' };
@@ -29,7 +30,7 @@ const LIBELLES_MODE: Record<string, string> = { sur_place: 'sur place', visio: '
 type Ligne = Record<string, string | number | null>;
 
 const lire = (db: D1Database, seanceId: string) => db.prepare(`
-  SELECT s.id, s.debut, s.duree_min, s.mode, s.statut, s.origine, s.agenda_etat, s.agenda_evenement_id, s.visio_url, s.identite_recue,
+  SELECT s.id, s.debut, s.duree_min, s.mode, s.statut, s.revision, s.origine, s.agenda_etat, s.agenda_evenement_id, s.visio_url, s.identite_recue,
     t.libelle AS type, c.prenom, c.nom, c.telephone
   FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
   WHERE s.id = ?1`).bind(seanceId).first<Ligne>();
@@ -62,10 +63,35 @@ const noter = (db: D1Database, seanceId: string, etat: 'ecrit' | 'echec', evenem
       visio_url = COALESCE(?5, visio_url), updated_at = ?6 WHERE id = ?1`)
     .bind(seanceId, etat, evenementId !== undefined ? 1 : 0, evenementId ?? null, visioUrl ?? null, Date.now()).run();
 
+/**
+ * Noter un évènement écrit pour une séance PRÉVUE, à la révision lue — et seulement alors.
+ * Lot 6 du 13/12/2026 : en recette, une séance posée puis annulée 115 ms plus tard a gardé
+ * son évènement. Les deux synchronisations couraient ensemble ; celle de l'annulation, finie
+ * la première, n'avait rien à retirer ; celle de la pose a écrit l'évènement ensuite, et l'a
+ * noté sur une séance déjà annulée. Rend `false` si la séance a changé entre-temps.
+ */
+const noterSiToujoursPrevue = async (db: D1Database, seanceId: string, revision: number, evenementId: string, visioUrl?: string | null) => {
+  const r = await db.prepare(`UPDATE seances SET agenda_etat = 'ecrit', agenda_evenement_id = ?3,
+      visio_url = COALESCE(?4, visio_url), updated_at = ?5 WHERE id = ?1 AND statut = 'prevue' AND revision = ?2`)
+    .bind(seanceId, revision, evenementId, visioUrl ?? null, Date.now()).run();
+  return r.meta.changes === 1;
+};
+
+/**
+ * L'alerte d'une écriture d'agenda manquée (lot 6) : Florent sait qu'un rendez-vous n'est
+ * pas — ou plus — comme il faut dans son agenda. Un quart d'heure de délai : le passage
+ * suivant la reprend, et l'alerte s'annule si elle a réussi. Une par séance, révision et état.
+ */
+const alerterEchec = (db: D1Database, s: Ligne) => inscrireOrdre(db, {
+  sorte: 'notification.florent', modeleCle: null, objetType: 'seance', objetId: String(s.id),
+  prevuLe: Date.now() + 15 * MINUTE, cleUnicite: `agenda:${s.id}:${s.revision}-${s.statut}`,
+}, Date.now()).run();
+
 /** Rend l'agenda conforme à la séance. Ne lève pas. `true` : l'agenda est d'accord. */
-export const synchroniserAgenda = async (env: Env, db: D1Database, agenda: Agenda, seanceId: string): Promise<boolean> => {
+export const synchroniserAgenda = async (env: Env, db: D1Database, agenda: Agenda, seanceId: string, essais = 2): Promise<boolean> => {
   const s = await lire(db, seanceId);
   if (!s) return false;
+  const revision = Number(s.revision ?? 0);
   const evenement = s.agenda_evenement_id ? String(s.agenda_evenement_id) : null;
   try {
     if (s.statut === 'annulee') {
@@ -79,20 +105,27 @@ export const synchroniserAgenda = async (env: Env, db: D1Database, agenda: Agend
     if (evenement) {
       const fait = await agenda.modifier(evenement, rv, rv.visio && !s.visio_url);
       if (fait) {
-        await noter(db, seanceId, 'ecrit', evenement, fait.visioUrl);
+        if (!await noterSiToujoursPrevue(db, seanceId, revision, evenement, fait.visioUrl)) return synchroniserAgenda(env, db, agenda, seanceId, essais - 1);
         await inscrireMessagesSeance(db, seanceId, Date.now());
         return true;
       }
       // Disparu de l'agenda (supprimé à la main, ou un autre agenda d'écriture) : on le réécrit.
     }
     const { evenementId, visioUrl } = await agenda.ecrire(rv);
-    await noter(db, seanceId, 'ecrit', evenementId, visioUrl);
+    if (!await noterSiToujoursPrevue(db, seanceId, revision, evenementId, visioUrl)) {
+      // La séance a changé pendant l'écriture (annulée, déplacée) : l'évènement écrit ne lui
+      // correspond plus. Il est retiré, puis la séance est relue et l'agenda rendu conforme.
+      await agenda.retirer(evenementId);
+      if (essais <= 0) throw new Error('agenda.course');
+      return synchroniserAgenda(env, db, agenda, seanceId, essais - 1);
+    }
     // La confirmation et le rappel, une fois l'agenda écrit (contrat §3.1, point 3).
     await inscrireMessagesSeance(db, seanceId, Date.now());
     return true;
   } catch (erreur) {
     console.error(erreur instanceof Error && erreur.message.startsWith('agenda.') ? erreur.message : 'agenda.synchronisation');
     await noter(db, seanceId, 'echec');
+    await alerterEchec(db, s).catch(() => { console.error('agenda.alerte'); });
     return false;
   }
 };
@@ -116,6 +149,9 @@ export const apresChangement = (env: Env, contexte: () => { waitUntil: (p: Promi
 /**
  * Le passage planifié : les séances dont la synchronisation a échoué, quelques-unes
  * à la fois (§14.7) ; les séances passées ne se rattrapent pas. Agenda non relié : rien.
+ * Lot 6 : aussi celles restées « à écrire » depuis plus de dix minutes — une
+ * synchronisation partie après la réponse et perdue (le Worker arrêté avant la fin)
+ * ne laissait aucune trace, et une annulation gardait son évènement pour toujours.
  */
 export const reprendreLesAgendas = async (env: Env, limite = 5): Promise<number> => {
   if (!clientsReliee(env)) return 0;
@@ -123,7 +159,9 @@ export const reprendreLesAgendas = async (env: Env, limite = 5): Promise<number>
   if (!agenda) return 0;
   const db = baseClients(env);
   const { results } = await db.prepare(`
-    SELECT id FROM seances WHERE agenda_etat = 'echec' AND debut > ?1 ORDER BY debut LIMIT ?2`)
+    SELECT id FROM seances WHERE debut > ?1
+      AND (agenda_etat = 'echec' OR (agenda_etat = 'a_ecrire' AND updated_at < ?1 - ${10 * MINUTE}))
+    ORDER BY debut LIMIT ?2`)
     .bind(Date.now(), limite).all<{ id: string }>();
   let faites = 0;
   for (const { id } of results) if (await synchroniserAgenda(env, db, agenda, id)) faites += 1;

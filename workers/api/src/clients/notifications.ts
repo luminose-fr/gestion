@@ -59,12 +59,12 @@ const MINUTE = 60_000;
 export const PEREMPTION_MS = 2 * 3_600_000;
 
 export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande'
-  | 'paiement_refuse' | 'questionnaire_manquant';
+  | 'paiement_refuse' | 'questionnaire_manquant' | 'agenda';
 
 
 const OBJETS: Record<Evenement, string> = {
   reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance',
-  commande: 'commande_oracle', paiement_refuse: 'seance', questionnaire_manquant: 'seance',
+  commande: 'commande_oracle', paiement_refuse: 'seance', questionnaire_manquant: 'seance', agenda: 'seance',
 };
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
@@ -323,6 +323,40 @@ export const inscrireLesAlertesQuestionnaire = async (db: D1Database, maintenant
 };
 
 /**
+ * Lot 6 du 13/12/2026 : l'agenda Google n'a pas pu suivre une séance — écrite,
+ * déplacée, ou retirée après une annulation. `null` si le passage l'a reprise
+ * depuis (la séance n'est plus en échec d'agenda).
+ */
+export const composerAgenda = async (db: D1Database, seanceId: string, ou: Lieu) => {
+  const s = await db.prepare('SELECT statut, agenda_etat FROM seances WHERE id = ?1').bind(seanceId).first<{ statut: string; agenda_etat: string }>();
+  if (!s || s.agenda_etat !== 'echec') return null;
+  const annulee = s.statut === 'annulee';
+  const o = annulee
+    ? await db.prepare(`SELECT t.libelle AS type, s.debut, COALESCE(c.prenom, json_extract(s.identite_recue, '$.prenom')) AS prenom,
+        COALESCE(c.nom, json_extract(s.identite_recue, '$.nom')) AS nom
+        FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id WHERE s.id = ?1`)
+      .bind(seanceId).first<Record<string, string | number | null>>().then((l) => l && {
+        nom: qui(l.prenom, l.nom), pour: `${l.type ?? 'Séance'}\n${quand(Number(l.debut))}`,
+        bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(seanceId)}`) },
+      })
+    : await decrireObjet(db, 'seance', seanceId, ou);
+  if (!o) return null;
+  return habiller({
+    titre: annulee ? 'Un rendez-vous annulé est resté dans l’agenda' : 'Un rendez-vous n’a pas pu être écrit dans l’agenda',
+    precision: o.nom || 'Séance',
+    phrase: annulee
+      ? `Le rendez-vous annulé${o.nom ? ` de ${o.nom}` : ''} n’a pas pu être retiré de votre agenda Google.`
+      : `Le rendez-vous${o.nom ? ` de ${o.nom}` : ''} n’a pas pu être écrit ou mis à jour dans votre agenda Google.`,
+    faits: [
+      { nom: 'Personne', valeur: o.nom },
+      { nom: 'Rendez-vous', valeur: o.pour },
+      { nom: 'À faire', etiquette: 'À vérifier', valeur: annulee ? 'le retirer de l’agenda à la main' : 'vérifier l’agenda ; Gestion réessaie à chaque passage' },
+    ],
+    bouton: o.bouton,
+  }, ou);
+};
+
+/**
  * Stancer a refusé de créer le paiement (13/12/2026) : la personne a vu « le
  * paiement est momentanément indisponible ». Florent l'appelle, ou encaisse autrement.
  */
@@ -534,7 +568,7 @@ const raisonDEchec = (motif: string | null): string => {
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
   return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance'
-    || e === 'commande' || e === 'paiement_refuse' || e === 'questionnaire_manquant' ? e : null;
+    || e === 'commande' || e === 'paiement_refuse' || e === 'questionnaire_manquant' || e === 'agenda' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
@@ -642,6 +676,7 @@ export const releverLesNotifications = async (
                 : evenement === 'commande' ? await composerCommande(db, o.objet_id, lieu)
                   : evenement === 'paiement_refuse' ? await composerPaiementRefuse(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
                     : evenement === 'questionnaire_manquant' ? await composerQuestionnaireManquant(db, o.cle_unicite.split(':')[1], o.objet_id, lieu, maintenant)
+                      : evenement === 'agenda' ? await composerAgenda(db, o.objet_id, lieu)
                       : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';
     }

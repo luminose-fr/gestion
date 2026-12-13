@@ -8,12 +8,17 @@ import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, TYPES, HEURE } from './helpers/clients';
+import { reprendreLesAgendas } from '../src/clients/agenda-seances';
+import { composerAgenda } from '../src/clients/notifications';
 
 let env: ReturnType<typeof makeEnv>;
 let base: TestD1;
 type Appel = { methode: string; url: string; corps: any };
 let appels: Appel[];
 let evenements: Map<string, any>;
+/** Retient l'écriture d'un évènement tant qu'elle n'est pas résolue : la course du lot 6. */
+let porte: Promise<void> | null;
+let retraitEnPanne: boolean;
 
 const LUNDI = '2027-01-11T09:30:00+01:00';
 const appeler = async (methode: string, chemin: string, corps?: unknown) =>
@@ -37,6 +42,8 @@ beforeEach(async () => {
   await ajouterClient(base, 'c1', 'Émilie', 'Martin');
   appels = [];
   evenements = new Map();
+  porte = null;
+  retraitEnPanne = false;
   let n = 0;
   vi.stubGlobal('fetch', async (entree: string, init: RequestInit = {}) => {
     const url = String(entree);
@@ -47,6 +54,7 @@ beforeEach(async () => {
     const m = /\/events\/([^?]+)/.exec(url);
     if (methode === 'POST' && url.includes('/events?')) {
       const id = `ev-${++n}`;
+      if (porte) await porte;
       evenements.set(id, corps);
       return Response.json({ id, hangoutLink: corps.conferenceData ? `https://meet.google.com/${id}` : undefined });
     }
@@ -55,7 +63,10 @@ beforeEach(async () => {
       evenements.set(m[1], { ...evenements.get(m[1]), ...corps });
       return Response.json({ id: m[1], hangoutLink: corps.conferenceData ? `https://meet.google.com/${m[1]}-2` : undefined });
     }
-    if (methode === 'DELETE' && m) { evenements.delete(m[1]); return new Response(null, { status: 204 }); }
+    if (methode === 'DELETE' && m) {
+      if (retraitEnPanne) return new Response('', { status: 503 });
+      evenements.delete(m[1]); return new Response(null, { status: 204 });
+    }
     return new Response('', { status: 404 });
   });
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -109,5 +120,56 @@ describe('l’agenda suit la console', () => {
     const { id } = await r.json() as { id: string };
     await attendre(() => expect(seance(id).agenda_etat).toBe('echec'));
     expect(HEURE).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Lot 6 du 13/12/2026 : « une séance annulée garde son évènement Google ». Le
+ * chemin ordinaire le retire (premier test plus haut) ; ce qui le gardait, c'est
+ * la course vue en recette — posée puis annulée en 115 ms — et un retrait manqué
+ * sans alerte ni reprise.
+ */
+describe('l’agenda à l’annulation (lot 6)', () => {
+  it('le constat, reproduit : posée puis annulée pendant l’écriture — l’évènement écrit après coup est retiré', async () => {
+    let ouvrir!: () => void;
+    porte = new Promise((r) => { ouvrir = r; });
+    const { id } = await (await appeler('POST', '/api/seances', { clientId: 'c1', typeSeanceId: TYPES.seance, debut: LUNDI })).json() as { id: string };
+    // L'écriture de la pose est en vol ; l'annulation se synchronise d'abord, sans rien à retirer.
+    await appeler('POST', `/api/seances/${id}/annuler`);
+    await attendre(() => expect(seance(id).statut).toBe('annulee'));
+    ouvrir();
+    await attendre(() => expect(appels.some((a) => a.methode === 'DELETE')).toBe(true));
+    await attendre(() => expect(evenements.size).toBe(0));
+    expect(seance(id)).toMatchObject({ statut: 'annulee', agenda_etat: 'ecrit', agenda_evenement_id: null });
+  });
+
+  it('un retrait qui échoue : la séance en « echec », l’alerte « resté dans l’agenda », puis le passage la reprend', async () => {
+    const { id } = await (await appeler('POST', '/api/seances', { clientId: 'c1', typeSeanceId: TYPES.seance, debut: LUNDI })).json() as { id: string };
+    await attendre(() => expect(seance(id).agenda_etat).toBe('ecrit'));
+    retraitEnPanne = true;
+    await appeler('POST', `/api/seances/${id}/annuler`);
+    await attendre(() => expect(seance(id).agenda_etat).toBe('echec'));
+    expect(evenements.size).toBe(1);
+    expect(base.query("SELECT cle_unicite, etat FROM ordres WHERE sorte = 'notification.florent' AND cle_unicite LIKE 'agenda:%'"))
+      .toEqual([{ cle_unicite: `agenda:${id}:0-annulee`, etat: 'prevu' }]);
+    const alerte = await composerAgenda(base as unknown as D1Database, id, { recette: true, origine: 'https://gestion.test' });
+    expect(alerte!.titre).toContain('Un rendez-vous annulé est resté dans l’agenda');
+    expect(alerte!.texteComplet).toContain('le retirer de l’agenda à la main');
+    // Google revient : le passage retire l'évènement, et l'alerte n'a plus lieu d'être.
+    retraitEnPanne = false;
+    expect(await reprendreLesAgendas(env as any)).toBe(1);
+    expect(evenements.size).toBe(0);
+    expect(seance(id)).toMatchObject({ agenda_etat: 'ecrit', agenda_evenement_id: null });
+    expect(await composerAgenda(base as unknown as D1Database, id, { recette: true, origine: 'https://gestion.test' })).toBeNull();
+  });
+
+  it('une synchronisation perdue (« à écrire » depuis plus de dix minutes) : le passage la reprend', async () => {
+    const { id } = await (await appeler('POST', '/api/seances', { clientId: 'c1', typeSeanceId: TYPES.seance, debut: LUNDI })).json() as { id: string };
+    await attendre(() => expect(seance(id).agenda_etat).toBe('ecrit'));
+    // L'annulation est notée, mais sa synchronisation n'a jamais eu lieu (le Worker arrêté).
+    base.query("UPDATE seances SET statut = 'annulee', agenda_etat = 'a_ecrire', updated_at = ? WHERE id = ?", Date.now() - 20 * 60_000, id);
+    expect(await reprendreLesAgendas(env as any)).toBe(1);
+    expect(evenements.size).toBe(0);
+    expect(seance(id)).toMatchObject({ agenda_etat: 'ecrit', agenda_evenement_id: null });
   });
 });
