@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resoudre, ecartsRecette, ecartsPorteRecette, lireToml } from '../scripts/configuration';
+import { resoudre, ecartsRecette, ecartsPorteRecette, ecartsPorteProduction, lireToml } from '../scripts/configuration';
 import { DECLENCHEURS } from '../src/declencheurs';
 
 const SOURCE = readFileSync(join(import.meta.dirname, '..', 'wrangler.toml'), 'utf8');
@@ -260,5 +260,40 @@ c = []
 
   it('refuse un environnement qui n’existe pas', () => {
     expect(() => resoudre(SOURCE, 'recete')).toThrow(/\[env\.recete\]/);
+  });
+});
+
+describe('la porte de production (workers/porte/wrangler.toml, lot 7 du 13/12/2026)', () => {
+  const NUMEROS = (source: string) => { let n = 2621; return source.replace(/namespace_id = "A_POSER"/g, () => `namespace_id = "${n++}"`); };
+
+  it('déclarée, sans écart ; seuls restent à poser les sept namespace_id', () => {
+    const { ecarts, aPoser } = ecartsPorteProduction(PORTE);
+    expect(ecarts).toEqual([]);
+    expect(aPoser).toHaveLength(7);
+    const p = resoudre(PORTE, 'production');
+    expect(p.routesDetaillees).toEqual([{ pattern: 'api.luminose.fr', customDomain: true }]);
+    expect(p.vars).toEqual({ ENVIRONNEMENT: 'production', ORIGINE_SITE: 'https://www.luminose.fr' });
+    expect(p.liaisons).toEqual(['services', 'ratelimits']);
+    expect(p.ratelimits.map((l) => [l.name, l.limit, l.period])).toEqual(resoudre(PORTE, 'recette').ratelimits.map((l) => [l.name, l.limit, l.period]));
+  });
+
+  it('les numéros posés : publiable ; un numéro de la recette, ou deux fois le même : refusé', () => {
+    expect(ecartsPorteProduction(NUMEROS(PORTE))).toEqual({ ecarts: [], aPoser: [] });
+    const recette = NUMEROS(PORTE).replace('namespace_id = "2621"', 'namespace_id = "2611"');
+    expect(ecartsPorteProduction(recette).ecarts.join('\n')).toMatch(/celui d’un limiteur de la recette/);
+    const double = NUMEROS(PORTE).replace('namespace_id = "2622"', 'namespace_id = "2621"');
+    expect(ecartsPorteProduction(double).ecarts.join('\n')).toMatch(/déjà pris/);
+  });
+
+  it('la recette reste conforme, et la racine n’est toujours déployée par rien', () => {
+    expect(ecartsPorteRecette(PORTE)).toEqual([]);
+    expect(resoudre(PORTE, null).liaisons).toEqual([]);
+  });
+
+  it('une liaison vers la recette, une base, ou des journaux d’invocation : refusés', () => {
+    const p = NUMEROS(PORTE);
+    expect(ecartsPorteProduction(p.replace(/(\[\[env\.production\.services\]\][\s\S]*?service = )"gestion-luminose-worker"/, '$1"gestion-luminose-worker-recette"')).ecarts.join('\n')).toMatch(/liaisons de service/);
+    expect(ecartsPorteProduction(`${p}\n[[env.production.d1_databases]]\nbinding = "X"\ndatabase_name = "x"\ndatabase_id = "y"\n`).ecarts.join('\n')).toMatch(/ni base/);
+    expect(ecartsPorteProduction(p.replace('[env.production.observability.logs]\nenabled = true\ninvocation_logs = false\n', '')).ecarts.join('\n')).toMatch(/invocation_logs/);
   });
 });

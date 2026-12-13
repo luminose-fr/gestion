@@ -313,3 +313,49 @@ describe('NORMATIF — règle 7 : rien de personnel dans les journaux ni dans le
     expect(journal.length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * Lot 7 du 13/12/2026 : « les limites ne se déclenchent jamais en recette ». Ce
+ * test écarte les causes qui tiendraient au dépôt : un limiteur qui compte
+ * VRAIMENT (une fenêtre, un compteur par clé, comme la liaison de Cloudflare
+ * dans un seul centre de données), et des envois tous différents — la clé ne
+ * varie pas d'un appel à l'autre, elle ne dépend que de la route et de l'adresse.
+ * La limite atteinte, la réponse est `trop_de_demandes` en 200, jamais une panne,
+ * et gestion n'est pas appelé.
+ */
+describe('la limite de fréquence, comptée pour de vrai (lot 7)', () => {
+  const compteur = (limite: number) => {
+    const vus = new Map<string, number>();
+    return { limit: vi.fn(async ({ key }: { key: string }) => {
+      vus.set(key, (vus.get(key) ?? 0) + 1);
+      return { success: vus.get(key)! <= limite };
+    }), vus };
+  };
+
+  it('10 questionnaires passent, le 11e rend trop_de_demandes ; une autre adresse passe encore', async () => {
+    const q = compteur(10);
+    const e = env({ LIMITE_QUESTIONNAIRES: { limit: q.limit as never } });
+    const reponses = [];
+    for (let i = 0; i < 11; i++) {
+      // Chaque envoi est différent : la clé ne doit pas l'être.
+      const corps = JSON.stringify({ ...envoiQuestionnaire(), reference: `repere.reference-${i}` });
+      const r = await appeler('/v1/questionnaires', { corps }, e);
+      reponses.push({ statut: r.status, corps: await r.json() });
+    }
+    expect(reponses.slice(0, 10).every((r) => r.statut === 200 && (r.corps as { motif?: string }).motif !== 'trop_de_demandes')).toBe(true);
+    expect(reponses[10]).toEqual({ statut: 200, corps: { ok: false, motif: 'trop_de_demandes' } });
+    expect(q.vus.size).toBe(1);
+    expect(gestion.questionnaire).toHaveBeenCalledTimes(10);
+
+    const ailleurs = await appeler('/v1/questionnaires', { entetes: { 'CF-Connecting-IP': '198.51.100.9' } }, e);
+    expect((await ailleurs.json() as { motif?: string }).motif).not.toBe('trop_de_demandes');
+    expect(q.vus.size).toBe(2);
+  });
+
+  it('un limiteur en panne : une panne franche (503), jamais une porte ouverte', async () => {
+    const e = env({ LIMITE_QUESTIONNAIRES: { limit: vi.fn(async () => { throw new Error('x'); }) as never } });
+    const r = await appeler('/v1/questionnaires', {}, e);
+    expect(r.status).toBe(503);
+    sansAppel();
+  });
+});

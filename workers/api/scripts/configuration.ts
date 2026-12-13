@@ -359,3 +359,59 @@ export const ecartsPorteRecette = (source: string): string[] => {
   }
   return ecarts;
 };
+
+// ─── La porte de production (lot 7 du 13/12/2026) ───────────────────────────
+
+export const PORTE_PRODUCTION = {
+  worker: 'luminose-porte-production',
+  domaine: 'api.luminose.fr',
+  origineSite: 'https://www.luminose.fr',
+  services: [{ binding: 'GESTION_PUBLIQUE', service: 'gestion-luminose-worker', entrypoint: 'PortePublique' }] as LiaisonService[],
+} as const;
+
+/**
+ * Les écarts de la porte de production déclarée, rangés en deux : `aPoser`, les
+ * valeurs propres au compte que Florent doit encore écrire ; `ecarts`, tout ce
+ * qui la rendrait fausse ou dangereuse. Elle n'est publiable que les deux vides.
+ * Les limiteurs sont ceux de la recette, aux mêmes valeurs, sur des numéros à elle.
+ */
+export const ecartsPorteProduction = (source: string): { ecarts: string[]; aPoser: string[] } => {
+  const ecarts: string[] = [];
+  const aPoser: string[] = [];
+  const p = resoudre(source, 'production');
+  const r = resoudre(source, 'recette');
+  const racine = resoudre(source, null);
+  if (p.name !== PORTE_PRODUCTION.worker) ecarts.push(`Worker « ${p.name} », attendu « ${PORTE_PRODUCTION.worker} »`);
+  if (p.name === racine.name || p.name === r.name) ecarts.push('la porte de production porte le nom de la racine ou de la recette');
+  if (p.workersDev) ecarts.push('workers_dev doit valoir false');
+  if (p.previewUrls) ecarts.push('preview_urls doit valoir false');
+  if (p.crons.length > 0) ecarts.push('crons = [] attendu');
+  if (JSON.stringify(p.routesDetaillees) !== JSON.stringify([{ pattern: PORTE_PRODUCTION.domaine, customDomain: true }])) {
+    ecarts.push(`routes ${JSON.stringify(p.routesDetaillees)}, attendue ${PORTE_PRODUCTION.domaine} en domaine personnalisé`);
+  }
+  if (p.vars.ENVIRONNEMENT !== 'production') ecarts.push('vars.ENVIRONNEMENT doit valoir "production"');
+  if (p.vars.ORIGINE_SITE !== PORTE_PRODUCTION.origineSite) ecarts.push(`vars.ORIGINE_SITE doit valoir "${PORTE_PRODUCTION.origineSite}"`);
+  // La page d'essai n'existe qu'en recette.
+  if (p.vars.ORIGINE_ESSAI || p.vars.ORIGINE_PORTE) ecarts.push('ORIGINE_ESSAI et ORIGINE_PORTE n’ont pas leur place en production');
+  const autres = p.liaisons.filter((l) => l !== 'services' && l !== 'ratelimits');
+  if (autres.length > 0) ecarts.push(`liaisons interdites à la porte (ni base, ni KV, ni secret — §14.3) : ${autres.join(', ')}`);
+  const vu = (l: LiaisonService) => `${l.binding} → ${l.service}#${l.entrypoint ?? '(défaut)'}`;
+  if (JSON.stringify(p.services.map(vu).sort()) !== JSON.stringify(PORTE_PRODUCTION.services.map(vu))) {
+    ecarts.push(`liaisons de service [${p.services.map(vu).join(', ')}], attendue [${PORTE_PRODUCTION.services.map(vu).join(', ')}]`);
+  }
+  const limites = (l: { name: string; limit: number; period: number }) => `${l.name}:${l.limit}/${l.period}`;
+  if (JSON.stringify(p.ratelimits.map(limites).sort()) !== JSON.stringify(r.ratelimits.map(limites).sort())) {
+    ecarts.push(`limiteurs [${p.ratelimits.map(limites).join(', ')}], attendus ceux de la recette`);
+  }
+  const deLaRecette = new Set(r.ratelimits.map((l) => l.namespaceId));
+  const vus = new Set<string>();
+  for (const l of p.ratelimits) {
+    if (!/^[1-9][0-9]*$/.test(l.namespaceId)) { aPoser.push(`${l.name} : namespace_id`); continue; }
+    if (deLaRecette.has(l.namespaceId)) ecarts.push(`${l.name} : namespace_id ${l.namespaceId} est celui d’un limiteur de la recette — les compteurs seraient partagés`);
+    if (vus.has(l.namespaceId)) ecarts.push(`${l.name} : namespace_id ${l.namespaceId} déjà pris par un autre limiteur`);
+    vus.add(l.namespaceId);
+  }
+  if (p.observabilite.journauxDInvocation) ecarts.push('production : invocation_logs doit valoir false — ils gardent l’adresse IP');
+  if (p.observabilite.traces) ecarts.push('production : observability.traces doit rester désactivé');
+  return { ecarts, aPoser };
+};

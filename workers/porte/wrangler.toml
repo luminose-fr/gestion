@@ -144,3 +144,86 @@ simple = { limit = 10, period = 60 }
 name = "LIMITE_PAIEMENTS"
 namespace_id = "2617"
 simple = { limit = 60, period = 60 }
+
+# ─── Production : api.luminose.fr (lot 7 du 13/12/2026, proposition à relire) ─
+# Déclarée à l'identique de la recette, sans la page d'essai. RIEN NE LA DÉPLOIE
+# ENCORE : scripts/deploy.sh refuse la porte hors recette. Elle se publiera au
+# jour J, par Florent, une fois les valeurs ci-dessous posées :
+#
+#   À POSER PAR FLORENT — les sept `namespace_id` marqués "A_POSER" plus bas.
+#   Un entier positif, écrit entre guillemets, propre à cette liaison sur le
+#   compte Cloudflare : deux liaisons au même numéro partagent leurs compteurs,
+#   même d'un Worker à l'autre. Ceux de la recette (2611 à 2617) sont donc
+#   exclus ; proposition : 2621 à 2627, dans l'ordre. Tant qu'un "A_POSER"
+#   reste, la porte de production n'est pas publiable : `ecartsPorteProduction`
+#   (workers/api/scripts/configuration.ts) le dit, et un essai le vérifie.
+#
+# Ni base, ni KV, ni secret : la seule liaison vers gestion est l'entrée nommée
+# `PortePublique` du Worker de production.
+[env.production]
+name = "luminose-porte-production"
+workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "api.luminose.fr", custom_domain = true }
+]
+
+[env.production.vars]
+ENVIRONNEMENT = "production"
+# Le site de production (_config.yml du site : url). Une seule origine admise.
+ORIGINE_SITE = "https://www.luminose.fr"
+
+[env.production.triggers]
+crons = []
+
+[env.production.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.production.observability.logs]
+enabled = true
+invocation_logs = false
+
+[env.production.observability.traces]
+enabled = false
+
+[[env.production.services]]
+binding = "GESTION_PUBLIQUE"
+service = "gestion-luminose-worker"
+entrypoint = "PortePublique"
+
+# Les mêmes sept limites que la recette (valeurs de départ, à confirmer).
+[[env.production.ratelimits]]
+name = "LIMITE_QUESTIONNAIRES"
+namespace_id = "A_POSER"
+simple = { limit = 10, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_LIENS"
+namespace_id = "A_POSER"
+simple = { limit = 30, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_CRENEAUX"
+namespace_id = "A_POSER"
+simple = { limit = 60, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_RESERVATIONS"
+namespace_id = "A_POSER"
+simple = { limit = 10, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_NEWSLETTER"
+namespace_id = "A_POSER"
+simple = { limit = 5, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_INSCRIPTIONS"
+namespace_id = "A_POSER"
+simple = { limit = 10, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_PAIEMENTS"
+namespace_id = "A_POSER"
+simple = { limit = 60, period = 60 }

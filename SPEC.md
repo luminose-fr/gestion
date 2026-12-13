@@ -281,7 +281,7 @@
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
 > en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
 > avec son questionnaire, ses conditions et ses jours, et son essai à blanc ; les factures en
-> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation.
+> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation ; la porte de production.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4662,6 +4662,28 @@ ensuite, et l'a noté sur une séance déjà annulée. Désormais :
 
 La personne n'annule pas encore elle-même (aucune page du site) : quand elle le pourra, son
 annulation passera par la même synchronisation.
+
+**La porte de production et ses limites (lot 7).** `workers/porte/wrangler.toml` déclare
+`[env.production]` à l'identique de la recette, sans la page d'essai : Worker
+`luminose-porte-production`, domaine personnalisé `api.luminose.fr`, une seule origine admise
+`https://www.luminose.fr`, la liaison `GESTION_PUBLIQUE` vers l'entrée `PortePublique` de
+`gestion-luminose-worker`, les sept limites aux mêmes valeurs, ni base, ni KV, ni secret, ni
+journal d'invocation. Les sept `namespace_id` restent `"A_POSER"` : un entier propre à chaque
+liaison sur le compte (deux liaisons au même numéro partagent leurs compteurs), donc pas ceux de
+la recette (2611 à 2617) ; proposition 2621 à 2627. `ecartsPorteProduction` les liste et refuse
+tout le reste ; `deploy.sh` refuse toujours la porte hors recette — l'ouvrir est un geste du
+jour J.
+
+Pourquoi les limites ne tombent pas en recette (relevé du 12/12 : 89 envois en 75 s, aucun
+`trop_de_demandes`) : **aucune cause dans le dépôt.** Les noms des liaisons sont ceux que le code
+lit (essai de configuration), toutes les routes publiques passent par `porterPublique`, et la clé
+ne dépend que de la route et de `CF-Connecting-IP` — un essai la compte pour de vrai, avec des
+envois tous différents : dix passent, le onzième rend `trop_de_demandes` en 200, une autre adresse
+passe encore. La porte ne tombe pas en panne, donc les liaisons existent ; c'est leur réponse qui
+dit toujours « passe ». Ce qui reste tient au compte, et se vérifie dans Cloudflare : la version
+déployée de la porte de recette et ses liaisons de limite, puis une salve depuis une seule
+machine. La documentation de Cloudflare dit le compteur approché, et propre à chaque centre de
+données : une limite qui ne tombe jamais, même d'une seule machine, n'est pas ce qu'elle décrit.
 
 ### 14.7 Le temps
 
