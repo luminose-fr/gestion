@@ -18,7 +18,7 @@
  * et c'est le rattachement qui décide de mettre un second envoi à part.
  */
 import type { Env } from '../../env';
-import { verifierJeton, type ContenuJeton } from '../jetons';
+import { verifierJeton, lireJetonSigne, type ContenuJeton } from '../jetons';
 
 /**
  * Un jeton bien formé qui ne vaut jamais rien : vérifié quand l'envoi n'a pas
@@ -36,6 +36,10 @@ export const SEANCE_TEMOIN = '~aucune-seance~';
 /** Le contenu du jeton d'un questionnaire, ou `null` — la même chose quelle qu'en soit la raison. */
 export const jetonDeQuestionnaire = (env: Pick<Env, 'PORTES_SECRET'>, reference: string | undefined, maintenant: number): Promise<ContenuJeton | null> =>
   verifierJeton(env, reference ?? JETON_TEMOIN, 'questionnaire', maintenant);
+
+/** Le jeton d'un questionnaire signé par gestion, même échu (l'état du lien, lot 8), ou `null`. */
+export const jetonSigneDeQuestionnaire = (env: Pick<Env, 'PORTES_SECRET'>, reference: string | undefined): Promise<ContenuJeton | null> =>
+  lireJetonSigne(env, reference ?? JETON_TEMOIN, 'questionnaire');
 
 /**
  * La condition SQL « la séance `alias` est celle que ce lien ouvre » : deux

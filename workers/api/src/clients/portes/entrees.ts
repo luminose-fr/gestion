@@ -18,7 +18,7 @@ import type {
   PortePublique as ContratPublique, Reponse,
 } from '@luminose/contrat';
 import type { Env } from '../../env';
-import { questionnaire, verifierLienQuestionnaire } from './publique';
+import { questionnaire, verifierLienQuestionnaire, etatLienQuestionnaire } from './publique';
 import { inscrire, etatInscription, verifierCodePromo, payerInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
@@ -64,6 +64,15 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async lienQuestionnaire(envoi: unknown): Promise<Reponse> {
     try {
       return await verifierLienQuestionnaire(await avecReglages(this.env), envoi, Date.now());
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Lot 8 : l'état du lien, sans rien de la personne ni de la séance. Rien n'est écrit. */
+  async etatLienQuestionnaire(envoi: unknown): Promise<Reponse> {
+    try {
+      return await etatLienQuestionnaire(await avecReglages(this.env), envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }

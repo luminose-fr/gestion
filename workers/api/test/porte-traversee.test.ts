@@ -174,3 +174,68 @@ describe('NORMATIF — règle 7, des deux côtés de la liaison', () => {
     for (const ligne of journal) expect(ligne).toMatch(/^porte\.[a-z_]+$/);
   });
 });
+
+/**
+ * Lot 8 du 13/12/2026 : l'état d'un lien de questionnaire, que la page du site
+ * demande à l'ouverture. La référence seule ; l'état seul.
+ */
+describe('POST /v1/questionnaires/lien/etat (lot 8)', () => {
+  const etat = async (envoi: unknown) => vu(await envoyer('/v1/questionnaires/lien/etat', envoi));
+
+  it('valable, déjà rempli, révoqué (annulée ou version changée), expiré : l’état, et rien d’autre', async () => {
+    ficheEssai(base, 'c1');
+    seanceEssai(base, 's1', 'c1');
+    expect((await etat({ reference: await jetonDe('s1') })).corps).toBe('{"ok":true,"etat":"valable"}');
+    expect((await etat({ reference: await jetonDe('s1', { echeance: MAINTENANT - 1 }) })).corps).toBe('{"ok":true,"etat":"expire"}');
+    expect((await etat({ reference: await jetonDe('s1', { version: 9 }) })).corps).toBe('{"ok":true,"etat":"revoque"}');
+    expect((await etat({ reference: await jetonDe('inconnue') })).corps).toBe('{"ok":true,"etat":"revoque"}');
+    executer(base, `INSERT INTO questionnaires (id, contexte, created_at, updated_at) VALUES ('q0', 'seance', 0, 0);
+                    UPDATE seances SET questionnaire_id = 'q0';`);
+    const rempli = await etat({ reference: await jetonDe('s1') });
+    expect(rempli.corps).toBe('{"ok":true,"etat":"deja_rempli"}');
+    executer(base, "UPDATE seances SET statut = 'annulee'");
+    expect((await etat({ reference: await jetonDe('s1') })).corps).toBe('{"ok":true,"etat":"revoque"}');
+    // Les en-têtes ne changent pas avec l'état, ni avec un lien faux.
+    expect(rempli.entetes).toEqual((await etat({ reference: 'abc.def' })).entetes);
+  });
+
+  it('un lien que gestion n’a pas signé : lien_invalide, quoi qu’il prétende porter', async () => {
+    seanceEssai(base, 's1', null);
+    const charge = btoa(JSON.stringify({ u: 'questionnaire', o: 's1', e: MAINTENANT + 1e9, v: 1 })).replace(/=+$/, '');
+    expect((await etat({ reference: `${charge}.${'A'.repeat(43)}` })).corps).toBe('{"ok":false,"motif":"lien_invalide"}');
+    expect((await etat({ reference: 'abc.def' })).corps).toBe('{"ok":false,"motif":"lien_invalide"}');
+  });
+
+  it('NORMATIF — avec un e-mail et un nom, rien : ni état, ni fiche — l’identité est refusée, dans le corps comme dans l’adresse', async () => {
+    ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
+    seanceEssai(base, 's1', 'c1');
+    executer(base, `INSERT INTO questionnaires (id, contexte, client_id, created_at, updated_at) VALUES ('q0', 'seance', 'c1', 0, 0);
+                    UPDATE seances SET questionnaire_id = 'q0';`);
+    const identite = { email: 'emilie.martin@example.org', prenom: 'Émilie', nom: 'Martin' };
+    for (const envoi of [identite, { ...identite, reference: 'abc.def' }, { identite }]) {
+      const r = await etat(envoi);
+      expect(JSON.parse(r.corps)).toMatchObject({ ok: false, motif: 'invalide' });
+      for (const repere of ['Émilie', 'Martin', 'emilie', 'q0', 's1']) expect(r.corps).not.toContain(repere);
+    }
+    // Par l'adresse : la porte n'a pas de lecture GET pour un lien ; les paramètres ne sont lus nulle part.
+    const parAdresse = await porte.fetch(new Request('https://api-recette.luminose.fr/v1/questionnaires/lien/etat?email=emilie.martin%40example.org&nom=Martin', {
+      method: 'GET', headers: { Origin: SITE, 'CF-Connecting-IP': IP },
+    }), envPorte());
+    expect(parAdresse.status).toBe(404);
+    expect(await parAdresse.text()).toBe('');
+    // Même avec le vrai lien, la réponse ne porte que l'état.
+    const vrai = JSON.parse((await etat({ reference: await jetonDe('s1') })).corps);
+    expect(Object.keys(vrai).sort()).toEqual(['etat', 'ok']);
+    expect(journal.join('\n')).not.toMatch(/emilie|Martin/i);
+  });
+
+  it('la même lecture, deux instructions, pour un lien faux comme pour un vrai (règle 4) ; rien n’est écrit', async () => {
+    seanceEssai(base, 's1', null);
+    for (const reference of ['abc.def', await jetonDe('s1')]) {
+      const preparees = espionner(env.CLIENTS);
+      await etat({ reference });
+      expect(preparees.length).toBe(2);
+      expect(preparees.every((sql: string) => /^\s*SELECT/i.test(sql))).toBe(true);
+    }
+  });
+});

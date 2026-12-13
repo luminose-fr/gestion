@@ -5,6 +5,7 @@
  *
  *   POST    /v1/questionnaires           → PortePublique.questionnaire
  *   POST    /v1/questionnaires/lien      → PortePublique.lienQuestionnaire
+ *   POST    /v1/questionnaires/lien/etat → PortePublique.etatLienQuestionnaire (lot 8)
  *   GET     /v1/reservation/creneaux     → PortePublique.creneaux   (phase R1)
  *   POST    /v1/reservation              → PortePublique.reserver   (phase R1)
  *   POST    /v1/newsletter               → PortePublique.newsletter (§14.12)
@@ -37,7 +38,7 @@ import type { Env } from './env.ts';
 import { introuvable, journaliser, panne } from './reponses.ts';
 import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
 import {
-  porterPublique, QUESTIONNAIRE, LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
+  porterPublique, QUESTIONNAIRE, LIEN, ETAT_LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
   PAIEMENT_INSCRIPTION,
   ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
 } from './publique.ts';
@@ -46,7 +47,7 @@ import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
 export type { Env } from './env.ts';
 
 const PUBLIQUES = {
-  '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER,
+  '/v1/questionnaires': QUESTIONNAIRE, '/v1/questionnaires/lien': LIEN, '/v1/questionnaires/lien/etat': ETAT_LIEN, '/v1/reservation': RESERVATION, '/v1/newsletter': NEWSLETTER,
   '/v1/inscriptions': INSCRIPTION, '/v1/inscriptions/etat': ETAT_INSCRIPTION,
   '/v1/inscriptions/code-promo': CODE_PROMO, '/v1/inscriptions/paiement': PAIEMENT_INSCRIPTION,
   '/v1/paiement-seance': PAIEMENT_SEANCE, '/v1/paiement-seance/etat': ETAT_PAIEMENT_SEANCE,

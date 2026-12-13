@@ -281,7 +281,7 @@
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
 > en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
 > avec son questionnaire, ses conditions et ses jours, et son essai à blanc ; les factures en
-> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation ; la porte de production.
+> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation ; la porte de production ; l'état du lien d'un questionnaire.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4684,6 +4684,25 @@ dit toujours « passe ». Ce qui reste tient au compte, et se vérifie dans Clou
 déployée de la porte de recette et ses liaisons de limite, puis une salve depuis une seule
 machine. La documentation de Cloudflare dit le compteur approché, et propre à chaque centre de
 données : une limite qui ne tombe jamais, même d'une seule machine, n'est pas ce qu'elle décrit.
+
+**L'état du lien d'un questionnaire (lot 8).** Une route de plus, `POST
+/v1/questionnaires/lien/etat`, que la page du questionnaire appelle à l'ouverture, avant de
+montrer quoi que ce soit. Elle reçoit `{ "reference": "<le jeton lu après #r=>" }` et rien
+d'autre (tout autre champ : `invalide`). Elle rend `{ "ok": true, "etat": … }` avec `valable`,
+`deja_rempli` (la séance a déjà son questionnaire), `revoque` (séance annulée, déplacée, lien
+renouvelé ou séance disparue) ou `expire` (échéance passée) ; un jeton que Gestion n'a pas signé
+reste `lien_invalide` ; porte coupée, `ferme`. Ni nom, ni date, ni type de séance. Elle partage
+la limite des liens (30 par minute). Écart assumé à la décision du 27/11 (« faux, échu, révoqué :
+le même `lien_invalide` ») : la distinction n'est faite que pour un jeton dont la signature est
+reconnue, donc pour celui qui tient déjà ce lien ; un lien faux n'apprend toujours rien. La
+lecture reste la même pour tous (deux instructions, rien d'écrit). `POST
+/v1/questionnaires/lien` ne change pas.
+
+Aucune route de la porte ne lit d'identité dans l'adresse : la seule lecture par l'adresse (les
+créneaux) refuse tout paramètre de plus, toute autre adresse en `GET` est un 404, et les liens que
+Gestion compose portent le jeton après `#`, que le navigateur n'envoie pas. L'identité dans
+l'adresse vient du site (la suite d'une réservation transmise en paramètres) : c'est au brief du
+site. Un essai le tient : avec un e-mail et un nom, la route ne rend ni état ni fiche.
 
 ### 14.7 Le temps
 

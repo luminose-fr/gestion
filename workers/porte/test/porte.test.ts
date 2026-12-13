@@ -359,3 +359,23 @@ describe('la limite de fréquence, comptée pour de vrai (lot 7)', () => {
     sansAppel();
   });
 });
+
+describe('aucune identité dans l’adresse d’une requête (lot 8)', () => {
+  it('la seule lecture par l’adresse, les créneaux, refuse tout paramètre de plus : une identité n’y passe pas', async () => {
+    const creneaux = vi.fn(async () => ({ ok: true, creneaux: [] }));
+    const e = env({ LIMITE_CRENEAUX: { limit: limiteurs.l as never }, GESTION_PUBLIQUE: { ...gestion, creneaux } as never });
+    const r = await porte.fetch(new Request('https://api-recette.luminose.fr/v1/reservation/creneaux?type=seance&du=2027-01-04&au=2027-01-10&email=repere%40example.org', {
+      method: 'GET', headers: { Origin: SITE, 'CF-Connecting-IP': IP },
+    }), e);
+    expect(await r.json()).toMatchObject({ ok: false, motif: 'invalide' });
+    expect(creneaux).not.toHaveBeenCalled();
+  });
+
+  it('toute autre adresse lue en GET : 404, sans appel', async () => {
+    for (const chemin of ['/v1/questionnaires/lien?reference=x', '/v1/questionnaires/lien/etat?email=repere%40example.org', '/v1/questionnaires?nom=x']) {
+      const r = await porte.fetch(new Request(`https://api-recette.luminose.fr${chemin}`, { method: 'GET', headers: { Origin: SITE } }), env());
+      expect(r.status).toBe(404);
+    }
+    sansAppel();
+  });
+});

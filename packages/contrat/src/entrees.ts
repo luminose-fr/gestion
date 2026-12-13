@@ -18,6 +18,11 @@ export interface PortePublique {
    */
   lienQuestionnaire(envoi: unknown): Promise<Reponse>;
   /**
+   * `POST /v1/questionnaires/lien/etat` (lot 8 du 13/12/2026) : `{ ok: true, etat }`
+   * — valable, deja_rempli, revoque, expire —, ou `lien_invalide`. Rien n'est écrit.
+   */
+  etatLienQuestionnaire(envoi: unknown): Promise<Reponse>;
+  /**
    * `GET /v1/reservation/creneaux` (contrat §3.1) : les paramètres de l'adresse,
    * lus en objet. `{ ok: true, creneaux }`, ou un refus. Rien n'est écrit.
    */

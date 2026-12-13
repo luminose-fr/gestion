@@ -21,7 +21,7 @@ import type { Env } from '../../env';
 import { newId } from '../../db';
 import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes } from '../jetons';
-import { jetonDeQuestionnaire, seanceAuLienValable, SEANCE_TEMOIN } from './lien';
+import { jetonDeQuestionnaire, jetonSigneDeQuestionnaire, seanceAuLienValable, SEANCE_TEMOIN } from './lien';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, type CommandeVue } from '../commandes';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { inscrireOrdre } from '../ordres';
@@ -202,6 +202,44 @@ export const verifierLienQuestionnaire = async (env: Env, envoi: unknown, mainte
   ]);
   if (!estOuverte(reglage)) return refuser('ferme');
   return (seance.results?.length ?? 0) > 0 ? OK : refuser('lien_invalide');
+};
+
+/**
+ * L'état d'un lien de questionnaire (lot 8 du 13/12/2026, proposition à relire) :
+ * la page du site l'appelle à l'ouverture, avant de montrer quoi que ce soit.
+ *
+ * Elle ne reçoit que la référence (le jeton lu après le `#`) : aucune identité,
+ * ni dans l'adresse ni dans le corps — le schéma refuse tout autre champ. Elle ne
+ * rend que l'état, sur une liste fermée. Un jeton que gestion n'a pas signé reste
+ * `lien_invalide` ; un jeton signé dit pourquoi il ne vaut plus, ce que celui qui
+ * le tient sait déjà (c'est son lien, reçu par e-mail).
+ *
+ * La même lecture groupée que la vérification, faite aussi sur un identifiant
+ * témoin quand le jeton est faux (règle 4) : l'interrupteur et la séance. Un
+ * aller-retour à la base, deux instructions ; rien n'est écrit.
+ */
+export const etatLienQuestionnaire = async (env: Env, envoi: unknown, maintenant: number): Promise<Reponse> => {
+  const v = valider(schemaLien, envoi);
+  if (!v.valide) return v.refus;
+  if (!secretDesPortes(env)) throw new Error('incident: portes_secret_absent');
+  if (!clientsReliee(env)) throw new Error('incident: base_non_reliee');
+  const db = baseClients(env);
+
+  const jeton = await jetonSigneDeQuestionnaire(env, v.donnees.reference);
+  const [reglage, seance] = await db.batch([
+    db.prepare(INTERRUPTEUR),
+    db.prepare(`SELECT CASE WHEN ${seanceAuLienValable('s', '?1', '?2')} THEN 1 ELSE 0 END AS valable,
+        CASE WHEN s.questionnaire_id IS NOT NULL THEN 1 ELSE 0 END AS rempli
+      FROM seances s WHERE s.id = ?1`)
+      .bind(jeton?.objet ?? SEANCE_TEMOIN, jeton?.version ?? 0),
+  ]);
+  if (!estOuverte(reglage)) return refuser('ferme');
+  if (!jeton) return refuser('lien_invalide');
+  const s = seance.results?.[0] as { valable: number; rempli: number } | undefined;
+  // Une séance effacée depuis : le lien ne mène plus nulle part, comme une séance annulée.
+  if (!s || Number(s.valable) !== 1) return { ok: true, etat: 'revoque' };
+  if (!(jeton.echeance > maintenant)) return { ok: true, etat: 'expire' };
+  return { ok: true, etat: Number(s.rempli) === 1 ? 'deja_rempli' : 'valable' };
 };
 
 /**

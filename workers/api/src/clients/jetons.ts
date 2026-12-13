@@ -94,6 +94,20 @@ export const verifierJeton = async (
   usageAttendu: UsageJeton,
   maintenant: number,
 ): Promise<ContenuJeton | null> => {
+  const lu = await lireJetonSigne(env, jeton, usageAttendu);
+  return lu && lu.echeance > maintenant ? lu : null;
+};
+
+/**
+ * Le contenu d'un jeton signé par gestion pour cet usage, ÉCHU OU NON, ou `null`.
+ * Lot 8 du 13/12/2026 : l'état d'un lien distingue « expiré » de « faux » — ce
+ * qui n'a de sens qu'une fois la signature reconnue. Partout ailleurs, `verifierJeton`.
+ */
+export const lireJetonSigne = async (
+  env: Pick<Env, 'PORTES_SECRET'>,
+  jeton: string,
+  usageAttendu: UsageJeton,
+): Promise<ContenuJeton | null> => {
   const secret = secretDesPortes(env);
   if (!secret || typeof jeton !== 'string' || jeton.length > 1024) return null;
   const parties = jeton.split('.');
@@ -112,7 +126,6 @@ export const verifierJeton = async (
   const c = brut as Record<string, unknown>;
   if (typeof c !== 'object' || c === null) return null;
   if (c.u !== usageAttendu || typeof c.o !== 'string' || typeof c.e !== 'number' || typeof c.v !== 'number') return null;
-  if (!(c.e > maintenant)) return null;
   return { usage: usageAttendu, objet: c.o, echeance: c.e, version: c.v };
 };
 

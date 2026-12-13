@@ -12,7 +12,7 @@
  * plus venu de gestion est une panne, pas un corps à relayer (règle 4).
  */
 import {
-  invalide, refuser, valider, champPiegeRempli, reponseSansDonnee, reponseReserver, reponseCreneaux,
+  invalide, refuser, valider, champPiegeRempli, reponseSansDonnee, reponseReserver, reponseCreneaux, reponseEtatLien,
   questionnaire as schemaQuestionnaire, lienQuestionnaire as schemaLien, reservation as schemaReservation,
   lectureCreneaux, inscriptionNewsletter, type PortePublique, type Reponse,
   inscription as schemaInscription, etatInscription as schemaEtatInscription, paiementSeance as schemaPaiementSeance,
@@ -59,6 +59,16 @@ export const LIEN: RoutePublique = {
   schema: schemaLien,
   appeler: (g, envoi) => g.lienQuestionnaire(envoi),
   reponse: reponseSansDonnee,
+};
+
+/** `POST /v1/questionnaires/lien/etat` (lot 8 du 13/12/2026) : l'état du lien, et rien d'autre. */
+export const ETAT_LIEN: RoutePublique = {
+  nom: 'lien',
+  limiteur: (env) => env.LIMITE_LIENS,
+  piege: false,
+  schema: schemaLien,
+  appeler: (g, envoi) => g.etatLienQuestionnaire(envoi),
+  reponse: reponseEtatLien,
 };
 
 /** `POST /v1/reservation` (contrat §3.1, phase R1). */
