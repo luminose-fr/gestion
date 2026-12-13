@@ -368,6 +368,15 @@ describe('le paiement d’un stage — POST /v1/inscriptions/etat, et les places
     expect(compter(base, 'ordres')).toBe(4);
   });
 
+  it('lot 9 — payé puis l’onglet fermé, sans retour : le passage relit Stancer, l’inscription passe payée et confirmée', async () => {
+    payer(pi);
+    // Personne ne revient sur la page : seul le passage planifié relit.
+    vi.setSystemTime(MAINTENANT + 3 * MINUTE);
+    expect((await relancerLesVerifications(env, Date.now())).relues).toBe(1);
+    expect(base.query('SELECT statut FROM inscriptions')[0].statut).toBe('payee');
+    expect(base.query("SELECT COUNT(*) AS n FROM ordres WHERE modele_cle = 'inscription_confirmation'")[0].n).toBe(1);
+  });
+
   it('une référence inconnue : `lien_invalide`', async () => {
     expect((await envoyer('/v1/inscriptions/etat', { inscription: 'inconnue-0000000000' })).corps).toEqual({ ok: false, motif: 'lien_invalide' });
   });

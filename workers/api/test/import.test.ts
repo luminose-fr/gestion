@@ -322,6 +322,27 @@ describe('Écrire et appliquer', () => {
     expect((une.clients as any[]).length).toBe(6);
   });
 
+  it('lot 9 du 13/12/2026 — le chargement n’écrit que les dix tables de Notion : réglages, textes, types, horaires, codes et appareils survivent', () => {
+    const texte = enSql(t0());
+    const ecrites = new Set([...texte.matchAll(/^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)/gim)].map((m) => m[1]));
+    expect([...ecrites].every((t) => (TABLES as readonly string[]).includes(t))).toBe(true);
+    for (const t of ['reglages', 'messages_modeles', 'textes_versions', 'types_seance', 'horaires', 'horaires_dates', 'codes_promo', 'appareils', 'ordres']) {
+      expect(ecrites.has(t)).toBe(false);
+    }
+    expect(texte).not.toMatch(/^\s*(?:DELETE\s+FROM|DROP\s+TABLE)/im);
+    expect(ecrites.size).toBeGreaterThan(5);
+    // Et pour de vrai : un réglage, un texte et un type changés avant le chargement sont là après.
+    const base = nouvelleBase();
+    base.query("UPDATE reglages SET valeur = 99 WHERE cle = 'rappel_email_avant_h'");
+    base.query("UPDATE types_seance SET montant_centimes = 12345 WHERE id = ?", TYPES.seance.id);
+    base.query(`INSERT INTO messages_modeles (id, cle, canal, version, objet, corps, created_at, updated_at)
+      VALUES ('texte-de-florent', 'seance_rappel', 'email', 9, 'Objet', 'Corps', 0, 0)`);
+    appliquerA(base, texte);
+    expect(base.query("SELECT valeur FROM reglages WHERE cle = 'rappel_email_avant_h'")[0].valeur).toBe(99);
+    expect(base.query('SELECT montant_centimes FROM types_seance WHERE id = ?', TYPES.seance.id)[0].montant_centimes).toBe(12345);
+    expect(base.query("SELECT COUNT(*) AS n FROM messages_modeles WHERE id = 'texte-de-florent'")[0].n).toBe(1);
+  });
+
   it('une fiche réimportée garde ses séances, ses notes, et ce que gestion lui a ajouté', () => {
     const base = nouvelleBase();
     appliquerA(base, enSql(t0()));

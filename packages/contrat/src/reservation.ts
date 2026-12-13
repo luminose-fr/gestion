@@ -55,6 +55,10 @@ export type Reservation = z.infer<typeof reservation>;
  * séance —, le début et la fin. Re-sérialisée par la porte depuis ce schéma.
  */
 export const reponseReserver = z.union([
-  z.strictObject({ ok: z.literal(true), reference, debut: dateAvecDecalage, fin: dateAvecDecalage }),
+  z.strictObject({
+    ok: z.literal(true), reference, debut: dateAvecDecalage, fin: dateAvecDecalage,
+    // Lot 9 du 13/12/2026 : un premier échange seulement — l'identifiant de la séance, pour la conversion.
+    numeroDeCommande: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional(),
+  }),
   refus,
 ]);

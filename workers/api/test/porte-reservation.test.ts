@@ -200,6 +200,31 @@ describe('réserver — POST /v1/reservation', () => {
     expect(compter(base, 'alertes', "sorte = 'a_rapprocher' AND objet_type = 'seance' AND objet_id = ?", s.id)).toBe(1);
   });
 
+  it('lot 9 — l’e-mail d’une fiche existante avec un autre prénom : jamais fusionnée sur l’e-mail seul — une fiche à part', async () => {
+    ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
+    const r = await envoyer('/v1/reservation', reservation({ identite: { prenom: 'Lucie', nom: 'Martin', email: 'emilie.martin@example.org' } }));
+    expect(r.corps.ok).toBe(true);
+    const s = base.query("SELECT client_id FROM seances WHERE origine = 'site'")[0];
+    expect(s.client_id).not.toBe('c1');
+    expect(base.query('SELECT prenom FROM clients WHERE id = ?', s.client_id)[0].prenom).toBe('Lucie');
+    // La fiche existante n'a pas bougé : ni prénom, ni séance.
+    expect(base.query("SELECT prenom FROM clients WHERE id = 'c1'")[0].prenom).toBe('Émilie');
+    expect(compter(base, 'seances', "client_id = 'c1'")).toBe(0);
+  });
+
+  it('lot 9 — un premier échange rend `numeroDeCommande`, l’identifiant de la séance, et rien d’autre ; une séance, non', async () => {
+    const libres = (await lire('/v1/reservation/creneaux?type=rencontre&du=2027-01-11&au=2027-01-15')).corps.creneaux as string[];
+    const r = await envoyer('/v1/reservation', reservation({ type: 'rencontre', debut: libres[0] }));
+    expect(r.corps).toMatchObject({ ok: true });
+    const s = base.query("SELECT id FROM seances WHERE origine = 'site'")[0];
+    expect(Object.keys(r.corps).sort()).toEqual(['debut', 'fin', 'numeroDeCommande', 'ok', 'reference']);
+    expect(r.corps.numeroDeCommande).toBe(s.id);
+    const autresLibres = (await lire('/v1/reservation/creneaux?type=seance&du=2027-01-11&au=2027-01-15')).corps.creneaux as string[];
+    const autre = await envoyer('/v1/reservation', reservation({ type: 'seance', debut: autresLibres[autresLibres.length - 1] }));
+    expect(autre.corps).toMatchObject({ ok: true });
+    expect(autre.corps.numeroDeCommande).toBeUndefined();
+  });
+
   it('règle 4 : connue ou non, la même forme de réponse', async () => {
     ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
     const connue = await envoyer('/v1/reservation', reservation());

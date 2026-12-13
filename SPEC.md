@@ -281,7 +281,9 @@
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
 > en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
 > avec son questionnaire, ses conditions et ses jours, et son essai à blanc ; les factures en
-> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation ; la porte de production ; l'état du lien d'un questionnaire.
+> souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation ;
+> la porte de production ; l'état du lien d'un questionnaire ; les confirmations et le numéro
+> de commande.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4703,6 +4705,41 @@ créneaux) refuse tout paramètre de plus, toute autre adresse en `GET` est un 4
 Gestion compose portent le jeton après `#`, que le navigateur n'envoie pas. L'identité dans
 l'adresse vient du site (la suite d'une réservation transmise en paramètres) : c'est au brief du
 site. Un essai le tient : avec un e-mail et un nom, la route ne rend ni état ni fiche.
+
+**Les confirmations d'avant la bascule (lot 9).** Chacune tenue par un essai, ou décrite :
+
+1. **L'agenda Google ne répond pas** : la lecture des créneaux et la réservation tombent en panne
+   (5xx), rien n'est réservé, aucun créneau non vérifié n'est proposé (essai « un agenda illisible »).
+   La page du site montre alors le téléphone. Reste ouvert : un agenda **non relié** n'est pas une
+   panne — les créneaux se calculent sans lui. Le jour J, l'agenda doit donc être relié avant
+   d'ouvrir la réception.
+2. **Un paiement interrompu** (onglet fermé avant le retour) : le passage relit Stancer — séance,
+   inscription et commande de l'Oracle passent payées (trois essais, dont celui de l'inscription
+   ajouté).
+3. **Le même e-mail, un autre prénom** : jamais fusionnée. La clé d'une fiche est l'e-mail, le
+   prénom et le nom ; un autre prénom fait une **fiche à part** (une mère et son enfant à la même
+   adresse, §14.2), pas « à rapprocher ». « À rapprocher » ne vaut que pour deux fiches de la même
+   clé. Écart au brief, laissé tel quel : c'est la règle de la SPEC.
+4. **Les rendez-vous repris de Calendly** : une séance importée n'inscrit **aucun** message, ni à
+   l'import ni après (`origine = 'import'`) — pas de doublon possible, mais pas de rappel non plus.
+   Écart à §14.9.1 (« l'import inscrit aussi les rappels ») : non fait, décrit au résumé.
+5. **Les trois alertes automatiques** : l'écriture d'agenda manquée est faite (lot 6) ; la
+   sauvegarde de la nuit et l'API vue de l'extérieur ne le sont pas (décrites au résumé).
+6. **Une copie des sauvegardes hors de la VM** : le dossier des sauvegardes est le dossier partagé
+   avec le Mac — déjà hors de la VM, mais sur la même machine. Aucune copie ailleurs.
+7. **L'app Mac pendant le chargement** : le chargement passe par wrangler, pas par l'API ; aucune
+   famille n'avance, et l'app ouverte garderait sa copie d'avant (§17.5). La quitter avant le
+   chargement, la relancer après le contrôle : au lancement, elle relit tout.
+8. **Ce que le chargement écrase** : rien hors des dix tables de Notion (essai). Les clés des
+   services et les réglages de Site et adresses vivent dans la base éditoriale, que le chargement ne
+   touche pas. Les réglages de la base des clients (règles, textes, mise en page, types, horaires,
+   alertes, `envois_ouverts`) n'existent en production qu'une fois la base créée : ils se posent
+   après le chargement (feuille de conduite, J9), et un rechargement ne les écrase pas.
+
+**Le numéro de commande d'un premier échange.** La réponse de `POST /v1/reservation` porte
+`numeroDeCommande` pour un type de nature `rencontre` seulement : l'identifiant de la séance, le
+même que l'import de la conversion hors ligne, pour que Google dédoublonne les deux. Rien d'autre
+ne s'ajoute à la réponse.
 
 ### 14.7 Le temps
 

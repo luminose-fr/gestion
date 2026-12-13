@@ -440,3 +440,20 @@ describe('le questionnaire manquant d’un stage (lot 5)', () => {
       .toEqual([{ cle_unicite: 'questionnaire_manquant:inscription:i-q', objet_type: 'inscription' }]);
   });
 });
+
+/**
+ * Lot 9 du 13/12/2026, point 4 : « les rendez-vous repris de Calendly — l'import
+ * marque-t-il les rappels déjà partis ? » Il n'a rien à marquer : une séance
+ * importée n'inscrit AUCUN message, ni à l'import ni ensuite, quoi qu'il lui
+ * arrive. Pas de doublon possible — mais pas de rappel non plus (écart à la SPEC
+ * §14.9.1, au résumé).
+ */
+describe('les séances importées (lot 9)', () => {
+  it('une séance importée à venir, de quelque type : aucun ordre — ni confirmation, ni rappel, ni questionnaire', async () => {
+    seance('s-imp', { origine: 'import', type_seance_id: TYPES.breathwork });
+    expect(await inscrireMessagesSeance(base, 's-imp', MAINTENANT)).toBe(0);
+    executer(base, "UPDATE seances SET statut = 'annulee' WHERE id = 's-imp'");
+    expect(await inscrireMessagesSeance(base, 's-imp', MAINTENANT)).toBe(0);
+    expect(base.query("SELECT COUNT(*) AS n FROM ordres WHERE objet_id = 's-imp'")[0].n).toBe(0);
+  });
+});

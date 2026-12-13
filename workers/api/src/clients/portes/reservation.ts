@@ -54,7 +54,7 @@ const estOuverte = (r: D1Result) => Number((r.results?.[0] as { valeur?: number 
 
 type LigneType = {
   id: string; duree_min: number; marge_apres_min: number; pas_min: number; fenetre_debut_h: number; fenetre_fin_h: number;
-  montant_centimes: number; etat_paiement_defaut: string; lieu: string;
+  montant_centimes: number; etat_paiement_defaut: string; lieu: string; nature: string;
 };
 
 /**
@@ -68,7 +68,7 @@ const lirePourCalculer = async (db: D1Database, cleType: string, du: string, au:
   const resultats = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare(`
-      SELECT id, duree_min, marge_apres_min, pas_min, fenetre_debut_h, fenetre_fin_h, montant_centimes, etat_paiement_defaut, lieu
+      SELECT id, duree_min, marge_apres_min, pas_min, fenetre_debut_h, fenetre_fin_h, montant_centimes, etat_paiement_defaut, lieu, nature
       FROM types_seance WHERE cle = ?1 AND deleted_at IS NULL AND actif = 1 AND reservable_en_ligne = 1`).bind(cleType),
     db.prepare('SELECT jour, debut, fin FROM horaires WHERE deleted_at IS NULL'),
     db.prepare('SELECT date, debut, fin FROM horaires_dates WHERE deleted_at IS NULL AND date >= ?1 AND date <= ?2').bind(du, au),
@@ -141,7 +141,7 @@ export const creneaux = async (env: Env, lecture: unknown, maintenant: number): 
 // ─── Réserver ───────────────────────────────────────────────────────────────
 
 /** Le reçu d'une réservation : la référence et les dates. Ni identité, ni réponse. */
-type Recu = { ok: true; reference: string; debut: string; fin: string };
+type Recu = { ok: true; reference: string; debut: string; fin: string; numeroDeCommande?: string };
 
 /**
  * `POST /v1/reservation` (contrat §3.1).
@@ -205,6 +205,10 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     usage: 'questionnaire', objet: seanceId, echeance: debut, version: 1,
   });
   const recu: Recu = { ok: true, reference, debut: isoDeParis(debut), fin: isoDeParis(debut + lu.type.dureeMin * MINUTE) };
+  // Lot 9 du 13/12/2026 : un premier échange rend le numéro de commande que la balise du
+  // site envoie à Google — l'identifiant de la séance, le même que l'import hors ligne
+  // (conversions.ts) : Google dédoublonne les deux sur ce numéro. Rien d'autre.
+  if (lu.ligne?.nature === 'rencontre') recu.numeroDeCommande = seanceId;
 
   const clientNeuf = newId();
   const commandeId = newId();
