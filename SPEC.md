@@ -279,7 +279,8 @@
 > 24 heures après. Migration `0020_ia_demandes.sql`.
 > **v3.20 (13/12/2026, proposition à relire par Florent)** : les corrections avant la bascule
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
-> en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`).
+> en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
+> avec son questionnaire, ses conditions et ses jours, et son essai à blanc.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4565,6 +4566,32 @@ L'écran : Réglages › Pratique › Réception du site, carte « Messages aux 
 confirmation (« Laisser partir les messages aux clients ? »), retenir non. Route
 `PUT /api/portes/envois` `{ ouverts }` ; `GET /api/portes` rend `envoisOuverts` et
 `messagesEnAttente`.
+
+**Le fichier d'un stage porte ce que le site lit déjà (lot 3).** `clients/site.ts` écrit
+désormais, sous les noms que la branche du site lit :
+
+- `questionnaire_sante: true|false` — toujours, depuis « questionnaire requis » du stage. Le
+  site (`_includes/reservation/stage-sante.html`, `_plugins/page_drop.rb`) le lit pour choisir
+  la page d'inscription avec ou sans questionnaire ; absent, il devinait par la catégorie.
+- `html_conditions: |` — seulement s'il est écrit ; le site
+  (`respiration-holotropique/inscription-etape-2.html`) en remplace le panneau des modalités
+  de paiement et d'annulation, et garde son texte sinon.
+- `jours:` — seulement pour un stage de plusieurs jours (colonne `jours`, 0005), juste après
+  `date_fin` : une liste de `- debut:` / `fin:` au format de `date`, dans l'ordre. Le site ne
+  le lit pas encore (brief du site) ; `date` et `date_fin` restent le premier début et la
+  dernière fin.
+
+Le format change, donc l'empreinte de chaque stage : au premier passage après le déploiement,
+chaque stage publié à venir se réécrit, deux par passage. Un test compare le fichier composé
+aux six stages d'essai du site (`_evenements/essai-*.html`, copiés dans
+`workers/api/test/fixtures/site-evenements/`) : octet pour octet, sauf la ligne
+`questionnaire_sante` que deux d'entre eux n'ont pas (même valeur que celle que le site
+devinait).
+
+**L'essai à blanc (C4).** `GET /api/evenements/:id/fichier-du-site` rend `{ chemin, fichier,
+publie, aVenir, dejaEcrit, site }` : le fichier qu'un stage produirait, sans rien écrire ni
+appeler GitHub — en local, en recette et en production. Réservé à la session de Florent, comme
+toute la console.
 
 ### 14.7 Le temps
 

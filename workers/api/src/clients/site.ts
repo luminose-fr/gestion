@@ -35,6 +35,8 @@ export type StagePourLeSite = {
   places_totales: number | null; places_occupees: number; url_inscription: string | null;
   meta_description: string | null; html_permalink: string | null; html_programme: string | null; html_prix: string | null;
   html_lieu_adresse: string | null; html_lieu_instructions: string | null;
+  /** Lot 3 du 13/12/2026 : ce que le site lit déjà et que le fichier ne portait pas. */
+  questionnaire_requis: number | null; html_conditions: string | null; jours: string | null;
 };
 
 /** L'instant au format des fichiers d'avant : `2027-01-30T09:30:00.000+01:00`. */
@@ -49,6 +51,20 @@ const ligne = (v: string | number | null) => String(v ?? '').replace(/\s*\r?\n\s
 /** Entre guillemets, échappée comme YAML le veut. */
 const citee = (v: string | null) => `"${ligne(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
+/**
+ * Les jours d'un stage de plusieurs jours, dans l'ordre (0005) : rien pour un
+ * stage d'un jour, ni pour un JSON illisible — `date` et `date_fin` suffisent alors.
+ */
+const joursDuStage = (jours: string | null): { debut: number; fin: number }[] => {
+  try {
+    const l = JSON.parse(jours ?? 'null');
+    if (!Array.isArray(l)) return [];
+    const propres = l.filter((j) => Number.isFinite(j?.debut) && Number.isFinite(j?.fin))
+      .map((j) => ({ debut: Number(j.debut), fin: Number(j.fin) })).sort((a, b) => a.debut - b.debut);
+    return propres.length > 1 ? propres : [];
+  } catch { return []; }
+};
+
 /** L'adresse du fichier : celle de la page, ou le nom et la date du stage. */
 export const cheminDuStage = (e: Pick<StagePourLeSite, 'html_permalink' | 'nom' | 'debut'>) => {
   const propre = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -57,9 +73,20 @@ export const cheminDuStage = (e: Pick<StagePourLeSite, 'html_permalink' | 'nom' 
   return `_evenements/${adresse}.html`;
 };
 
-/** Le fichier d'un stage, au format d'avant. Pur. */
+/**
+ * Le fichier d'un stage, au format d'avant. Pur.
+ *
+ * Lot 3 du 13/12/2026, sous les noms que le site lit déjà : `questionnaire_sante`
+ * (`_includes/reservation/stage-sante.html`, `_plugins/page_drop.rb`), toujours
+ * écrit — absent, le site devinait par la catégorie ; `html_conditions`
+ * (`respiration-holotropique/inscription-etape-2.html`), seulement s'il est écrit —
+ * le site garde alors son texte ; `jours`, seulement pour un stage de plusieurs
+ * jours, une liste de `debut` / `fin` au format de `date`. Le site ne lit pas
+ * encore `jours` : c'est au brief du site.
+ */
 export const composerFichierDuStage = (e: StagePourLeSite): string => {
   const total = Number(e.places_totales ?? 0);
+  const jours = joursDuStage(e.jours);
   return [
     '---',
     'layout: colonne',
@@ -69,6 +96,7 @@ export const composerFichierDuStage = (e: StagePourLeSite): string => {
     `description: ${citee(e.meta_description)}`,
     `date: ${dateDuSite(e.debut)}`,
     `date_fin: ${e.fin ? dateDuSite(e.fin) : ''}`,
+    ...(jours.length ? ['jours:', ...jours.flatMap((j) => [`  - debut: ${dateDuSite(j.debut)}`, `    fin: ${dateDuSite(j.fin)}`])] : []),
     `nombre_places_total: ${total}`,
     `nombre_places_libres: ${Math.max(0, total - Number(e.places_occupees))}`,
     `ville: ${ligne(e.ville)}`,
@@ -77,6 +105,8 @@ export const composerFichierDuStage = (e: StagePourLeSite): string => {
     `html_lieu_instructions: ${bloc(e.html_lieu_instructions)}`,
     `html_programme: ${bloc(e.html_programme)}`,
     `html_prix: ${bloc(e.html_prix)}`,
+    ...(e.html_conditions?.trim() ? [`html_conditions: ${bloc(e.html_conditions)}`] : []),
+    `questionnaire_sante: ${Number(e.questionnaire_requis) === 1}`,
     // Le nom que le site donne à l'identifiant du stage, depuis Notion : l'inscription le lit.
     `notion_page_id: ${e.id}`,
     '---',
@@ -87,6 +117,31 @@ export const composerFichierDuStage = (e: StagePourLeSite): string => {
 
 const empreinte = async (t: string) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((o) => o.toString(16).padStart(2, '0')).join('');
+
+/**
+ * L'essai à blanc (C4, lot 3 du 13/12/2026) : le fichier qu'un stage produirait,
+ * sans rien écrire ni appeler GitHub — donc dans tous les environnements. Dit aussi
+ * s'il serait écrit au prochain passage (publié, à venir, différent du dernier écrit).
+ * Une requête.
+ */
+export const essaiDuFichier = async (db: D1Database, id: string, maintenant: number) => {
+  const e = await db.prepare(`
+    SELECT e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.url_inscription, e.meta_description,
+      e.html_permalink, e.html_programme, e.html_prix, e.html_lieu_adresse, e.html_lieu_instructions,
+      e.questionnaire_requis, e.html_conditions, e.jours, e.publie, e.site_empreinte, e.site_chemin,
+      ${placesOccupees('e', '?2')} AS places_occupees
+    FROM evenements e WHERE e.id = ?1 AND e.deleted_at IS NULL`).bind(id, maintenant)
+    .first<StagePourLeSite & { publie: number; site_empreinte: string | null; site_chemin: string | null }>();
+  if (!e) return null;
+  const fichier = composerFichierDuStage(e);
+  const chemin = cheminDuStage(e);
+  const aVenir = Number(e.fin ?? e.debut) >= maintenant;
+  return {
+    chemin, fichier,
+    publie: Number(e.publie) === 1, aVenir,
+    dejaEcrit: e.site_empreinte === await empreinte(fichier) && (e.site_chemin ?? chemin) === chemin,
+  };
+};
 
 export type BilanSite = { ecrits: number; echecs: number; retires?: number; attente?: EtatDuSite };
 
@@ -105,6 +160,7 @@ export const ecrireLesStages = async (env: Env, maintenant: number): Promise<Bil
     db.prepare(`
       SELECT e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.url_inscription, e.meta_description,
         e.html_permalink, e.html_programme, e.html_prix, e.html_lieu_adresse, e.html_lieu_instructions, e.site_empreinte, e.site_chemin,
+        e.questionnaire_requis, e.html_conditions, e.jours,
         ${placesOccupees('e', '?1')} AS places_occupees
       FROM evenements e
       WHERE e.publie = 1 AND e.deleted_at IS NULL AND COALESCE(e.fin, e.debut) >= ?1

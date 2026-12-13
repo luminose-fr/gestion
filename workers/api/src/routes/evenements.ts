@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { baseClients } from '../clients/base';
 import { newId } from '../db';
 import { Refus } from '../refus';
-import { etatDuSite } from '../clients/site';
+import { etatDuSite, essaiDuFichier } from '../clients/site';
 import { prendrePlace, confirmerInscription, supprimerEvenement } from '../clients/decisions';
 import {
   listeEvenements, lireEvenement, creerEvenement, modifierEvenement, etatEvenement, inscriptionExiste,
@@ -77,6 +77,16 @@ evenements.get('/:id', async (c) => {
       personne: { clientId: i.client_id ?? null, prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
     })),
   });
+});
+
+/**
+ * L'essai à blanc d'un stage (lot 3, C4) : le fichier que le site recevrait, sans
+ * rien écrire — en recette et en local aussi. Réservé à Florent comme toute la console.
+ */
+evenements.get('/:id/fichier-du-site', async (c) => {
+  const essai = await essaiDuFichier(baseClients(c.env), c.req.param('id'), Date.now());
+  if (!essai) throw new Refus(EVENEMENT_INTROUVABLE, 404);
+  return c.json({ ...essai, site: etatDuSite(c.env) });
 });
 
 /** Les jours d'un stage (0005), en ISO ; une colonne illisible se lit comme absente. */

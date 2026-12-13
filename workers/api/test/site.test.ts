@@ -7,8 +7,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, HEURE } from './helpers/clients';
 import { envPortes, executer } from './helpers/portes';
+import { makeEnv } from './helpers/d1';
 import { simulerServices } from './helpers/services';
 import { composerFichierDuStage, cheminDuStage, ecrireLesStages, etatDuSite } from '../src/clients/site';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import app from '../src/index';
+import { createSessionToken } from '../src/auth';
 
 let env: any;
 let base: TestD1;
@@ -42,7 +47,7 @@ describe('le fichier d’un stage, au format d’avant', () => {
       ville: 'Montesquieu-Lauragais', places_totales: 6, places_occupees: 2, url_inscription: null,
       meta_description: 'Une journée « pour respirer » et "citée".', html_permalink: 'journee-essai-2027-01-30',
       html_programme: '<h2>Présentation</h2>\n<p>Le programme.</p>', html_prix: '<p><span class="valeur is-styled-tag">160€</span></p>',
-      html_lieu_adresse: null, html_lieu_instructions: null,
+      html_lieu_adresse: null, html_lieu_instructions: null, questionnaire_requis: 1, html_conditions: null, jours: null,
     });
     expect(f).toBe([
       '---', 'layout: colonne', 'title: Journée de respiration holotropique', 'section: evenements',
@@ -52,7 +57,7 @@ describe('le fichier d’un stage, au format d’avant', () => {
       'html_lieu_adresse: |', '    ', 'html_lieu_instructions: |', '    ',
       'html_programme: |', '    <h2>Présentation</h2>', '    <p>Le programme.</p>',
       'html_prix: |', '    <p><span class="valeur is-styled-tag">160€</span></p>',
-      'notion_page_id: stage-1', '---', '{% include contenu-evenement.html %}', '',
+      'questionnaire_sante: true', 'notion_page_id: stage-1', '---', '{% include contenu-evenement.html %}', '',
     ].join('\n'));
   });
 
@@ -161,5 +166,117 @@ describe('écrire les stages sur le site', () => {
       expect(await ecrireLesStages(e, MAINTENANT)).toEqual({ ecrits: 0, echecs: 0, attente });
     }
     expect(services.appels).toEqual([]);
+  });
+});
+
+/**
+ * Lot 3 du 13/12/2026 : le fichier composé par Gestion, face aux six stages
+ * d'essai du site (`_evenements/essai-*.html`, branche luminose-version-2027,
+ * copiés dans `test/fixtures/site-evenements/`). Octet pour octet, à une
+ * différence près, écrite ici : deux fichiers d'essai n'ont pas la ligne
+ * `questionnaire_sante`, que Gestion écrit toujours — le site devinait alors par
+ * la catégorie, et la valeur écrite est la même que celle qu'il devinait.
+ */
+describe('le fichier d’un stage, face aux six stages d’essai du site (lot 3)', () => {
+  const dossier = join(import.meta.dirname, 'fixtures', 'site-evenements');
+  const lire = (texte: string) => {
+    const champs: Record<string, string> = {};
+    const lignes = texte.split('\n');
+    for (let i = 1; lignes[i] !== '---'; i++) {
+      const m = /^([a-z_]+): ?(.*)$/.exec(lignes[i])!;
+      if (m[2] === '|') {
+        const bloc: string[] = [];
+        while (lignes[i + 1]?.startsWith('    ')) bloc.push(lignes[++i].slice(4));
+        champs[m[1]] = bloc.join('\n');
+      } else champs[m[1]] = m[2];
+    }
+    return champs;
+  };
+  const fichiers = readdirSync(dossier).filter((f) => f.endsWith('.html')).sort();
+
+  it('les six fichiers sont là', () => expect(fichiers).toHaveLength(6));
+
+  it.each(fichiers)('%s', (nom) => {
+    const attendu = readFileSync(join(dossier, nom), 'utf8').replace(/\n?$/, '\n');
+    const c = lire(attendu);
+    const deviné = c.category === 'respiration-holotropique';
+    const total = Number(c.nombre_places_total);
+    const compose = composerFichierDuStage({
+      id: c.notion_page_id, nom: c.title, type: c.category,
+      debut: Date.parse(c.date), fin: c.date_fin ? Date.parse(c.date_fin) : null,
+      ville: c.ville, places_totales: total, places_occupees: total - Number(c.nombre_places_libres),
+      url_inscription: c.url_inscription || null,
+      meta_description: JSON.parse(c.description), html_permalink: nom.replace(/\.html$/, ''),
+      html_programme: c.html_programme, html_prix: c.html_prix,
+      html_lieu_adresse: c.html_lieu_adresse, html_lieu_instructions: c.html_lieu_instructions,
+      questionnaire_requis: (c.questionnaire_sante === undefined ? deviné : c.questionnaire_sante === 'true') ? 1 : 0,
+      html_conditions: c.html_conditions ?? null, jours: null,
+    });
+    expect(cheminDuStage({ html_permalink: nom, nom: c.title, debut: Date.parse(c.date) })).toBe(`_evenements/${nom}`);
+    if (c.questionnaire_sante !== undefined) {
+      expect(compose).toBe(attendu);
+    } else {
+      // La seule différence admise : la ligne que le fichier d'essai n'a pas.
+      expect(compose).toBe(attendu.replace('notion_page_id:', `questionnaire_sante: ${deviné}\nnotion_page_id:`));
+    }
+  });
+});
+
+describe('le fichier d’un stage : questionnaire, conditions et jours (lot 3)', () => {
+  const base1 = {
+    id: 'stage-2j', nom: 'Deux jours', type: 'respiration-holotropique', debut: Date.parse('2027-02-13T08:30:00Z'), fin: Date.parse('2027-02-14T16:00:00Z'),
+    ville: 'Montesquieu-Lauragais', places_totales: 8, places_occupees: 0, url_inscription: null, meta_description: 'x',
+    html_permalink: 'deux-jours', html_programme: null, html_prix: null, html_lieu_adresse: null, html_lieu_instructions: null,
+  };
+  it('un stage de deux jours porte ses jours ; ses conditions, en bloc ; le questionnaire, en clair', () => {
+    const f = composerFichierDuStage({
+      ...base1, questionnaire_requis: 1, html_conditions: '<h3>Annulation</h3>\n<ul><li>15 jours</li></ul>',
+      jours: JSON.stringify([
+        { debut: Date.parse('2027-02-14T08:30:00Z'), fin: Date.parse('2027-02-14T16:00:00Z') },
+        { debut: Date.parse('2027-02-13T08:30:00Z'), fin: Date.parse('2027-02-13T17:00:00Z') },
+      ]),
+    });
+    expect(f).toContain([
+      'date_fin: 2027-02-14T17:00:00.000+01:00',
+      'jours:',
+      '  - debut: 2027-02-13T09:30:00.000+01:00',
+      '    fin: 2027-02-13T18:00:00.000+01:00',
+      '  - debut: 2027-02-14T09:30:00.000+01:00',
+      '    fin: 2027-02-14T17:00:00.000+01:00',
+      'nombre_places_total: 8',
+    ].join('\n'));
+    expect(f).toContain([
+      'html_conditions: |', '    <h3>Annulation</h3>', '    <ul><li>15 jours</li></ul>',
+      'questionnaire_sante: true', 'notion_page_id: stage-2j',
+    ].join('\n'));
+  });
+  it('un jour, sans conditions : ni `jours` ni `html_conditions` ; le questionnaire non demandé s’écrit `false`', () => {
+    const f = composerFichierDuStage({ ...base1, questionnaire_requis: 0, html_conditions: '  ', jours: '[{"debut":1,"fin":2}]' });
+    expect(f).not.toMatch(/^jours:|^html_conditions:/m);
+    expect(f).toContain('questionnaire_sante: false\nnotion_page_id: stage-2j');
+  });
+});
+
+describe('l’essai à blanc d’un stage (lot 3, C4)', () => {
+  it('rend le fichier et son chemin, hors production, sans appeler GitHub ni rien écrire', async () => {
+    ({ env, base } = envPortes({ ...makeEnv(), ENVIRONNEMENT: 'recette' }));
+    stage('s1', { questionnaire_requis: 1, html_conditions: '<p>Conditions</p>' });
+    const res = await app.fetch(new Request('https://api.test/api/evenements/s1/fichier-du-site', {
+      headers: { 'X-Session-Token': await createSessionToken(env, true) },
+    }), env);
+    expect(res.status).toBe(200);
+    const corps: any = await res.json();
+    expect(corps).toMatchObject({ chemin: '_evenements/journee-essai-2027-01-30.html', publie: true, dejaEcrit: false, site: 'hors_production' });
+    expect(corps.fichier).toContain('questionnaire_sante: true');
+    expect(corps.fichier).toContain('html_conditions: |\n    <p>Conditions</p>');
+    expect(services.vers('api.github.com')).toEqual([]);
+    expect(base.query("SELECT site_empreinte FROM evenements WHERE id = 's1'")).toEqual([{ site_empreinte: null }]);
+    // Sans session : refusé, comme toute la console.
+    const anonyme = await app.fetch(new Request('https://api.test/api/evenements/s1/fichier-du-site'), env);
+    expect(anonyme.status).toBe(401);
+    const inconnu = await app.fetch(new Request('https://api.test/api/evenements/nulle-part/fichier-du-site', {
+      headers: { 'X-Session-Token': await createSessionToken(env, true) },
+    }), env);
+    expect(inconnu.status).toBe(404);
   });
 });
