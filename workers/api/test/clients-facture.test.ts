@@ -80,7 +80,7 @@ describe('la facture brouillon d’une séance', () => {
     expect(facture).toMatchObject({
       client_id: 'qc-nouveau', status: 'draft', currency: 'EUR', payment_methods: { iban: 'FR7630006000011234567890189' },
       performance_start_date: '2027-01-11', performance_end_date: '2027-01-11',
-      items: [{ title: 'Séance psychopraticien transpersonnel', description: 'Hypnothérapie, méditation, breathwork holotropique',
+      items: [{ title: 'Séance de thérapie', description: 'Hypnothérapie, méditation, breathwork holotropique',
         quantity: '1', unit_price: { value: '75.00', currency: 'EUR' }, vat_rate: '0.2' }],
     });
     expect(facture.issue_date).toBe(facture.due_date);

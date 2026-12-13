@@ -25,7 +25,7 @@ export const QONTO_BAC_A_SABLE = 'https://thirdparty-sandbox.staging.qonto.co';
 
 /** La ligne d'une séance, telle que l'ancien scénario l'écrivait (40 caractères au plus pour l'intitulé). */
 export const LIGNE_SEANCE = {
-  titre: 'Séance psychopraticien transpersonnel',
+  titre: 'Séance de thérapie',
   description: 'Hypnothérapie, méditation, breathwork holotropique',
   tauxTva: '0.2',
 };
