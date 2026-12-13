@@ -343,9 +343,9 @@ const composerQuestionnaireManquant = async (db: D1Database, objetType: string, 
 };
 
 /** Un message parti en échec : lequel, pour qui. `null` : l'ordre n'est plus en échec. */
-const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
+export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
   const o = await db.prepare(`
-    SELECT o.etat, o.sorte, o.modele_cle, o.objet_type, o.objet_id, o.motif, e.id AS evenement_id,
+    SELECT o.etat, o.sorte, o.modele_cle, o.objet_type, o.objet_id, o.motif, o.resultat, e.id AS evenement_id,
       COALESCE(cs.prenom, ci.prenom, json_extract(s.identite_recue, '$.prenom'), json_extract(i.identite_recue, '$.prenom')) AS prenom,
       COALESCE(cs.nom, ci.nom, json_extract(s.identite_recue, '$.nom'), json_extract(i.identite_recue, '$.nom')) AS nom
     FROM ordres o
@@ -370,6 +370,32 @@ const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
         { nom: 'À faire', etiquette: 'À vérifier', valeur: importer ? 'l’importer à la main dans Google Ads' : 'la retirer à la main dans Google Ads' },
       ],
       bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(String(o.objet_id))}`) },
+    }, ou);
+  }
+  if (o.sorte === 'facture.qonto.creer') {
+    // Lot 4 du 13/12/2026 : une facture que le passage n'a pas pu créer. La raison est celle
+    // de Qonto quand il l'a dite (gardée sur l'ordre), sinon le code.
+    let raison = raisonDEchec(o.motif);
+    try { raison = (JSON.parse(o.resultat ?? 'null') as { raison?: string } | null)?.raison ?? raison; } catch { /* le code suffit */ }
+    const commande = o.objet_type === 'commande_oracle'
+      ? await db.prepare('SELECT prenom, nom, facturation_nom FROM achats WHERE id = ?1').bind(o.objet_id).first<{ prenom: string; nom: string; facturation_nom: string | null }>()
+      : null;
+    const nomF = commande ? (commande.facturation_nom?.trim() || qui(commande.prenom, commande.nom)) : qui(o.prenom, o.nom);
+    const quoi = o.objet_type === 'commande_oracle' ? 'Commande de l’Oracle' : o.objet_type === 'inscription' ? 'Inscription à un stage' : 'Séance';
+    const ancre = o.objet_type === 'commande_oracle' ? 'oracle'
+      : o.objet_type === 'seance' ? `agenda/${encodeURIComponent(String(o.objet_id))}`
+        : o.evenement_id ? `stages/${encodeURIComponent(o.evenement_id)}` : 'aujourdhui';
+    return habiller({
+      titre: 'Une facture n’a pas pu être créée',
+      precision: `${quoi}${nomF ? `, ${nomF}` : ''}`,
+      phrase: `La facture brouillon${nomF ? ` de ${nomF}` : ''} n’a pas pu être créée dans Qonto.`,
+      faits: [
+        { nom: 'Personne', valeur: nomF },
+        { nom: 'Pour', valeur: quoi },
+        { nom: 'Raison', valeur: raison },
+        { nom: 'À faire', etiquette: 'À vérifier', valeur: 'corriger ce que Qonto demande, puis « Créer la facture » à la main' },
+      ],
+      bouton: { libelle: o.objet_type === 'commande_oracle' ? 'Ouvrir les commandes' : o.objet_type === 'seance' ? 'Ouvrir la séance' : 'Ouvrir le stage', adresse: lien(ou, ancre) },
     }, ou);
   }
   const canal = o.sorte === 'message.sms' ? 'SMS' : 'E-mail';

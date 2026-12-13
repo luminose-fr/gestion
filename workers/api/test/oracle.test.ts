@@ -258,7 +258,8 @@ describe('ce qui suit le paiement', () => {
     await envoyer('/v1/oracle/etat', { commande: lue().reference });
     expect(await facturerLesSeancesPassees(env, MAINTENANT + MINUTE)).toBe(1);
     const client = appels.find((a) => a.url.endsWith('/v2/clients') && a.methode === 'POST')!.corps;
-    expect(client).toMatchObject({ kind: 'company', name: 'Atelier Exemple',
+    // Lot 4 : un particulier — Qonto refuse la facture d'une entreprise sans SIREN (refus_10).
+    expect(client).toMatchObject({ kind: 'individual', first_name: 'Atelier', last_name: 'EXEMPLE',
       billing_address: { street_address: '8 avenue des Tilleuls', zip_code: '75011', city: 'Paris', country_code: 'FR' } });
     const r = await (await console_('GET', '/api/oracle')).json() as any;
     expect(r.commandes[0]).toMatchObject({ facturation: '8 avenue des Tilleuls\n75011 Paris', facturationNom: 'Atelier Exemple' });

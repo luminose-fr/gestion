@@ -37,7 +37,7 @@ import {
   connexionStancer, creerClientStancer, creerPaiementStancer, lirePaiementStancer, etatDuStatut, StancerRefuse, type ConnexionStancer,
 } from '../stancer-api';
 import { EMAIL_CLIENT_MAX, LIBELLE_MAX, identifiantStancer, nomClientStancer, raccourcir } from '../stancer-libelle';
-import { inscrireAlertePaiementRefuse } from './notifications';
+import { inscrireAlertePaiementRefuse, inscrireAlerteEchec } from './notifications';
 
 /** Les refus connus de la facture, par leur début : leur rang se journalise, jamais leur texte. -1 : un refus de Qonto. */
 const REFUS_FACTURE = [
@@ -239,10 +239,15 @@ export const facturerLesSeancesPassees = async (env: Env, maintenant: number, li
       if (e instanceof Refus && (e.message.startsWith(MESSAGE_DEJA_FACTUREE) || e.message === MESSAGE_DEJA_FACTUREE_STAGE || e.message === MESSAGE_DEJA_FACTUREE_COMMANDE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
       console.warn(`incident: facture_apres_seance ${code}`);
       if (e instanceof Refus || o.tentatives + 1 >= 5) {
+        // Lot 4 du 13/12/2026 : la raison lisible (le motif de Qonto, que le code `refus_10`
+        // taisait) reste sur l'ordre, et Florent reçoit l'alerte « Une facture n'a pas pu
+        // être créée », en plus de la ligne d'« À traiter ».
+        const raison = e instanceof Refus ? e.message.slice(0, 500) : null;
         await db.batch([
-          clore('echec', code.slice(0, 64), null),
+          clore('echec', code.slice(0, 64), raison ? JSON.stringify({ raison }) : null),
           ouvrirAlerte(db, { sorte: 'message_echec', objetType: 'ordre', objetId: o.id }, maintenant,
             "EXISTS (SELECT 1 FROM ordres WHERE id = ?4 AND etat = 'echec')"),
+          inscrireAlerteEchec(db, o.id, maintenant),
         ]);
       }
     }

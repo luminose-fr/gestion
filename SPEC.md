@@ -280,7 +280,8 @@
 > **v3.20 (13/12/2026, proposition à relire par Florent)** : les corrections avant la bascule
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
 > en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`) ; le fichier d'un stage
-> avec son questionnaire, ses conditions et ses jours, et son essai à blanc.
+> avec son questionnaire, ses conditions et ses jours, et son essai à blanc ; les factures en
+> souffrance et leur alerte.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4592,6 +4593,33 @@ devinait).
 publie, aVenir, dejaEcrit, site }` : le fichier qu'un stage produirait, sans rien écrire ni
 appeler GitHub — en local, en recette et en production. Réservé à la session de Florent, comme
 toute la console.
+
+**Les factures que le passage ne livrait pas (lot 4).** Le constat « rien ne crée les ordres de
+facture des stages et de l'Oracle » ne tient pas : `facturerLesSeancesPassees` traite déjà
+`seance`, `inscription` (une fois le stage fini) et `commande_oracle`, et la recette en a livré.
+Ce qui restait :
+
+- **Neuf ordres d'avant le 02/12/2026** portaient sur le *paiement* (`objet_type = 'paiement'`,
+  clé `facture:<paiement>`) ; aucun code ne les lit plus, ils attendaient pour toujours. La
+  migration `0027_factures_anciennes.sql` en fait l'ordre de leur inscription
+  (`facture:inscription:<id>`). La clé d'unicité fait foi : une inscription qui a déjà son ordre
+  le garde, et l'ancien s'annule, motif `ancien_ordre`, comme ceux d'un paiement sans
+  inscription.
+- **`refus_10`** (« Qonto refuse la facture ») : la commande de l'Oracle facturée à un autre nom
+  créait un client Qonto « company » sans SIREN ; Qonto refuse la facture d'une entreprise
+  sans `tax_identification_number`, et le site ne demande pas le SIREN. Le nom de facturation
+  devient un client « individual » (le dernier mot pour le nom, le reste pour le prénom) ;
+  Florent peut le changer en entreprise dans Qonto. Le diagnostic est une déduction — la raison
+  de Qonto n'était pas gardée — à confirmer à la prochaine commande de ce genre.
+- **Un refus garde sa raison et alerte.** L'ordre en échec porte la phrase de Qonto
+  (`resultat.raison`), et Florent reçoit « Une facture n'a pas pu être créée » (clé
+  `echec:<ordre>`, réglage `alerte_echec`) : qui, quoi, la raison, et « corriger ce que Qonto
+  demande, puis « Créer la facture » à la main ». Un refus ne se représente pas ; aucune
+  facture n'est faite deux fois (prise `en_cours:` sur l'objet, clé d'unicité sur l'ordre).
+
+Les dates : une séance se facture à sa fin, un stage à son dernier jour, une commande au jour
+du paiement ; aucune n'est future. La date d'émission est le jour de Paris : entre minuit et
+1 h (2 h l'été), elle précède d'un jour la date UTC — non observé, à surveiller.
 
 ### 14.7 Le temps
 

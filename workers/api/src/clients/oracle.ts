@@ -369,6 +369,16 @@ export const messageDeCommande = async (db: D1Database, commandeId: string): Pro
 
 
 /**
+ * Un nom de facturation libre, en client « individual » de Qonto : le dernier mot
+ * pour le nom, le reste pour le prénom ; un seul mot sert aux deux. Exporté pour
+ * les tests.
+ */
+export const nomEnPersonne = (texte: string): { prenom: string; nom: string } => {
+  const mots = texte.replace(/\s+/g, ' ').trim().split(' ');
+  return mots.length > 1 ? { prenom: mots.slice(0, -1).join(' '), nom: mots[mots.length - 1] } : { prenom: mots[0], nom: mots[0] };
+};
+
+/**
  * La facture brouillon d'une commande payée, comme l'ancien scénario la faisait : le client
  * Qonto retrouvé par son adresse e-mail ou créé, deux lignes (le livre, la
  * livraison), TVA à 5,5 %. Datée du jour du paiement.
@@ -392,11 +402,15 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
       ? (await db.prepare('SELECT qonto_client_id FROM clients WHERE id = ?1').bind(c.client_id).first<{ qonto_client_id: string | null }>())?.qonto_client_id ?? null
       : null;
     // Un autre nom de facturation (une entreprise, la personne qui offre) : un client Qonto à ce nom.
+    // Un particulier, même pour une raison sociale (lot 4 du 13/12/2026) : Qonto refuse la facture
+    // d'un client « company » sans SIREN (`tax_identification_number`), et le site ne le demande pas.
+    // C'était le `refus_10` de la recette du 13/12. Florent peut le changer en entreprise dans Qonto.
     const autreNom = c.facturation_nom?.trim();
+    const autre = autreNom ? nomEnPersonne(autreNom) : null;
     const [iban, client] = await Promise.all([
       ibanDeLOrganisation(cx, env.QONTO_IBAN),
       clientQonto(cx, autreNom ? null : connu, {
-        prenom: c.prenom, nom: c.nom, email: autreNom ? null : c.email, raisonSociale: autreNom || null,
+        prenom: autre?.prenom ?? c.prenom, nom: autre?.nom ?? c.nom, email: autreNom ? null : c.email,
         adresse: [fact.adresse, fact.complement].filter(Boolean).join(', '),
         codePostal: fact.code_postal, ville: fact.ville, pays: fact.pays,
       }),
