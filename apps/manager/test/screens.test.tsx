@@ -2561,7 +2561,7 @@ describe('Reel expliqué — montage', () => {
 
   it('la signature : le nom et le titre sur l\u2019accroche, l\u2019adresse à la fin — posés par le code (v2.27)', () => {
     const bandeau = render(<BandeauSignature largeur={216} />);
-    expect(bandeau.container.textContent).toBe('Florent JaoualiPsychopraticien transpersonnel');
+    expect(bandeau.container.textContent).toBe('Florent JaoualiThérapeute');
     cleanup();
     const carton = render(<CartonFinal largeur={216} />);
     expect(carton.container.textContent).toContain('luminose.fr');

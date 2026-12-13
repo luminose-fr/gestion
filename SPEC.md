@@ -289,7 +289,7 @@
 
 ### 0.1 Le produit
 
-Application mono-utilisateur (Florent Jaouali, psychopraticien transpersonnel) qui gère le
+Application mono-utilisateur (Florent Jaouali, thérapeute) qui gère le
 cycle de vie de ses contenus éditoriaux — de l'idée brute au post prêt à publier — avec
 l'IA comme copilote à chaque étape.
 

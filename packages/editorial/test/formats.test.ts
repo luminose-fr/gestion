@@ -250,7 +250,7 @@ describe('les formats que lisent les moteurs de réponse', () => {
     expect(md).toContain(`**Description**\nNon : sous hypnose, vous restez conscient.\n\n${SIGNATURE_VIDEO}`);
     expect(md).toContain('**Chapitres**\n- Que ressent-on ?\n- Pourquoi ça fait peur');
     expect(SIGNATURE_VIDEO).toContain('https://www.luminose.fr');
-    expect(SIGNATURE_VIDEO).toContain('psychopraticien transpersonnel');
+    expect(SIGNATURE_VIDEO).toContain('Florent Jaouali, thérapeute —');
   });
 
   it('YouTube : un script d’avant la grille n’a ni description ni signature', () => {

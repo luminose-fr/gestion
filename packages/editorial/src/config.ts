@@ -22,7 +22,7 @@ export const SITE_URL = "https://www.luminose.fr";
  * côté code, et c'est elle qu'on corrige le jour où le titre change.
  */
 export const NOM = "Florent Jaouali";
-export const TITRE = "psychopraticien transpersonnel";
+export const TITRE = "thérapeute";
 export const IDENTITE = `${NOM}, ${TITRE}`;
 
 /**

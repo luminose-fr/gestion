@@ -95,7 +95,7 @@ export const SMS_EXPEDITEUR = /^(?=.*[A-Za-z])[A-Za-z0-9]{1,11}$/;
 export const MISE_EN_PAGE_DEFAUT: MiseEnPage = {
   couleur: '#613F7F',
   signatureNom: 'Florent Jaouali',
-  signatureTitre: 'Psychopraticien transpersonnel · Luminose',
+  signatureTitre: 'Thérapeute · Luminose',
   mention: '',
   lienTexte: 'luminose.fr',
   lienAdresse: 'https://www.luminose.fr',

@@ -25,7 +25,7 @@ describe('composerCourriel', () => {
     expect(html).toContain('<html lang="fr"');
     expect(html).toContain('luminose-logo-hz@2x.png');
     expect(html).toMatch(/<img[^>]+width="150"[^>]+alt="Luminose"/);
-    expect(html).toContain('Psychopraticien transpersonnel');
+    expect(html).toContain('Thérapeute · Luminose');
     expect(html).not.toMatch(/hypnoth[ée]rapeute/i);
   });
 
@@ -78,7 +78,7 @@ describe('composerCourriel', () => {
     const { html } = composerCourriel(modele, valeurs, { ...MISE_EN_PAGE_DEFAUT, signatureTitre: 'Titre <réglé>', couleur: '#335B3E', mention: '' });
     expect(html).toContain('Titre &lt;réglé&gt;');
     expect(html).toMatch(/font-style:italic;[^"]*color:#335B3E">Florent Jaouali/);
-    expect(html).not.toContain('Psychopraticien');
+    expect(html).not.toContain('Thérapeute · Luminose');
   });
 
   it('le pied dit pourquoi on reçoit le message, selon sa famille', () => {

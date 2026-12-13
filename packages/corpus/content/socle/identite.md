@@ -1,14 +1,14 @@
 ---
 type: fact
 statut: actif
-revu: 2026-11
+revu: 2026-12
 noyau: true
 expose: public
 ---
 
 # Identité
 
-**Florent Jaouali — Psychopraticien transpersonnel.**
+**Florent Jaouali — Thérapeute.**
 
 C'est le titre, et il est unique. Accompagnements individuels, breathwork, ateliers et
 parcours, sous la marque **Luminose** (`luminose.fr`), depuis Villefranche-de-Lauragais
