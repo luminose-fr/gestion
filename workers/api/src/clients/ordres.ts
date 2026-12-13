@@ -148,6 +148,25 @@ const SANS_COORDONNEES = `NOT EXISTS (
 const PEREMPTION_CONFIRMATION_SMS_MS = JOUR;
 
 /**
+ * Les rappels d'un rendez-vous proche : « c'est demain », « votre questionnaire
+ * avant le… ». Retenus plus d'un jour — les envois fermés jusqu'au « go », un canal
+ * resté en attente —, ils ne partent plus : ils s'annulent, motif `perime`
+ * (13/12/2026, la règle de la confirmation par SMS étendue). À l'ouverture des
+ * envois, la file ne se déverse pas en rafale. Le rappel de paiement et la relance
+ * d'inscription n'en sont pas : en retard, ils gardent leur sens tant que la
+ * séance ou le stage est devant, et leurs propres gardes (déjà réglée) les closent.
+ */
+export const RAPPELS = ['seance_rappel', 'questionnaire_rappel'] as const;
+const PEREMPTION_RAPPEL_MS = JOUR;
+
+/**
+ * Le réglage qui retient tous les messages aux clients (lot 2 du 13/12/2026) :
+ * 1, ils partent ; 0 ou absent, ils restent `prevu`. Les alertes de Florent ne
+ * le lisent pas.
+ */
+export const ENVOIS_OUVERTS = 'envois_ouverts';
+
+/**
  * Un message composé AU DÉPART, depuis le modèle et les données du moment :
  * le gabarit commun (`@luminose/pratique`, `composerCourriel`), le même que
  * celui de l'aperçu dans Réglages › Pratique › Messages.
@@ -169,6 +188,8 @@ export type Bilan = {
   attente?: RaisonAttente;
   /** Les canaux en attente pendant ce passage, et pourquoi. */
   canaux?: Partial<Record<Canal, RaisonAttente>>;
+  /** Les envois aux clients sont fermés (`envois_ouverts`) : rien de `prevu` n'a été lu. */
+  envoisRetenus?: boolean;
 };
 
 /** Clôt un ordre que l'on n'appellera plus, s'il est encore dans l'état observé. */
@@ -213,9 +234,13 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
   const canaux: Record<Canal, Remetteur | RaisonAttente> = { email: await canalEmail(env), sms: await canalSms(env) };
   const attente = (c: Canal) => (typeof canaux[c] === 'string' ? canaux[c] as RaisonAttente : undefined);
   bilan.canaux = Object.fromEntries((['email', 'sms'] as const).filter(attente).map((c) => [c, attente(c)]));
-  const actifs = (['email', 'sms'] as const).filter((c) => !attente(c));
-  if (!actifs.length) return { ...bilan, attente: attente('email') };
   const db = baseClients(env);
+  // Les envois retenus jusqu'au « go » : aucun canal n'est actif. Un ordre resté
+  // `en_cours` d'avant la fermeture se clôt quand même (il est peut-être parti).
+  const ouverts = Number((await db.prepare('SELECT valeur FROM reglages WHERE cle = ?1').bind(ENVOIS_OUVERTS).first<{ valeur: number }>())?.valeur ?? 0) === 1;
+  if (!ouverts) bilan.envoisRetenus = true;
+  const actifs = ouverts ? (['email', 'sms'] as const).filter((c) => !attente(c)) : [];
+  if (!actifs.length && ouverts) return { ...bilan, attente: attente('email') };
   const resolus = new Set<Canal>();
 
   // Le message du virement, sans coordonnées bancaires, attend (garde-fou du 06/12/2026) :
@@ -247,6 +272,12 @@ export const releverLesOrdres = async (env: Env, maintenant: number, limite = 10
     }
     // Un canal passé en attente pendant ce passage (accès refusé) : ses ordres attendent.
     if (attente(canal)) continue;
+    // Un rappel retenu plus d'un jour ne part plus : il s'annule, avec son motif.
+    if (o.etat === 'prevu' && (RAPPELS as readonly string[]).includes(o.modele_cle ?? '') && maintenant - Number(o.prevu_le) > PEREMPTION_RAPPEL_MS) {
+      await db.batch(clore(db, o, 'annule', 'perime', maintenant));
+      bilan.annules += 1;
+      continue;
+    }
     const remetteur = canaux[canal] as Remetteur;
     // Une confirmation par SMS restée en attente (Brevo relié plus tard) ne part plus.
     if (canal === 'sms' && o.etat === 'prevu' && (o.modele_cle === 'seance_confirmation' || o.modele_cle === 'seance_deplacement' || o.modele_cle === 'seance_avancee')

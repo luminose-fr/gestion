@@ -55,6 +55,8 @@ describe('/api/portes', () => {
     expect(await res.json()).toEqual({
       // Deux accusés, et les deux alertes de Florent (§14.6.4).
       ouverte: true, commandesDuJour: 2, ordres: { prevu: 4, enCours: 0, echec: 0 }, alertesOuvertes: 2,
+      // Les deux accusés, prévus et échus ; la base d'essai a ses envois ouverts.
+      envoisOuverts: true, messagesEnAttente: 2,
     });
     expect(preparees).toHaveLength(1);
   });

@@ -106,6 +106,7 @@ export const LienDEssai: React.FC = () => {
 export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; children?: React.ReactNode }> = ({ environnement = 'production', children }) => {
   const [etat, setEtat] = useState<Etat>({ phase: 'lecture' });
   const [confirmer, setConfirmer] = useState(false);
+  const [confirmerEnvois, setConfirmerEnvois] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [echec, setEchec] = useState<string | null>(null);
 
@@ -131,7 +132,21 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
     }
   };
 
+  const poserEnvois = async (ouverts: boolean) => {
+    setEnCours(true);
+    setEchec(null);
+    try {
+      setEtat({ phase: 'lue', portes: verifiee(await Api.poserEnvoisAuxClients(ouverts)) });
+    } catch (e) {
+      const statut = statutDe(e);
+      setEchec(`L’interrupteur des messages n’a pas répondu${statut ? ` (${statut})` : ''} — les messages sont restés dans leur état.`);
+    } finally {
+      setEnCours(false);
+    }
+  };
+
   const portes = etat.phase === 'lue' ? etat.portes : null;
+  const attente = portes?.messagesEnAttente ?? 0;
   const tuiles = portes ? [
     { n: portes.commandesDuJour, nom: portes.commandesDuJour > 1 ? 'commandes reçues' : 'commande reçue' },
     { n: portes.ordres.prevu, nom: portes.ordres.prevu > 1 ? 'ordres prévus' : 'ordre prévu' },
@@ -159,6 +174,24 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
             onChange={(v) => { if (v === 'coupee' && portes.ouverte) setConfirmer(true); if (v === 'ouverte' && !portes.ouverte) void basculer(true); }} />
         )}
       </Carte>
+      {portes && (
+        <Carte as="section" className="flex flex-wrap items-center gap-5 p-5" data-envois={portes.envoisOuverts ? 'ouverts' : 'retenus'}>
+          <div className="min-w-60 flex-1">
+            <div className="flex items-center gap-2">
+              <span aria-hidden="true" className={`size-2.5 rounded-full ${portes.envoisOuverts ? 'bg-sens-succes' : 'bg-sens-alerte'}`} />
+              <TitreCarte>{portes.envoisOuverts ? 'Messages aux clients : ils partent' : 'Messages aux clients : retenus'}</TitreCarte>
+            </div>
+            <Secondaire>
+              {portes.envoisOuverts
+                ? `Les e-mails et les SMS aux clients partent à leur heure.${attente ? ` ${nombre(attente, 'message est', 'messages sont')} en route.` : ''}`
+                : `Aucun e-mail ni SMS ne part vers un client : ${attente ? `${nombre(attente, 'message attend', 'messages attendent')}` : 'rien n’attend pour l’instant'}, rien n’est perdu. Vos alertes, elles, vous arrivent.`}
+            </Secondaire>
+          </div>
+          <Positions libelle="Messages aux clients" valeur={portes.envoisOuverts ? 'ouverts' : 'retenus'} desactive={enCours}
+            options={[{ valeur: 'ouverts', libelle: 'Ils partent' }, { valeur: 'retenus', libelle: 'Retenus' }]}
+            onChange={(v) => { if (v === 'ouverts' && !portes.envoisOuverts) setConfirmerEnvois(true); if (v === 'retenus' && portes.envoisOuverts) void poserEnvois(false); }} />
+        </Carte>
+      )}
       {echec && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {echec}</p>}
 
       {portes && (
@@ -196,6 +229,14 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
         message="Le site n’enregistrera plus ni réservation, ni questionnaire de santé, ni inscription, ni paiement, jusqu’à ce que vous la rouvriez. Les pages afficheront votre téléphone."
         confirmLabel="Couper la réception"
         isDestructive
+      />
+      <ConfirmModal
+        isOpen={confirmerEnvois}
+        onClose={() => setConfirmerEnvois(false)}
+        onConfirm={() => poserEnvois(true)}
+        title="Laisser partir les messages aux clients ?"
+        message={`C’est le « go » : un message parti ne se rappelle pas. ${attente ? `${nombre(attente, 'message attend', 'messages attendent')}. ` : ''}Un rappel dont l’heure est passée depuis plus d’un jour s’annule au lieu de partir ; le reste part à son rythme, dans les bornes du jour.`}
+        confirmLabel="Laisser partir"
       />
     </div>
   );

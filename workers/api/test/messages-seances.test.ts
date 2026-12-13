@@ -9,6 +9,9 @@ import { MAINTENANT, LUNDI_9H30, HEURE, TYPES } from './helpers/clients';
 import { isoDeParis } from '@luminose/pratique';
 import { inscrireMessagesSeance, quand } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
+import { notifierReservation } from '../src/clients/notifications';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { relierGoogle, simulerServices, brancherBrevo, CLE_BREVO } from './helpers/services';
 
 let env: any;
@@ -286,5 +289,63 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     seance('s1');
     expect((await annulerSeance(base, 's1', 'florent', MAINTENANT, false)).faite).toBe(true);
     expect(await inscrireMessagesSeance(base, 's1', MAINTENANT)).toBe(0);
+  });
+});
+
+/**
+ * Retenir les messages jusqu'au « go » (lot 2 du 13/12/2026) : `envois_ouverts`.
+ * Fermé, rien ne part et rien ne s'annule ; ouvert, un rappel périmé s'annule et
+ * un rappel dû part une fois. Les alertes de Florent ne sont pas retenues.
+ */
+describe('les messages retenus jusqu’au « go » (envois_ouverts)', () => {
+  const fermer = () => executer(base, "UPDATE reglages SET valeur = 0 WHERE cle = 'envois_ouverts'");
+  const ouvrir = () => executer(base, "UPDATE reglages SET valeur = 1 WHERE cle = 'envois_ouverts'");
+  const etats = () => base.query("SELECT modele_cle, sorte, etat, motif FROM ordres WHERE sorte = 'message.email' ORDER BY modele_cle, prevu_le");
+
+  it('une base neuve les retient : la migration n’ouvre que la base déjà en service', async () => {
+    const neuve = envPortes({}).base;
+    executer(neuve, "DELETE FROM reglages WHERE cle = 'envois_ouverts'");
+    const migration = readFileSync(join(import.meta.dirname, '..', 'migrations-clients', '0026_envois_ouverts.sql'), 'utf8');
+    executer(neuve, migration);
+    expect(neuve.query("SELECT valeur FROM reglages WHERE cle = 'envois_ouverts'")).toEqual([]);
+  });
+
+  it('fermé : rien ne part, rien ne s’annule, même échu depuis des jours ; l’alerte de Florent part', async () => {
+    fermer();
+    seance('s1');
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    // Les rappels sont échus depuis trois jours, la confirmation depuis plus d'un mois.
+    const tard = LUNDI_9H30 - 6 * 3_600_000;
+    const bilan = await releverLesOrdres(env, tard, 50);
+    expect(bilan).toMatchObject({ examines: 0, remis: 0, annules: 0, envoisRetenus: true });
+    expect(remis()).toEqual([]);
+    expect(etats().every((o: any) => o.etat === 'prevu')).toBe(true);
+    // Les alertes de Florent ne lisent pas ce réglage.
+    await notifierReservation(env, 's1', MAINTENANT);
+    expect(base.query("SELECT etat FROM ordres WHERE sorte = 'notification.florent'")).toEqual([{ etat: 'fait' }]);
+  });
+
+  it('ouvert : un rappel périmé s’annule avec son motif ; un rappel dû part une fois', async () => {
+    fermer();
+    seance('s1');
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    const rappelEmail = Number(base.query("SELECT prevu_le FROM ordres WHERE sorte = 'message.email' AND modele_cle = 'seance_rappel'")[0].prevu_le);
+    // Ouvert deux jours après l'heure du rappel : périmé. La confirmation, elle, part.
+    ouvrir();
+    await releverLesOrdres(env, rappelEmail + 2 * 24 * 3_600_000, 50);
+    expect(etats()).toEqual([
+      { modele_cle: 'seance_confirmation', sorte: 'message.email', etat: 'fait', motif: null },
+      { modele_cle: 'seance_rappel', sorte: 'message.email', etat: 'annule', motif: 'perime' },
+    ]);
+
+    // Une autre séance : ouvert le jour même du rappel, il part, et une seule fois.
+    seance('s2', { debut: LUNDI_9H30 + 7 * 24 * 3_600_000, occupe_jusqua: LUNDI_9H30 + 7 * 24 * 3_600_000 + 90 * 60_000 });
+    await inscrireMessagesSeance(base, 's2', MAINTENANT);
+    const rappel2 = Number(base.query("SELECT prevu_le FROM ordres WHERE sorte = 'message.email' AND modele_cle = 'seance_rappel' AND objet_id = 's2'")[0].prevu_le);
+    depuis = remis().length + depuis;
+    await releverLesOrdres(env, rappel2 + 3_600_000, 50);
+    await releverLesOrdres(env, rappel2 + 2 * 3_600_000, 50);
+    expect(remis().filter((m: any) => m.objet === '[Recette] Rappel')).toHaveLength(1);
+    expect(base.query("SELECT etat FROM ordres WHERE sorte = 'message.email' AND modele_cle = 'seance_rappel' AND objet_id = 's2'")).toEqual([{ etat: 'fait' }]);
   });
 });

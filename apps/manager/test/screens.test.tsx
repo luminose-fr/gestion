@@ -1001,7 +1001,7 @@ describe('où l’on est (SPEC §14.8)', () => {
  * base est reliée — jamais sans.
  */
 describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
-  const ETAT = { ouverte: true, commandesDuJour: 3, ordres: { prevu: 2, enCours: 1, echec: 0 }, alertesOuvertes: 4 };
+  const ETAT = { ouverte: true, envoisOuverts: true, messagesEnAttente: 0, commandesDuJour: 3, ordres: { prevu: 2, enCours: 1, echec: 0 }, alertesOuvertes: 4 };
   /** Les appels, et une réponse par route. L'interrupteur rend l'état qu'on lui a demandé. */
   const brancher = (etat: unknown = ETAT) => {
     const appels: { url: string; methode: string; corps?: string }[] = [];
@@ -1009,6 +1009,9 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
       appels.push({ url: String(url), methode: init.method ?? 'GET', corps: init.body as string | undefined });
       if (String(url).endsWith('/api/portes/interrupteur')) {
         return new Response(JSON.stringify({ ...ETAT, ouverte: JSON.parse(String(init.body)).ouverte }), { status: 200 });
+      }
+      if (String(url).endsWith('/api/portes/envois')) {
+        return new Response(JSON.stringify({ ...(etat as object), envoisOuverts: JSON.parse(String(init.body)).ouverts }), { status: 200 });
       }
       if (String(url).endsWith('/api/portes')) return new Response(JSON.stringify(etat), { status: 200 });
       if (String(url).endsWith('/api/environnement')) return new Response(JSON.stringify({ nom: 'recette', clientsReliee: true }), { status: 200 });
@@ -1041,6 +1044,18 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
     fireEvent.click(getByText('Ouverte'));
     await findByText('Ouverte');
     expect(appels.find((a) => a.methode === 'PUT')?.corps).toBe('{"ouverte":true}');
+  });
+
+  it('les messages aux clients retenus : le nombre en attente ; les laisser partir se confirme (lot 2, 13/12/2026)', async () => {
+    const appels = brancher({ ...ETAT, envoisOuverts: false, messagesEnAttente: 7 });
+    const { findByText, getByText, container } = render(<PortePublique />);
+    await findByText('Messages aux clients : retenus');
+    expect(container.textContent).toContain('7 messages attendent');
+    fireEvent.click(getByText('Ils partent'));
+    expect(appels.some((a) => a.methode === 'PUT')).toBe(false);
+    fireEvent.click(getByText('Laisser partir'));
+    await findByText('Messages aux clients : ils partent');
+    expect(appels.find((a) => a.methode === 'PUT')).toEqual({ url: expect.stringMatching(/\/api\/portes\/envois$/), methode: 'PUT', corps: '{"ouverts":true}' });
   });
 
   it('illisible : une erreur se dit, sans casser la section', async () => {

@@ -279,7 +279,7 @@
 > 24 heures après. Migration `0020_ia_demandes.sql`.
 > **v3.20 (13/12/2026, proposition à relire par Florent)** : les corrections avant la bascule
 > (§14.6.10) — le libellé d'un paiement en 64 caractères et le refus de Stancer qui ne sort plus
-> en 503 muet.
+> en 503 muet ; les messages aux clients retenus jusqu'au « go » (`envois_ouverts`).
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4541,6 +4541,30 @@ téléphone et l'e-mail de Florent — et Florent reçoit l'alerte « Un paiemen
 s'ouvrir » (`paiement_refuse:<type>:<objet>`, réglage `alerte_paiement_refuse`, une par objet).
 Pour une inscription, la place reste gardée (« retenue ») et l'alerte « à contacter » s'ouvre
 dans Gestion. Le site pourra donner à ce refus sa propre phrase (brief du site).
+
+**Les messages aux clients retenus jusqu'au « go » (lot 2).** Un réglage, `envois_ouverts`,
+retient tous les e-mails et SMS aux clients : à 0 ou absent, `releverLesOrdres` ne lit aucun
+ordre `prevu` — ils restent « prévus », rien ne part et **rien ne s'annule**, même échu depuis
+des jours. Un ordre resté `en_cours` d'avant la fermeture se clôt quand même. Les alertes de
+Florent (`notification.florent`) ne lisent pas ce réglage : elles partent. Le détournement de
+la recette (§14.8) s'applique en plus, inchangé.
+
+Une base neuve le reçoit **fermé** (pas de ligne). La migration `0026_envois_ouverts.sql`
+l'ouvre seulement pour une base déjà en service — une base qui a déjà remis un message, la
+recette — pour que la recette ne s'arrête pas de parler au déploiement. La production l'a donc
+fermé jusqu'au « go » de la bascule.
+
+À l'ouverture, la file ne se déverse pas en rafale : un rappel d'un rendez-vous proche
+(`seance_rappel`, `questionnaire_rappel`) en retard de plus d'un jour s'annule, motif `perime`
+— la règle de la confirmation par SMS étendue ; le reste part au fil des passages, dans les
+plafonds du jour (§14.6.8). Le rappel de paiement et la relance d'inscription gardent leur sens
+en retard, et leurs propres gardes les closent (déjà réglée).
+
+L'écran : Réglages › Pratique › Réception du site, carte « Messages aux clients » — « Ils partent » ou
+« Retenus », avec le nombre de messages prévus et échus qui attendent. Ouvrir demande une
+confirmation (« Laisser partir les messages aux clients ? »), retenir non. Route
+`PUT /api/portes/envois` `{ ouverts }` ; `GET /api/portes` rend `envoisOuverts` et
+`messagesEnAttente`.
 
 ### 14.7 Le temps
 

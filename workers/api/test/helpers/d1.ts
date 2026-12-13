@@ -74,6 +74,12 @@ export class TestD1 {
     for (const file of readdirSync(dossier).filter((f) => f.endsWith('.sql')).sort()) {
       this.db.exec(readFileSync(join(dossier, file), 'utf8'));
     }
+    // Une base neuve retient les messages aux clients jusqu'au « go » (0026, lot 2 du
+    // 13/12/2026). La base d'essai figure une base EN SERVICE : les envois y sont
+    // ouverts ; les tests du « go » la referment eux-mêmes.
+    if (dossier === MIGRATIONS_CLIENTS) {
+      this.db.exec("INSERT OR IGNORE INTO reglages (cle, valeur, created_at, updated_at) VALUES ('envois_ouverts', 1, 0, 0)");
+    }
   }
 
   prepare(sql: string) {

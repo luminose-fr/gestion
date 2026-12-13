@@ -596,6 +596,10 @@ export const fetchEtatBaseClients = () => api<EtatBaseClients>('/clients/etat');
 /** Les portes (SPEC §14.5) : l'interrupteur et des compteurs, rien de ce qu'ils comptent. */
 export interface EtatDesPortes {
   ouverte: boolean;
+  /** Les e-mails et les SMS aux clients partent (13/12/2026) ; fermés, ils restent prévus. */
+  envoisOuverts: boolean;
+  /** Les messages aux clients prévus et échus, retenus ou en route. */
+  messagesEnAttente: number;
   /** Les commandes publiques acceptées sur 24 heures glissantes. */
   commandesDuJour: number;
   ordres: { prevu: number; enCours: number; echec: number };
@@ -607,6 +611,10 @@ export const fetchEtatDesPortes = () => api<EtatDesPortes>('/portes');
 
 export const poserInterrupteurDesPortes = (ouverte: boolean) =>
   api<EtatDesPortes>('/portes/interrupteur', { method: 'PUT', ...body({ ouverte }) });
+
+/** Ouvrir les messages aux clients — le « go » — ou les retenir. */
+export const poserEnvoisAuxClients = (ouverts: boolean) =>
+  api<EtatDesPortes>('/portes/envois', { method: 'PUT', ...body({ ouverts }) });
 
 /**
  * Le lien de questionnaire d'une séance (SPEC §14.5) : fabriqué à la demande,
