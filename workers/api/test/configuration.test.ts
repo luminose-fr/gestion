@@ -264,12 +264,13 @@ c = []
 });
 
 describe('la porte de production (workers/porte/wrangler.toml, lot 7 du 13/12/2026)', () => {
-  const NUMEROS = (source: string) => { let n = 2621; return source.replace(/namespace_id = "A_POSER"/g, () => `namespace_id = "${n++}"`); };
+  const NUMEROS = (source: string) => source;
 
-  it('déclarée, sans écart ; seuls restent à poser les sept namespace_id', () => {
+  it('déclarée, sans écart, ses sept namespace_id posés', () => {
     const { ecarts, aPoser } = ecartsPorteProduction(PORTE);
     expect(ecarts).toEqual([]);
-    expect(aPoser).toHaveLength(7);
+    expect(aPoser).toEqual([]);
+    expect(ecartsPorteProduction(PORTE.replace('namespace_id = "2621"', 'namespace_id = "A_POSER"')).aPoser).toHaveLength(1);
     const p = resoudre(PORTE, 'production');
     expect(p.routesDetaillees).toEqual([{ pattern: 'api.luminose.fr', customDomain: true }]);
     expect(p.vars).toEqual({ ENVIRONNEMENT: 'production', ORIGINE_SITE: 'https://www.luminose.fr' });

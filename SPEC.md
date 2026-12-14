@@ -4670,10 +4670,10 @@ annulation passera par la même synchronisation.
 `luminose-porte-production`, domaine personnalisé `api.luminose.fr`, une seule origine admise
 `https://www.luminose.fr`, la liaison `GESTION_PUBLIQUE` vers l'entrée `PortePublique` de
 `gestion-luminose-worker`, les sept limites aux mêmes valeurs, ni base, ni KV, ni secret, ni
-journal d'invocation. Les sept `namespace_id` restent `"A_POSER"` : un entier propre à chaque
-liaison sur le compte (deux liaisons au même numéro partagent leurs compteurs), donc pas ceux de
-la recette (2611 à 2617) ; proposition 2621 à 2627. `ecartsPorteProduction` les liste et refuse
-tout le reste ; `deploy.sh` refuse toujours la porte hors recette — l'ouvrir est un geste du
+journal d'invocation. Les sept `namespace_id` sont 2621 à 2627 (posés le 14/12/2026) : un entier
+choisi librement, propre à chaque liaison sur le compte — deux liaisons au même numéro partagent
+leurs compteurs —, donc pas ceux de la recette (2611 à 2617). `ecartsPorteProduction` refuse un
+numéro manquant, repris de la recette ou en double ; `deploy.sh` refuse toujours la porte hors recette — l'ouvrir est un geste du
 jour J.
 
 Pourquoi les limites ne tombent pas en recette (relevé du 12/12 : 89 envois en 75 s, aucun

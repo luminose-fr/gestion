@@ -150,13 +150,12 @@ simple = { limit = 60, period = 60 }
 # ENCORE : scripts/deploy.sh refuse la porte hors recette. Elle se publiera au
 # jour J, par Florent, une fois les valeurs ci-dessous posées :
 #
-#   À POSER PAR FLORENT — les sept `namespace_id` marqués "A_POSER" plus bas.
-#   Un entier positif, écrit entre guillemets, propre à cette liaison sur le
+#   Les sept `namespace_id` plus bas (2621 à 2627, posés le 14/12/2026) :
+#   un entier positif, écrit entre guillemets, propre à cette liaison sur le
 #   compte Cloudflare : deux liaisons au même numéro partagent leurs compteurs,
 #   même d'un Worker à l'autre. Ceux de la recette (2611 à 2617) sont donc
-#   exclus ; proposition : 2621 à 2627, dans l'ordre. Tant qu'un "A_POSER"
-#   reste, la porte de production n'est pas publiable : `ecartsPorteProduction`
-#   (workers/api/scripts/configuration.ts) le dit, et un essai le vérifie.
+#   exclus. `ecartsPorteProduction` (workers/api/scripts/configuration.ts)
+#   refuse un numéro manquant, repris de la recette ou en double.
 #
 # Ni base, ni KV, ni secret : la seule liaison vers gestion est l'entrée nommée
 # `PortePublique` du Worker de production.
@@ -195,35 +194,35 @@ entrypoint = "PortePublique"
 # Les mêmes sept limites que la recette (valeurs de départ, à confirmer).
 [[env.production.ratelimits]]
 name = "LIMITE_QUESTIONNAIRES"
-namespace_id = "A_POSER"
+namespace_id = "2621"
 simple = { limit = 10, period = 60 }
 
 [[env.production.ratelimits]]
 name = "LIMITE_LIENS"
-namespace_id = "A_POSER"
+namespace_id = "2622"
 simple = { limit = 30, period = 60 }
 
 [[env.production.ratelimits]]
 name = "LIMITE_CRENEAUX"
-namespace_id = "A_POSER"
+namespace_id = "2623"
 simple = { limit = 60, period = 60 }
 
 [[env.production.ratelimits]]
 name = "LIMITE_RESERVATIONS"
-namespace_id = "A_POSER"
+namespace_id = "2624"
 simple = { limit = 10, period = 60 }
 
 [[env.production.ratelimits]]
 name = "LIMITE_NEWSLETTER"
-namespace_id = "A_POSER"
+namespace_id = "2625"
 simple = { limit = 5, period = 60 }
 
 [[env.production.ratelimits]]
 name = "LIMITE_INSCRIPTIONS"
-namespace_id = "A_POSER"
+namespace_id = "2626"
 simple = { limit = 10, period = 60 }
 
 [[env.production.ratelimits]]
 name = "LIMITE_PAIEMENTS"
-namespace_id = "A_POSER"
+namespace_id = "2627"
 simple = { limit = 60, period = 60 }
