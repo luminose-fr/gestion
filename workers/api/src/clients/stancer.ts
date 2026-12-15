@@ -237,6 +237,13 @@ export const facturerLesSeancesPassees = async (env: Env, maintenant: number, li
     } catch (e) {
       const code = codeDeFacture(e);
       if (e instanceof Refus && (e.message.startsWith(MESSAGE_DEJA_FACTUREE) || e.message === MESSAGE_DEJA_FACTUREE_STAGE || e.message === MESSAGE_DEJA_FACTUREE_COMMANDE)) { await clore('fait', 'deja_facturee', null).run(); continue; }
+      // Une inscription annulée entre-temps : pas de facture, et pas d'alerte (Florent, 15/12/2026 :
+      // il gère lui-même). L'annulation retire déjà l'ordre ; ceci couvre celui qu'elle n'a pas vu.
+      if (e instanceof Refus && e.message === MESSAGE_INSCRIPTION_ANNULEE) {
+        await db.prepare(`UPDATE ordres SET etat = 'annule', motif = 'inscription_annulee', termine_le = ?2, updated_at = ?2
+          WHERE id = ?1 AND etat = 'prevu'`).bind(o.id, maintenant).run();
+        continue;
+      }
       console.warn(`incident: facture_apres_seance ${code}`);
       if (e instanceof Refus || o.tentatives + 1 >= 5) {
         // Lot 4 du 13/12/2026 : la raison lisible (le motif de Qonto, que le code `refus_10`

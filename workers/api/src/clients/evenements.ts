@@ -133,6 +133,11 @@ export const inscriptionExiste = async (db: D1Database, id: string): Promise<boo
  * Annulée ou déconseillée : une simple mise à jour, qui libère la place s'il y
  * en avait une. Annulée, la personne en est prévenue (lot 07) : l'ordre ne
  * s'inscrit que si l'inscription l'est désormais, dans le même lot.
+ *
+ * Annulée, sa facture de fin de stage ne se fait pas, et sans bruit (Florent,
+ * 15/12/2026 : « rien ne bouge sur la facture, je gérerai moi-même ») : l'ordre
+ * qui attend s'annule dans le même lot, plutôt que d'échouer à la fin du stage
+ * et de l'alerter. Remboursement et facture, s'il en faut, se font à la main.
  */
 export const changerStatutInscription = async (
   db: D1Database, id: string, statut: 'annulee' | 'deconseillee', maintenant: number,
@@ -140,7 +145,13 @@ export const changerStatutInscription = async (
   const [r] = await db.batch([
     db.prepare('UPDATE inscriptions SET statut = ?2, updated_at = ?3 WHERE id = ?1').bind(id, statut, maintenant),
     ...(statut === 'annulee'
-      ? [inscrireMessageInscription(db, 'inscription_annulation', id, maintenant, "EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'annulee')")]
+      ? [
+        inscrireMessageInscription(db, 'inscription_annulation', id, maintenant, "EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'annulee')"),
+        db.prepare(`
+          UPDATE ordres SET etat = 'annule', motif = 'inscription_annulee', termine_le = ?2, updated_at = ?2
+          WHERE cle_unicite = 'facture:inscription:' || ?1 AND etat = 'prevu'
+            AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?1 AND statut = 'annulee')`).bind(id, maintenant),
+      ]
       : []),
   ]);
   return r.meta.changes === 1;

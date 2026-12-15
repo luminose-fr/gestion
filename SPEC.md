@@ -4808,6 +4808,11 @@ ceux d'une révision précédente ; les séances reprises de Notion. La réponse
 l'écran dit en une phrase. Requêtes bornées : une lecture groupée et une écriture groupée
 (`json_each`), le même nombre pour 1 ou 40 séances — un test le compte.
 
+**Une inscription payée puis annulée** (Florent, 15/12/2026) : « rien ne bouge sur la facture, je
+gérerai moi-même ». L'annulation retire, dans son lot, l'ordre de la facture de fin de stage
+(`annule`, motif `inscription_annulee`) ; un ordre qui ne l'aurait pas vu s'annule de même au
+passage, sans échec ni alerte. Gestion ne rembourse rien.
+
 Restent hors du recalcul, parce qu'ils ne sont pas programmés d'avance : la retenue d'une carte
 (fixée à l'inscription), les relances d'un stage non payé (calculées à chaque passage du
 déclencheur planifié).

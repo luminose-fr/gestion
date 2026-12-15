@@ -15,6 +15,7 @@ import { connexionStancer, modeDeLaCleStancer, etatDuStatut } from '../src/stanc
 import { lienDePaiement, lienDePaiementInscription } from '../src/clients/paiements';
 import { suivreLesInscriptions } from '../src/clients/portes/inscription';
 import { relancerLesVerifications, facturerLesSeancesPassees } from '../src/clients/stancer';
+import { changerStatutInscription } from '../src/clients/evenements';
 import { messageDeSeance } from '../src/clients/messages-seances';
 import { messageDInscription } from '../src/clients/messages-inscriptions';
 
@@ -666,6 +667,34 @@ describe('la facture d’un stage payé en ligne', () => {
     expect(await facturerLesSeancesPassees(env, Date.now())).toBe(0);
     expect(base.query("SELECT etat FROM ordres WHERE sorte = 'facture.qonto.creer'")[0].etat).toBe('echec');
     expect(compter(base, 'alertes', "sorte = 'message_echec'")).toBe(1);
+  });
+
+  // Florent, 15/12/2026 : une inscription payée puis annulée, « rien ne bouge sur la facture ».
+  const payeePuis = async () => {
+    await ajouterEvenement(base, 'ev1', 2, 16000);
+    const r = await envoyer('/v1/inscriptions', inscription());
+    payer(String(r.corps.paiement.url_paiement).split('/').pop()!);
+    await envoyer('/v1/inscriptions/etat', { inscription: r.corps.inscription });
+    return String(base.query('SELECT id FROM inscriptions')[0].id);
+  };
+
+  it('annulée par Florent : sa facture ne se fait pas, sans échec ni alerte', async () => {
+    const id = await payeePuis();
+    expect(await changerStatutInscription(base as unknown as D1Database, id, 'annulee', Date.now())).toBe(true);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE sorte = 'facture.qonto.creer'")).toEqual([{ etat: 'annule', motif: 'inscription_annulee' }]);
+    vi.setSystemTime(LUNDI_9H30 + HEURE);
+    expect(await facturerLesSeancesPassees(env, Date.now())).toBe(0);
+    expect(compter(base, 'alertes', "sorte = 'message_echec'")).toBe(0);
+    expect(compter(base, 'ordres', "cle_unicite LIKE 'echec:%'")).toBe(0);
+  });
+
+  it('annulée sans que l’ordre l’ait su : à la fin du stage, il s’annule sans bruit', async () => {
+    await payeePuis();
+    base.query("UPDATE inscriptions SET statut = 'annulee'");
+    vi.setSystemTime(LUNDI_9H30 + HEURE);
+    expect(await facturerLesSeancesPassees(env, Date.now())).toBe(0);
+    expect(base.query("SELECT etat, motif FROM ordres WHERE sorte = 'facture.qonto.creer'")).toEqual([{ etat: 'annule', motif: 'inscription_annulee' }]);
+    expect(compter(base, 'alertes', "sorte = 'message_echec'")).toBe(0);
   });
 });
 

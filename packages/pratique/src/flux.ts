@@ -168,7 +168,7 @@ const RDV: PartieFlux[] = [
           detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne : le même texte que pour une réservation sur le site.' },
       ] },
     { id: 'rdv_questionnaire', qui: 'personne', quand: 'Le questionnaire de santé arrive', signalements: ['second_questionnaire', 'ecart_fiche'],
-      detail: 'Un second questionnaire pour une même séance, ou une fiche qui ne correspond pas, est signalé ici.',
+      detail: 'Le plus souvent dans la foulée de la réservation : pour un type qui demande le questionnaire (le breathwork, par exemple), le site enchaîne sur le questionnaire juste après le choix du créneau, et il se rattache à la séance qui vient d’être réservée. Sinon, la personne le remplit plus tard par le lien de sa confirmation ou du rappel. Un second questionnaire pour une même séance, ou une fiche qui ne correspond pas, est signalé ici.',
       effets: [
         { id: 'rdv_questionnaire_accuse', nature: 'message', libelle: 'Questionnaire reçu', sous: 'e-mail', message: 'questionnaire_accuse', canaux: ['email'], selon: 'questionnaire',
           detail: 'Un e-mail confirme à la personne que son questionnaire est bien arrivé. Il ne reprend aucune de ses réponses.' },
@@ -312,7 +312,7 @@ const STAGES: PartieFlux[] = [
       ] },
     { id: 'st_annule', qui: 'vous', quand: 'L’inscription est annulée',
       effets: [
-        { id: 'st_annule_message', nature: 'message', libelle: 'Annulation', detail: 'Un e-mail annonce l’annulation à la personne. Gestion ne rembourse rien : un remboursement se fait à la main.', sous: 'e-mail', message: 'inscription_annulation', canaux: ['email'] },
+        { id: 'st_annule_message', nature: 'message', libelle: 'Annulation', detail: 'Un e-mail annonce l’annulation à la personne. Gestion ne rembourse rien et ne fait pas sa facture de fin de stage : remboursement et facture, s’il en faut, se font à la main.', sous: 'e-mail', message: 'inscription_annulation', canaux: ['email'] },
         { id: 'st_annule_place', nature: 'etat', libelle: 'Place', detail: 'La place se libère : elle compte de nouveau dans les places restantes, sur la page du site aussi.', sous: 'libérée' },
       ] },
   ] },
@@ -343,7 +343,8 @@ const VENTES: PartieFlux[] = [
     { id: 've_expediee', qui: 'vous', quand: 'Vous marquez « expédiée »', manuel: true,
       effets: [{ id: 've_expediee_rien', nature: 'etat', libelle: 'Rien ne part', detail: 'La commande passe « expédiée » dans la liste des commandes. Aucun message ne part à la personne.', manuel: true }] },
     { id: 've_annulee', qui: 'vous', quand: 'Vous annulez une commande non payée', manuel: true,
-      effets: [{ id: 've_annulee_liste', nature: 'etat', libelle: 'Quitte la liste', detail: 'La commande passe « annulée » et quitte la liste des commandes à suivre. Rien ne part à la personne ; un paiement fait après ne serait pas enregistré.', manuel: true }] },
+      detail: 'Une commande s’enregistre « en attente de paiement » dès que la personne valide le formulaire, avant la page de paiement. Si elle ne va pas au bout (onglet fermé, carte refusée), la commande reste dans la liste ; Gestion relit son paiement pendant sept jours. C’est celle-là que vous pouvez annuler.',
+      effets: [{ id: 've_annulee_liste', nature: 'etat', libelle: 'Annulée', sous: 'dans la liste', detail: 'La commande reste dans la liste, marquée « Annulée », et Gestion cesse de relire son paiement. Rien ne part à la personne ; un paiement fait après ne serait pas enregistré.', manuel: true }] },
   ] },
 ];
 
