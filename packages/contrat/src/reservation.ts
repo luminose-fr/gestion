@@ -13,8 +13,15 @@ import { questionnaireJoint } from './questionnaire.ts';
 /** La clé d'un type de séance (`seance`, `rencontre`…), telle que la table `types_seance` la porte. */
 export const cleType = z.string().regex(/^[a-z0-9_-]{1,40}$/);
 
-/** `GET /v1/reservation/creneaux?type=…&du=…&au=…` — les paramètres de l'adresse, lus en objet. */
-export const lectureCreneaux = z.strictObject({ type: cleType, du: dateSansHeure, au: dateSansHeure });
+/**
+ * `GET /v1/reservation/creneaux?type=…&du=…&au=…[&blocage=…]` — les paramètres de l'adresse,
+ * lus en objet. `blocage` : le jeton du créneau que la personne se garde déjà (blocage.ts) ;
+ * sans lui, une page rechargée ne verrait plus le créneau qu'elle a elle-même gardé.
+ */
+export const lectureCreneaux = z.strictObject({
+  type: cleType, du: dateSansHeure, au: dateSansHeure,
+  blocage: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+});
 export type LectureCreneaux = z.infer<typeof lectureCreneaux>;
 
 /** Au plus 62 jours par lecture (contrat §2), bornes comprises. */

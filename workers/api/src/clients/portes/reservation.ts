@@ -130,12 +130,12 @@ const exigerLaBase = (env: Env) => {
 export const creneaux = async (env: Env, lecture: unknown, maintenant: number): Promise<Reponse> => {
   const v = valider(lectureCreneaux, lecture);
   if (!v.valide) return v.refus;
-  const { type: cleType, du, au } = v.donnees;
+  const { type: cleType, du, au, blocage } = v.donnees;
   const jours = Math.round((instantDeParis(au, '12:00') - instantDeParis(du, '12:00')) / JOUR) + 1;
   if (jours > JOURS_MAX_PAR_LECTURE) return invalide(['au']);
   const db = exigerLaBase(env);
 
-  const l = await lirePourCalculer(db, cleType, du, au, maintenant, null);
+  const l = await lirePourCalculer(db, cleType, du, au, maintenant, blocage ?? null);
   if (!l.ouverte) return refuser('ferme');
   if (!l.type) return { ok: true, creneaux: [] };
   // L'agenda, sur toute la période ; une lecture qui échoue lève : une panne.

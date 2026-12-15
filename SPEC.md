@@ -4851,6 +4851,8 @@ Mixpanel (le site), pas dans la base.
    de la personne et **ne déclenche rien** : ni agenda, ni alerte, ni message. Il retire le
    créneau des créneaux libres et compte la place comme prise, pour les autres seulement —
    jamais pour qui tient son jeton, que l'envoi final rend (`blocage`) et qui s'efface alors.
+   La lecture des créneaux libres accepte ce jeton (`GET /v1/reservation/creneaux?…&blocage=…`) :
+   une page rechargée, ou revenue du questionnaire, voit encore le créneau qu'elle se garde.
    Échu, il ne garde plus rien ; l'envoi passe encore si le créneau est libre, sinon
    `creneau_pris` (le site revient au choix, réponses gardées). Bornes : 6 blocages par minute
    et par adresse à la porte (`LIMITE_BLOCAGES`), et au plus `blocages_max_simultanes` (20)

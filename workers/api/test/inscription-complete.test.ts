@@ -123,6 +123,9 @@ describe('le créneau gardé quinze minutes', () => {
     // Rien d'autre n'est né : ni séance, ni fiche, ni ordre, ni alerte.
     for (const t of ['seances', 'clients', 'ordres', 'alertes', 'commandes']) expect(compter(base, t), t).toBe(0);
     expect(await creneauxDuLundi()).not.toContain(LUNDI_ISO);
+    // Qui le garde le voit encore, page rechargée : la lecture porte son jeton.
+    const siens = (await lire(`/v1/reservation/creneaux?type=seance&du=2027-01-11&au=2027-01-11&blocage=${b.blocage}`)).creneaux as string[];
+    expect(siens).toContain(LUNDI_ISO);
     expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO })).toEqual({ ok: false, motif: 'creneau_pris' });
     expect(await envoyer('/v1/reservation', reservation())).toEqual({ ok: false, motif: 'creneau_pris' });
     expect(compter(base, 'seances')).toBe(0);
