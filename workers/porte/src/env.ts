@@ -44,4 +44,6 @@ export type Env = {
    * demander l'état — la page redemande toutes les quelques secondes.
    */
   LIMITE_PAIEMENTS?: Limiteur;
+  /** 15/12/2026 : 6 créneaux ou places gardés par minute et par adresse — on change d'avis, pas davantage. */
+  LIMITE_BLOCAGES?: Limiteur;
 };

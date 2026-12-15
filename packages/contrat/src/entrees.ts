@@ -29,6 +29,10 @@ export interface PortePublique {
   creneaux(lecture: unknown): Promise<Reponse>;
   /** `POST /v1/reservation` (contrat §3.1) : `{ ok: true, reference, debut, fin }`, ou un refus. */
   reserver(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/reservation/blocage` (15/12/2026) : garder un créneau quinze minutes. `{ ok, blocage, jusqua }` ou `creneau_pris`. */
+  bloquerCreneau(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/inscriptions/blocage` (15/12/2026) : garder une place d'un stage quinze minutes. `{ ok, blocage, jusqua }` ou `journee_complete`. */
+  bloquerPlace(envoi: unknown): Promise<Reponse>;
   /**
    * `POST /v1/newsletter` (SPEC §14.5) : `{ ok: true }` dès que Brevo a reçu
    * l'adresse, ou un refus. Gestion n'en garde rien.

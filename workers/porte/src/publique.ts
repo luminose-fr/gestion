@@ -21,6 +21,7 @@ import {
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
   verificationCodePromo, reponseCodePromo,
   lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
+  blocageCreneau, blocagePlace, reponseBlocage,
   commandeOracle as schemaCommandeOracle, reponseCommandeOracle, etatCommandeOracle as schemaEtatCommandeOracle, reponseEtatCommandeOracle,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
@@ -34,7 +35,7 @@ export const DELAI_MS = 10_000;
 
 export type RoutePublique = {
   /** La clé de la limite de fréquence ; jamais le nom d'une table. */
-  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau';
+  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau' | 'blocage';
   limiteur: (env: Env) => Limiteur | undefined;
   piege: boolean;
   schema: Parameters<typeof valider>[0];
@@ -79,6 +80,30 @@ export const RESERVATION: RoutePublique = {
   schema: schemaReservation,
   appeler: (g, envoi) => g.reserver(envoi),
   reponse: reponseReserver,
+};
+
+/**
+ * `POST /v1/reservation/blocage` et `POST /v1/inscriptions/blocage` (15/12/2026) :
+ * garder un créneau ou une place quinze minutes. Leur propre limite, par
+ * adresse : un robot qui garderait tout fermerait l'agenda. Gestion borne en
+ * plus le nombre de blocages vivants, toutes adresses confondues.
+ */
+export const BLOCAGE_CRENEAU: RoutePublique = {
+  nom: 'blocage',
+  limiteur: (env) => env.LIMITE_BLOCAGES,
+  piege: false,
+  schema: blocageCreneau,
+  appeler: (g, envoi) => g.bloquerCreneau(envoi),
+  reponse: reponseBlocage,
+};
+
+export const BLOCAGE_PLACE: RoutePublique = {
+  nom: 'blocage',
+  limiteur: (env) => env.LIMITE_BLOCAGES,
+  piege: false,
+  schema: blocagePlace,
+  appeler: (g, envoi) => g.bloquerPlace(envoi),
+  reponse: reponseBlocage,
 };
 
 /**

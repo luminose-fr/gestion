@@ -10,8 +10,8 @@
  *   tranché.
  * - **S'inscrire à un stage** : un identifiant d'évènement, une identité
  *   fictive ; la porte rend le montant et l'adresse du paiement chez Stancer.
- *   Comme sur le site : un questionnaire de stage d'abord (adresse fictive),
- *   dont la clé rattache le questionnaire à l'inscription, et un code promo
+ *   Comme sur le site : un questionnaire de stage joint à l'inscription
+ *   (adresse fictive), et un code promo
  *   vérifié (`/v1/inscriptions/code-promo`) puis renvoyé avec l'inscription.
  *
  * Les deux parcours montrent la page de Stancer DANS la page (une fenêtre
@@ -194,20 +194,16 @@ export const SCRIPT_PAIEMENT = String.raw`
     $('stage-envoyer').disabled = true;
     const evenement = $('stage-evenement').value.trim();
     const identite = { prenom: $('stage-prenom').value, nom: $('stage-nom').value, email: $('stage-email').value };
-    // L'étape 1 du site : le questionnaire du stage, puis sa clé rejoint l'inscription.
-    let questionnaireEnvoi = null;
+    // Comme le site (15/12/2026) : le questionnaire du stage est joint à l'inscription — ils naissent ensemble.
+    const envoi = { cle: nouvelleCle(), evenement, identite, paiement: 'carte', site_web: $('stage-site_web').value };
     if ($('stage-questionnaire').checked) {
-      questionnaireEnvoi = nouvelleCle();
-      const q = await appeler('/v1/questionnaires', {
-        cle: questionnaireEnvoi, contexte: 'groupe', version: 'complet', version_formulaire: 'essai-1', evenement, identite,
+      envoi.questionnaire = {
+        cle: nouvelleCle(), contexte: 'groupe', version: 'complet', version_formulaire: 'essai-1',
         coordonnees: { adresse: '1 rue de l’Essai', code_postal: '31290', ville: 'Villefranche-de-Lauragais' },
         reponses: [{ cle: 'essai.question', libelle: 'Question d’essai', reponse: 'Réponse d’essai.' }],
         declaration: true, accord: { accepte: true, version: 1 },
-      });
-      if (!q.json || q.json.ok !== true) { dire('stage-etat', 'Questionnaire refusé : voir la réponse brute.'); $('stage-envoyer').disabled = false; return; }
+      };
     }
-    const envoi = { cle: nouvelleCle(), evenement, identite, paiement: 'carte', site_web: $('stage-site_web').value };
-    if (questionnaireEnvoi) envoi.questionnaire_envoi = questionnaireEnvoi;
     if ($('stage-code').value.trim()) envoi.code_promo = $('stage-code').value.trim();
     const r = await appeler('/v1/inscriptions', envoi);
     if (!r.json || r.json.ok !== true) { dire('stage-etat', 'Refus : ' + (r.json ? r.json.motif : 'panne')); $('stage-envoyer').disabled = false; return; }

@@ -20,25 +20,26 @@ export const reponseQuestion = z.strictObject({
   reponse: z.string().max(LONGUEURS.reponse),
 });
 
-export const questionnaire = z
-  .strictObject({
-    cle,
-    contexte: z.enum(CONTEXTES),
-    version: z.enum(VERSIONS),
-    version_formulaire: z.string().regex(new RegExp(`^[A-Za-z0-9._-]{1,${LONGUEURS.version_formulaire}}$`)),
-    // Le jeton du lien, tel que la page l'a lu après le `#` (contrat §2).
-    reference: reference.optional(),
-    // Une journée chez un organisateur : l'identifiant de l'évènement.
-    evenement: z.string().regex(new RegExp(`^[A-Za-z0-9_-]{1,${LONGUEURS.evenement}}$`)).optional(),
-    identite,
-    coordonnees: coordonnees.optional(),
-    confiance: confiance.optional(),
-    reponses: z.array(reponseQuestion).max(LONGUEURS.reponses),
-    informations: z.string().max(LONGUEURS.informations).optional(),
-    declaration: z.literal(true),
-    accord: z.strictObject({ accepte: z.literal(true), version: z.number().int().min(1).max(10_000) }),
-    site_web: z.string().max(LONGUEURS.site_web).optional(),
-  })
+const champsDuQuestionnaire = z.strictObject({
+  cle,
+  contexte: z.enum(CONTEXTES),
+  version: z.enum(VERSIONS),
+  version_formulaire: z.string().regex(new RegExp(`^[A-Za-z0-9._-]{1,${LONGUEURS.version_formulaire}}$`)),
+  // Le jeton du lien, tel que la page l'a lu après le `#` (contrat §2).
+  reference: reference.optional(),
+  // Une journée chez un organisateur : l'identifiant de l'évènement.
+  evenement: z.string().regex(new RegExp(`^[A-Za-z0-9_-]{1,${LONGUEURS.evenement}}$`)).optional(),
+  identite,
+  coordonnees: coordonnees.optional(),
+  confiance: confiance.optional(),
+  reponses: z.array(reponseQuestion).max(LONGUEURS.reponses),
+  informations: z.string().max(LONGUEURS.informations).optional(),
+  declaration: z.literal(true),
+  accord: z.strictObject({ accepte: z.literal(true), version: z.number().int().min(1).max(10_000) }),
+  site_web: z.string().max(LONGUEURS.site_web).optional(),
+});
+
+export const questionnaire = champsDuQuestionnaire
   .superRefine((q, ctx) => {
     // Jamais les deux : une référence désigne une séance, un évènement une journée.
     if (q.reference !== undefined && q.evenement !== undefined) {
@@ -90,3 +91,17 @@ export const reponseEtatLien = z.union([
   z.strictObject({ ok: z.literal(true), etat: z.enum(ETATS_LIEN) }),
   refus,
 ]);
+
+/**
+ * Le questionnaire JOINT à une réservation ou à une inscription (Florent,
+ * 15/12/2026 : « le flux est déclenché quand l'inscription est complète »).
+ * Le même envoi que `POST /v1/questionnaires`, sans ce que l'envoi qui le porte
+ * dit déjà : ni référence ni évènement — gestion le rattache à la séance ou à
+ * l'inscription qu'il crée dans le même lot —, ni champ piège. L'identité est
+ * facultative : absente, c'est celle de la réservation. Sa `cle` reste la
+ * sienne : elle est la mémoire de cet envoi-là.
+ */
+export const questionnaireJoint = champsDuQuestionnaire
+  .omit({ reference: true, evenement: true, site_web: true })
+  .extend({ identite: identite.optional() });
+export type QuestionnaireJoint = z.infer<typeof questionnaireJoint>;

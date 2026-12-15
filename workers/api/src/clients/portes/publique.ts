@@ -15,7 +15,7 @@
  */
 import {
   OK, invalide, refuser, valider, champPiegeRempli, questionnaire as schemaQuestionnaire,
-  lienQuestionnaire as schemaLien, type Reponse, type Questionnaire,
+  lienQuestionnaire as schemaLien, type Reponse, type Questionnaire, type QuestionnaireJoint,
 } from '@luminose/contrat';
 import type { Env } from '../../env';
 import { newId } from '../../db';
@@ -62,7 +62,7 @@ const lire = async (db: D1Database, cle: string, versionAccord: number): Promise
     db.prepare(INTERRUPTEUR),
     lireCommande(db, 'publique', cle),
     lireMemoireEnvoi(db, cle),
-    db.prepare("SELECT 1 AS connu FROM textes_versions WHERE cle = 'accord_conservation' AND version = ?1").bind(versionAccord),
+    lireAccordConnu(db, versionAccord),
   ]);
   const premiere = <T>(r: D1Result) => (r.results?.[0] as T | undefined) ?? null;
   return {
@@ -80,7 +80,76 @@ const rejeu = (etat: Etat, empreinte: string): Reponse | null => {
   return null;
 };
 
-const nombreDeOui = (q: Questionnaire) => q.reponses.filter((r) => r.reponse.trim().toLowerCase() === 'oui').length;
+const nombreDeOui = (q: Pick<Questionnaire, 'reponses'>) => q.reponses.filter((r) => r.reponse.trim().toLowerCase() === 'oui').length;
+
+/**
+ * Le questionnaire reçu, mis en forme pour l'insertion. Partagé par l'envoi seul
+ * (`questionnaire`) et par le questionnaire JOINT à une réservation ou à une
+ * inscription (15/12/2026), qui désigne lui-même sa séance ou son évènement.
+ */
+export const recuDuQuestionnaire = (
+  q: Omit<QuestionnaireJoint, 'identite'>,
+  p: { empreinte: string; seanceCandidate: string | null; liensVersion: number | null; evenementCandidat: string | null; identite: Questionnaire['identite'] },
+  maintenant: number,
+): QuestionnaireRecu => ({
+  id: newId(),
+  envoiId: q.cle,
+  envoiEmpreinte: p.empreinte,
+  contexte: q.contexte,
+  version: q.version,
+  versionFormulaire: q.version_formulaire,
+  // Seul un jeton valable désigne une séance ; la base dira, dans le lot,
+  // si elle est encore à cette version et sans questionnaire.
+  seanceCandidate: p.seanceCandidate,
+  liensVersion: p.liensVersion,
+  evenementCandidat: p.evenementCandidat,
+  identite: JSON.stringify(p.identite),
+  coordonnees: q.coordonnees ? JSON.stringify(q.coordonnees) : null,
+  confiance: q.confiance ? JSON.stringify(q.confiance) : null,
+  reponses: JSON.stringify({ questions: q.reponses, informations: q.informations ?? '' }),
+  nbOui: nombreDeOui(q),
+  dateNaissanceEnvoi: q.coordonnees?.date_naissance ?? null,
+  accordVersion: q.accord.version,
+  jourReception: jourAParis(maintenant),
+  commandeId: newId(),
+});
+
+/**
+ * Les instructions qui enregistrent un questionnaire : sa commande — qui décide,
+ * sous la borne du jour ET `condition` —, lui, son rattachement à la séance,
+ * l'accusé, l'alerte de Florent et les signalements. Joint à une réservation,
+ * `condition` exige aussi que la réservation soit passée : les deux naissent
+ * ensemble, ou rien.
+ */
+export const lotDuQuestionnaire = (
+  db: D1Database, recu: QuestionnaireRecu, cle: string, empreinte: string, maintenant: number, condition: string,
+  /** Joint, il n'a pas de borne à lui : celle de la réservation ou de l'inscription décide pour les deux. */
+  joint = false,
+): D1PreparedStatement[] => {
+  const id = recu.id;
+  const objet = { objetType: 'questionnaire', objetId: id };
+  return [
+    decisionCommande(db, {
+      id: recu.commandeId, porte: 'publique', cle, sorte: 'questionnaire', ...objet,
+      empreinte, recu: OK, borne: joint ? null : BORNE,
+    }, maintenant, condition),
+    insertionQuestionnaire(db, recu, maintenant),
+    rattachementALaSeance(db, recu, maintenant),
+    inscrireOrdre(db, {
+      sorte: 'message.email', modeleCle: 'questionnaire_accuse', ...objet, prevuLe: maintenant, cleUnicite: `accuse:${id}`,
+    }, maintenant, questionnaireExiste('?5')),
+    // L'alerte de Florent (§14.6.4) : qu'il est arrivé, rien de ce qu'il dit.
+    inscrireAlerteQuestionnaire(db, id, maintenant, questionnaireExiste('?5')),
+    ouvrirAlerte(db, { sorte: 'a_rapprocher', ...objet }, maintenant, questionnaireExiste('?4', "q.rattachement = 'a_rapprocher'")),
+    ouvrirAlerte(db, { sorte: 'a_revoir', ...objet }, maintenant, questionnaireExiste('?4', 'q.a_revoir = 1')),
+    ouvrirAlerte(db, { sorte: 'second_questionnaire', ...objet }, maintenant,
+      questionnaireExiste('?4', "q.rattachement = 'a_rapprocher' AND q.seance_id IS NOT NULL")),
+  ];
+};
+
+/** L'accord de conservation de cette version est-il connu ? Une instruction, pour une lecture groupée. */
+export const lireAccordConnu = (db: D1Database, version: number) =>
+  db.prepare("SELECT 1 AS connu FROM textes_versions WHERE cle = 'accord_conservation' AND version = ?1").bind(version);
 
 /**
  * Recevoir un questionnaire de santé (contrat §3.2, SPEC §14.6.1).
@@ -112,51 +181,16 @@ export const questionnaire = async (env: Env, envoi: unknown, maintenant: number
   if (deja) return { reponse: deja, suite: RIEN };
   if (!etat.accordConnu) return { reponse: invalide(['accord.version']), suite: RIEN };
 
-  const id = newId();
-  const recu: QuestionnaireRecu = {
-    id,
-    envoiId: q.cle,
-    envoiEmpreinte: empreinte,
-    contexte: q.contexte,
-    version: q.version,
-    versionFormulaire: q.version_formulaire,
-    // 6. Seul un jeton valable désigne une séance ; la base dira, dans le lot,
-    // si elle est encore à cette version et sans questionnaire.
-    seanceCandidate: jeton?.objet ?? null,
-    liensVersion: jeton?.version ?? null,
-    evenementCandidat: q.evenement ?? null,
-    identite: JSON.stringify(q.identite),
-    coordonnees: q.coordonnees ? JSON.stringify(q.coordonnees) : null,
-    confiance: q.confiance ? JSON.stringify(q.confiance) : null,
-    reponses: JSON.stringify({ questions: q.reponses, informations: q.informations ?? '' }),
-    nbOui: nombreDeOui(q),
-    dateNaissanceEnvoi: q.coordonnees?.date_naissance ?? null,
-    accordVersion: q.accord.version,
-    jourReception: jourAParis(maintenant),
-    commandeId: newId(),
-  };
-  const objet = { objetType: 'questionnaire', objetId: id };
+  const recu = recuDuQuestionnaire(q, {
+    empreinte, seanceCandidate: jeton?.objet ?? null, liensVersion: jeton?.version ?? null,
+    evenementCandidat: q.evenement ?? null, identite: q.identite,
+  }, maintenant);
+  const id = recu.id;
 
   await crochets.avantLeLot?.();
 
   // 7. Un seul lot, de même forme sur tous les chemins ; la commande décide (5 : la borne y est).
-  const resultats = await db.batch([
-    decisionCommande(db, {
-      id: recu.commandeId, porte: 'publique', cle: q.cle, sorte: 'questionnaire', ...objet,
-      empreinte, recu: OK, borne: BORNE,
-    }, maintenant, sansQuestionnaireDeCetEnvoi('?3')),
-    insertionQuestionnaire(db, recu, maintenant),
-    rattachementALaSeance(db, recu, maintenant),
-    inscrireOrdre(db, {
-      sorte: 'message.email', modeleCle: 'questionnaire_accuse', ...objet, prevuLe: maintenant, cleUnicite: `accuse:${id}`,
-    }, maintenant, questionnaireExiste('?5')),
-    // L'alerte de Florent (§14.6.4) : qu'il est arrivé, rien de ce qu'il dit.
-    inscrireAlerteQuestionnaire(db, id, maintenant, questionnaireExiste('?5')),
-    ouvrirAlerte(db, { sorte: 'a_rapprocher', ...objet }, maintenant, questionnaireExiste('?4', "q.rattachement = 'a_rapprocher'")),
-    ouvrirAlerte(db, { sorte: 'a_revoir', ...objet }, maintenant, questionnaireExiste('?4', 'q.a_revoir = 1')),
-    ouvrirAlerte(db, { sorte: 'second_questionnaire', ...objet }, maintenant,
-      questionnaireExiste('?4', "q.rattachement = 'a_rapprocher' AND q.seance_id IS NOT NULL")),
-  ]);
+  const resultats = await db.batch(lotDuQuestionnaire(db, recu, q.cle, empreinte, maintenant, sansQuestionnaireDeCetEnvoi('?3')));
 
   if (resultats[0].meta.changes === 1) {
     // 8 et 9. La même réponse partout ; la fiche se complète après.
@@ -250,3 +284,11 @@ export const etatLienQuestionnaire = async (env: Env, envoi: unknown, maintenant
 export const completerLaFiche = async (db: D1Database, questionnaireId: string, maintenant: number): Promise<void> => {
   await db.batch(lotCompletionFiche(db, questionnaireId, maintenant));
 };
+
+/**
+ * La condition qu'une réservation ou une inscription pose à sa propre décision
+ * quand un questionnaire lui est joint : la clé de son envoi n'a jamais servi.
+ * Sans elle, la séance pourrait naître et son questionnaire, déjà vu, non.
+ */
+export const envoiNeuf = (cle: string) => `NOT EXISTS (SELECT 1 FROM commandes WHERE porte = 'publique' AND cle = '${cle.replace(/[^A-Za-z0-9_-]/g, '')}')
+  AND ${sansQuestionnaireDeCetEnvoi(`'${cle.replace(/[^A-Za-z0-9_-]/g, '')}'`)}`;

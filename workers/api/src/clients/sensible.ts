@@ -439,6 +439,26 @@ export const rattachementALInscription = (
       AND EXISTS (SELECT 1 FROM questionnaires q WHERE q.inscription_id = ?1)`).bind(p.inscriptionId, maintenant),
 ];
 
+/**
+ * Le questionnaire JOINT à l'inscription (15/12/2026) : né dans le même lot,
+ * il la rejoint par son identifiant — pas par la clé d'un envoi d'avant — et
+ * prend sa fiche. Deux instructions, liées à l'existence des deux.
+ */
+export const rattachementDuQuestionnaireJoint = (
+  db: D1Database, p: { questionnaireId: string; inscriptionId: string }, maintenant: number,
+): D1PreparedStatement[] => [
+  db.prepare(`
+    UPDATE questionnaires SET inscription_id = ?2,
+      client_id = COALESCE(client_id, (SELECT i.client_id FROM inscriptions i WHERE i.id = ?2)),
+      updated_at = ?3
+    WHERE id = ?1 AND inscription_id IS NULL AND EXISTS (SELECT 1 FROM inscriptions i WHERE i.id = ?2)`)
+    .bind(p.questionnaireId, p.inscriptionId, maintenant),
+  db.prepare(`
+    UPDATE inscriptions SET questionnaire_id = ?1, updated_at = ?3
+    WHERE id = ?2 AND questionnaire_id IS NULL AND EXISTS (SELECT 1 FROM questionnaires q WHERE q.id = ?1 AND q.inscription_id = ?2)`)
+    .bind(p.questionnaireId, p.inscriptionId, maintenant),
+];
+
 /** Le questionnaire que l'inscription vient de recevoir, s'il a une fiche à compléter. */
 export const questionnaireDeLInscription = (db: D1Database, inscriptionId: string) =>
   db.prepare(`SELECT q.id FROM questionnaires q WHERE q.inscription_id = ?1 AND q.client_id IS NOT NULL

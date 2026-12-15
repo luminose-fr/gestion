@@ -173,7 +173,7 @@ describe('payer (SPEC §14.6.6) : le montant ne vient jamais du navigateur', () 
     expect(JSON.stringify(v)).not.toContain('"1"');
   });
 
-  it('la carte ou le virement (03/12/2026), et pas de questionnaire joint', () => {
+  it('la carte ou le virement (03/12/2026) ; un questionnaire joint, entier (15/12/2026)', () => {
     expect(inscription.safeParse({ ...insc(), paiement: 'virement' }).success).toBe(true);
     expect(inscription.safeParse({ ...insc(), paiement: 'especes' }).success).toBe(false);
     expect(inscription.safeParse({ ...insc(), questionnaire: { version: 'suivi' } }).success).toBe(false);

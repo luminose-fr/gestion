@@ -8,11 +8,13 @@
  *   POST    /v1/questionnaires/lien/etat → PortePublique.etatLienQuestionnaire (lot 8)
  *   GET     /v1/reservation/creneaux     → PortePublique.creneaux   (phase R1)
  *   POST    /v1/reservation              → PortePublique.reserver   (phase R1)
+ *   POST    /v1/reservation/blocage      → PortePublique.bloquerCreneau (15/12/2026)
  *   POST    /v1/newsletter               → PortePublique.newsletter (§14.12)
  *   POST    /v1/inscriptions             → PortePublique.inscrire        (§14.6.6)
  *   POST    /v1/inscriptions/etat        → PortePublique.etatInscription
  *   POST    /v1/inscriptions/code-promo  → PortePublique.codePromo
  *   POST    /v1/inscriptions/paiement    → PortePublique.paiementInscription
+ *   POST    /v1/inscriptions/blocage     → PortePublique.bloquerPlace   (15/12/2026)
  *   POST    /v1/paiement-seance          → PortePublique.paiementSeance
  *   POST    /v1/paiement-seance/etat     → PortePublique.etatPaiementSeance
  *   POST    /v1/paiement-seance/adresse  → PortePublique.adressePaiementSeance
@@ -41,6 +43,7 @@ import {
   porterPublique, QUESTIONNAIRE, LIEN, ETAT_LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
   PAIEMENT_INSCRIPTION,
   ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
+  BLOCAGE_CRENEAU, BLOCAGE_PLACE,
 } from './publique.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
 
@@ -54,6 +57,7 @@ const PUBLIQUES = {
   '/v1/paiement-seance/adresse': ADRESSE_PAIEMENT_SEANCE,
   '/v1/creneau-libere': CRENEAU_LIBERE, '/v1/creneau-libere/confirmer': CONFIRMER_CRENEAU,
   '/v1/oracle/commande': COMMANDE_ORACLE, '/v1/oracle/etat': ETAT_COMMANDE_ORACLE,
+  '/v1/reservation/blocage': BLOCAGE_CRENEAU, '/v1/inscriptions/blocage': BLOCAGE_PLACE,
 } as const;
 
 export default {

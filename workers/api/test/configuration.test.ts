@@ -185,6 +185,7 @@ describe('NORMATIF — la porte (workers/porte/wrangler.toml, SPEC §14.3, §14.
       { name: 'LIMITE_NEWSLETTER', namespaceId: '2615', limit: 5, period: 60 },
       { name: 'LIMITE_INSCRIPTIONS', namespaceId: '2616', limit: 10, period: 60 },
       { name: 'LIMITE_PAIEMENTS', namespaceId: '2617', limit: 60, period: 60 },
+      { name: 'LIMITE_BLOCAGES', namespaceId: '2618', limit: 6, period: 60 },
     ]);
     // Les codes de la porte, sans journal d'invocation ni traces (§14.3, règle 7).
     expect(r.observabilite).toEqual({ enabled: true, headSamplingRate: 1, journauxDInvocation: false, traces: false });

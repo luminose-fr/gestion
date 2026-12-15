@@ -31,7 +31,9 @@ const TABLES_17 = ['creneaux_liberes'];
 /** Les appareils qui reçoivent les alertes de Florent (0021_appareils.sql, §14.6.9). */
 const TABLES_21 = ['appareils'];
 const TABLES_24 = ['achats'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21, ...TABLES_24];
+/** Les créneaux et places gardés quinze minutes (0030_blocages.sql, 15/12/2026). */
+const TABLES_30 = ['blocages'];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21, ...TABLES_24, ...TABLES_30];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });
@@ -186,6 +188,8 @@ describe('les données de départ', () => {
       oracle_prix_centimes: 3500, oracle_port_centimes: 800, alerte_commande: 3,
       // Le créneau libéré (0017_creneaux_liberes.sql).
       alerte_avance: 3,
+      // Les blocages vivants, toutes personnes confondues (0030_blocages.sql).
+      blocages_max_simultanes: 20,
     });
     expect(compter(base, 'textes_versions')).toBe(0);
     expect(compter(base, 'horaires_dates')).toBe(0);

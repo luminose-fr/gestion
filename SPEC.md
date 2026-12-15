@@ -1,4 +1,4 @@
-# SPEC v3.21 — gestion.luminose.fr
+# SPEC v3.22 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -290,6 +290,11 @@
 > Règles s'y fondent. Un référentiel unique des étapes (`packages/pratique/src/flux.ts`), confronté
 > à ce qui s'exécute ; un délai de rappel changé recalcule à l'enregistrement les rappels déjà
 > programmés ; `GET /api/messages/flux` et `POST /api/messages/signalements/:id/vu`.
+> **v3.22 (15/12/2026)** : une inscription complète, ou rien (§14.6.12, décisions de Florent) —
+> un ordre unique pour réserver une séance et s'inscrire à un stage, le questionnaire de santé
+> JOINT à l'envoi final quand le type ou le stage le demande, le créneau ou la place gardés
+> quinze minutes dès leur choix (`blocages`, `POST /v1/reservation/blocage`,
+> `POST /v1/inscriptions/blocage`).
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4187,7 +4192,8 @@ code ne s'efface pas, il se désactive. La console les gère dans Stages → « 
   `code_invalide`, à la vérification comme à l'inscription. Seul un stage gratuit confirme
   l'inscription sans Stancer ; sa confirmation (`inscription_confirmation`) part.
 
-**Le questionnaire de l'inscription** (v3.14). Le questionnaire d'un stage arrive à l'étape 1
+**Le questionnaire de l'inscription** (v3.14 ; remplacé par §14.6.12 depuis la v3.22 pour un
+stage qui le demande : le questionnaire est joint à l'inscription). Le questionnaire d'un stage arrive à l'étape 1
 (`POST /v1/questionnaires` avec `evenement`), rattaché au stage, sans fiche (§14.4 : jamais
 par l'identité déclarée). L'étape 2 renvoie la CLÉ de cet envoi (`questionnaire_envoi`) :
 dans le lot de l'inscription, le questionnaire de cette clé — de ce stage, sans inscription,
@@ -4816,6 +4822,46 @@ passage, sans échec ni alerte. Gestion ne rembourse rien.
 Restent hors du recalcul, parce qu'ils ne sont pas programmés d'avance : la retenue d'une carte
 (fixée à l'inscription), les relances d'un stage non payé (calculées à chaque passage du
 déclencheur planifié).
+
+#### 14.6.12 Une inscription complète, ou rien — NORMATIF (v3.22, décisions de Florent du 15/12/2026)
+
+Florent : « Je préfère éviter des données / inscriptions potentiellement incomplètes […] Je
+veux que le flux soit déclenché quand l'inscription est complète = coordonnées, créneau de
+séance, questionnaire de santé pour ceux concernés. » Les pertes du parcours se mesurent dans
+Mixpanel (le site), pas dans la base.
+
+1. **Un ordre unique**, pour une séance comme pour un stage : choisir (le créneau ; le stage) —
+   les coordonnées — le questionnaire, si le type (`types_seance.questionnaire_requis`) ou le
+   stage (`evenements.questionnaire_requis`) le demande — vérifier (et, pour un stage payant,
+   carte ou virement) — **envoyer** — payer par carte, pour un stage qui l'a choisi.
+2. **L'envoi final porte tout.** `POST /v1/reservation` et `POST /v1/inscriptions` acceptent
+   `questionnaire` (contrat `questionnaireJoint` : l'envoi d'un questionnaire sans référence,
+   sans évènement, sans champ piège ; l'identité facultative, celle de la réservation sinon).
+   Quand le type ou le stage le demande, son absence est `invalide` (`champs: ['questionnaire']`),
+   et rien n'est écrit. La clé d'un envoi d'avant (`questionnaire_envoi`) ne suffit plus.
+3. **Ensemble, ou rien.** Le questionnaire s'enregistre dans le lot même de la réservation ou de
+   l'inscription : sa commande exige celle de l'envoi qui le porte ; celle-ci exige que la clé du
+   questionnaire n'ait jamais servi. Rattaché à la séance (sa version de liens est 1) ou à
+   l'inscription (`rattachementDuQuestionnaireJoint`) ; l'accusé, l'alerte et la fiche complétée
+   suivent comme pour un questionnaire seul. Il n'a pas de borne à lui : celle de l'envoi décide.
+4. **Le créneau ou la place gardés quinze minutes** (table `blocages`, migration 0030). Dès le
+   choix, le site demande `POST /v1/reservation/blocage` (`type`, `debut`) ou
+   `POST /v1/inscriptions/blocage` (`evenement`), avec `remplace` pour rendre le choix d'avant.
+   Gestion rend `{ blocage, jusqua }` ; le site affiche l'heure limite. Un blocage ne porte rien
+   de la personne et **ne déclenche rien** : ni agenda, ni alerte, ni message. Il retire le
+   créneau des créneaux libres et compte la place comme prise, pour les autres seulement —
+   jamais pour qui tient son jeton, que l'envoi final rend (`blocage`) et qui s'efface alors.
+   Échu, il ne garde plus rien ; l'envoi passe encore si le créneau est libre, sinon
+   `creneau_pris` (le site revient au choix, réponses gardées). Bornes : 6 blocages par minute
+   et par adresse à la porte (`LIMITE_BLOCAGES`), et au plus `blocages_max_simultanes` (20)
+   blocages vivants, toutes personnes confondues, au-delà de quoi `trop_de_demandes` et
+   l'alerte de la borne.
+5. **Le stage par carte** (décision A) : l'inscription est complète à l'envoi ; elle naît avec
+   son questionnaire, la place gardée. Une carte qui n'aboutit pas ne perd rien : « Paiement
+   par carte non abouti », puis le rappel (§14.6.6, décision du 03/12/2026, inchangée).
+6. **Inchangés** : le paiement d'une séance (le lien de la confirmation) ; un rendez-vous posé
+   dans Gestion et un stage chez un organisateur, dont le questionnaire arrive seul, par son lien
+   ou sa page (`POST /v1/questionnaires`), avec le rappel et l'alerte d'un questionnaire manquant.
 
 ### 14.7 Le temps
 

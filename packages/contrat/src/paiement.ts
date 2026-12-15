@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { cle, identite, coordonnees, dateAvecDecalage, reference, LONGUEURS } from './briques.ts';
 import { refus } from './reponses.ts';
+import { questionnaireJoint } from './questionnaire.ts';
 import { email } from './briques.ts';
 
 /** L'identifiant d'un évènement, tel que la page de l'évènement le porte. */
@@ -41,8 +42,14 @@ export const inscription = z.strictObject({
   evenement: idEvenement,
   identite,
   coordonnees: coordonnees.optional(),
-  questionnaire: z.null().optional(),
+  // Le questionnaire de santé, joint quand le stage le demande : l'inscription et
+  // lui naissent ensemble, ou rien (Florent, 15/12/2026). `questionnaire_envoi` (la
+  // clé d'un envoi fait à l'étape d'avant) reste lu, mais ne suffit plus à un stage
+  // qui demande le questionnaire.
+  questionnaire: questionnaireJoint.optional(),
   questionnaire_envoi: cle.optional(),
+  // Le jeton de la place gardée (blocage.ts), qu'il libère.
+  blocage: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   code_promo: codePromo.optional(),
   paiement: z.enum(['carte', 'virement']),
   provenance: z.strictObject({

@@ -145,6 +145,13 @@ name = "LIMITE_PAIEMENTS"
 namespace_id = "2617"
 simple = { limit = 60, period = 60 }
 
+# 15/12/2026 : garder un créneau ou une place quinze minutes. Une personne en
+# change quelques fois ; au-delà, c'est un robot.
+[[env.recette.ratelimits]]
+name = "LIMITE_BLOCAGES"
+namespace_id = "2618"
+simple = { limit = 6, period = 60 }
+
 # ─── Production : api.luminose.fr (lot 7 du 13/12/2026, proposition à relire) ─
 # Déclarée à l'identique de la recette, sans la page d'essai. RIEN NE LA DÉPLOIE
 # ENCORE : scripts/deploy.sh refuse la porte hors recette. Elle se publiera au
@@ -191,7 +198,7 @@ binding = "GESTION_PUBLIQUE"
 service = "gestion-luminose-worker"
 entrypoint = "PortePublique"
 
-# Les mêmes sept limites que la recette (valeurs de départ, à confirmer).
+# Les mêmes huit limites que la recette (valeurs de départ, à confirmer).
 [[env.production.ratelimits]]
 name = "LIMITE_QUESTIONNAIRES"
 namespace_id = "2621"
@@ -226,3 +233,8 @@ simple = { limit = 10, period = 60 }
 name = "LIMITE_PAIEMENTS"
 namespace_id = "2627"
 simple = { limit = 60, period = 60 }
+
+[[env.production.ratelimits]]
+name = "LIMITE_BLOCAGES"
+namespace_id = "2628"
+simple = { limit = 6, period = 60 }

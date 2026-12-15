@@ -22,6 +22,7 @@ import { questionnaire, verifierLienQuestionnaire, etatLienQuestionnaire } from 
 import { inscrire, etatInscription, verifierCodePromo, payerInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
+import { bloquerCreneau, bloquerPlace } from './blocage';
 import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
 import { commanderOracle, etatCommandeOracle } from '../oracle';
@@ -93,6 +94,24 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
       const { reponse, suite } = await reserver(await avecReglages(this.env), envoi, Date.now());
       this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
       return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Garder un créneau quinze minutes (15/12/2026) : rien ne part, rien de la personne n'est écrit. */
+  async bloquerCreneau(envoi: unknown): Promise<Reponse> {
+    try {
+      return await bloquerCreneau(await avecReglages(this.env), envoi, Date.now());
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Garder une place d'un stage quinze minutes (15/12/2026). */
+  async bloquerPlace(envoi: unknown): Promise<Reponse> {
+    try {
+      return await bloquerPlace(await avecReglages(this.env), envoi, Date.now());
     } catch (erreur) {
       return panne(erreur);
     }

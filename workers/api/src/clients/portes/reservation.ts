@@ -41,6 +41,9 @@ import { synchroniserAgenda } from '../agenda-seances';
 import { inscrireMessagesSeance } from '../messages-seances';
 import { inscrireImportConversion } from '../conversions';
 import { notifierReservation } from '../notifications';
+import { lireCreneauxBloques, sansCreneauBloque, libererBlocage } from '../blocages';
+import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, completerLaFiche, envoiNeuf } from './publique';
+import { sansQuestionnaireDeCetEnvoi } from '../sensible';
 
 const MINUTE = 60_000;
 const JOUR = 24 * 3_600_000;
@@ -54,28 +57,34 @@ const estOuverte = (r: D1Result) => Number((r.results?.[0] as { valeur?: number 
 
 type LigneType = {
   id: string; duree_min: number; marge_apres_min: number; pas_min: number; fenetre_debut_h: number; fenetre_fin_h: number;
-  montant_centimes: number; etat_paiement_defaut: string; lieu: string; nature: string;
+  montant_centimes: number; etat_paiement_defaut: string; lieu: string; nature: string; questionnaire_requis: number;
 };
 
 /**
  * Ce qu'il faut pour calculer : l'interrupteur, le type (actif, réservable en
- * ligne), la semaine type, les dates d'exception et les séances prévues de la
- * période. UN aller-retour, cinq instructions, quel que soit le type demandé.
+ * ligne), la semaine type, les dates d'exception, les séances prévues de la
+ * période et les créneaux que d'autres gardent (blocages.ts) — sauf celui de
+ * `sauf`, le jeton de qui réserve. UN aller-retour, six instructions, quel que
+ * soit le type demandé.
  */
-const lirePourCalculer = async (db: D1Database, cleType: string, du: string, au: string, enPlus: D1PreparedStatement[] = []) => {
+export const lirePourCalculer = async (
+  db: D1Database, cleType: string, du: string, au: string, maintenant: number, sauf: string | null, enPlus: D1PreparedStatement[] = [],
+) => {
   const debut = instantDeParis(du, '00:00') - JOUR;
   const fin = instantDeParis(jourSuivant(au), '00:00') + JOUR;
   const resultats = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare(`
-      SELECT id, duree_min, marge_apres_min, pas_min, fenetre_debut_h, fenetre_fin_h, montant_centimes, etat_paiement_defaut, lieu, nature
+      SELECT id, duree_min, marge_apres_min, pas_min, fenetre_debut_h, fenetre_fin_h, montant_centimes, etat_paiement_defaut, lieu, nature,
+        questionnaire_requis
       FROM types_seance WHERE cle = ?1 AND deleted_at IS NULL AND actif = 1 AND reservable_en_ligne = 1`).bind(cleType),
     db.prepare('SELECT jour, debut, fin FROM horaires WHERE deleted_at IS NULL'),
     db.prepare('SELECT date, debut, fin FROM horaires_dates WHERE deleted_at IS NULL AND date >= ?1 AND date <= ?2').bind(du, au),
     db.prepare(`SELECT debut, occupe_jusqua FROM seances WHERE statut = 'prevue' AND debut < ?2 AND occupe_jusqua > ?1`).bind(debut, fin),
+    lireCreneauxBloques(db, debut, fin, maintenant, sauf),
     ...enPlus,
   ]);
-  const [reglage, types, semaine, dates, seances] = resultats;
+  const [reglage, types, semaine, dates, seances, bloques] = resultats;
   const t = (types.results?.[0] as LigneType | undefined) ?? null;
   const horaires: Horaires = { semaine: {}, dates: {} };
   for (const h of semaine.results as { jour: number; debut: string; fin: string }[]) {
@@ -86,13 +95,13 @@ const lirePourCalculer = async (db: D1Database, cleType: string, du: string, au:
     const plages = (horaires.dates[d.date] ??= []);
     if (d.debut && d.fin) plages.push({ debut: d.debut, fin: d.fin });
   }
-  const occupations: Occupation[] = (seances.results as { debut: number; occupe_jusqua: number }[])
+  const occupations: Occupation[] = ([...seances.results, ...bloques.results] as { debut: number; occupe_jusqua: number }[])
     .map((s) => ({ debut: Number(s.debut), fin: Number(s.occupe_jusqua) }));
   const type: TypeDeSeance | null = t && {
     dureeMin: Number(t.duree_min), margeApresMin: Number(t.marge_apres_min), pasMin: Number(t.pas_min),
     fenetreDebutH: Number(t.fenetre_debut_h), fenetreFinH: Number(t.fenetre_fin_h),
   };
-  return { ouverte: estOuverte(reglage), ligne: t, type, horaires, occupations, enPlus: resultats.slice(5) };
+  return { ouverte: estOuverte(reglage), ligne: t, type, horaires, occupations, enPlus: resultats.slice(6) };
 };
 
 /**
@@ -126,7 +135,7 @@ export const creneaux = async (env: Env, lecture: unknown, maintenant: number): 
   if (jours > JOURS_MAX_PAR_LECTURE) return invalide(['au']);
   const db = exigerLaBase(env);
 
-  const l = await lirePourCalculer(db, cleType, du, au);
+  const l = await lirePourCalculer(db, cleType, du, au, maintenant, null);
   if (!l.ouverte) return refuser('ferme');
   if (!l.type) return { ok: true, creneaux: [] };
   // L'agenda, sur toute la période ; une lecture qui échoue lève : une panne.
@@ -177,7 +186,11 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   const jour = jourDeParis(debut);
 
   const fiche = identiteDeFiche(r.identite.prenom, r.identite.nom, r.identite.email);
-  const lu = await lirePourCalculer(db, r.type, jour, jour, [lireCommande(db, 'publique', r.cle), absenceNonReglee(db, fiche.cleClient)]);
+  const sauf = r.blocage ?? null;
+  const lu = await lirePourCalculer(db, r.type, jour, jour, maintenant, sauf, [
+    lireCommande(db, 'publique', r.cle), absenceNonReglee(db, fiche.cleClient),
+    ...(r.questionnaire ? [lireAccordConnu(db, r.questionnaire.accord.version)] : []),
+  ]);
   if (!lu.ouverte) return { reponse: refuser('ferme'), suite: rien };
   const deja = (lu.enPlus[0].results?.[0] as CommandeVue | undefined) ?? null;
   if (deja) return { reponse: reponseAuRejeu(deja, empreinte), suite: rien };
@@ -188,6 +201,11 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   // de la personne qui la porte.
   if ((lu.enPlus[1].results?.length ?? 0) > 0) return { reponse: refuser('ferme'), suite: rien };
   if (!lu.type || !lu.ligne) return { reponse: refuser('hors_fenetre'), suite: rien };
+  // Le questionnaire de santé, quand le type le demande : sans lui, la réservation
+  // n'est pas complète, et rien ne naît (Florent, 15/12/2026). Le site ne l'envoie
+  // qu'une fois rempli : son absence est un écart de contrat, pas une saisie à reprendre.
+  if (Number(lu.ligne.questionnaire_requis) === 1 && !r.questionnaire) return { reponse: invalide(['questionnaire']), suite: rien };
+  if (r.questionnaire && !(lu.enPlus[2].results?.length)) return { reponse: invalide(['questionnaire.accord.version']), suite: rien };
 
   // L'intervalle occupé, marge comprise : c'est lui que la décision protège.
   const occupeJusqua = debut + (lu.type.dureeMin + lu.type.margeApresMin) * MINUTE;
@@ -213,8 +231,11 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   const clientNeuf = newId();
   const commandeId = newId();
   // Les deux instants sont des entiers calculés ici, jamais un texte reçu : écrits tels quels.
+  // Le créneau gardé par un autre compte comme pris ; le sien, jamais (?7 : son jeton).
   const libre = `NOT EXISTS (SELECT 1 FROM seances autre WHERE autre.statut = 'prevue'
-    AND autre.debut < ${Math.trunc(occupeJusqua)} AND autre.occupe_jusqua > ${Math.trunc(debut)})`;
+    AND autre.debut < ${Math.trunc(occupeJusqua)} AND autre.occupe_jusqua > ${Math.trunc(debut)})
+    AND ${sansCreneauBloque(debut, occupeJusqua, maintenant, `'${(sauf ?? '').replace(/[^A-Za-z0-9_-]/g, '')}'`)}
+    ${r.questionnaire ? `AND ${envoiNeuf(r.questionnaire.cle)}` : ''}`;
 
   const creation = lotCreation(db, {
     id: seanceId,
@@ -233,6 +254,15 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     provenance: r.provenance ? JSON.stringify(r.provenance) : null,
     clicAnnonce: r.provenance?.clic?.id ?? null,
   }, 'personne', maintenant, fiche.cleClient, `EXISTS (SELECT 1 FROM commandes WHERE id = '${commandeId}')`);
+
+  // Le questionnaire joint : il naît avec la séance — sa commande exige celle de la
+  // réservation —, rattaché à elle par son identifiant et la version de ses liens.
+  const questionnaire = r.questionnaire
+    ? recuDuQuestionnaire(r.questionnaire, {
+      empreinte: await empreinteDe(env, r.questionnaire), seanceCandidate: seanceId, liensVersion: 1,
+      evenementCandidat: null, identite: r.questionnaire.identite ?? r.identite,
+    }, maintenant)
+    : null;
 
   const resultats = await db.batch([
     // 0. La décision : la commande, sous la borne ET la liberté de l'intervalle.
@@ -256,6 +286,13 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     inscrireImportConversion(db, seanceId, maintenant),
     // 6. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
     inscrireContactBrevo(db, 'seances', seanceId, maintenant),
+    // 7. Le créneau gardé ne garde plus rien : la séance l'occupe.
+    libererBlocage(db, sauf, commandeExiste(`'${commandeId}'`)),
+    // 8. Le questionnaire joint, avec son accusé et l'alerte de Florent.
+    ...(questionnaire && r.questionnaire
+      ? lotDuQuestionnaire(db, questionnaire, r.questionnaire.cle, questionnaire.envoiEmpreinte, maintenant,
+        `${sansQuestionnaireDeCetEnvoi('?3')} AND ${commandeExiste(`'${commandeId}'`)}`, true)
+      : []),
   ]);
 
   if (resultats[0].meta.changes === 1) {
@@ -271,6 +308,7 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
         }
         const n = await db.prepare('SELECT client_id FROM seances WHERE id = ?1').bind(seanceId).first<{ client_id: string | null }>();
         if (n && n.client_id === null) await ouvrirAlerte(db, { sorte: 'a_rapprocher', objetType: 'seance', objetId: seanceId }, Date.now()).run();
+        if (questionnaire) await completerLaFiche(db, questionnaire.id, Date.now());
         if (agenda) await synchroniserAgenda(env, db, agenda, seanceId);
         else await inscrireMessagesSeance(db, seanceId, Date.now());
       },
@@ -278,7 +316,7 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   }
 
   // Rien d'écrit : une clé vue entre-temps, un créneau pris, ou la borne.
-  const apres = await lirePourCalculer(db, r.type, jour, jour, [lireCommande(db, 'publique', r.cle)]);
+  const apres = await lirePourCalculer(db, r.type, jour, jour, maintenant, sauf, [lireCommande(db, 'publique', r.cle)]);
   const vue = (apres.enPlus[0].results?.[0] as CommandeVue | undefined) ?? null;
   if (vue) return { reponse: reponseAuRejeu(vue, empreinte), suite: rien };
   if (apres.type && verifierCreneau({

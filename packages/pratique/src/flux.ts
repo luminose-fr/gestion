@@ -147,12 +147,12 @@ const MISE_EN_PAGE = { libelle: 'Mise en page des e-mails', adresse: '#reglages/
 const RDV: PartieFlux[] = [
   { titre: 'Avant la séance', declencheurs: [
     { id: 'rdv_reserve', qui: 'personne', quand: 'Une personne réserve sur le site', signalements: ['conversion_non_importee'],
-      detail: 'Le créneau est pris sur luminose.fr. L’alerte part tout de suite ; le reste, dans les cinq minutes.',
+      detail: 'La personne envoie sa réservation complète sur luminose.fr : le créneau, ses coordonnées et, si le type le demande, le questionnaire de santé. Rien ne part avant cet envoi. Dès qu’elle choisit son créneau, il lui est gardé quinze minutes, sans rien déclencher. L’alerte part tout de suite ; le reste, dans les cinq minutes.',
       effets: [
         { id: 'rdv_reserve_agenda', nature: 'agenda', libelle: 'Agenda', sous: 'écrit', detail: 'Le rendez-vous s’écrit dans l’agenda Google, avec un lien Meet pour une séance en visio.' },
         { id: 'rdv_reserve_confirmation', nature: 'message', libelle: 'Confirmation', sous: 'e-mail · SMS', message: 'seance_confirmation', canaux: ['email', 'sms'],
           detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne, une fois qu’il est écrit dans l’agenda.',
-          contenu: ['lien du questionnaire : si le type le demande et qu’il manque', 'lien de paiement : si payante et pas payée', 'phrase sur l’enregistrement : premier échange'] },
+          contenu: ['lien du questionnaire : si le type le demande et qu’il manque (un rendez-vous posé par vous)', 'lien de paiement : si payante et pas payée', 'phrase sur l’enregistrement : premier échange'] },
         { id: 'rdv_reserve_alerte', nature: 'alerte', libelle: 'Réservation', sous: 'tout de suite', alerte: 'alerte_reservation', detail: 'Vous êtes prévenu de la réservation, sans rien de ce que la personne a écrit.' },
         { id: 'rdv_reserve_lettre', nature: 'lettre', libelle: 'Lettre', sous: 'une seule fois', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo, à sa première réservation venue du site. Une seule fois par fiche ; un rendez-vous posé par vous ne le fait jamais.',
           ailleurs: { libelle: 'La liste, dans Services › Brevo', adresse: '#reglages/services/brevo' } },
@@ -168,7 +168,7 @@ const RDV: PartieFlux[] = [
           detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne : le même texte que pour une réservation sur le site.' },
       ] },
     { id: 'rdv_questionnaire', qui: 'personne', quand: 'Le questionnaire de santé arrive', signalements: ['second_questionnaire', 'ecart_fiche'],
-      detail: 'Le plus souvent dans la foulée de la réservation : pour un type qui demande le questionnaire (le breathwork, par exemple), le site enchaîne sur le questionnaire juste après le choix du créneau, et il se rattache à la séance qui vient d’être réservée. Sinon, la personne le remplit plus tard par le lien de sa confirmation ou du rappel. Un second questionnaire pour une même séance, ou une fiche qui ne correspond pas, est signalé ici.',
+      detail: 'Réservé sur le site, un type qui le demande (le breathwork, par exemple) a son questionnaire rempli avant l’envoi : il arrive avec la réservation, jamais l’un sans l’autre. Pour un rendez-vous posé par vous, la personne le remplit par le lien de sa confirmation ou du rappel. Un second questionnaire pour une même séance, ou une fiche qui ne correspond pas, est signalé ici.',
       effets: [
         { id: 'rdv_questionnaire_accuse', nature: 'message', libelle: 'Questionnaire reçu', sous: 'e-mail', message: 'questionnaire_accuse', canaux: ['email'], selon: 'questionnaire',
           detail: 'Un e-mail confirme à la personne que son questionnaire est bien arrivé. Il ne reprend aucune de ses réponses.' },
@@ -270,12 +270,13 @@ const STAGES: PartieFlux[] = [
   ] },
   { titre: 'L’inscription', declencheurs: [
     { id: 'st_gratuit', qui: 'personne', quand: 'Inscription à un stage gratuit',
+      detail: 'Si le stage demande le questionnaire de santé, il arrive avec l’inscription : jamais l’un sans l’autre.',
       effets: [
         { id: 'st_gratuit_confirmation', nature: 'message', libelle: 'Confirmation', detail: 'Un e-mail confirme l’inscription à la personne, aussitôt.', sous: 'e-mail', message: 'inscription_confirmation', canaux: ['email'] },
         { id: 'st_gratuit_lettre', nature: 'lettre', libelle: 'Lettre', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo. Une seule fois par fiche : si elle y est déjà, rien ne change.', sous: 'une seule fois' },
       ] },
     { id: 'st_carte', qui: 'personne', quand: 'Inscription payée par carte', signalements: ['paiement_tardif', 'paiement_ecart'],
-      detail: 'Si le stage demande le questionnaire de santé, la personne le remplit sur le site avant de payer.',
+      detail: 'Si le stage demande le questionnaire de santé, la personne le remplit sur le site avant l’envoi : l’inscription et lui arrivent ensemble, puis la page de paiement suit. Une carte qui n’aboutit pas ne perd rien : l’inscription reste, avec sa place.',
       effets: [
         { id: 'st_carte_etat', nature: 'etat', libelle: 'Payée', detail: 'L’inscription passe « payée » une fois le paiement vérifié chez Stancer, au bon montant. Jusque-là, la place est gardée.' },
         { id: 'st_carte_confirmation', nature: 'message', libelle: 'Confirmation', detail: 'Un e-mail confirme l’inscription à la personne, une fois le paiement vérifié.', sous: 'e-mail', message: 'inscription_confirmation', canaux: ['email'] },
@@ -283,7 +284,7 @@ const STAGES: PartieFlux[] = [
         { id: 'st_carte_lettre', nature: 'lettre', libelle: 'Lettre', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo. Une seule fois par fiche : si elle y est déjà, rien ne change.', sous: 'une seule fois' },
       ] },
     { id: 'st_virement', qui: 'personne', quand: 'Inscription « par virement »',
-      detail: 'Pas d’alerte pour vous. La place reste gardée.',
+      detail: 'Pas d’alerte pour vous. La place reste gardée. Si le stage demande le questionnaire de santé, il arrive avec l’inscription.',
       effets: [
         { id: 'st_virement_message', nature: 'message', libelle: 'Paiement en attente', detail: 'Un e-mail donne à la personne les coordonnées bancaires du virement, et un lien pour payer plutôt par carte. Il attend tant que l’IBAN n’est pas saisi.', sous: 'e-mail', message: 'inscription_paiement_attente', canaux: ['email'], attendSansIban: true,
           contenu: ['les coordonnées bancaires', 'un lien pour payer plutôt par carte'], ailleurs: MISE_EN_PAGE },

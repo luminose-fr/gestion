@@ -47,7 +47,11 @@ import { preparerPaiement, verifierPaiement } from '../stancer';
 import { StancerRefuse } from '../../stancer-api';
 import { libelleDePaiement } from '../../stancer-libelle';
 import { conditionCode, lireCodeApplicable, montantApresCode, laisseAPayer, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
-import { rattachementALInscription, questionnaireDeLInscription, lotCompletionFiche } from '../sensible';
+import {
+  rattachementALInscription, questionnaireDeLInscription, lotCompletionFiche, rattachementDuQuestionnaireJoint, sansQuestionnaireDeCetEnvoi,
+} from '../sensible';
+import { placesBloquees, libererBlocage } from '../blocages';
+import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, envoiNeuf } from './publique';
 import { inscrireMessageInscription, dates } from '../messages-inscriptions';
 
 const HEURE = 3_600_000;
@@ -141,20 +145,29 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const code = r.code_promo ? normaliserCode(r.code_promo) : null;
   if (code !== null && !CODE_VALIDE.test(code)) return { reponse: refuser('code_invalide'), suite: rien };
 
-  const [reglage, evenements, commande, retenue, codes] = await db.batch([
+  // La place gardée par cette personne (blocages.ts) ne compte pas contre elle ; celles des autres, si.
+  const sauf = r.blocage ?? null;
+  const saufSql = `'${(sauf ?? '').replace(/[^A-Za-z0-9_-]/g, '')}'`;
+  const [reglage, evenements, commande, retenue, codes, accord] = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare(`
-      SELECT e.id, e.nom, e.debut, e.fin, e.prix_centimes, e.places_totales, ${placesOccupees('e', '?2')} AS occupees
+      SELECT e.id, e.nom, e.debut, e.fin, e.prix_centimes, e.places_totales, e.questionnaire_requis,
+        ${placesOccupees('e', '?2')} + ${placesBloquees('e', '?2', saufSql)} AS occupees
       FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`).bind(r.evenement, maintenant),
     lireCommande(db, 'publique', r.cle),
     db.prepare("SELECT valeur FROM reglages WHERE cle = 'retenue_carte_h'"),
     code ? lireCodeApplicable(db, code, r.evenement, maintenant) : db.prepare('SELECT NULL AS code WHERE 0'),
+    r.questionnaire ? lireAccordConnu(db, r.questionnaire.accord.version) : db.prepare('SELECT 1 AS connu'),
   ]);
   if (Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return { reponse: refuser('ferme'), suite: rien };
   const deja = (commande.results?.[0] as CommandeVue | undefined) ?? null;
   if (deja) return { reponse: await rejouer(db, deja, empreinte), suite: rien };
-  const e = evenements.results?.[0] as { id: string; nom: string; debut: number; fin: number | null; prix_centimes: number | null; places_totales: number; occupees: number } | undefined;
+  const e = evenements.results?.[0] as { id: string; nom: string; debut: number; fin: number | null; prix_centimes: number | null; places_totales: number; occupees: number; questionnaire_requis: number } | undefined;
   if (!e) return { reponse: invalide(['evenement']), suite: rien };
+  // Le questionnaire de santé, quand le stage le demande : joint à l'inscription, ou
+  // rien ne naît (Florent, 15/12/2026). L'envoi d'une étape d'avant ne suffit plus.
+  if (Number(e.questionnaire_requis) === 1 && !r.questionnaire) return { reponse: invalide(['questionnaire']), suite: rien };
+  if (r.questionnaire && !accord.results?.length) return { reponse: invalide(['questionnaire.accord.version']), suite: rien };
   if (Number(e.occupees) >= Number(e.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
 
   const codeLu = (codes.results?.[0] as CodeLu | undefined) ?? null;
@@ -178,6 +191,13 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const commandeId = newId();
   const clientNeuf = newId();
   const lie = commandeExiste(`'${commandeId}'`);
+  // Le questionnaire joint : il naît avec l'inscription — sa commande exige la sienne.
+  const questionnaire = r.questionnaire
+    ? recuDuQuestionnaire(r.questionnaire, {
+      empreinte: await empreinteDe(env, r.questionnaire), seanceCandidate: null, liensVersion: null,
+      evenementCandidat: e.id, identite: r.questionnaire.identite ?? r.identite,
+    }, maintenant)
+    : null;
 
   const resultats = await db.batch([
     // 0. La décision : la commande, sous la borne ET la dernière place de l'évènement.
@@ -185,8 +205,9 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       id: commandeId, porte: 'publique', cle: r.cle, sorte: 'inscription', objetType: 'inscription', objetId: inscriptionId,
       empreinte, recu, borne: BORNE,
     }, maintenant, `EXISTS (SELECT 1 FROM evenements e WHERE e.id = '${e.id.replace(/'/g, '')}' AND ${ouvert(maintenant)}
-      AND ${placesOccupees('e', String(Math.trunc(maintenant)))} < e.places_totales
-      ${montant > 0 ? `AND ${sousLaBorneDesRetenues('e.id')}` : ''})${code ? ` AND ${conditionCode(code, e.id, maintenant)}` : ''}`),
+      AND ${placesOccupees('e', String(Math.trunc(maintenant)))} + ${placesBloquees('e', String(Math.trunc(maintenant)), saufSql)} < e.places_totales
+      ${montant > 0 ? `AND ${sousLaBorneDesRetenues('e.id')}` : ''})${code ? ` AND ${conditionCode(code, e.id, maintenant)}` : ''}
+      ${r.questionnaire ? `AND ${envoiNeuf(r.questionnaire.cle)}` : ''}`),
     // 1. La fiche, si aucune n'a cette clé — et seulement si la commande est passée.
     db.prepare(`
       INSERT INTO clients (id, civilite, prenom, nom, nom_recherche, cle_client, email, telephone, origine, created_at, updated_at)
@@ -229,13 +250,23 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, lie, maintenant),
     // 7. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
     inscrireContactBrevo(db, 'inscriptions', inscriptionId, maintenant),
+    // 8. La place gardée ne garde plus rien : l'inscription l'occupe.
+    libererBlocage(db, sauf, lie),
+    // 9. Le questionnaire joint, avec son accusé et l'alerte de Florent, puis son rattachement.
+    ...(questionnaire && r.questionnaire
+      ? [
+        ...lotDuQuestionnaire(db, questionnaire, r.questionnaire.cle, questionnaire.envoiEmpreinte, maintenant,
+          `${sansQuestionnaireDeCetEnvoi('?3')} AND ${lie}`, true),
+        ...rattachementDuQuestionnaireJoint(db, { questionnaireId: questionnaire.id, inscriptionId }, maintenant),
+      ]
+      : []),
   ]);
 
   if (resultats[0].meta.changes !== 1) {
     // Rien d'écrit : une clé vue entre-temps, la dernière place prise, la dernière utilisation du code, ou une borne.
     const [vue, apres, codeApres] = await db.batch([
       lireCommande(db, 'publique', r.cle),
-      db.prepare(`SELECT e.places_totales, ${placesOccupees('e', '?2')} AS occupees, ${sousLaBorneDesRetenues('e.id')} AS sous_la_borne
+      db.prepare(`SELECT e.places_totales, ${placesOccupees('e', '?2')} + ${placesBloquees('e', '?2', saufSql)} AS occupees, ${sousLaBorneDesRetenues('e.id')} AS sous_la_borne
         FROM evenements e WHERE e.id = ?1 AND ${ouvert(maintenant)}`)
         .bind(e.id, maintenant),
       code ? lireCodeApplicable(db, code, e.id, maintenant) : db.prepare('SELECT NULL AS code WHERE 0'),
@@ -258,7 +289,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
     const n = await db.prepare('SELECT client_id FROM inscriptions WHERE id = ?1').bind(inscriptionId).first<{ client_id: string | null }>();
     if (n && n.client_id === null) await ouvrirAlerte(db, { sorte: 'a_rapprocher', objetType: 'inscription', objetId: inscriptionId }, Date.now()).run();
     // Le questionnaire rattaché complète la fiche (champs vides) ; sinon, le passage planifié le reprendra.
-    if (r.questionnaire_envoi) {
+    if (r.questionnaire_envoi || r.questionnaire) {
       const q = await questionnaireDeLInscription(db, inscriptionId);
       if (q) await db.batch(lotCompletionFiche(db, q.id, Date.now()));
     }

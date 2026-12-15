@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { cle, identite, dateAvecDecalage, dateSansHeure, reference } from './briques.ts';
 import { refus } from './reponses.ts';
+import { questionnaireJoint } from './questionnaire.ts';
 
 /** La clé d'un type de séance (`seance`, `rencontre`…), telle que la table `types_seance` la porte. */
 export const cleType = z.string().regex(/^[a-z0-9_-]{1,40}$/);
@@ -42,6 +43,11 @@ export const reservation = z.strictObject({
   reponses: z.array(reponseReservation).max(50).optional(),
   conditions: z.strictObject({ acceptees: z.literal(true), version: z.number().int().min(1).max(10_000) }).optional(),
   liste_attente: z.boolean().optional(),
+  // Le questionnaire de santé, joint quand le type le demande : la séance et lui
+  // naissent ensemble, ou rien (Florent, 15/12/2026).
+  questionnaire: questionnaireJoint.optional(),
+  // Le jeton du créneau gardé (blocage.ts), qu'il libère.
+  blocage: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   provenance: z.strictObject({
     clic: z.strictObject({ type: z.string().max(20), id: z.string().max(200), date: dateSansHeure }).optional(),
     utm: z.record(z.string().max(30), z.string().max(200)).optional(),
