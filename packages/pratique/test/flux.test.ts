@@ -63,3 +63,12 @@ describe('causesDeBlocage et modulesBloques', () => {
     expect(causes.every((c) => c.lien.adresse === '#reglages/reception')).toBe(true);
   });
 });
+
+describe('ce que fait chaque module', () => {
+  it('chaque module dit ce qu’il fait, en phrases', () => {
+    for (const { effet } of effetsDuFlux()) {
+      expect(effet.detail.length, effet.id).toBeGreaterThan(30);
+      expect(effet.detail, effet.id).toMatch(/[.!]$/);
+    }
+  });
+});

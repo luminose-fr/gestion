@@ -394,6 +394,12 @@ const DetailEffet: React.FC<{
       <div>
         <Etiquette as="p">{NATURES[e.nature]}{e.canaux ? ` · ${e.canaux.map((k) => (k === 'sms' ? 'SMS' : 'e-mail')).join(' et ')}` : ''}</Etiquette>
         <TitreCarte as="h3">{e.titre ?? e.libelle}</TitreCarte>
+      </div>
+      {/* Ce que fait le module d'abord (retour de Florent, 15/12) : « Fiche client » seul ne disait
+          pas si une fiche se crée ou si la commande s'y ajoute. */}
+      <div className="flex flex-col gap-1">
+        <Etiquette as="h3">Ce que ça fait</Etiquette>
+        <p className="text-courant">{e.detail}</p>
         <Secondaire>Quand : {dcl.quand.charAt(0).toLowerCase() + dcl.quand.slice(1)}.</Secondaire>
       </div>
       {etat.bloque && (
@@ -403,7 +409,6 @@ const DetailEffet: React.FC<{
       )}
       {!etat.applicable && c.type && <Pastille>Ne s’applique pas à {c.type.libelle}</Pastille>}
       {e.bientot && <Pastille>Pas encore possible</Pastille>}
-      {e.detail && <p className="text-courant">{e.detail}</p>}
       {e.contenu && (
         <div className="flex flex-col gap-1">
           <Etiquette as="h3">Ce qu’il contient</Etiquette>
@@ -477,7 +482,7 @@ const Avis: React.FC<{ causes: CauseBlocage[]; total: number }> = ({ causes, tot
           return (
             <li key={c.id}>
               <span className="font-semibold">{c.raison}</span>{' '}
-              <span className="text-second">{montres.slice(0, 4).join(', ')}{montres.length > 4 ? ` et ${montres.length - 4} autres` : ''}.</span>{' '}
+              <span className="text-second">{montres.slice(0, 4).join(', ')}{montres.length > 4 ? ` et ${montres.length - 4} autre${montres.length > 5 ? 's' : ''}` : ''}.</span>{' '}
               <a href={c.lien.adresse} className={LIEN}>{c.lien.libelle}</a>
             </li>
           );
