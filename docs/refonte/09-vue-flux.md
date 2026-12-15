@@ -31,7 +31,7 @@ La première version (une frise en cartes détaillées) était trop dense et san
 - **« Modifier le texte »** ouvre l’éditeur existant dans une fenêtre de 760 px, avec l’aperçu à droite.
 - **Plein écran.** Flux s’ouvre en pleine largeur (fil d’Ariane « Réglages › Flux »), sans la colonne des sections de Réglages : la vue d’ensemble prime.
 - **Les typologies sont dans la barre du haut.** Au-dessus des modules : « Ce que reçoit une personne qui réserve [type] » et « Frise | Tableau ».
-- **Le fond** de la zone des modules est une grille de points (`--fil`, points `--champb`).
+- **Le fond** de la zone des modules est une grille de points (`--fil`, points `--champb`). *Retiré le 15/12/2026 à la demande de Florent : fond uni `--bas`, qui suit le thème.*
 - Rendez-vous tient en 15 lignes, soit environ 1 300 px de haut, contre 3 200 px dans la version précédente.
 - **iPhone** : une carte par déclencheur, avec ses modules en cercles de 30 px à la ligne. Le toucher ouvre une feuille de détail.
 

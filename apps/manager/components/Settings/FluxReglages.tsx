@@ -269,17 +269,23 @@ const Module: React.FC<{ e: EffetFlux; typologie: TypologieFlux; c: Contexte; ch
     const dit = [NATURES[e.nature], e.titre ?? e.libelle, sous, etat.bloque && 'en attente', etat.adapte && 'texte adapté',
       etat.coupe && 'coupé', !etat.applicable && 'ne s’applique pas à ce type'].filter(Boolean).join(', ');
     return (
+      // Survol à la manière de Make : rien autour du module, c'est le cercle qui répond — il se
+      // relève (ombre) et prend la couleur de la marque, le libellé avec lui. Choisi, il reste plein.
       <button type="button" onClick={onChoisir} aria-pressed={choisi} aria-label={dit} title={dit}
-        className={cx('flex w-[88px] flex-none flex-col items-center gap-1 rounded-controle px-0.5 py-1 text-center', FOCUS,
-          !etat.applicable && 'opacity-30', choisi ? 'bg-actif' : 'hover:bg-survole')}>
-        <span className={cx('relative flex size-[30px] items-center justify-center rounded-full border-[1.5px] bg-surface md:size-[34px]',
-          etat.bloque ? 'border-sens-alerte text-sens-alerte' : 'border-champ text-texte',
-          (etat.coupe || etat.pointille) && 'border-dashed text-second', choisi && 'ring-2 ring-marque')}>
+        className={cx('group flex w-[88px] flex-none cursor-pointer flex-col items-center gap-1 rounded-controle px-0.5 py-1 text-center', FOCUS,
+          !etat.applicable && 'opacity-30 hover:opacity-60')}>
+        <span className={cx('relative flex size-[30px] items-center justify-center rounded-full border-[1.5px] transition md:size-[34px]',
+          'group-hover:-translate-y-px group-hover:shadow-carte',
+          choisi ? 'border-marque bg-actif text-marque shadow-carte'
+            : etat.bloque ? 'border-sens-alerte bg-surface text-sens-alerte'
+            : cx('bg-surface group-hover:border-marque group-hover:text-marque',
+              etat.coupe || etat.pointille ? 'border-champ text-second' : 'border-champ text-texte'),
+          (etat.coupe || etat.pointille) && 'border-dashed')}>
           <Icone className="size-4" />
           {etat.bloque && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-sens-alerte text-etiquette font-semibold text-sur-marque">!</span>}
           {!etat.bloque && etat.adapte && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-marque text-etiquette font-semibold text-sur-marque">A</span>}
         </span>
-        <span className="w-full truncate text-etiquette font-semibold text-texte">{e.libelle}</span>
+        <span className={cx('w-full truncate text-etiquette font-semibold transition-colors', choisi ? 'text-marque' : 'text-texte group-hover:text-marque')}>{e.libelle}</span>
         {sous && <span className={cx('w-full truncate text-etiquette', etat.bloque ? 'text-sens-alerte' : 'text-second')}>{sous}</span>}
       </button>
     );
@@ -604,7 +610,7 @@ const Vue: React.FC<{
 
       {tableau ? <Tableau d={d} groupe="rdv" /> : (
         <div className="flex items-start gap-6">
-          <div className="grille-points min-w-0 flex-1 rounded-carte border border-bord px-3 py-4 md:px-6 md:py-5">
+          <div className="bg-bas min-w-0 flex-1 rounded-carte border border-bord px-3 py-4 md:px-6 md:py-5">
             {parties.map((p) => (
               <section key={p.titre} aria-label={p.titre} className="flex flex-col gap-3 pb-6 last:pb-0">
                 <Etiquette as="h3">{typologie === 'rdv' && p.titre === 'Avant la séance' ? 'Avant la séance · une réservation, puis le temps' : p.titre}</Etiquette>

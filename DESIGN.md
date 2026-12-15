@@ -361,7 +361,6 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | `components/Settings/FluxReglages.tsx`, la frise | carte du déclencheur `lg:w-[208px]`, signalements `lg:pl-[220px]`, connecteurs `mt-[18px]` | la colonne des déclencheurs de la maquette (208 px), le pied des signalements aligné sous les modules qui les produisent (208 + l'espacement), et le trait d'union posé à mi-hauteur du cercle |
 | `components/Settings/FluxReglages.tsx`, le panneau | `w-[340px]`, `max-h-[calc(100vh-2rem)]` | le panneau de détail de la maquette, collant, qui défile seul plutôt que de pousser la frise |
 | `components/Settings/FluxReglages.tsx`, le texte | `max-w-[760px]` du chapeau, `underline-offset-[3px]` des liens | la mesure de lecture de la maquette ; le soulignement des liens de l'avis, décollé pour ne pas toucher les accents |
-| `index.css`, `.grille-points` | un fond à points, `--fil` et `--champ-bord`, pas de 16 px | le plan de la maquette `Flux` sous les rangées : il dit « schéma », et ses deux couleurs sont des jetons de la charte, en clair comme en sombre |
 
 ## Comment on saura que c'est fini
 
