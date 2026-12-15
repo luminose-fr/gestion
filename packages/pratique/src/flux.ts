@@ -380,3 +380,82 @@ export const effetsDuFlux = (): { typologie: TypologieFlux; declencheur: Declenc
 /** Tous les déclencheurs, avec leur typologie. */
 export const declencheursDuFlux = (): { typologie: TypologieFlux; declencheur: DeclencheurFlux }[] =>
   (Object.keys(FLUX) as TypologieFlux[]).flatMap((typologie) => FLUX[typologie].flatMap((p) => p.declencheurs.map((declencheur) => ({ typologie, declencheur }))));
+
+// ─── Ce qui attend ──────────────────────────────────────────────────────────
+
+/**
+ * Ce que le serveur dit de ce qui empêche un envoi de partir
+ * (`GET /api/messages/flux`, `clients/flux.ts`) : la forme lue par l'écran.
+ */
+export type EtatBloquant = {
+  envoisOuverts: boolean;
+  canaux: { email: string | null; sms: string | null };
+  iban: boolean;
+  limites: { email: boolean; sms: boolean };
+  textesAbsents: string[];
+};
+
+/** Une cause : pourquoi des modules attendent, et où le corriger. */
+export type CauseBlocage = {
+  id: string;
+  raison: string;
+  lien: { libelle: string; adresse: string };
+  /** Les modules concernés, dans l'ordre du Flux. */
+  effets: { typologie: TypologieFlux; effet: EffetFlux; declencheur: DeclencheurFlux }[];
+};
+
+const RAISONS_EMAIL: Record<string, CauseBlocage['lien'] & { raison: string }> = {
+  google_non_relie: { raison: 'Le compte Google n’est pas relié : aucun e-mail ne part.', libelle: 'Relier Google', adresse: '#reglages/services/google' },
+  gmail_droit_absent: { raison: 'Google est relié sans le droit d’envoyer les e-mails.', libelle: 'Donner ce droit, dans Services › Google', adresse: '#reglages/services/google' },
+  acces_refuse: { raison: 'Google a refusé l’accès au dernier passage.', libelle: 'Relier de nouveau Google', adresse: '#reglages/services/google' },
+  detournement_absent: { raison: 'La recette n’a pas d’adresse où détourner les e-mails.', libelle: 'La saisir, dans Recette', adresse: '#reglages/recette' },
+};
+const RAISONS_SMS: Record<string, CauseBlocage['lien'] & { raison: string }> = {
+  brevo_cle_absente: { raison: 'Brevo n’a pas de clé : aucun SMS ne part.', libelle: 'La saisir, dans Services › Brevo', adresse: '#reglages/services/brevo' },
+  sms_expediteur_absent: { raison: 'Les SMS n’ont pas de nom d’expéditeur.', libelle: 'Le saisir, dans la mise en page', adresse: '#reglages/flux/mise-en-page' },
+  acces_refuse: { raison: 'Brevo a refusé l’accès au dernier passage.', libelle: 'Vérifier la clé, dans Services › Brevo', adresse: '#reglages/services/brevo' },
+  detournement_absent: { raison: 'La recette n’a pas de numéro où détourner les SMS.', libelle: 'Le saisir, dans Recette', adresse: '#reglages/recette' },
+};
+
+/**
+ * Les envois qui attendent, cause par cause (« N envois attendent »). Un module
+ * peut attendre pour plusieurs causes ; il ne compte qu'une fois dans
+ * `modulesBloques`. Seuls les messages à la personne sont concernés : les
+ * alertes de Florent ont leurs propres canaux, réglés dans Alertes.
+ */
+export const causesDeBlocage = (e: EtatBloquant): CauseBlocage[] => {
+  const messages = effetsDuFlux().filter((x) => x.effet.nature === 'message' && x.effet.message);
+  const par = (canal: CanalFlux) => messages.filter((x) => x.effet.canaux?.includes(canal));
+  const causes: CauseBlocage[] = [];
+  if (!e.envoisOuverts) {
+    causes.push({ id: 'retenus', raison: 'Les messages aux clients sont retenus : rien ne part.',
+      lien: { libelle: 'L’interrupteur, dans Réception du site', adresse: '#reglages/reception' }, effets: messages });
+  }
+  const email = e.canaux.email ? RAISONS_EMAIL[e.canaux.email] ?? { raison: 'Les e-mails ne peuvent pas partir.', libelle: 'Services', adresse: '#reglages/services' } : null;
+  if (email) causes.push({ id: 'canal_email', raison: email.raison, lien: { libelle: email.libelle, adresse: email.adresse }, effets: par('email') });
+  const sms = e.canaux.sms ? RAISONS_SMS[e.canaux.sms] ?? { raison: 'Les SMS ne peuvent pas partir.', libelle: 'Services', adresse: '#reglages/services' } : null;
+  if (sms) causes.push({ id: 'canal_sms', raison: sms.raison, lien: { libelle: sms.libelle, adresse: sms.adresse }, effets: par('sms') });
+  if (!e.iban) {
+    causes.push({ id: 'iban', raison: 'Les coordonnées bancaires manquent : le message du virement ne part pas.',
+      lien: { libelle: 'Les saisir, dans la mise en page', adresse: '#reglages/flux/mise-en-page' }, effets: messages.filter((x) => x.effet.attendSansIban) });
+  }
+  // Une seule ligne pour tous les textes absents ; le lien ouvre le premier.
+  const sansTexte = messages.filter((x) => x.effet.message && e.textesAbsents.includes(x.effet.message) && x.effet.canaux?.includes('email'));
+  if (sansTexte.length) {
+    const un = new Set(sansTexte.map((x) => x.effet.message)).size === 1;
+    causes.push({ id: 'textes', raison: un ? 'Ce message n’a pas de texte commun : il attend.' : 'Ces messages n’ont pas de texte commun : ils attendent.',
+      lien: { libelle: un ? 'L’écrire' : 'Écrire le premier', adresse: `#reglages/flux/texte/${encodeURIComponent(sansTexte[0].effet.message!)}` }, effets: sansTexte });
+  }
+  if (e.limites.email) causes.push({ id: 'limite_email', raison: 'La limite d’e-mails du jour est atteinte : le reste part demain.',
+    lien: { libelle: 'Les limites, dans Réception du site', adresse: '#reglages/reception' }, effets: par('email') });
+  if (e.limites.sms) causes.push({ id: 'limite_sms', raison: 'La limite de SMS du jour est atteinte : le reste part demain.',
+    lien: { libelle: 'Les limites, dans Réception du site', adresse: '#reglages/reception' }, effets: par('sms') });
+  return causes.filter((c) => c.effets.length > 0);
+};
+
+/** Les modules qui attendent, chacun une fois, avec sa première cause. Le compte de la pastille. */
+export const modulesBloques = (e: EtatBloquant): Map<string, { typologie: TypologieFlux; cause: CauseBlocage }> => {
+  const m = new Map<string, { typologie: TypologieFlux; cause: CauseBlocage }>();
+  for (const cause of causesDeBlocage(e)) for (const x of cause.effets) if (!m.has(x.effet.id)) m.set(x.effet.id, { typologie: x.typologie, cause });
+  return m;
+};

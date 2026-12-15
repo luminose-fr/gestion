@@ -27,7 +27,7 @@
  *
  * - « Saisir les coordonnées bancaires » (06/12/2026) : le message « Votre
  *   place est gardée, le temps de votre virement » ne part pas sans elles ;
- *   la ligne mène à Réglages › Messages › Mise en page, et sort quand l'IBAN y
+ *   la ligne mène à Réglages › Flux › Mise en page, et sort quand l'IBAN y
  *   est — le message part alors au passage suivant.
  *
  * Les autres alertes entreront avec leurs écrans : une ligne qui mène à une

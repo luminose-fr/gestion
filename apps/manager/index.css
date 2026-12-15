@@ -304,3 +304,11 @@
 :root { --ombre-menu: 0 8px 28px rgba(35, 26, 46, .16); }
 :root[data-theme="dark"] { --ombre-menu: 0 8px 28px rgba(0, 0, 0, .5); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ombre-menu: 0 8px 28px rgba(0, 0, 0, .5); } }
+
+/* Le fond de la zone des modules du Flux (passation 09, section 0) : une grille de
+   points, comme une toile de Make. `--fil` et `--champ-bord` suivent le thème. */
+.grille-points {
+  background-color: var(--fil);
+  background-image: radial-gradient(var(--champ-bord) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+}

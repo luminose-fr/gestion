@@ -1,7 +1,8 @@
 /**
- * Réglages › Messages (lot 07 de la refonte, 01/12/2026 ; maquettes
- * ReglagesMessages, ReglagesMessage*, ReglagesMiseEnPage) : ce qui part seul,
- * et pour qui.
+ * Les textes de ce qui part seul (lot 07 de la refonte, 01/12/2026 ; maquettes
+ * ReglagesMessages, ReglagesMessage*, ReglagesMiseEnPage). Depuis la vue Flux
+ * (15/12/2026), Réglages › Messages n'existe plus : ses morceaux servent le
+ * Flux (`FluxReglages.tsx`), qui ouvre l'éditeur dans une fenêtre.
  *
  * - **Le tableau** : une ligne par message, une colonne par type de
  *   rendez-vous (ou par type de stage). Dans chaque case : ✓, ce type reçoit
@@ -12,8 +13,8 @@
  * - **La mise en page** : l'habillage commun, la fin des SMS, les coordonnées
  *   bancaires, saisies une fois ici et jamais dans un texte.
  *
- * L'adresse dit la vue : `#reglages/messages`, `#reglages/messages/<message>?cible=type:<id>`,
- * `#reglages/messages/mise-en-page`. Rien ne s'écrase : un enregistrement crée
+ * L'adresse dit la vue : `#reglages/flux/texte/<message>?cible=type:<id>`,
+ * `#reglages/flux/mise-en-page`. Rien ne s'écrase : un enregistrement crée
  * une version, et une version périmée (enregistrée ailleurs) est refusée.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -35,19 +36,20 @@ type Canal = Clients.CanalMessage;
 
 // ─── L'adresse ──────────────────────────────────────────────────────────────
 
-type Vue = { page: 'liste' } | { page: 'mise-en-page' } | { page: 'message'; cle: string; cible: string | null };
+export type Vue = { page: 'liste' } | { page: 'mise-en-page' } | { page: 'message'; cle: string; cible: string | null };
 
-const lireVue = (): Vue => {
+/** `#reglages/flux/texte/<message>?cible=…`, `#reglages/flux/mise-en-page` ; le reste est la frise. */
+export const lireVue = (): Vue => {
   const [chemin, requete = ''] = window.location.hash.replace(/^#/, '').split('?');
   const p = chemin.split('/');
   if (p[2] === 'mise-en-page') return { page: 'mise-en-page' };
-  if (p[2]) return { page: 'message', cle: decodeURIComponent(p[2]), cible: new URLSearchParams(requete).get('cible') };
+  if (p[2] === 'texte' && p[3]) return { page: 'message', cle: decodeURIComponent(p[3]), cible: new URLSearchParams(requete).get('cible') };
   return { page: 'liste' };
 };
 export const adresseMessage = (cle: string, cible?: string) =>
-  `#reglages/messages/${encodeURIComponent(cle)}${cible ? `?cible=${encodeURIComponent(cible)}` : ''}`;
+  `#reglages/flux/texte/${encodeURIComponent(cle)}${cible ? `?cible=${encodeURIComponent(cible)}` : ''}`;
 
-const useVue = () => {
+export const useVue = () => {
   const [vue, setVue] = useState<Vue>(lireVue);
   useEffect(() => {
     const suivre = () => setVue(lireVue());
@@ -89,17 +91,18 @@ const listeEnFrancais = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slic
 
 /** La phrase qui dit quand le message part, ses canaux compris (maquette ReglagesMessage, point 1). */
 const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r }) => {
-  const regles = <a href="#reglages/regles" className={cx(LIEN, 'text-secondaire')}>Changer le délai</a>;
+  // Les délais se règlent sur les modules du Flux : fermer le texte y ramène.
+  const regles = <a href="#reglages/flux" className={cx(LIEN, 'text-secondaire')}>Changer le délai</a>;
   const g = (t: React.ReactNode) => <strong className="font-semibold">{t}</strong>;
   const phrases: Record<string, React.ReactNode> = {
     seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console, une fois l’agenda écrit.</>,
     seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
       ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
-      : <>Le rappel de paiement est coupé dans Règles. {regles}</>,
+      : <>Le rappel de paiement est coupé dans le Flux. {regles}</>,
     seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h. {regles}</>,
     questionnaire_rappel: (r.rappel_questionnaire_avant_h ?? 0) > 0
       ? <>Un e-mail part {g(`${enJours(r.rappel_questionnaire_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si {g('le questionnaire de santé demandé n’est pas arrivé')}, et une seule fois. La veille, s’il manque encore, vous êtes prévenu. {regles}</>
-      : <>Le rappel du questionnaire est coupé dans Règles. {regles}</>,
+      : <>Le rappel du questionnaire est coupé dans le Flux. {regles}</>,
     questionnaire_accuse: <>Un e-mail part {g('dès que le questionnaire de santé arrive')}. Il ne reprend aucune réponse.</>,
     seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,
     creneau_libere: <>Un e-mail part {g('quand un rendez-vous est annulé ou déplacé')}, à toutes les personnes qui ont coché la liste d’attente et dont le rendez-vous du même type et de la même durée est plus tard. La première qui confirme prend le créneau. {regles}</>,
@@ -110,7 +113,7 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
     inscription_paiement_carte: <>Un e-mail part {g(`${(r.retenue_carte_h ?? 1) >= 24 ? enJours(r.retenue_carte_h) : `${r.retenue_carte_h ?? 1} h`} après un paiement par carte commencé et non abouti`)} sur le site : le lien de paiement, et les coordonnées bancaires. {regles}</>,
     inscription_relance: (r.relance_inscription_h ?? 0) > 0 || (r.relance_avant_stage_h ?? 0) > 0
       ? <>Un e-mail part {g(`${(r.relance_inscription_h ?? 0) > 0 ? `${enJours(r.relance_inscription_h)} après l’inscription` : ''}${(r.relance_inscription_h ?? 0) > 0 && (r.relance_avant_stage_h ?? 0) > 0 ? ', ou ' : ''}${(r.relance_avant_stage_h ?? 0) > 0 ? `${enJours(r.relance_avant_stage_h)} avant le stage si c’est plus tôt` : ''}`)}, si l’inscription n’est toujours pas payée. {regles}</>
-      : <>Le rappel de paiement des stages est coupé dans Règles. {regles}</>,
+      : <>Le rappel de paiement des stages est coupé dans le Flux. {regles}</>,
     inscription_annulation: <>Un e-mail part {g('quand une inscription est annulée')}.</>,
     oracle_confirmation: <>Un e-mail part {g('quand le paiement d’une commande de l’Oracle est reçu')}, sur le site.</>,
   };
@@ -245,7 +248,7 @@ const Case: React.FC<{ etat: Clients.EtatMessage; titre: string; href: string }>
 
 const LIBELLE_CANAL: Record<Canal, string> = { email: 'E-mail', sms: 'SMS' };
 
-const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' | 'oracle' }> = ({ d, groupe }) => {
+export const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' | 'oracle' }> = ({ d, groupe }) => {
   const messages = d.messages.filter((m) => m.groupe === groupe);
   if (!messages.length) return null;
   const colonnes = ciblesDe(d, messages[0]);
@@ -291,97 +294,13 @@ const Tableau: React.FC<{ d: Donnees; groupe: 'rdv' | 'stage' | 'oracle' }> = ({
   );
 };
 
-/** Les alertes de Florent (§14.6.4) : un réglage par évènement, un masque (1 e-mail, 2 appareils abonnés — v3.19). */
-const ALERTES = [
-  { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site' },
-  { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
-  { cle: 'alerte_echec', libelle: 'Un e-mail, un SMS, une conversion Google Ads ou une facture qui n’a pas pu partir' },
-  { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
-  { cle: 'alerte_avance', libelle: 'Un rendez-vous avancé par la personne (créneau libéré)' },
-  { cle: 'alerte_commande', libelle: 'Une commande de l’Oracle payée' },
-  { cle: 'alerte_paiement_refuse', libelle: 'Un paiement par carte que Stancer a refusé de créer' },
-  { cle: 'alerte_questionnaire_manquant', libelle: 'La veille, un questionnaire de santé toujours manquant' },
-  { cle: 'alerte_agenda', libelle: 'Un rendez-vous que l’agenda Google n’a pas pu suivre (écrit, déplacé, annulé)' },
-  { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
-] as const;
-const CANAUX_ALERTE: [number, string][] = [[3, 'E-mail et notification'], [1, 'E-mail'], [2, 'Notification'], [0, 'Rien']];
-
-/** « Mes alertes », réduit à une ligne ; « Modifier » l'ouvre (maquette ReglagesMessages). Son contenu ne change pas. */
-const MesAlertes: React.FC = () => {
-  const reservation = useLecture(() => Clients.lireReservation(), []);
-  const [ouvert, setOuvert] = useState(false);
-  const [saisie, setSaisie] = useState<Record<string, number> | null>(null);
-  const [refus, setRefus] = useState<string | null>(null);
-  const [enCours, setEnCours] = useState(false);
-  const lues: Record<string, number> = reservation.phase === 'prete'
-    ? Object.fromEntries(ALERTES.map((a) => [a.cle, Number(reservation.donnees.reglages[a.cle] ?? 3)])) : {};
-  const valeurs = saisie ?? lues;
-  const changes = ALERTES.filter((a) => a.cle in lues && valeurs[a.cle] !== lues[a.cle]);
-  useGardeQuitter(changes.length > 0);
-  const resume = [...new Set(ALERTES.map((a) => CANAUX_ALERTE.find(([v]) => v === lues[a.cle])?.[1]).filter(Boolean))].join(', ');
-  return (
-    <Carte as="section" aria-labelledby="mes-alertes" className="flex flex-col gap-3 px-5 py-3.5">
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <TitreCarte id="mes-alertes">Mes alertes</TitreCarte>
-          <Secondaire>Ce que vous recevez vous-même : réservation, questionnaire, message en échec, annulation. Jamais de donnée de santé. Les notifications arrivent sur les appareils abonnés dans <a href="#reglages/alertes" className="font-semibold underline">Alertes</a>.</Secondaire>
-        </div>
-        {!ouvert && <Secondaire>{resume}</Secondaire>}
-        <Bouton taille="petit" intention="borde" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>{ouvert ? 'Fermer' : 'Modifier'}</Bouton>
-      </div>
-      {ouvert && reservation.phase !== 'prete' && <EtatLecture lecture={reservation} />}
-      {ouvert && reservation.phase === 'prete' && (
-        <div className="grid gap-3 md:grid-cols-2">
-          {ALERTES.map((a) => (
-            <Choix key={a.cle} id={`reglage-${a.cle}`} label={a.libelle} value={valeurs[a.cle] ?? 3}
-              onChange={(e) => { setRefus(null); setSaisie({ ...valeurs, [a.cle]: Number(e.target.value) }); }}
-              className={valeurs[a.cle] !== lues[a.cle] ? '[&_select]:!border-marque' : undefined}>
-              {CANAUX_ALERTE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </Choix>
-          ))}
-        </div>
-      )}
-      <BarreEnregistrer modifications={changes.length} enCours={enCours} refus={refus}
-        onAnnuler={() => { setSaisie(null); setRefus(null); }}
-        onEnregistrer={async () => {
-          setEnCours(true);
-          try {
-            await Clients.modifierReglages(Object.fromEntries(changes.map((a) => [a.cle, valeurs[a.cle]])));
-            await reservation.recharger();
-            setSaisie(null);
-          } catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
-        }} />
-    </Carte>
-  );
-};
-
-const Liste: React.FC<{ d: Donnees }> = ({ d }) => (
-  <div className="flex flex-col gap-5">
-    <div className="flex flex-wrap items-end gap-4">
-      <p className="min-w-0 flex-1 font-charte text-secondaire text-second">
-        Dans chaque case : <Coche /> ce type reçoit le texte commun du message ;{' '}
-        <strong className="font-semibold text-marque">adapté</strong>, il reçoit un texte écrit pour lui ;{' '}
-        <strong className="font-semibold text-texte">—</strong>, ce message ne part pas pour ce type.
-      </p>
-      <Bouton intention="borde" onClick={() => { window.location.hash = 'reglages/messages/mise-en-page'; }}>Mise en page des e-mails</Bouton>
-    </div>
-    <Tableau d={d} groupe="rdv" />
-    <Tableau d={d} groupe="stage" />
-    <Tableau d={d} groupe="oracle" />
-    <Secondaire>
-      Les délais se règlent dans <a href="#reglages/regles" className={LIEN}>Règles</a>, pour tous les types.
-      {' '}Les infos pratiques d’un stage restent écrites à la main, une semaine avant : « Écrire aux inscrits », dans l’onglet Messages du stage.
-    </Secondaire>
-    <MesAlertes />
-  </div>
-);
-
 // ─── Un message ─────────────────────────────────────────────────────────────
 
 type Brouillon = { objet: string; corps: string };
 const clef = (cible: string, canal: Canal) => `${cible}|${canal}`;
 
-const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | null; recharger: () => Promise<void> }> = ({ d, m, cibleVenue, recharger }) => {
+/** `dansFenetre` : ouvert depuis le Flux, la fenêtre porte déjà le nom du message. */
+export const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | null; recharger: () => Promise<void>; dansFenetre?: boolean }> = ({ d, m, cibleVenue, recharger, dansFenetre }) => {
   const colonnes = ciblesDe(d, m);
   const evenement = cibleVenue?.startsWith('evenement:') ? cibleVenue : null;
   // Un évènement : ses textes et son état ne sont pas dans la lecture générale.
@@ -529,8 +448,10 @@ const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: string | nu
     <div className="flex flex-col gap-5 font-charte">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
-          <a href="#reglages/messages" className={cx(LIEN, 'text-secondaire')}>‹ Messages</a>
-          <h3 className={CLASSES_TITRE_ZONE}>{m.libelle}{m.groupe === 'stage' ? ' · stages' : m.groupe === 'oracle' ? ' · Oracle' : ''}</h3>
+          {!dansFenetre && <>
+            <a href="#reglages/flux" className={cx(LIEN, 'text-secondaire')}>‹ Flux</a>
+            <h3 className={CLASSES_TITRE_ZONE}>{m.libelle}{m.groupe === 'stage' ? ' · stages' : m.groupe === 'oracle' ? ' · Oracle' : ''}</h3>
+          </>}
         </div>
         <Bouton intention="souligne" onClick={() => setFenetre('versions')}>Versions</Bouton>
       </div>
@@ -725,7 +646,7 @@ const EXEMPLES_MISE_EN_PAGE = [
   { cle: 'inscription_paiement_attente', libelle: 'Paiement en attente · Stage' },
 ] as const;
 
-const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> = ({ d, recharger }) => {
+export const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> = ({ d, recharger }) => {
   const lue = d.miseEnPage.valeurs;
   const [saisie, setSaisie] = useState<MiseEnPage | null>(null);
   const [exemple, setExemple] = useState<string>(EXEMPLES_MISE_EN_PAGE[0].cle);
@@ -749,8 +670,8 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
   return (
     <div className="flex flex-col gap-5 font-charte">
       <div>
-        <a href="#reglages/messages" className={cx(LIEN, 'text-secondaire')}>‹ Messages</a>
-        <h3 className={CLASSES_TITRE_ZONE}>Mise en page</h3>
+        <a href="#reglages/flux/tout" className={cx(LIEN, 'text-secondaire')}>‹ Flux</a>
+        <h3 className={CLASSES_TITRE_ZONE}>Mise en page des e-mails</h3>
         <Secondaire>L’habillage commun à tous les messages. Le texte de chaque message vient au milieu.</Secondaire>
       </div>
       <div className="flex flex-wrap items-start gap-8">
@@ -852,18 +773,3 @@ const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<void> }> =
     </div>
   );
 };
-
-// ─── L'écran ────────────────────────────────────────────────────────────────
-
-export const MessagesReglages: React.FC = () => {
-  const lecture = useLecture(() => Clients.lireMessages(), []);
-  const vue = useVue();
-  if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} />;
-  const d = lecture.donnees;
-  if (vue.page === 'mise-en-page') return <MiseEnPagePage d={d} recharger={lecture.recharger} />;
-  const m = vue.page === 'message' ? d.messages.find((x) => x.cle === vue.cle) : undefined;
-  if (m && vue.page === 'message') return <EditeurMessage key={`${m.cle}|${vue.cible ?? ''}`} d={d} m={m} cibleVenue={vue.cible} recharger={lecture.recharger} />;
-  return <Liste d={d} />;
-};
-
-export default MessagesReglages;

@@ -75,12 +75,12 @@ export const MESSAGES = [
   },
   {
     cle: 'seance_rappel', groupe: 'rdv', libelle: 'Rappel', canaux: ['email', 'sms'],
-    quand: 'avant la séance, au délai réglé dans Règles',
+    quand: 'avant la séance, au délai réglé dans le Flux',
     variables: [...RDV, 'questionnaire'],
   },
   {
     cle: 'questionnaire_rappel', groupe: 'rdv', libelle: 'Rappel du questionnaire', canaux: ['email'],
-    quand: 'avant la séance, au délai réglé dans Règles, seulement si le questionnaire de santé demandé n’est pas arrivé ; une seule fois',
+    quand: 'avant la séance, au délai réglé dans le Flux, seulement si le questionnaire de santé demandé n’est pas arrivé ; une seule fois',
     variables: ['prenom', 'faits', 'seance', 'jour', 'quand', 'lieu', 'questionnaire', 'mon_telephone'],
   },
   {
@@ -125,7 +125,7 @@ export const MESSAGES = [
   },
   {
     cle: 'inscription_relance', groupe: 'stage', libelle: 'Rappel de paiement', canaux: ['email'],
-    quand: 'inscription toujours pas payée, au délai réglé dans Règles',
+    quand: 'inscription toujours pas payée, au délai réglé dans le Flux',
     variables: STAGE,
   },
   {

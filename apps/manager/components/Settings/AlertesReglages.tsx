@@ -139,7 +139,7 @@ export const AlertesReglages: React.FC<{ capacites?: Capacites }> = ({ capacites
           </ul>
         )}
         <p className="text-sm text-secondaire">
-          Quelles alertes, et par quel canal : <a href="#reglages/messages" className="font-semibold underline">Messages › Mes alertes</a>.
+          Quelles alertes, et par quel canal : <a href="#reglages/flux/tout" className="font-semibold underline">Flux › Ce qui vaut pour tout</a>, ou sur le module de chaque alerte.
         </p>
       </Carte>
     </div>

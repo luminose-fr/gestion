@@ -15,7 +15,7 @@
  *   /api/evenements, /api/inscriptions  les journées et leurs places (§15.3)
  *   /api/professionnels  les professionnels (§15.3)
  *   /api/reservation  types, semaine type, dates d'exception, réglages (§15.3)
- *   /api/messages     les modèles des e-mails automatiques (Réglages › Messages)
+ *   /api/messages     les modèles des e-mails automatiques, et l’état du Flux (Réglages › Flux)
  *   /api/portes   l'état des portes et l'interrupteur de la porte publique (§14.5)
  *
  * Aucun CORS : le front partage l'origine de cette API (SPEC §1.2).

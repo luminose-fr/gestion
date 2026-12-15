@@ -15,7 +15,7 @@
  */
 import { WORKER_URL } from '../constants';
 import { getSessionToken } from '../auth';
-import type { MiseEnPage } from '@luminose/pratique';
+import type { EtatBloquant, MiseEnPage, SorteSignalement } from '@luminose/pratique';
 import type {
   PageFiches, FicheSemblable, ChampsFiche, Fiche, NoteFiche, Confiance,
   Seance, SeanceDetaillee, NotesSeance, PoseRendezVous, ModificationSeance,
@@ -269,6 +269,22 @@ export const changerEtatMessage = (cle: string, cible: string, etat: EtatMessage
 /** La mise en page commune des e-mails ; même règle de version que les messages. */
 export const ecrireMiseEnPage = (miseEnPage: MiseEnPage, version: number) =>
   appel<{ version: number }>('/messages/mise-en-page', 'PUT', { miseEnPage, version });
+
+/**
+ * La vue Flux (15/12/2026) : ce qui empêche les envois de partir, et les
+ * signalements ouverts — une sorte, une date, l'objet à ouvrir, jamais un nom.
+ */
+export type SignalementFlux = {
+  id: string; sorte: SorteSignalement; le: number; typologie: 'rdv' | 'stages' | 'ventes' | null;
+  voir: { espace: 'seance' | 'stage' | 'oracle'; id: string | null } | null; quoi: string | null;
+};
+export type EtatFlux = EtatBloquant & { enAttente: { email: number; sms: number }; signalements: SignalementFlux[] };
+export const lireFlux = () => appel<EtatFlux>('/messages/flux');
+export const marquerSignalementVu = (signalementId: string) => appel<{ id: string }>(`/messages/signalements/${id(signalementId)}/vu`, 'POST');
+/** Un délai de rappel changé recalcule les rappels déjà programmés : le bilan revient avec la réponse. */
+export type BilanRappels = { deplaces: number; annules: number; ajoutes: number };
+export const modifierReglagesFlux = (valeurs: Record<string, number>) =>
+  appel<{ reglages: number; rappels: BilanRappels | null }>('/reservation/reglages', 'PATCH', valeurs);
 
 /** L'onglet Messages d'un stage : ce qui part seul, le journal, les dernières infos pratiques. */
 export type MessagesEvenement = {

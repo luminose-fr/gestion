@@ -19,7 +19,7 @@ import { BaseClients } from './BaseClients';
 import { RoleIA } from './RoleIA';
 import { ReservationReglages } from './ReservationReglages';
 import { SecuriteReglages } from './SecuriteReglages';
-import { MessagesReglages } from './MessagesReglages';
+import { FluxReglages } from './FluxReglages';
 import { AlertesReglages } from './AlertesReglages';
 import { ServicesReglages, RecetteReglages } from './ServicesReglages';
 import type { Donnees as DonneesServices } from './services';
@@ -34,8 +34,8 @@ import {
 import { SettingsSection, grouperParAdaptateur, SETTINGS_SECTIONS, settingsSectionLabel, settingsSectionSousTitre } from './sections';
 
 /** Les sections qui se lisent comme un formulaire : la pratique et la console. */
-// Messages a ses tableaux par type et l'éditeur à côté de son aperçu (lot 07) : le gabarit « liste ».
-const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !== 'Rédaction IA' && s.id !== 'messages').map((s) => s.id);
+// Le Flux (15/12/2026) s'ouvre en pleine largeur, sans la colonne des sections : la vue d'ensemble prime.
+const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !== 'Rédaction IA' && s.id !== 'flux').map((s) => s.id);
 import { propositionsAVoir } from '../../services/catalogueModeles';
 import { Bouton, Carte, CLASSES_CHAMP, ControleSegmente, ecran, Etiquette, CLASSES_SURTITRE } from '../ui';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
@@ -1014,6 +1014,8 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
         <div className="flex-1 overflow-y-auto">
             {/* Pratique et Console : une zone de travail de 770 px au plus, alignée sur la liste
                 (retours du 28/11, §2.2). La rédaction IA garde la largeur de ses catalogues. */}
+            {section === 'flux' && <FluxReglages />}
+            {section !== 'flux' && (
             <div className={ETROITES.includes(section) ? 'flex max-w-[770px] flex-col gap-5 px-4 py-5 md:px-10 md:py-6' : ecran('liste')}>
                 {section !== 'personas' && (
                     <header className={ETROITES.includes(section) ? '' : 'mb-5'}>
@@ -2028,8 +2030,6 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 )}
                 {section === 'types' && <ReservationReglages partie="types" />}
                 {section === 'horaires' && <ReservationReglages partie="horaires" />}
-                {section === 'regles' && <ReservationReglages partie="regles" />}
-                {section === 'messages' && <MessagesReglages />}
                 {/* Données et fonctionnement → État : la base des clients (SPEC §14.8). */}
                 {section === 'etat' && <BaseClients partie="etat" />}
                 {section === 'securite' && <SecuriteReglages />}
@@ -2064,6 +2064,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                     </div>
                 )}
             </div>
+            )}
 
             <ConfirmModal
                 isOpen={!!deleteId}

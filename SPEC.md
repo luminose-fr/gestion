@@ -1,4 +1,4 @@
-# SPEC v3.20 — gestion.luminose.fr
+# SPEC v3.21 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -284,6 +284,12 @@
 > souffrance et leur alerte ; le rappel du questionnaire de santé ; l'agenda à l'annulation ;
 > la porte de production ; l'état du lien d'un questionnaire ; les confirmations et le numéro
 > de commande.
+> **v3.21 (15/12/2026)** : la vue Flux (§14.6.11), d'après le brief et la passation de Design
+> (`docs/refonte/09-vue-flux.md`), décisions de Florent du 15/12 — Réglages › Pratique devient
+> Réception du site · Types de rendez-vous · Horaires habituels · Flux · Alertes ; Messages et
+> Règles s'y fondent. Un référentiel unique des étapes (`packages/pratique/src/flux.ts`), confronté
+> à ce qui s'exécute ; un délai de rappel changé recalcule à l'enregistrement les rappels déjà
+> programmés ; `GET /api/messages/flux` et `POST /api/messages/signalements/:id/vu`.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4135,8 +4141,8 @@ la tentative n'est pas un paiement : `paiement_ecart`.
   d'elle-même quand l'inscription est payée, désinscrite, ou le stage passé ; sinon par Florent
   (« ··· → Marquer contactée », `POST /api/inscriptions/:id/contactee`). Elle se voit sur la ligne
   de la personne dans le stage, et dans « À traiter » d'Aujourd'hui (« Contacter : paiement non
-  reçu », vers le stage). Les délais se règlent dans Réglages → Règles (« Inscriptions aux stages
-  non payées ») ; la borne, dans les limites de sécurité.
+  reçu », vers le stage). Les délais se règlent dans Réglages › Flux, onglet Stages (le
+  déclencheur « Toujours pas payée ») ; la borne, dans les limites de sécurité.
 - Un paiement abouti après une désinscription s'enregistre, alerte `paiement_tardif`, sans la
   place.
 
@@ -4740,6 +4746,71 @@ site. Un essai le tient : avec un e-mail et un nom, la route ne rend ni état ni
 `numeroDeCommande` pour un type de nature `rencontre` seulement : l'identifiant de la séance, le
 même que l'import de la conversion hors ligne, pour que Google dédoublonne les deux. Rien d'autre
 ne s'ajoute à la réponse.
+
+#### 14.6.11 La vue Flux — NORMATIF (v3.21, décisions de Florent du 15/12/2026)
+
+Depuis que la console a repris les scénarios de Make, ce qui part seul n'était plus lisible d'un
+seul regard : les textes dans Messages, les délais dans Règles, les alertes ailleurs. Florent, le
+15/12 : une vue des flux, par typologie, qui matérialise les « si ça, alors ça » et mène aux
+contenus et aux réglages. Le brief et la passation de Design sont dans `docs/refonte/09-*`.
+
+**Où.** Réglages › Pratique devient : Réception du site · Types de rendez-vous · Horaires
+habituels · **Flux** · Alertes. Messages et Règles disparaissent ; tout leur contenu est dans
+Flux. Les anciennes adresses mènent au Flux (`#reglages/messages` → `#reglages/flux`,
+`#reglages/regles` → `#reglages/flux/rdv`, un texte `#reglages/messages/<clé>` →
+`#reglages/flux/texte/<clé>`, la mise en page → `#reglages/flux/mise-en-page`).
+
+**Ce que montre l'écran.** Quatre onglets : Rendez-vous · Stages · Ventes (l'Oracle ; un
+sélecteur de produit n'apparaîtra qu'à partir de deux produits) · Ce qui vaut pour tout. Une
+rangée par déclencheur (qui : la personne, vous, le temps, Gestion), ses modules dans l'ordre :
+message, alerte, agenda, facture, lettre, conversion, page, tâche, état, geste à la main. Sur le
+Mac, un panneau de détail à droite, Frise | Tableau (le tableau des messages par type, celui du
+lot 07), et un filtre « Pour <type> » qui grise ce qui ne s'applique pas à ce type. Sur
+l'iPhone, des cartes et une feuille de détail. L'éditeur de texte est celui du lot 07, ouvert
+en fenêtre par-dessus la frise.
+
+**La logique se lit, elle ne s'écrit pas.** Le Flux ne change aucun enchaînement : il montre
+ceux du code. On y règle seulement ce qui se réglait déjà — les textes, les délais, les canaux,
+ce qui est coupé, les dix alertes à Florent. Un réglage vit à un seul endroit : l'interrupteur
+« Messages aux clients », les limites par jour et les essais avant l'échec restent dans Réception
+du site ; Flux › Ce qui vaut pour tout les montre en lecture, avec le lien.
+
+**Le référentiel.** `packages/pratique/src/flux.ts` (`FLUX`, `ALERTES_FLUX`, `DELAIS_FLUX`,
+`REGLAGES_DES_RAPPELS`) décrit toutes les étapes ; l'écran ne lit que lui. `workers/api/test/
+flux.test.ts` le confronte à ce qui s'exécute, **dans les deux sens** : chaque clé de `MESSAGES`
+et ses canaux, chaque alerte de `REGLAGES_CONNUS`, chaque délai, chaque rappel de
+`rappelsDeLaSeance`, chaque signalement. Un message, une alerte ou un délai ajouté au code sans
+sa place dans le Flux fait échouer ce test, et réciproquement.
+
+**Ce qui attend.** `GET /api/messages/flux` rend l'état dont dépendent les envois — envois
+ouverts, raison d'un canal fermé (e-mail, SMS), IBAN saisi, limites du jour atteintes, textes
+communs absents, nombre d'envois en attente par canal — et les signalements non vus. La fonction
+pure `causesDeBlocage` (pratique) en tire l'avis du haut (« N envois attendent », chaque raison
+avec le lien qui la répare) ; `modulesBloques` marque chaque module une fois. **La pastille de
+l'entrée Flux compte les modules bloqués seulement**, jamais les signalements.
+
+**Les signalements.** Les alertes de sorte `ecart_fiche`, `second_questionnaire`, `site_echec`,
+`canal_en_attente`, `borne_atteinte`, `modele_absent`, `paiement_tardif`, `paiement_ecart`,
+`conversion_non_importee`, non résolues, s'affichent au pied de la rangée qui les produit, **sans
+nom** : une date et une phrase. « Voir » ouvre l'objet (la séance, le stage, les commandes) ;
+« Marquer comme vu » (`POST /api/messages/signalements/:id/vu`) pose `resolue_le`. La route ne
+résout que ces sortes-là (404 sinon).
+
+**Le recalcul des rappels.** `PATCH /api/reservation/reglages` qui change un des réglages des
+rappels (`REGLAGES_DES_RAPPELS` : délais du rappel par e-mail, par SMS, du rappel de paiement, du
+rappel du questionnaire, heure des rappels) recalcule à l'enregistrement les rappels **prévus et
+pas encore partis** des séances à venir (`workers/api/src/clients/rappels.ts`), par la même règle
+qu'à l'inscription : déplacé, annulé (motif `rappel_recalcule`, remis en place si le délai
+revient), ajouté s'il reste le temps, rattrapé à la prochaine heure des rappels si le nouvel
+instant est passé. Ne bougent jamais : un rappel parti, en cours, en reprise après un échec ;
+ceux d'une révision précédente ; les séances reprises de Notion. La réponse porte
+`rappels: { deplaces, annules, ajoutes }` (`null` si aucun réglage des rappels n'a changé), que
+l'écran dit en une phrase. Requêtes bornées : une lecture groupée et une écriture groupée
+(`json_each`), le même nombre pour 1 ou 40 séances — un test le compte.
+
+Restent hors du recalcul, parce qu'ils ne sont pas programmés d'avance : la retenue d'une carte
+(fixée à l'inscription), les relances d'un stage non payé (calculées à chaque passage du
+déclencheur planifié).
 
 ### 14.7 Le temps
 

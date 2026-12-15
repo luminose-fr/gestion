@@ -1,7 +1,8 @@
 /**
  * Réglages → Pratique (SPEC §15.4 ; refonte, lot 9 ; retours du 28/11/2026,
  * §2.2 à §2.6). Les types de rendez-vous, la semaine type et les dates
- * d'exception, les règles, et les limites de sécurité de la réception.
+ * d'exception, et les limites de sécurité de la réception. Les règles sont
+ * passées dans le Flux (15/12/2026), qui reprend leurs listes de valeurs.
  *
  * Une règle s'écrit en phrase, le champ dans la phrase, et ses valeurs sont
  * celles d'une liste courte ; une valeur enregistrée hors de la liste reste
@@ -26,7 +27,7 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 // ─── Les listes de valeurs (§2.3) ───────────────────────────────────────────
 
 const O = (...o: OptionValeur[]) => o;
-const OPTIONS = {
+export const OPTIONS = {
   // Le rappel part à heure fixe, J-n (§14.6.3) : un délai en jours entiers.
   rappel: O([0, 'pas de rappel'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [168, '1 semaine']),
   heure: O(...Array.from({ length: 14 }, (_, i): OptionValeur => [i + 7, `${i + 7} h`])),
@@ -44,7 +45,7 @@ const OPTIONS = {
   horizon: O([720, '1 mois'], [1464, '2 mois'], [2184, '3 mois'], [4392, '6 mois'], [8760, '1 an']),
 };
 const enHeures = (h: number) => delai(h);
-const enJoursPleins = (h: number) => delai(h, { retenue: true });
+export const enJoursPleins = (h: number) => delai(h, { retenue: true });
 
 // Un seul libellé par lieu, partout (§2.6 : la liste disait « En visio », le formulaire « Visio ou téléphone »).
 export const LIEUX: Record<TypeReservation['lieu'], string> = { sur_place: 'Sur place', visio: 'En visio', visio_ou_appel: 'Visio ou téléphone' };
@@ -83,81 +84,18 @@ const Liste: React.FC<{ r: EtatReglages; cle: string; libelle: string; options: 
     <ListeValeurs id={`reglage-${cle}`} libelle={libelle} valeur={r.valeur(cle)} options={options} horsListe={horsListe} onChange={r.poser(cle)} modifie={r.modifie(cle)} />
   );
 
-/** L'exemple d'un rappel, sur une séance d'un lundi à 9 h. */
 /** Le jour du rappel, à l'heure réglée : la règle de `instantDuRappel`, lue dans le fuseau de l'appareil. */
-const exempleRappel = (heures: number, heure: number, lundi: Date) => {
+export const exempleRappel = (heures: number, heure: number, lundi: Date) => {
   if (heures === 0) return null;
   const d = new Date(lundi);
   d.setDate(d.getDate() - Math.max(1, Math.round(heures / 24)));
   return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${heure} h`;
 };
-const lundiProchain = () => {
+export const lundiProchain = () => {
   const d = new Date();
   d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7) + 7);
   d.setHours(9, 0, 0, 0);
   return d;
-};
-
-const SectionPhrases: React.FC<{ titre: string; children: React.ReactNode }> = ({ titre, children }) => (
-  <Carte as="section" className="px-5 py-4">
-    <TitreCarte className="mb-1">{titre}</TitreCarte>
-    {children}
-  </Carte>
-);
-
-// ─── Les règles ─────────────────────────────────────────────────────────────
-
-const CLES_REGLES = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h', 'retenue_carte_h',
-  'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
-  'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max'] as const;
-
-const Regles: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
-  const r = useReglages(reservation, CLES_REGLES, onEnregistre);
-  const lundi = lundiProchain();
-  const heure = r.valeur('rappel_heure') || 8;
-  const exMail = exempleRappel(r.valeur('rappel_email_avant_h'), heure, lundi);
-  const exSms = exempleRappel(r.valeur('rappel_sms_avant_h'), heure, lundi);
-  return (
-    <div className="flex flex-col gap-5">
-      <SectionPhrases titre="Rappels">
-        <Phrase>Un e-mail de rappel part <Liste r={r} cle="rappel_email_avant_h" libelle="Délai du rappel par e-mail" options={OPTIONS.rappel} /> avant la séance.</Phrase>
-        <Phrase>Un SMS de rappel part <Liste r={r} cle="rappel_sms_avant_h" libelle="Délai du rappel par SMS" options={OPTIONS.rappel} /> avant la séance.</Phrase>
-        <Phrase>Les rappels partent à <Liste r={r} cle="rappel_heure" libelle="Heure des rappels" options={OPTIONS.heure} />, heure de Paris.</Phrase>
-        {r.existe('rappel_paiement_avant_h') && (
-          <Phrase>Un rappel de paiement part <Liste r={r} cle="rappel_paiement_avant_h" libelle="Délai du rappel de paiement" options={OPTIONS.rappel} /> avant la séance, si elle n’est ni payée ni en attente d’espèces.</Phrase>
-        )}
-        {r.existe('rappel_questionnaire_avant_h') && (
-          <Phrase>Un rappel du questionnaire de santé part <Liste r={r} cle="rappel_questionnaire_avant_h" libelle="Délai du rappel du questionnaire" options={OPTIONS.rappel} /> avant la séance, s’il n’est pas arrivé, une seule fois.</Phrase>
-        )}
-        <Secondaire className="pt-1">
-          Exemple, pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h :{' '}
-          {exMail ? `e-mail le ${exMail}` : 'pas d’e-mail'}, {exSms ? `SMS le ${exSms}` : 'pas de SMS'}.
-          {' '}<a href="#reglages/messages" className="font-semibold text-marque underline-offset-[3px] hover:underline">Leurs textes, dans Messages</a>
-        </Secondaire>
-      </SectionPhrases>
-      <SectionPhrases titre="Inscriptions aux stages non payées">
-        <Secondaire className="pb-1">Une inscription garde sa place sans paiement, jusqu’à ce que vous désinscriviez la personne.</Secondaire>
-        <Phrase>Un paiement par carte commencé sur le site et non abouti reçoit un e-mail (lien de paiement et coordonnées bancaires) <Liste r={r} cle="retenue_carte_h" libelle="E-mail d’un paiement par carte non abouti" options={OPTIONS.carte} /> après.</Phrase>
-        {r.existe('relance_inscription_h') && <>
-          <Phrase>
-            Un rappel de paiement part <Liste r={r} cle="relance_inscription_h" libelle="Rappel, après l’inscription" options={OPTIONS.stage} horsListe={enJoursPleins} /> après l’inscription,
-            ou <Liste r={r} cle="relance_avant_stage_h" libelle="Rappel, avant le stage" options={OPTIONS.stage} horsListe={enJoursPleins} /> avant le stage si c’est plus tôt.
-          </Phrase>
-          <Phrase>
-            L’inscription passe « À contacter » <Liste r={r} cle="a_contacter_inscription_h" libelle="À contacter, après l’inscription" options={OPTIONS.stage} horsListe={enJoursPleins} /> après l’inscription,
-            ou <Liste r={r} cle="a_contacter_avant_stage_h" libelle="À contacter, avant le stage" options={OPTIONS.stage} horsListe={enJoursPleins} /> avant le stage si c’est plus tôt.
-          </Phrase>
-          <Secondaire className="pt-1">Jamais moins d’un jour après l’inscription. Le rappel part entre l’heure des rappels et 21 h. « À contacter » apparaît dans Aujourd’hui et sur la ligne de la personne, dans le stage.</Secondaire>
-        </>}
-      </SectionPhrases>
-      <SectionPhrases titre="Liste d’attente">
-        <Phrase>Un créneau libéré est proposé s’il commence dans <Liste r={r} cle="liste_attente_creneau_min_h" libelle="Délai minimum d’un créneau libéré" options={OPTIONS.attente} /> ou plus.</Phrase>
-        <Phrase>Une personne est prévenue si sa séance est dans <Liste r={r} cle="liste_attente_seance_min_h" libelle="Délai minimum avant la séance de la personne prévenue" options={OPTIONS.attente} /> ou plus.</Phrase>
-        <Phrase>Au plus <Compteur id="reglage-liste_attente_personnes_max" libelle="Nombre maximum de personnes prévenues" min={1} max={100} valeur={r.valeur('liste_attente_personnes_max')} onChange={r.poser('liste_attente_personnes_max')} modifie={r.modifie('liste_attente_personnes_max')} /> personnes sont prévenues.</Phrase>
-      </SectionPhrases>
-      {r.barre}
-    </div>
-  );
 };
 
 // ─── Les limites de sécurité (sous Réception du site) ──────────────────────
@@ -490,10 +428,11 @@ const Dates: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = 
 
 /**
  * Une partie des réglages de la réservation : types de rendez-vous ; horaires
- * habituels et dates d'exception ; règles ; limites de sécurité, sous
- * Réception du site.
+ * habituels et dates d'exception ; limites de sécurité, sous Réception du
+ * site. Les règles (délais des rappels, inscriptions non payées, liste
+ * d'attente) se règlent dans le Flux depuis le 15/12/2026.
  */
-export type PartieReservation = 'types' | 'horaires' | 'regles' | 'gardefous';
+export type PartieReservation = 'types' | 'horaires' | 'gardefous';
 
 export const ReservationReglages: React.FC<{ partie: PartieReservation }> = ({ partie }) => {
   const lecture = useLecture(() => Clients.lireReservation(), []);
@@ -501,7 +440,6 @@ export const ReservationReglages: React.FC<{ partie: PartieReservation }> = ({ p
   const r = lecture.donnees;
   const relire = () => void lecture.recharger();
   if (partie === 'horaires') return <div className="flex flex-col gap-5"><Semaine reservation={r} onEnregistre={relire} /><Dates reservation={r} onEnregistre={relire} /></div>;
-  if (partie === 'regles') return <Regles reservation={r} onEnregistre={relire} />;
   // La liste de la lettre est passée dans Réglages › Services › Brevo (passation 08, 10/12/2026).
   if (partie === 'gardefous') return <div className="flex flex-col gap-5"><Limites reservation={r} onEnregistre={relire} /></div>;
   return <Types reservation={r} onEnregistre={relire} />;

@@ -460,7 +460,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
               </ul>
             )}
           </Carte>
-          <Secondaire>« Encaisser » enregistre un paiement par carte (Zettle), en espèces ou par virement. « ··· » : copier le lien de paiement, changer le statut, désinscrire. Une place retenue reste gardée jusqu’au paiement ou jusqu’à ce que vous désinscriviez la personne ; un rappel part, puis elle passe « À contacter » (délais dans Réglages → Règles).</Secondaire>
+          <Secondaire>« Encaisser » enregistre un paiement par carte (Zettle), en espèces ou par virement. « ··· » : copier le lien de paiement, changer le statut, désinscrire. Une place retenue reste gardée jusqu’au paiement ou jusqu’à ce que vous désinscriviez la personne ; un rappel part, puis elle passe « À contacter » (délais dans Réglages › Flux, onglet Stages).</Secondaire>
         </>
       )}
 

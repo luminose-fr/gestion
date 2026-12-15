@@ -215,7 +215,7 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
             ))}
             {/* Le message du virement retenu faute d'IBAN (06/12/2026) : le geste se fait dans Réglages. */}
             {virements.map((v, i) => (
-              <a key={`virement-${v.inscriptionId}`} href="#reglages/messages/mise-en-page" className={cx(
+              <a key={`virement-${v.inscriptionId}`} href="#reglages/flux/mise-en-page" className={cx(
                 'flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-survole md:flex-nowrap', (i > 0 || a.aTraiter.length + contacter.length > 0) && 'border-t border-bord', FOCUS_DEDANS,
               )}>
                 <span className="w-full font-semibold md:w-72 md:flex-none">Saisir l’IBAN : message du virement retenu</span>

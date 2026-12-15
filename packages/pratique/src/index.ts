@@ -23,7 +23,9 @@ export { composerAlerte } from './alerte.ts';
 export type { Alerte, FaitAlerte } from './alerte.ts';
 export {
   FLUX, TYPOLOGIES, NATURES, QUI, ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, REGLAGES_DES_RAPPELS, effetsDuFlux, declencheursDuFlux,
+  causesDeBlocage, modulesBloques,
 } from './flux.ts';
 export type {
   TypologieFlux, QuiDeclenche, NatureEffet, CanalFlux, SelonLeType, SorteSignalement, EffetFlux, DeclencheurFlux, PartieFlux,
+  EtatBloquant, CauseBlocage,
 } from './flux.ts';

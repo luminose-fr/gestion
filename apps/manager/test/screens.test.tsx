@@ -3304,6 +3304,39 @@ import { FenetreProfessionnel } from '../components/Clients/FenetreProfessionnel
 import { ReservationReglages } from '../components/Settings/ReservationReglages';
 import { EVENEMENT, PROFESSIONNEL, routesChargeesC2b } from './helpers/clients';
 
+// ─── Réglages › Flux (15/12/2026) : chargé, et base non reliée ──────────────
+// L'écran a un retour anticipé (la lecture) : il se monte dans les deux états (CLAUDE.md).
+
+import { FluxReglages } from '../components/Settings/FluxReglages';
+import { MISE_EN_PAGE_DEFAUT } from '@luminose/pratique';
+
+describe('Réglages › Flux', () => {
+  beforeEach(() => { window.location.hash = '#reglages/flux'; });
+
+  it('chargé : les quatre onglets, la frise, le panneau', async () => {
+    routesChargeesC2b();
+    vi.spyOn(ClientsService, 'lireMessages').mockResolvedValue({ messages: [], champs: {}, textes: [], etats: [], types: [], formats: [], reglages: {},
+      miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 1, modifieLe: 1 } });
+    vi.spyOn(ClientsService, 'lireFlux').mockResolvedValue({ envoisOuverts: false, canaux: { email: 'google_non_relie', sms: null }, iban: false,
+      limites: { email: false, sms: false }, textesAbsents: [], enAttente: { email: 0, sms: 0 }, signalements: [] });
+    const { container } = render(<FluxReglages />);
+    await waitFor(() => expect(container.textContent).toContain('Une personne réserve sur le site'));
+    expect(container.textContent).toContain('Ce qui vaut pour tout');
+    expect(container.textContent).toContain('Les messages aux clients sont retenus');
+    expect(container.textContent).toContain('Lire les modules');
+  });
+
+  it('base non reliée', async () => {
+    routesNonReliees();
+    for (const nom of ['lireMessages', 'lireFlux'] as const) {
+      vi.spyOn(ClientsService, nom).mockRejectedValue(new ClientsService.ErreurClients("La base des clients n'est pas reliée à cet environnement.", 409));
+    }
+    const { container } = render(<FluxReglages />);
+    await waitFor(() => expect(container.textContent).toContain(NON_RELIEE_TEXTE));
+    expect(container.textContent).toContain('Réglages');
+  });
+});
+
 describe('la console des clients — tranche C2b', () => {
   beforeEach(() => { window.location.hash = ''; });
 
@@ -3313,7 +3346,6 @@ describe('la console des clients — tranche C2b', () => {
     ['Professionnels', () => <ProfessionnelsView />, 'Cabinet d’essai'],
     ['Réglages → Types', () => <ReservationReglages partie="types" />, 'Modifier'],
     ['Réglages → Horaires', () => <ReservationReglages partie="horaires" />, 'La semaine type'],
-    ['Réglages → Règles', () => <ReservationReglages partie="regles" />, 'Un SMS de rappel part'],
     ['Réglages → Limites', () => <ReservationReglages partie="gardefous" />, 'Limites de sécurité'],
   ];
 

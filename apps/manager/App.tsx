@@ -23,6 +23,8 @@ import {
 } from './components/Settings/sections';
 import { SERVICES } from './components/Settings/services';
 import { comptesDeNavigation, lireDonnees as lireDonneesServices } from './components/Settings/ServicesReglages';
+import { lireFlux } from './services/clientsService';
+import { modulesBloques } from '@luminose/pratique';
 import AnalysisModal from './components/AnalysisModal';
 import { LoginPage } from './components/LoginPage';
 import { isAuthenticated, logout } from './auth';
@@ -178,6 +180,13 @@ const adresseRemplacee = (): string | null => {
     if (parts[0] === 'seances') return ['agenda', ...parts.slice(1)].join('/');
     // Les rôles IA ont quitté Réglages pour Corpus → Carte (refonte, lot 9).
     if ((parts[0] === 'reglages' || parts[0] === 'settings') && parts[1] === 'personas') return 'corpus/carte';
+    // Règles et Messages sont devenus le Flux (15/12/2026) : un texte, la mise en page gardent leur place.
+    if (parts[0] === 'reglages' && parts[1] === 'regles') return 'reglages/flux/rdv';
+    if (parts[0] === 'reglages' && parts[1] === 'messages') {
+        const reste = window.location.hash.includes('?') ? `?${window.location.hash.split('?')[1]}` : '';
+        if (!parts[2]) return 'reglages/flux';
+        return parts[2] === 'mise-en-page' ? 'reglages/flux/mise-en-page' : `reglages/flux/texte/${parts[2]}${reste}`;
+    }
     if (parts[0] === 'evenements') return ['stages', ...parts.slice(1)].join('/');
     if (parts[0] !== 'social') return null;
     if (!parts[1]) return 'social/conversations';
@@ -221,6 +230,8 @@ function App() {
   const [currentSettingsService, setCurrentSettingsService] = useState<string | null>(null);
   /** Les pastilles de Services et de Recette, relues à chaque lecture de ces écrans. */
   const [comptesServices, setComptesServices] = useState<{ services: number; recette: number }>({ services: 0, recette: 0 });
+  /** Les envois qui attendent, dans le Flux : la pastille de son entrée (les signalements n'y comptent pas — Florent, 15/12/2026). */
+  const [fluxBloques, setFluxBloques] = useState(0);
   
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingSerieId, setEditingSerieId] = useState<string | null>(null);
@@ -516,6 +527,14 @@ function App() {
     servicesLus.current = true;
     lireDonneesServices().then((d) => setComptesServices(comptesDeNavigation(d))).catch(() => {});
   }, [authenticated, currentSpace]);
+
+  // La pastille du Flux : relue à l'ouverture de Réglages, puis chaque fois qu'on y revient.
+  useEffect(() => {
+    if (!authenticated || currentSpace !== 'settings' || baseReliee === false) return;
+    let vivant = true;
+    lireFlux().then((e) => { if (vivant) setFluxBloques(modulesBloques(e).size); }).catch(() => {});
+    return () => { vivant = false; };
+  }, [authenticated, currentSpace, currentSettingsSection === 'flux', baseReliee]);
 
   // Les pastilles du panneau Corpus. Rechargées à chaque changement de section :
   // capturer puis revenir sur l'état doit faire bouger le compteur, sinon la
@@ -1542,8 +1561,8 @@ function App() {
 
         {currentSpace === 'settings' && (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-            {/* Au-delà de quatre vues, la liste vit dans l'écran (refonte, lot 2). */}
-            <ListeSecondNiveau
+            {/* Au-delà de quatre vues, la liste vit dans l'écran (refonte, lot 2). Le Flux, en pleine largeur, s'en passe. */}
+            {currentSettingsSection !== 'flux' && <ListeSecondNiveau
                 libelle="Réglages"
                 actif={currentSettingsSection}
                 onChoisir={(id) => updateSettingsRoute(id)}
@@ -1554,8 +1573,9 @@ function App() {
                     .map(r => ({ id: r.id, libelle: r.label, groupe: r.groupe,
                         compte: r.id === 'models' ? propositionsAVoir(veille, aiModels).length
                             : r.id === 'services' ? comptesServices.services
-                            : r.id === 'recette' ? comptesServices.recette : undefined }))}
-            />
+                            : r.id === 'recette' ? comptesServices.recette
+                            : r.id === 'flux' ? fluxBloques : undefined }))}
+            />}
             {currentSettingsSection === 'personas' && (
                 <ListeSecondNiveau
                     libelle="Rôles"

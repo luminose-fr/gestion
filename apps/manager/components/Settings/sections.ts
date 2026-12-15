@@ -3,12 +3,12 @@
  * mobiles et l'écran lui-même — pour qu'une section ajoutée le soit à un
  * seul endroit.
  */
-import { Bell, Mail, Cpu, Crosshair, Plug, FlaskConical, Download, Gauge, Cloud, CalendarClock, SunMoon, DoorOpen, Clock, ListChecks, Database, Fingerprint } from 'lucide-react';
+import { Bell, Cpu, Crosshair, Plug, FlaskConical, Download, Gauge, Cloud, CalendarClock, SunMoon, DoorOpen, Clock, Database, Fingerprint, Workflow } from 'lucide-react';
 import type { AIModel } from '../../types';
 import type { ProviderKeyState } from '../../services/apiService';
 
 export type SettingsSection =
-    | 'reception' | 'types' | 'horaires' | 'regles' | 'messages' | 'alertes'
+    | 'reception' | 'types' | 'horaires' | 'flux' | 'alertes'
     | 'models' | 'presets' | 'mesures' | 'personas'
     | 'services' | 'recette' | 'etat' | 'securite' | 'quotas' | 'backup'
     | 'apparence';
@@ -32,8 +32,9 @@ export const SETTINGS_SECTIONS: Array<{
     { id: 'reception', groupe: 'Pratique', label: 'Réception du site',     sousTitre: 'Ce que luminose.fr enregistre : réservations, réponses de santé, inscriptions et paiements.', icon: DoorOpen },
     { id: 'types',     groupe: 'Pratique', label: 'Types de rendez-vous',  sousTitre: 'Ce que la réservation propose, dans cet ordre. Glissez une ligne pour la déplacer.', icon: CalendarClock },
     { id: 'horaires',  groupe: 'Pratique', label: 'Horaires habituels',    sousTitre: 'La semaine type, et les dates d’exception à venir', icon: Clock },
-    { id: 'regles',    groupe: 'Pratique', label: 'Règles',                sousTitre: 'Rappels, place retenue en attendant le paiement, liste d’attente.', icon: ListChecks },
-    { id: 'messages',  groupe: 'Pratique', label: 'Messages',              sousTitre: 'Ce qui part seul, et pour qui : un texte commun, des textes adaptés à un type.', icon: Mail },
+    // « Flux » (15/12/2026, docs/refonte/09-vue-flux.md) : Règles et Messages fondus en une vue de ce
+    // qui part seul — les textes, les délais, les canaux des alertes ne se règlent plus qu'ici.
+    { id: 'flux',      groupe: 'Pratique', label: 'Flux',                  sousTitre: 'Ce qui se passe seul, dans l’ordre : quand ceci arrive, voici ce qui part. Les textes, les délais, les canaux et ce qui est coupé se règlent ici ; la logique, elle, ne change pas d’ici.', icon: Workflow },
     { id: 'alertes',   groupe: 'Pratique', label: 'Alertes',               sousTitre: 'Recevoir les alertes de la console en notification, sur cet appareil', icon: Bell },
     { id: 'models',    groupe: 'Rédaction IA', label: 'Modèles',            sousTitre: 'Le catalogue, rangé par adaptateur',     icon: Cpu },
     { id: 'presets',   groupe: 'Rédaction IA', label: 'Modèle par usage',   sousTitre: 'Quel modèle sert quel travail',          icon: Crosshair },
@@ -53,11 +54,13 @@ export const SETTINGS_SECTIONS: Array<{
 
 /**
  * Les adresses d'avant le lot 9 : `#reglages/reservation` mène aux types de
- * rendez-vous. `personas` reste une section que l'écran sait montrer (l'adresse
+ * rendez-vous ; `#reglages/regles` et `#reglages/messages`, au Flux. `personas` reste une section que l'écran sait montrer (l'adresse
  * d'avant), mais elle a quitté la liste : les rôles IA vivent dans Corpus → Carte.
  */
 export const sectionDAvant = (valeur: string): SettingsSection | null =>
     valeur === 'reservation' ? 'types'
+    // Règles et Messages sont devenus le Flux (15/12/2026) : un favori, un lien d'Aujourd'hui y mènent.
+    : valeur === 'regles' || valeur === 'messages' ? 'flux'
     : valeur === 'providers' || valeur === 'adresses' || valeur === 'agenda' ? 'services'
     : null;
 
