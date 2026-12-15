@@ -1,0 +1,36 @@
+@title Flux, iPhone
+@size 390 844
+@body
+@@TEL@@
+<header style="padding: 4px 16px 8px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center"><a href="TelPlus.dc.html" class="lien" style="font-size: 15px; flex: 1">‹ Réglages</a><span class="p al">! 2 en attente</span></div>
+<h1 style="font: 500 26px/1.15 Fraunces, Georgia, serif">Flux</h1>
+<div style="display: flex; gap: 6px; overflow: hidden"><sc-for list="{{onglets}}" as="o" hint-placeholder-count="4"><span style="flex: none; padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: {{o.g}}; background: {{o.f}}; color: {{o.c}}">{{o.nom}}</span></sc-for></div>
+</header>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 0 12px; display: flex; flex-direction: column; gap: 8px">
+<h2 class="e" style="padding: 6px 4px 0">Avant la séance</h2>
+<sc-for list="{{lignes}}" as="x" hint-placeholder-count="4">
+<div class="c" style="padding: 10px 10px 6px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 0 2px"><span style="width: 24px; height: 24px; border-radius: 7px; background: var(--bas); color: var(--marque); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{x.ico}}"/></svg></span><span style="font-weight: 600; font-size: 15px">{{x.quand}}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 0">
+<sc-for list="{{x.m}}" as="m" hint-placeholder-count="4"><button type="button" class="nd" style="width: 66px"><span class="ci" style="width: 30px; height: 30px; border-color: {{m.bord}}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{m.ico}}"/></svg><sc-if value="{{m.bd}}" hint-placeholder-val="{{ false }}"><span class="bd" style="background: var(--alerte); color: var(--sur)">!</span></sc-if></span><span class="lb" style="font-size: 11px">{{m.lib}}</span><span class="sb" style="font-size: 10px; color: {{m.sc}}">{{m.sub}}</span></button></sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+@@TAB plus@@
+</div>
+@logic
+vals() {
+const I = { msg: 'M2.5 4h11v8h-11zM2.5 4.5l5.5 4 5.5-4', al: 'M4.5 11V7a3.5 3.5 0 017 0v4l1 1.5h-9zM6.5 14h3', ag: 'M3 4h10v9H3zM3 7h10M6 2.5v3M10 2.5v3', le: 'M3 3.5h10v9H3zM5 6h6M5 8.5h6M5 11h3', ads: 'M8 3a5 5 0 100 10A5 5 0 008 3M8 6a2 2 0 100 4 2 2 0 000-4', at: 'M3 3h10v10H3zM5.5 8l2 2 3-4', et: 'M13 8a5 5 0 11-1.5-3.5M13 2.5v3h-3', pe: 'M8 7.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5M3 13.5c.6-2.5 2.6-4 5-4s4.4 1.5 5 4', fl: 'M3 13l1-3 6.5-6.5 2 2L6 12z', te: 'M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11M8 5v3l2 1.5' };
+const M = (k, lib, sub, att) => ({ ico: I[k], lib: lib, sub: sub, bd: !!att, bord: att ? 'var(--alerte)' : '', sc: att ? 'var(--alerte)' : 'var(--second)' });
+const O = (n, on) => ({ nom: n, g: on ? 600 : 500, f: on ? 'var(--actif)' : 'var(--bas)', c: on ? 'var(--marque)' : 'var(--second)' });
+return {
+onglets: [O('Rendez-vous', true), O('Stages'), O('Ventes'), O('Pour tout')],
+lignes: [
+{ ico: I.pe, quand: 'Une personne réserve', m: [M('ag', 'Agenda', 'écrit'), M('msg', 'Confirm.', 'e-mail · SMS'), M('al', 'Réservation', 'pour vous'), M('le', 'Lettre', '1 seule fois'), M('ads', 'Conversion', '1er rdv')] },
+{ ico: I.fl, quand: 'Vous posez un rendez-vous', m: [M('ag', 'Agenda', 'écrit'), M('msg', 'Confirm.', 'e-mail · SMS')] },
+{ ico: I.pe, quand: 'Le questionnaire arrive', m: [M('msg', 'Reçu', 'e-mail'), M('al', 'Questionn.', 'pour vous'), M('et', 'Fiche', 'complétée'), M('at', 'Relire', '≤ 7 jours')] },
+{ ico: I.te, quand: 'Avant la séance', m: [M('msg', 'Paiement', 'J-7'), M('msg', 'Rappel', 'e-mail J-3'), M('msg', 'Questionn.', 'J-3'), M('msg', 'Rappel', 'SMS J-2', true), M('al', 'Manquant', 'la veille')] }]
+};
+}
