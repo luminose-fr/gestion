@@ -19,7 +19,7 @@
 import { CHEMINS_DU_SITE, pageDuSite } from '../reglages';
 import { lienDePaiement, seancePayable } from './paiements';
 import type { Env } from '../env';
-import { instantDuRappel } from '@luminose/pratique';
+import { instantDuRappel, REGLAGES_DES_RAPPELS } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
 import { secretDesPortes, signerJeton } from './jetons';
 
@@ -30,7 +30,7 @@ export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_ann
 export type Canal = 'email' | 'sms';
 
 /** Un SMS porte le préfixe `sms:` : la clé d'unicité vaut pour toutes les sortes. */
-const cle = (modele: ModeleSeance, seanceId: string, revision: number, canal: Canal = 'email') =>
+export const cle = (modele: ModeleSeance, seanceId: string, revision: number, canal: Canal = 'email') =>
   `${canal === 'sms' ? 'sms:' : ''}${modele}:${seanceId}:${revision}`;
 
 /** Lire la clé d'un ordre de séance : le canal, le modèle, la séance, la révision. `null` : ce n'en est pas un. */
@@ -63,15 +63,12 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
   const [lu, reglage, mouvement] = await db.batch([
     db.prepare(`SELECT s.id, s.statut, s.revision, s.debut, s.origine, s.montant_centimes, s.etat_paiement, s.questionnaire_id,
       t.questionnaire_requis FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = ?1`).bind(seanceId),
-    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h')"),
+    lireReglagesDesRappels(db),
     db.prepare('SELECT nature, par, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
   ]);
-  const s = lu.results?.[0] as {
-    id: string; statut: string; revision: number; debut: number; origine: string; montant_centimes: number; etat_paiement: string;
-    questionnaire_id: string | null; questionnaire_requis: number | null;
-  } | undefined;
+  const s = lu.results?.[0] as (SeanceDesRappels & { statut: string; origine: string }) | undefined;
   if (!s || s.origine === 'import') return 0;
-  const r = Object.fromEntries((reglage.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
+  const r = reglagesDesRappels(reglage.results as { cle: string; valeur: number }[]);
   const m = mouvement.results?.[0] as { nature: string; par: string; revision: number; prevenir: number } | undefined;
   const objet = { objetType: 'seance', objetId: s.id };
   const revision = Number(s.revision);
@@ -80,9 +77,6 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
     sorte: canal === 'sms' ? 'message.sms' : 'message.email', modeleCle: modele, ...objet, prevuLe,
     cleUnicite: cle(modele, s.id, revision, canal),
   }, maintenant));
-  const aHeureFixe = (avantH: number) => instantDuRappel(Number(s.debut), Math.max(1, Math.round(avantH / 24)), r.rappel_heure ?? 8);
-  // Un rappel qui partirait moins d'une heure après la confirmation ne rappelle rien.
-  const utile = (instant: number) => instant > maintenant + HEURE && instant < Number(s.debut);
 
   if (s.statut === 'prevue') {
     const deplacee = m?.nature === 'deplacee' && Number(m.revision) === revision;
@@ -92,25 +86,73 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
       // est bien déplacé », et non « Comme convenu ». Toujours : c'est elle qui l'a demandé.
       else if (m!.par === 'personne') inscrire(canal, 'seance_avancee', maintenant);
       else if (Number(m!.prevenir) === 1) inscrire(canal, 'seance_deplacement', maintenant);
-      const avantH = r[`rappel_${canal}_avant_h`] ?? (canal === 'email' ? 72 : 48);
-      if (avantH > 0 && utile(aHeureFixe(avantH))) inscrire(canal, 'seance_rappel', aHeureFixe(avantH));
     }
-    const paiementH = r.rappel_paiement_avant_h ?? 168;
-    if (paiementH > 0 && Number(s.montant_centimes) > 0 && !REGLEE.includes(s.etat_paiement) && utile(aHeureFixe(paiementH))) {
-      inscrire('email', 'seance_paiement_rappel', aHeureFixe(paiementH));
-    }
-    // Le rappel du questionnaire de santé (lot 5 du 13/12/2026) : J-3 par défaut, pour un type
-    // qui le demande ; au départ, il s'annule si le questionnaire est arrivé entre-temps.
-    const questionnaireH = r.rappel_questionnaire_avant_h ?? 72;
-    if (questionnaireH > 0 && Number(s.questionnaire_requis) === 1 && !s.questionnaire_id && utile(aHeureFixe(questionnaireH))) {
-      inscrire('email', 'questionnaire_rappel', aHeureFixe(questionnaireH));
-    }
+    for (const x of rappelsDeLaSeance(s, r, maintenant)) if (x.prevuLe !== null) inscrire(x.canal, x.modele, x.prevuLe);
   } else if (s.statut === 'annulee' && Number(s.debut) > maintenant && !(m?.nature === 'annulee' && Number(m.prevenir) === 0)) {
     for (const canal of ['email', 'sms'] as const) inscrire(canal, 'seance_annulation', maintenant);
   }
   if (!instructions.length) return 0;
   const res = await db.batch(instructions);
   return res.reduce((n, x) => n + (x.meta.changes ?? 0), 0);
+};
+
+// ─── Les rappels : une règle, deux usages ───────────────────────────────────
+
+// Les réglages dont dépend l'instant d'un rappel (`@luminose/pratique`, vue Flux du 15/12/2026 : les changer les recalcule).
+export type ReglagesDesRappels = Record<(typeof REGLAGES_DES_RAPPELS)[number], number>;
+
+export const lireReglagesDesRappels = (db: D1Database) =>
+  db.prepare(`SELECT cle, valeur FROM reglages WHERE cle IN (${REGLAGES_DES_RAPPELS.map((k) => `'${k}'`).join(', ')})`);
+
+/** Les valeurs lues, et celles d'avant leur création pour un réglage absent. */
+export const reglagesDesRappels = (lignes: { cle: string; valeur: number }[]): ReglagesDesRappels => {
+  const lu = Object.fromEntries(lignes.map((x) => [x.cle, Number(x.valeur)]));
+  return {
+    rappel_email_avant_h: lu.rappel_email_avant_h ?? 72, rappel_sms_avant_h: lu.rappel_sms_avant_h ?? 48, rappel_heure: lu.rappel_heure ?? 8,
+    rappel_paiement_avant_h: lu.rappel_paiement_avant_h ?? 168, rappel_questionnaire_avant_h: lu.rappel_questionnaire_avant_h ?? 72,
+  };
+};
+
+export type SeanceDesRappels = {
+  id: string; revision: number; debut: number; montant_centimes: number; etat_paiement: string;
+  questionnaire_id: string | null; questionnaire_requis: number | null;
+};
+
+export type RappelDeSeance = {
+  canal: Canal; modele: ModeleSeance; cle: string;
+  /** L'instant réglé, même passé ; `null` : ce rappel n'a pas lieu d'être pour cette séance (délai coupé, condition). */
+  instant: number | null;
+  /** L'instant où il s'inscrit : `null` s'il tomberait trop tard pour rappeler quoi que ce soit. */
+  prevuLe: number | null;
+};
+
+/**
+ * Les quatre rappels possibles d'une séance prévue, à sa révision : l'e-mail
+ * et le SMS de rappel, le rappel de paiement, celui du questionnaire. La même
+ * règle sert à l'inscription et au recalcul (`rappels.ts`) : il n'y en a qu'une.
+ *
+ * Les rappels partent **à heure fixe** (décision de Florent, 30/11/2026) : J-n
+ * à `rappel_heure`, heure de Paris (`instantDuRappel`) ; le délai réglé en
+ * heures se lit en jours entiers. Le rappel de paiement (lot 07) ne s'inscrit
+ * que pour une séance payante — c'est au départ qu'on vérifie qu'elle n'est
+ * toujours pas réglée ; celui du questionnaire (lot 5 du 13/12/2026), que pour
+ * un type qui le demande, s'il n'est pas arrivé. Un rappel qui partirait moins
+ * d'une heure après maintenant ne rappelle rien.
+ */
+export const rappelsDeLaSeance = (s: SeanceDesRappels, r: ReglagesDesRappels, maintenant: number): RappelDeSeance[] => {
+  const debut = Number(s.debut);
+  const aHeureFixe = (avantH: number) => instantDuRappel(debut, Math.max(1, Math.round(avantH / 24)), r.rappel_heure);
+  const utile = (instant: number) => instant > maintenant + HEURE && instant < debut;
+  const rappel = (canal: Canal, modele: ModeleSeance, avantH: number, condition: boolean): RappelDeSeance => {
+    const instant = avantH > 0 && condition ? aHeureFixe(avantH) : null;
+    return { canal, modele, cle: cle(modele, s.id, Number(s.revision), canal), instant, prevuLe: instant !== null && utile(instant) ? instant : null };
+  };
+  return [
+    rappel('email', 'seance_rappel', r.rappel_email_avant_h, true),
+    rappel('sms', 'seance_rappel', r.rappel_sms_avant_h, true),
+    rappel('email', 'seance_paiement_rappel', r.rappel_paiement_avant_h, Number(s.montant_centimes) > 0 && !REGLEE.includes(s.etat_paiement)),
+    rappel('email', 'questionnaire_rappel', r.rappel_questionnaire_avant_h, Number(s.questionnaire_requis) === 1 && !s.questionnaire_id),
+  ];
 };
 
 /** Une séance dans l'un de ces états n'attend pas de paiement : pas de rappel. */

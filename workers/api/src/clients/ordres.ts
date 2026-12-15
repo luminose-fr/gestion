@@ -133,6 +133,16 @@ const canalSms = async (env: Env): Promise<Remetteur | RaisonAttente> => {
 };
 
 /**
+ * Pourquoi chaque canal ne remettrait rien maintenant, ou `null` s'il remettrait
+ * (vue Flux, 15/12/2026). Les mêmes fonctions que la remise : l'écran dit ce
+ * que le passage ferait, pas une copie de sa règle. Aucun appel au dehors.
+ */
+export const raisonsDesCanaux = async (env: Env): Promise<Record<Canal, RaisonAttente | null>> => {
+  const [email, sms] = await Promise.all([canalEmail(env), canalSms(env)]);
+  return { email: typeof email === 'string' ? email : null, sms: typeof sms === 'string' ? sms : null };
+};
+
+/**
  * Vrai quand la mise en page en service n'a pas de coordonnées bancaires : ni
  * IBAN, ni l'ancienne ligne unique. Le gabarit relit la même chose en
  * TypeScript (`lireMiseEnPage`) ; ce fragment ne sert qu'à trier la file.

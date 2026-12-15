@@ -10,12 +10,26 @@ import { baseClients } from '../clients/base';
 import {
   CIBLE, CLES_MESSAGES, changerEtat, ecrireMessage, ecrireMiseEnPage, lireMessages, lireVersions, messageDe,
 } from '../clients/messages';
+import { etatDuFlux, marquerVu } from '../clients/flux';
 import { Refus } from '../refus';
 import { famille, corps, valider } from './clients-commun';
 
 export const messages = famille();
 
 messages.get('/', async (c) => c.json(await lireMessages(baseClients(c.env))));
+
+/**
+ * L'état du Flux (15/12/2026) : ce qui bloque un envoi, et les signalements
+ * encore ouverts (`clients/flux.ts`). Déclaré avant `/:cle`.
+ */
+messages.get('/flux', async (c) => c.json(await etatDuFlux(c.env, baseClients(c.env), Date.now())));
+
+/** « Marquer comme vu » un signalement du Flux. Une instruction. */
+messages.post('/signalements/:id/vu', async (c) => {
+  const { id } = valider(z.strictObject({ id: z.string().regex(/^[\w-]{1,64}$/) }), { id: c.req.param('id') });
+  if (!(await marquerVu(baseClients(c.env), id, Date.now()))) throw new Refus('Ce signalement est déjà vu, ou n’existe pas.', 404);
+  return c.json({ id });
+});
 
 const PERIMEE = 'Ce message a été modifié entre-temps : rechargez la page pour voir la version enregistrée.';
 

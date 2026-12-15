@@ -5,7 +5,7 @@
  * déjà posé : un rendez-vous existant garde son intervalle.
  */
 import { z } from 'zod';
-import { jourDeParis } from '@luminose/pratique';
+import { jourDeParis, REGLAGES_DES_RAPPELS } from '@luminose/pratique';
 import { baseClients } from '../clients/base';
 import { Refus } from '../refus';
 import {
@@ -13,6 +13,7 @@ import {
   type CleReglage,
 } from '../clients/reservation';
 import { famille, corps, valider, dateSimple, heure } from './clients-commun';
+import { recalculerRappels } from '../clients/rappels';
 
 export const reservation = famille();
 
@@ -113,8 +114,16 @@ reservation.delete('/dates/:date', async (c) => {
 
 const Reglages = z.strictObject(Object.fromEntries(REGLAGES_CONNUS.map((cle) => [cle, z.number().int().min(0).max(100_000).optional()])) as Record<CleReglage, z.ZodOptional<z.ZodNumber>>);
 
+/**
+ * Un délai ou l'heure des rappels qui change (vue Flux, 15/12/2026) : les
+ * rappels déjà programmés et pas encore partis sont recalculés dans la foulée
+ * (`rappels.ts`). Deux allers-retours de plus, bornés, quel que soit le volume.
+ */
 reservation.patch('/reglages', async (c) => {
   const valeurs = await corps(c, Reglages);
-  await modifierReglages(baseClients(c.env), valeurs, Date.now());
-  return c.json({ reglages: Object.keys(valeurs).length });
+  const db = baseClients(c.env);
+  const maintenant = Date.now();
+  await modifierReglages(db, valeurs, maintenant);
+  const touche = Object.keys(valeurs).some((k) => (REGLAGES_DES_RAPPELS as readonly string[]).includes(k));
+  return c.json({ reglages: Object.keys(valeurs).length, rappels: touche ? await recalculerRappels(db, maintenant) : null });
 });
