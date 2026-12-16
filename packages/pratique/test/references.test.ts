@@ -126,6 +126,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
   {
     nom: 'alerte_questionnaire',
     alerte: {
+      ton: 'alerte',
       titre: 'Questionnaire de santé reçu', precision: 'Bob Durand',
       phrase: 'Bob Durand vient de l’envoyer. Il est à relire avant la séance.',
       faits: [
@@ -140,6 +141,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
   {
     nom: 'alerte_paiement',
     alerte: {
+      ton: 'succes',
       titre: 'Paiement reçu', precision: '80 €, Camille Martin',
       phrase: 'Camille Martin a payé 80 € en ligne.',
       faits: [
@@ -153,6 +155,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
   {
     nom: 'alerte_echec',
     alerte: {
+      ton: 'erreur',
       titre: 'Un message n’est pas parti', precision: 'E-mail « Confirmation », Camille Martin',
       phrase: 'L’e-mail « Confirmation » pour Camille Martin n’a pas pu partir.',
       faits: [
@@ -167,6 +170,7 @@ const ALERTES: { nom: string; alerte: Alerte }[] = [
   {
     nom: 'alerte_annulation',
     alerte: {
+      ton: 'erreur',
       titre: 'Annulation', precision: 'Séance individuelle, mar. 15 déc. à 14 h',
       phrase: 'Camille Martin a annulé son rendez-vous, le 14 décembre, à moins de 48 h.',
       faits: [

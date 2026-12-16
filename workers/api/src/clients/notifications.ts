@@ -171,7 +171,7 @@ export const composerReservation = async (db: D1Database, seanceId: string, ou: 
   const type = String(s.type ?? 'Séance');
   const debut = Number(s.debut);
   return habiller({
-    titre: 'Nouvelle réservation',
+    ton: 'marque', titre: 'Nouvelle réservation',
     precision: `${type}, ${quandCourt(debut)}`,
     phrase: `${nom} a réservé : ${type}, ${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}.`,
     faits: [
@@ -196,7 +196,7 @@ const composerQuestionnaire = async (db: D1Database, questionnaireId: string, ou
     : q.evenement_id !== null ? `${q.evenement}\n${jour(Number(q.evenement_debut))}` : '';
   const avant = seance ? `avant le ${jour(Number(q.seance_debut))}` : q.evenement_id !== null ? `avant le ${jour(Number(q.evenement_debut))}` : '';
   return habiller({
-    titre: 'Questionnaire de santé reçu',
+    ton: 'alerte', titre: 'Questionnaire de santé reçu',
     precision: nom,
     phrase: `${nom} vient de l’envoyer. Il est à relire${seance ? ' avant la séance' : q.evenement_id !== null ? ' avant le stage' : ''}.`,
     faits: [
@@ -233,7 +233,7 @@ const composerPaiement = async (db: D1Database, paiementId: string, ou: Lieu) =>
   const ancre = p.evenement_id !== null ? `stages/${encodeURIComponent(String(p.evenement_id))}`
     : p.seance_id !== null ? `agenda/${encodeURIComponent(String(p.seance_id))}` : 'paiements';
   return habiller({
-    titre: tardif ? 'Paiement arrivé après la place rendue' : 'Paiement reçu',
+    ton: tardif ? 'alerte' : 'succes', titre: tardif ? 'Paiement arrivé après la place rendue' : 'Paiement reçu',
     precision: `${montant}, ${nom}`,
     phrase: `${nom} a payé ${montant} en ligne.${tardif ? ' Sa place n’était plus gardée.' : ''}`,
     faits: [
@@ -257,7 +257,7 @@ export const composerCommande = async (db: D1Database, commandeId: string, ou: L
   const nom = qui(c.prenom, c.nom) || 'Quelqu’un';
   const exemplaires = Number(c.quantite) > 1 ? `${c.quantite} exemplaires` : 'un exemplaire';
   return habiller({
-    titre: 'Commande de l’Oracle',
+    ton: 'succes', titre: 'Commande de l’Oracle',
     precision: `${montant}, ${nom}`,
     phrase: `${nom} a commandé ${exemplaires} de l’Oracle et payé ${montant}.`,
     faits: [
@@ -345,7 +345,7 @@ export const composerAgenda = async (db: D1Database, seanceId: string, ou: Lieu)
     : await decrireObjet(db, 'seance', seanceId, ou);
   if (!o) return null;
   return habiller({
-    titre: annulee ? 'Un rendez-vous annulé est resté dans l’agenda' : 'Un rendez-vous n’a pas pu être écrit dans l’agenda',
+    ton: 'erreur', titre: annulee ? 'Un rendez-vous annulé est resté dans l’agenda' : 'Un rendez-vous n’a pas pu être écrit dans l’agenda',
     precision: o.nom || 'Séance',
     phrase: annulee
       ? `Le rendez-vous annulé${o.nom ? ` de ${o.nom}` : ''} n’a pas pu être retiré de votre agenda Google.`
@@ -368,7 +368,7 @@ const composerPaiementRefuse = async (db: D1Database, objetType: string, objetId
   if (!o) return null;
   const nom = o.nom || 'Quelqu’un';
   return habiller({
-    titre: 'Un paiement par carte n’a pas pu s’ouvrir',
+    ton: 'erreur', titre: 'Un paiement par carte n’a pas pu s’ouvrir',
     precision: nom,
     phrase: `Stancer a refusé de créer le paiement de ${nom}. La personne a vu « Le paiement est momentanément indisponible ».`,
     faits: [
@@ -392,7 +392,7 @@ const composerQuestionnaireManquant = async (db: D1Database, objetType: string, 
   if (!o) return null;
   const nom = o.nom || 'Quelqu’un';
   return habiller({
-    titre: 'Questionnaire de santé manquant',
+    ton: 'alerte', titre: 'Questionnaire de santé manquant',
     precision: nom,
     phrase: `Le questionnaire de santé de ${nom} n’est pas arrivé, et ${objetType === 'inscription' ? 'le stage a lieu' : 'la séance a lieu'} demain.`,
     faits: [
@@ -420,7 +420,7 @@ export const composerVirementAttendu = async (db: D1Database, seanceId: string, 
   if (!o) return null;
   const nom = o.nom || 'Quelqu’un';
   return habiller({
-    titre: 'Virement à vérifier',
+    ton: 'alerte', titre: 'Virement à vérifier',
     precision: nom,
     phrase: `${nom} a choisi de régler sa séance par virement, et elle a lieu ${jour(Number(s.debut))}. Le virement est-il arrivé ?`,
     faits: [
@@ -449,7 +449,7 @@ export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) =
     const importer = o.sorte === 'conversion.importer';
     const nomC = qui(o.prenom, o.nom);
     return habiller({
-      titre: importer ? 'Une conversion Google Ads n’est pas importée' : 'Une conversion Google Ads n’est pas retirée',
+      ton: 'erreur', titre: importer ? 'Une conversion Google Ads n’est pas importée' : 'Une conversion Google Ads n’est pas retirée',
       precision: nomC || 'premier rendez-vous',
       phrase: importer
         ? `Le premier rendez-vous${nomC ? ` de ${nomC}` : ''}, venu d’une annonce, n’a pas pu être importé dans Google Ads.`
@@ -477,7 +477,7 @@ export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) =
       : o.objet_type === 'seance' ? `agenda/${encodeURIComponent(String(o.objet_id))}`
         : o.evenement_id ? `stages/${encodeURIComponent(o.evenement_id)}` : 'aujourdhui';
     return habiller({
-      titre: 'Une facture n’a pas pu être créée',
+      ton: 'erreur', titre: 'Une facture n’a pas pu être créée',
       precision: `${quoi}${nomF ? `, ${nomF}` : ''}`,
       phrase: `La facture brouillon${nomF ? ` de ${nomF}` : ''} n’a pas pu être créée dans Qonto.`,
       faits: [
@@ -495,7 +495,7 @@ export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) =
   const ancre = o.objet_type === 'seance' ? `agenda/${encodeURIComponent(String(o.objet_id))}`
     : o.evenement_id ? `stages/${encodeURIComponent(o.evenement_id)}` : 'aujourdhui';
   return habiller({
-    titre: 'Un message n’est pas parti',
+    ton: 'erreur', titre: 'Un message n’est pas parti',
     precision: `${canal} « ${libelle} »${nom ? `, ${nom}` : ''}`,
     phrase: `${canal === 'SMS' ? 'Le SMS' : 'L’e-mail'} « ${libelle} »${nom ? ` pour ${nom}` : ''} n’a pas pu partir.`,
     faits: [
@@ -529,7 +529,7 @@ export const composerAnnulation = async (db: D1Database, seanceId: string, ou: L
   const debut = Number(s.ancien_debut);
   const tard = debut - Number(s.annulee_le) < DELAI_SANS_FRAIS_MS;
   return habiller({
-    titre: 'Annulation',
+    ton: 'erreur', titre: 'Annulation',
     precision: `${type}, ${quandCourt(debut)}`,
     phrase: `${nom} a annulé son rendez-vous, le ${jourEtMois(Number(s.annulee_le))}, à ${tard ? 'moins' : 'plus'} de 48 h.`,
     faits: [
@@ -562,7 +562,7 @@ export const composerAvance = async (db: D1Database, seanceId: string, revision:
   const debut = Number(s.debut);
   const ancien = Number(s.ancien_debut);
   return habiller({
-    titre: 'Rendez-vous avancé',
+    ton: 'marque', titre: 'Rendez-vous avancé',
     precision: `${nom}, ${quandCourt(debut)}`,
     phrase: `${nom} a pris un créneau libéré : son rendez-vous passe du ${quand(ancien)} au ${quand(debut)}.`,
     faits: [

@@ -74,12 +74,13 @@ describe('une réservation du site prévient Florent', () => {
       texte: 'Émilie Martin a réservé : Séance, lundi 11 janvier à 9 h 30, sur place.',
       lien: `https://gestion-recette.luminose.fr/#agenda/${o.objet_id}`,
     });
-    expect(a.html).toContain('Luminose · console');
-    expect(a.html).toContain('>Nouvelle réservation</h1>');
-    expect(a.html).toContain('>Émilie Martin</td>');
+    expect(a.html).toContain('Alerte de la console Luminose');
+    expect(a.html).toContain('>Nouvelle réservation</span>');
+    expect(a.html).toContain('>Émilie Martin a réservé : Séance, lundi 11 janvier à 9 h 30, sur place.</h1>');
+    expect(a.html).toContain('>Émilie Martin</div>');
     // Le bouton ouvre la séance, pas l'accueil de la console.
     expect(a.html).toContain(`href="https://gestion-recette.luminose.fr/#agenda/${o.objet_id}"`);
-    expect(a.html).toContain('>Ouvrir la séance</a>');
+    expect(a.html).toContain('>Ouvrir la séance →</a>');
   });
 
   it('la notification : chiffrée pour l’appareil, signée par la clé VAPID du Worker', async () => {
@@ -267,7 +268,7 @@ describe('l’alerte d’une annulation par la personne (textes du 06/12, §9)',
     expect(alerte.titre).toBe('[Recette] Annulation : Séance, lun. 11 janv. à 9 h 30');
     expect(alerte.texte).toBe('Zoé Essai a annulé son rendez-vous, le 1 décembre, à plus de 48 h.');
     expect(alerte.html).toContain('href="https://gestion-recette.luminose.fr/#clients/c1"');
-    expect(alerte.html).toContain('>Ouvrir la fiche</a>');
+    expect(alerte.html).toContain('>Ouvrir la fiche →</a>');
     expect(alerte.html).not.toContain('À décider');
   });
 
