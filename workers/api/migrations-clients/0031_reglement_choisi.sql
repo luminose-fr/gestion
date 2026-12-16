@@ -17,6 +17,7 @@ INSERT OR IGNORE INTO reglages (cle, valeur, created_at, updated_at) VALUES
 -- réécrit autrement n'est pas touché, et l'ancienne version reste dans l'historique.
 -- `{{reglement}}` dit la carte, le virement ou les espèces ; les lignes vides tombent
 -- (le lien sans carte, les coordonnées sans virement, les espèces à distance).
+-- `instr` et non `LIKE` : D1 refuse un motif aussi long (« pattern too complex »).
 INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
   SELECT lower(hex(randomblob(16))), m.cle, m.canal, m.cible, m.version + 1, m.objet,
     REPLACE(REPLACE(m.corps,
@@ -27,5 +28,5 @@ INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, crea
     1797379200000, 1797379200000
   FROM messages_modeles m
   WHERE m.cle = 'seance_confirmation' AND m.canal = 'email' AND m.deleted_at IS NULL
-    AND m.corps LIKE '%Le règlement de {{montant}} est à faire au moins 3 jours avant la séance.' || char(10) || '{{lien_paiement}}%'
+    AND instr(m.corps, 'Le règlement de {{montant}} est à faire au moins 3 jours avant la séance.' || char(10) || '{{lien_paiement}}') > 0
     AND m.version = (SELECT MAX(x.version) FROM messages_modeles x WHERE x.cle = m.cle AND x.canal = m.canal AND x.cible = m.cible);
