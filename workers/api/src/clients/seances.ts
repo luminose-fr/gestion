@@ -18,7 +18,7 @@ const PERSONNE = `
   COALESCE(c.nom, json_extract(s.identite_recue, '$.nom')) AS personne_nom`;
 
 const COLONNES = `
-  s.id, s.debut, s.duree_min, s.occupe_jusqua, s.revision, s.statut, s.etat_paiement, s.montant_centimes, s.mode,
+  s.id, s.debut, s.duree_min, s.occupe_jusqua, s.revision, s.statut, s.etat_paiement, s.montant_centimes, s.mode, s.mode_paiement,
   s.liste_attente, s.agenda_etat, s.origine, s.libelle_importe, s.created_at, s.updated_at,
   t.id AS type_id, t.cle AS type_cle, t.libelle AS type_libelle, ${PERSONNE}`;
 

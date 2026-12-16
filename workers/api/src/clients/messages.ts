@@ -36,6 +36,8 @@ export const CHAMPS = {
   lien_paiement: 'Lien de paiement',
   coordonnees_bancaires: 'Coordonnées bancaires',
   reglement_sur_place: 'Règlement sur place',
+  // Le règlement que la personne a choisi (16/12/2026) : une phrase, selon la carte, le virement, les espèces.
+  reglement: 'Règlement choisi',
   mon_telephone: 'Mon téléphone',
   questionnaire: 'Lien du questionnaire',
   enregistrement: 'Phrase sur l’enregistrement',
@@ -53,7 +55,7 @@ export const CHAMPS = {
 } as const;
 export type Champ = keyof typeof CHAMPS;
 
-const RDV: Champ[] = ['prenom', 'faits', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
+const RDV: Champ[] = ['prenom', 'faits', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'reglement', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
 const STAGE: Champ[] = ['prenom', 'faits', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'lien_paiement', 'coordonnees_bancaires', 'mon_telephone'];
 
 /**
@@ -190,7 +192,7 @@ export const lireMessages = async (db: D1Database) => {
     db.prepare("SELECT cle, cible, etat FROM messages_etats WHERE cible NOT LIKE 'evenement:%'"),
     db.prepare(`SELECT id, libelle, lieu, montant_centimes, etat_paiement_defaut, questionnaire_requis
       FROM types_seance WHERE deleted_at IS NULL AND actif = 1 ORDER BY ordre, cle`),
-    db.prepare(`SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h')`),
+    db.prepare(`SELECT cle, valeur FROM reglages WHERE cle IN ('rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h', 'rappel_virement_avant_h')`),
   ]);
   const lignes = textes.results as Ligne[];
   const page = lignes.find((l) => l.cle === CLE_MISE_EN_PAGE && l.canal === 'email' && l.cible === 'commun');

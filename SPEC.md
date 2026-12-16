@@ -1,4 +1,4 @@
-# SPEC v3.22 — gestion.luminose.fr
+# SPEC v3.23 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -295,6 +295,11 @@
 > JOINT à l'envoi final quand le type ou le stage le demande, le créneau ou la place gardés
 > quinze minutes dès leur choix (`blocages`, `POST /v1/reservation/blocage`,
 > `POST /v1/inscriptions/blocage`).
+> **v3.23 (16/12/2026)** : le règlement choisi d'une séance payante (§14.6.13, décisions de
+> Florent) — carte, virement ou espèces (jamais à distance), choisi sur le site au « Vérifiez et
+> confirmez » ou par Florent en posant le rendez-vous (`seances.mode_paiement`, migration 0031) ;
+> la confirmation dit le règlement et donne de quoi le faire ; le virement se rappelle à J-4 et
+> Florent est prévenu à J-2 s'il n'est pas marqué reçu.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4861,9 +4866,47 @@ Mixpanel (le site), pas dans la base.
 5. **Le stage par carte** (décision A) : l'inscription est complète à l'envoi ; elle naît avec
    son questionnaire, la place gardée. Une carte qui n'aboutit pas ne perd rien : « Paiement
    par carte non abouti », puis le rappel (§14.6.6, décision du 03/12/2026, inchangée).
-6. **Inchangés** : le paiement d'une séance (le lien de la confirmation) ; un rendez-vous posé
+6. **Inchangés** : le paiement d'une séance (le lien de la confirmation ; le règlement choisi depuis la v3.23, §14.6.13) ; un rendez-vous posé
    dans Gestion et un stage chez un organisateur, dont le questionnaire arrive seul, par son lien
    ou sa page (`POST /v1/questionnaires`), avec le rappel et l'alerte d'un questionnaire manquant.
+
+#### 14.6.13 Le règlement choisi d'une séance — NORMATIF (v3.23, décisions de Florent du 15 et du 16/12/2026)
+
+Florent : « Soit ils paient en CB directement soit ils choisissent « je paierai en espèce le jour
+de la séance », soit par virement » ; « sauf espèce pour séances à distance » ; « pour le
+virement, ils doivent l'effectuer dès que possible, rappel j-4 et e-mail à moi à j-2 » ; un
+rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont choisi », et
+« l'email de confirmation doit permettre de faire le paiement ».
+
+1. **Où il se choisit.** Une séance payante (type `a_payer`, montant > 0) porte
+   `seances.mode_paiement` ∈ `carte`, `virement`, `especes`, ou rien. Sur le site, au « Vérifiez
+   et confirmez » (§14.6.12, point 1) : `POST /v1/reservation` accepte `paiement` ; dans Gestion,
+   « Règlement » en posant le rendez-vous (`POST /api/seances`, `modePaiement`), modifiable sur
+   l'écran de la séance. Sans choix, rien ne change par rapport à avant. Ignoré pour une séance
+   offerte ou sans montant.
+2. **Jamais d'espèces à distance.** Une séance dont le mode n'est pas `sur_place` refuse
+   `especes` : `invalide` (`champs: ['paiement']`) à la porte, 400 dans Gestion ; rien n'est écrit.
+3. **Les espèces** mettent la séance « en attente d'espèces » (`etat_paiement`) : ni lien, ni
+   coordonnées, ni rappel de paiement. La confirmation dit « en espèces, le jour de la séance ».
+4. **La carte, depuis le site** : la réponse porte `paiement: { mode: 'carte', url_paiement }` —
+   la page de paiement de la séance (§14.6.6, le lien de sa confirmation) — où le site mène la
+   personne aussitôt. Une carte qui n'aboutit pas ne défait rien : le rendez-vous reste.
+   L'e-mail de confirmation attend `ATTENTE_CONFIRMATION_CARTE_MS` (un quart d'heure) l'issue du
+   paiement : réglé, il dit « règlement reçu » ; sinon, que la carte n'a pas abouti, avec le
+   lien. Un paiement confirmé avant avance la confirmation au passage suivant. Le SMS part tout
+   de suite. Le rappel de paiement suit, comme pour toute séance à payer.
+5. **Le virement** : la confirmation donne les coordonnées bancaires et l'objet du virement, à
+   faire dès que possible. Le rappel de paiement part à `rappel_virement_avant_h` (96 h, J-4)
+   au lieu de `rappel_paiement_avant_h`, avec la carte en recours. À J-2, à l'heure des
+   rappels, l'alerte `virement_attendu:<séance>:<révision>` (« Virement à vérifier », réglage
+   `alerte_virement_attendu`, e-mail par défaut) prévient Florent si la séance n'est pas marquée
+   payée ; elle tombe d'elle-même si la séance est payée, déplacée, annulée, ou change de règlement.
+6. **Le texte.** `{{reglement}}` dit le règlement choisi ; `{{lien_paiement}}`,
+   `{{coordonnees_bancaires}}` et `{{reglement_sur_place}}` ne sont remplis que pour lui (une
+   ligne vide disparaît, §14.6.5) — `reglementDeLaSeance`, `messages-seances.ts`. La migration
+   0031 remplace, dans la dernière version de chaque confirmation qui la porte encore, la phrase
+   « Le règlement de {{montant}} est à faire au moins 3 jours avant la séance. » et son lien par
+   ces quatre lignes ; un texte réécrit autrement n'est pas touché.
 
 ### 14.7 Le temps
 

@@ -40,6 +40,8 @@ export type Seance = {
   etatPaiement: 'a_payer' | 'attente_especes' | 'payee' | 'offerte' | 'annulee';
   montantCentimes: number;
   mode: 'sur_place' | 'visio' | 'appel' | null;
+  /** Le règlement choisi (16/12/2026). */
+  modePaiement: 'carte' | 'virement' | 'especes' | null;
   agendaEtat: 'a_ecrire' | 'ecrit' | 'echec';
   liensVersion: number;
   origine: 'site' | 'console' | 'import';

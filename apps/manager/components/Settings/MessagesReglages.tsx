@@ -97,7 +97,7 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
   const phrases: Record<string, React.ReactNode> = {
     seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console, une fois l’agenda écrit.</>,
     seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
-      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
+      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}{(r.rappel_virement_avant_h ?? 0) > 0 ? <> ({g(`${enJours(r.rappel_virement_avant_h)} avant`)} pour un virement)</> : null}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
       : <>Le rappel de paiement est coupé dans le Flux. {regles}</>,
     seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h. {regles}</>,
     questionnaire_rappel: (r.rappel_questionnaire_avant_h ?? 0) > 0
@@ -139,6 +139,7 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     lien_paiement: montant > 0 ? 'https://www.luminose.fr/inscription/#paiement=exemple' : '',
     coordonnees_bancaires: coordonneesBancaires(page),
     objet_virement: 'Camille Martin, 14 décembre',
+    reglement: montant > 0 ? `Le règlement de ${(montant / 100).toLocaleString('fr-FR')} € se fait par virement, dès que possible :` : '',
     reglement_sur_place: surPlace ? 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.' : '',
     mon_telephone: page.telephone,
     questionnaire: type?.questionnaire ? 'Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://luminose.fr/#r=…' : '',

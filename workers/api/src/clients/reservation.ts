@@ -38,6 +38,8 @@ export const REGLAGES_CONNUS = [
   'alerte_paiement_refuse', 'alerte_questionnaire_manquant',
   // Lot 6 : l'agenda Google qui n'a pas pu suivre une séance. Absent, il vaut 3 (e-mail et appareils).
   'alerte_agenda',
+  // 16/12/2026 : le règlement choisi d'une séance — le rappel du virement (J-4), l'alerte de J-2.
+  'rappel_virement_avant_h', 'alerte_virement_attendu',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

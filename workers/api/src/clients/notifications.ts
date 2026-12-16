@@ -13,7 +13,9 @@
  *   - `paiement_refuse:<type>:<objet>` — Stancer a refusé de créer un paiement
  *     (une donnée invalide) : la personne n'a pas pu payer (13/12/2026) ;
  *   - `questionnaire_manquant:<type>:<objet>` — la veille, le questionnaire de
- *     santé demandé n'est toujours pas arrivé (13/12/2026).
+ *     santé demandé n'est toujours pas arrivé (13/12/2026) ;
+ *   - `virement_attendu:<séance>:<révision>` — à J-2, la personne a choisi le
+ *     virement et la séance n'est pas réglée : Florent vérifie le compte (16/12/2026).
  *
  * Le masque `alerte_<évènement>` (1 e-mail, 2 appareils, 3 les deux, 0 rien) se
  * lit **au départ** : un réglage changé vaut pour les alertes encore en attente.
@@ -59,12 +61,13 @@ const MINUTE = 60_000;
 export const PEREMPTION_MS = 2 * 3_600_000;
 
 export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande'
-  | 'paiement_refuse' | 'questionnaire_manquant' | 'agenda';
+  | 'paiement_refuse' | 'questionnaire_manquant' | 'agenda' | 'virement_attendu';
 
 
 const OBJETS: Record<Evenement, string> = {
   reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance',
   commande: 'commande_oracle', paiement_refuse: 'seance', questionnaire_manquant: 'seance', agenda: 'seance',
+  virement_attendu: 'seance',
 };
 
 const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
@@ -401,6 +404,35 @@ const composerQuestionnaireManquant = async (db: D1Database, objetType: string, 
   }, ou);
 };
 
+/**
+ * À J-2, un virement choisi qui n'est pas marqué reçu (16/12/2026) : Florent regarde le
+ * compte. `null` — l'alerte s'annule — si la séance est réglée, a changé de règlement,
+ * de date (sa révision) ou de statut entre-temps.
+ */
+export const composerVirementAttendu = async (db: D1Database, seanceId: string, revision: number, ou: Lieu, maintenant: number) => {
+  const s = await db.prepare(`
+    SELECT s.revision, s.statut, s.debut, s.mode_paiement, s.etat_paiement, s.montant_centimes,
+      EXISTS (SELECT 1 FROM paiements p WHERE p.seance_id = s.id AND p.statut = 'reussi') AS paiement_reussi
+    FROM seances s WHERE s.id = ?1`).bind(seanceId).first<Record<string, string | number | null>>();
+  if (!s || s.statut !== 'prevue' || Number(s.revision) !== revision || Number(s.debut) <= maintenant) return null;
+  if (s.mode_paiement !== 'virement' || s.etat_paiement !== 'a_payer' || Number(s.paiement_reussi) === 1) return null;
+  const o = await decrireObjet(db, 'seance', seanceId, ou);
+  if (!o) return null;
+  const nom = o.nom || 'Quelqu’un';
+  return habiller({
+    titre: 'Virement à vérifier',
+    precision: nom,
+    phrase: `${nom} a choisi de régler sa séance par virement, et elle a lieu ${jour(Number(s.debut))}. Le virement est-il arrivé ?`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: o.pour },
+      { nom: 'Montant', valeur: euros(Number(s.montant_centimes)) },
+      { nom: 'À faire', etiquette: 'À vérifier', valeur: 'regarder le compte ; reçu, marquer la séance « payée » ; sinon, la contacter' },
+    ],
+    bouton: o.bouton,
+  }, ou);
+};
+
 /** Un message parti en échec : lequel, pour qui. `null` : l'ordre n'est plus en échec. */
 export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) => {
   const o = await db.prepare(`
@@ -568,7 +600,7 @@ const raisonDEchec = (motif: string | null): string => {
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
   return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance'
-    || e === 'commande' || e === 'paiement_refuse' || e === 'questionnaire_manquant' || e === 'agenda' ? e : null;
+    || e === 'commande' || e === 'paiement_refuse' || e === 'questionnaire_manquant' || e === 'agenda' || e === 'virement_attendu' ? e : null;
 };
 
 type Candidat = { id: string; objet_id: string; cle_unicite: string; etat: 'prevu' | 'en_cours'; tentatives: number; prevu_le: number };
@@ -677,6 +709,7 @@ export const releverLesNotifications = async (
                   : evenement === 'paiement_refuse' ? await composerPaiementRefuse(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
                     : evenement === 'questionnaire_manquant' ? await composerQuestionnaireManquant(db, o.cle_unicite.split(':')[1], o.objet_id, lieu, maintenant)
                       : evenement === 'agenda' ? await composerAgenda(db, o.objet_id, lieu)
+                      : evenement === 'virement_attendu' ? await composerVirementAttendu(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), lieu, maintenant)
                       : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';
     }

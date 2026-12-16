@@ -211,6 +211,7 @@ const PhrasesDelais: React.FC<{ e: EffetFlux; s: Saisie }> = ({ e, s }) => {
     rappel_email_avant_h: <Phrase key="e">Un e-mail de rappel part <Liste s={s} cle="rappel_email_avant_h" libelle="Délai du rappel par e-mail" options={OPTIONS.rappel} /> avant la séance.</Phrase>,
     rappel_sms_avant_h: <Phrase key="s">Un SMS de rappel part <Liste s={s} cle="rappel_sms_avant_h" libelle="Délai du rappel par SMS" options={OPTIONS.rappel} /> avant la séance.</Phrase>,
     rappel_paiement_avant_h: <Phrase key="p">Le rappel de paiement part <Liste s={s} cle="rappel_paiement_avant_h" libelle="Délai du rappel de paiement" options={OPTIONS.rappel} /> avant la séance.</Phrase>,
+    rappel_virement_avant_h: <Phrase key="v">Pour un virement, le rappel de paiement part <Liste s={s} cle="rappel_virement_avant_h" libelle="Délai du rappel d’un virement" options={OPTIONS.rappel} /> avant la séance.</Phrase>,
     rappel_questionnaire_avant_h: <Phrase key="q">Le rappel du questionnaire part <Liste s={s} cle="rappel_questionnaire_avant_h" libelle="Délai du rappel du questionnaire" options={OPTIONS.rappel} /> avant la séance.</Phrase>,
     rappel_heure: <Phrase key="h">Les rappels partent à <Liste s={s} cle="rappel_heure" libelle="Heure des rappels" options={OPTIONS.heure} /> (heure de Paris).</Phrase>,
     retenue_carte_h: <Phrase key="c">L’e-mail part <Liste s={s} cle="retenue_carte_h" libelle="E-mail d’un paiement par carte non abouti" options={OPTIONS.carte} /> après un paiement par carte commencé et non abouti.</Phrase>,

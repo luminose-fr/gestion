@@ -1,0 +1,167 @@
+/**
+ * Le règlement choisi d'une séance payante (Florent, 16/12/2026) : par carte tout de
+ * suite, par virement dès que possible, en espèces le jour même — jamais à distance.
+ * À travers la porte, comme le site l'appelle. Identités fictives seulement.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { instantDuRappel } from '@luminose/pratique';
+import type { TestD1 } from './helpers/d1';
+import { MAINTENANT, MINUTE, TYPES, compter } from './helpers/clients';
+import { envPortes, nouvelleCle } from './helpers/portes';
+import { PortePublique } from '../src/index';
+import porte from '../../porte/src/index';
+import { ATTENTE_CONFIRMATION_CARTE_MS, cleAlerteVirement, messageDeSeance, reglementDeLaSeance } from '../src/clients/messages-seances';
+import { confirmerPaiement } from '../src/clients/paiements';
+import { composerVirementAttendu } from '../src/clients/notifications';
+
+const SITE = 'https://recette.luminose.fr';
+const PAGE = 'https://essai-recette.luminose.fr/';
+const LUNDI_ISO = '2027-01-11T09:30:00+01:00';
+const LUNDI = Date.UTC(2027, 0, 11, 8, 30);
+const OU = { recette: true, origine: 'https://gestion-recette.luminose.fr' };
+
+let env: any;
+let base: TestD1;
+let attentes: Promise<unknown>[];
+
+const ctx = () => ({ waitUntil: (p: Promise<unknown>) => { attentes.push(p); }, passThroughOnException: () => {} }) as unknown as ExecutionContext;
+const libre = { limit: async () => ({ success: true }) };
+const envPorte = () => ({
+  ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
+  GESTION_PUBLIQUE: new PortePublique(ctx(), env),
+  LIMITE_QUESTIONNAIRES: libre, LIMITE_LIENS: libre, LIMITE_CRENEAUX: libre, LIMITE_RESERVATIONS: libre,
+  LIMITE_INSCRIPTIONS: libre, LIMITE_BLOCAGES: libre,
+});
+const reserver = async (champs: Record<string, unknown> = {}) => {
+  const r = await porte.fetch(new Request('https://api-recette.luminose.fr/v1/reservation', {
+    method: 'POST', headers: { Origin: SITE, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cle: nouvelleCle(), type: 'seance', debut: LUNDI_ISO,
+      identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' },
+      conditions: { acceptees: true, version: 1 }, ...champs,
+    }),
+  }), envPorte());
+  const corps = await r.json() as any;
+  await Promise.all(attentes);
+  attentes = [];
+  return corps;
+};
+const laSeance = () => base.query("SELECT id, revision, mode_paiement, etat_paiement, created_at FROM seances WHERE origine = 'site'")[0];
+const ordre = (cle: string) => base.query('SELECT prevu_le, etat FROM ordres WHERE cle_unicite = ?', cle)[0];
+
+beforeEach(() => {
+  ({ env, base } = envPortes({ PAGE_PAIEMENT: PAGE }));
+  attentes = [];
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(MAINTENANT);
+});
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('à la réservation sur le site', () => {
+  it('sans choix : comme avant — à payer, aucun règlement, pas de page de paiement', async () => {
+    const r = await reserver();
+    expect(r.ok).toBe(true);
+    expect(r.paiement).toBeUndefined();
+    expect(laSeance()).toMatchObject({ mode_paiement: null, etat_paiement: 'a_payer' });
+  });
+
+  it('par carte : la page de paiement de la séance, tout de suite ; l’e-mail attend un quart d’heure, le SMS non', async () => {
+    const r = await reserver({ paiement: 'carte' });
+    expect(r.paiement).toEqual({ mode: 'carte', url_paiement: expect.stringMatching(/^https:\/\/essai-recette\.luminose\.fr\/#paiement=/) });
+    const s = laSeance();
+    expect(s).toMatchObject({ mode_paiement: 'carte', etat_paiement: 'a_payer' });
+    expect(ordre(`seance_confirmation:${s.id}:${s.revision}`).prevu_le).toBe(Number(s.created_at) + ATTENTE_CONFIRMATION_CARTE_MS);
+    expect(ordre(`sms:seance_confirmation:${s.id}:${s.revision}`).prevu_le).toBe(MAINTENANT);
+    // Le rappel de paiement reste, au délai d'une séance à payer.
+    expect(ordre(`seance_paiement_rappel:${s.id}:${s.revision}`).prevu_le).toBe(instantDuRappel(LUNDI, 7, 8));
+  });
+
+  it('par carte, payée avant le quart d’heure : la confirmation part au passage suivant', async () => {
+    await reserver({ paiement: 'carte' });
+    const s = laSeance();
+    base.query(`INSERT INTO paiements (id, seance_id, prestataire, reference, statut, montant_centimes, devise, test, created_at, updated_at)
+      VALUES ('p1', ?, 'stancer', 'pi_essai', 'cree', 8000, 'EUR', 1, 0, 0)`, s.id);
+    const plusTard = MAINTENANT + 3 * MINUTE;
+    expect(await confirmerPaiement(env.CLIENTS, { prestataire: 'stancer', reference: 'pi_essai', montantCentimes: 8000, devise: 'EUR', test: true }, plusTard)).toBe('confirme');
+    expect(ordre(`seance_confirmation:${s.id}:${s.revision}`).prevu_le).toBe(plusTard);
+    const m = await messageDeSeance(env, env.CLIENTS, `seance_confirmation:${s.id}:${s.revision}`, plusTard) as any;
+    expect(m.valeurs.reglement).toBe('Votre règlement de 80 € est bien reçu, merci.');
+    expect(m.valeurs.lien_paiement).toBe('');
+    expect(m.valeurs.coordonnees_bancaires).toBe('');
+  });
+
+  it('par virement : rappel à J-4 et non J-7, alerte de Florent à J-2', async () => {
+    await reserver({ paiement: 'virement' });
+    const s = laSeance();
+    expect(s).toMatchObject({ mode_paiement: 'virement', etat_paiement: 'a_payer' });
+    expect(ordre(`seance_paiement_rappel:${s.id}:${s.revision}`).prevu_le).toBe(instantDuRappel(LUNDI, 4, 8));
+    expect(ordre(cleAlerteVirement(String(s.id), Number(s.revision))).prevu_le).toBe(instantDuRappel(LUNDI, 2, 8));
+    // La confirmation donne les coordonnées, pas le lien ; la phrase dit le virement.
+    const m = await messageDeSeance(env, env.CLIENTS, `seance_confirmation:${s.id}:${s.revision}`, MAINTENANT) as any;
+    expect(m.valeurs.reglement).toBe('Le règlement de 80 € se fait par virement, dès que possible :');
+    expect(m.valeurs.lien_paiement).toBe('');
+    expect('coordonnees_bancaires' in m.valeurs).toBe(false);
+    // Le rappel, lui, garde la carte en recours.
+    const rappel = await messageDeSeance(env, env.CLIENTS, `seance_paiement_rappel:${s.id}:${s.revision}`, MAINTENANT) as any;
+    expect(rappel.valeurs.lien_paiement).toMatch(/^https:\/\//);
+  });
+
+  it('l’alerte du virement : composée tant qu’il manque ; rien si la séance est payée', async () => {
+    await reserver({ paiement: 'virement' });
+    const s = laSeance();
+    const j2 = instantDuRappel(LUNDI, 2, 8);
+    const a = await composerVirementAttendu(env.CLIENTS, String(s.id), Number(s.revision), OU, j2);
+    expect(a?.titre).toBe('[Recette] Virement à vérifier : Émilie Martin');
+    expect(a?.texteComplet).toContain('80 €');
+    expect(await composerVirementAttendu(env.CLIENTS, String(s.id), Number(s.revision) + 1, OU, j2)).toBeNull();
+    base.query("UPDATE seances SET etat_paiement = 'payee'");
+    expect(await composerVirementAttendu(env.CLIENTS, String(s.id), Number(s.revision), OU, j2)).toBeNull();
+  });
+
+  it('en espèces, sur place : en attente d’espèces, ni rappel de paiement ni alerte ; l’e-mail ne donne ni lien ni coordonnées', async () => {
+    await reserver({ paiement: 'especes' });
+    const s = laSeance();
+    expect(s).toMatchObject({ mode_paiement: 'especes', etat_paiement: 'attente_especes' });
+    expect(compter(base, 'ordres', "modele_cle = 'seance_paiement_rappel'")).toBe(0);
+    expect(compter(base, 'ordres', "cle_unicite LIKE 'virement_attendu:%'")).toBe(0);
+    const m = await messageDeSeance(env, env.CLIENTS, `seance_confirmation:${s.id}:${s.revision}`, MAINTENANT) as any;
+    expect(m.valeurs).toMatchObject({
+      reglement: 'Le règlement de 80 € se fait en espèces, le jour de la séance.', lien_paiement: '', coordonnees_bancaires: '', reglement_sur_place: '',
+    });
+  });
+
+  it('en espèces, à distance : refusé, rien n’est écrit', async () => {
+    expect(await reserver({ type: 'seance_distance', paiement: 'especes' })).toEqual({ ok: false, motif: 'invalide', champs: ['paiement'] });
+    expect(compter(base, 'seances')).toBe(0);
+    expect(compter(base, 'commandes')).toBe(0);
+  });
+
+  it('une séance offerte : le choix est ignoré', async () => {
+    const r = await reserver({ type: 'rencontre', debut: '2026-12-07T14:00:00+01:00', paiement: 'carte' });
+    expect(r.ok).toBe(true);
+    expect(r.paiement).toBeUndefined();
+    expect(laSeance()).toMatchObject({ mode_paiement: null });
+  });
+});
+
+describe('ce que le message dit du règlement', () => {
+  const x = (champs: Partial<Parameters<typeof reglementDeLaSeance>[0]>) => reglementDeLaSeance({
+    modele: 'seance_confirmation', modePaiement: null, origine: 'console', etatPaiement: 'a_payer', paye: false, montant: '80 €', surPlace: true, ...champs,
+  });
+
+  it('sans choix : tout ce qui était donné avant', () => {
+    expect(x({})).toEqual({ phrase: 'Le règlement de 80 € est à faire au moins 3 jours avant la séance.', lien: true, virement: true, surPlace: true });
+    expect(x({ surPlace: false }).surPlace).toBe(false);
+  });
+  it('par carte : le lien ; depuis le site, la carte n’a pas abouti ; posé par Florent, le lien à suivre', () => {
+    expect(x({ modePaiement: 'carte', origine: 'site' })).toMatchObject({ lien: true, virement: false, surPlace: false });
+    expect(x({ modePaiement: 'carte', origine: 'site' }).phrase).toContain('n’a pas abouti');
+    expect(x({ modePaiement: 'carte' }).phrase).toBe('Le règlement de 80 € se fait par carte, en ligne, au moins 3 jours avant la séance :');
+    expect(x({ modePaiement: 'carte', modele: 'seance_paiement_rappel' }).virement).toBe(true);
+  });
+  it('offerte, sans montant : rien', () => {
+    expect(x({ etatPaiement: 'offerte' }).phrase).toBe('');
+    expect(x({ montant: '' }).lien).toBe(false);
+  });
+});

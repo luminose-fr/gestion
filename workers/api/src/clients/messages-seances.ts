@@ -24,6 +24,12 @@ import { inscrireOrdre } from './ordres';
 import { secretDesPortes, signerJeton } from './jetons';
 
 const HEURE = 3_600_000;
+/**
+ * Par carte, depuis le site (16/12/2026) : l'e-mail de confirmation attend que le
+ * paiement ait pu aboutir, et dit alors s'il est reçu ou redonne le lien. Payé plus tôt,
+ * il part au passage suivant (`confirmerPaiement`). Le SMS, lui, part tout de suite.
+ */
+export const ATTENTE_CONFIRMATION_CARTE_MS = 15 * 60_000;
 
 export type ModeleSeance = 'seance_confirmation' | 'seance_rappel' | 'seance_annulation' | 'seance_paiement_rappel' | 'seance_deplacement' | 'seance_avancee'
   | 'questionnaire_rappel';
@@ -62,11 +68,11 @@ export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeanc
 export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, maintenant: number): Promise<number> => {
   const [lu, reglage, mouvement] = await db.batch([
     db.prepare(`SELECT s.id, s.statut, s.revision, s.debut, s.origine, s.montant_centimes, s.etat_paiement, s.questionnaire_id,
-      t.questionnaire_requis FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = ?1`).bind(seanceId),
+      s.mode_paiement, s.created_at, t.questionnaire_requis FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = ?1`).bind(seanceId),
     lireReglagesDesRappels(db),
     db.prepare('SELECT nature, par, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
   ]);
-  const s = lu.results?.[0] as (SeanceDesRappels & { statut: string; origine: string }) | undefined;
+  const s = lu.results?.[0] as (SeanceDesRappels & { statut: string; origine: string; created_at: number }) | undefined;
   if (!s || s.origine === 'import') return 0;
   const r = reglagesDesRappels(reglage.results as { cle: string; valeur: number }[]);
   const m = mouvement.results?.[0] as { nature: string; par: string; revision: number; prevenir: number } | undefined;
@@ -80,14 +86,27 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
 
   if (s.statut === 'prevue') {
     const deplacee = m?.nature === 'deplacee' && Number(m.revision) === revision;
+    // Réservée à l'instant sur le site, à payer par carte : l'e-mail attend l'issue du paiement.
+    const carteEnCours = s.origine === 'site' && s.mode_paiement === 'carte' && s.etat_paiement === 'a_payer'
+      && maintenant - Number(s.created_at) < ATTENTE_CONFIRMATION_CARTE_MS;
     for (const canal of ['email', 'sms'] as const) {
-      if (!deplacee) inscrire(canal, 'seance_confirmation', maintenant);
+      if (!deplacee) {
+        inscrire(canal, 'seance_confirmation', canal === 'email' && carteEnCours ? Number(s.created_at) + ATTENTE_CONFIRMATION_CARTE_MS : maintenant);
+      }
       // Avancé par la personne elle-même, sur un créneau libéré (§14.6.8) : « Votre rendez-vous
       // est bien déplacé », et non « Comme convenu ». Toujours : c'est elle qui l'a demandé.
       else if (m!.par === 'personne') inscrire(canal, 'seance_avancee', maintenant);
       else if (Number(m!.prevenir) === 1) inscrire(canal, 'seance_deplacement', maintenant);
     }
     for (const x of rappelsDeLaSeance(s, r, maintenant)) if (x.prevuLe !== null) inscrire(x.canal, x.modele, x.prevuLe);
+    // Le virement choisi : à J-2, Florent vérifie qu'il est arrivé (16/12/2026). La clé porte la
+    // révision ; au départ, l'alerte s'annule si la séance est réglée, déplacée ou annulée.
+    const virement = alerteDuVirement(s, r, maintenant);
+    if (virement !== null) {
+      instructions.push(inscrireOrdre(db, {
+        sorte: 'notification.florent', modeleCle: null, ...objet, prevuLe: virement, cleUnicite: cleAlerteVirement(s.id, revision),
+      }, maintenant));
+    }
   } else if (s.statut === 'annulee' && Number(s.debut) > maintenant && !(m?.nature === 'annulee' && Number(m.prevenir) === 0)) {
     for (const canal of ['email', 'sms'] as const) inscrire(canal, 'seance_annulation', maintenant);
   }
@@ -110,12 +129,29 @@ export const reglagesDesRappels = (lignes: { cle: string; valeur: number }[]): R
   return {
     rappel_email_avant_h: lu.rappel_email_avant_h ?? 72, rappel_sms_avant_h: lu.rappel_sms_avant_h ?? 48, rappel_heure: lu.rappel_heure ?? 8,
     rappel_paiement_avant_h: lu.rappel_paiement_avant_h ?? 168, rappel_questionnaire_avant_h: lu.rappel_questionnaire_avant_h ?? 72,
+    rappel_virement_avant_h: lu.rappel_virement_avant_h ?? 96,
   };
 };
 
 export type SeanceDesRappels = {
   id: string; revision: number; debut: number; montant_centimes: number; etat_paiement: string;
   questionnaire_id: string | null; questionnaire_requis: number | null;
+  /** Le règlement choisi : un virement se rappelle à `rappel_virement_avant_h` (J-4), et non à J-7. */
+  mode_paiement?: string | null;
+};
+
+/** La clé de l'alerte « virement à vérifier » : la séance, à sa révision. */
+export const cleAlerteVirement = (seanceId: string, revision: number) => `virement_attendu:${seanceId}:${revision}`;
+
+/**
+ * L'instant de l'alerte « virement à vérifier » : J-2 à l'heure des rappels — au plus
+ * tôt une heure après maintenant, pour un rendez-vous pris tard. `null` : pas de virement
+ * attendu, ou plus le temps de rien vérifier.
+ */
+export const alerteDuVirement = (s: SeanceDesRappels, r: ReglagesDesRappels, maintenant: number): number | null => {
+  if (s.mode_paiement !== 'virement' || s.etat_paiement !== 'a_payer' || Number(s.montant_centimes) <= 0) return null;
+  const instant = Math.max(instantDuRappel(Number(s.debut), 2, r.rappel_heure), maintenant + HEURE);
+  return instant < Number(s.debut) ? instant : null;
 };
 
 export type RappelDeSeance = {
@@ -150,7 +186,8 @@ export const rappelsDeLaSeance = (s: SeanceDesRappels, r: ReglagesDesRappels, ma
   return [
     rappel('email', 'seance_rappel', r.rappel_email_avant_h, true),
     rappel('sms', 'seance_rappel', r.rappel_sms_avant_h, true),
-    rappel('email', 'seance_paiement_rappel', r.rappel_paiement_avant_h, Number(s.montant_centimes) > 0 && !REGLEE.includes(s.etat_paiement)),
+    rappel('email', 'seance_paiement_rappel', s.mode_paiement === 'virement' ? r.rappel_virement_avant_h : r.rappel_paiement_avant_h,
+      Number(s.montant_centimes) > 0 && !REGLEE.includes(s.etat_paiement)),
     rappel('email', 'questionnaire_rappel', r.rappel_questionnaire_avant_h, Number(s.questionnaire_requis) === 1 && !s.questionnaire_id),
   ];
 };
@@ -169,6 +206,44 @@ export const lieuDuRendezVous = (mode: unknown, visioUrl: unknown) => mode === '
   : mode === 'appel' ? 'par téléphone : je vous appelle au numéro que vous m’avez donné' : ADRESSE;
 
 const REGLEMENT_SUR_PLACE = 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.';
+
+export type ModeDeReglement = 'carte' | 'virement' | 'especes';
+
+/**
+ * Ce que dit un message du règlement d'une séance (Florent, 16/12/2026) : la phrase
+ * `{{reglement}}`, et ce qu'il donne pour payer — le lien de paiement, les coordonnées
+ * bancaires, la phrase des espèces. **Le choix de la personne décide** : par carte, le
+ * lien ; par virement, les coordonnées (et le lien en recours dans le rappel) ; en
+ * espèces, ni l'un ni l'autre. Sans choix (les séances d'avant, un rendez-vous posé sans
+ * le dire), tout ce qui était donné avant. Réglée ou sans montant : rien à payer.
+ */
+export const reglementDeLaSeance = (x: {
+  modele: ModeleSeance; modePaiement: ModeDeReglement | null; origine: string; etatPaiement: string;
+  paye: boolean; montant: string; surPlace: boolean;
+}): { phrase: string; lien: boolean; virement: boolean; surPlace: boolean } => {
+  const rien = { phrase: '', lien: false, virement: false, surPlace: false };
+  if (!x.montant || x.etatPaiement === 'offerte' || x.etatPaiement === 'annulee') return rien;
+  if (x.paye) return { ...rien, phrase: x.modele === 'seance_confirmation' ? `Votre règlement de ${x.montant} est bien reçu, merci.` : '' };
+  const rappel = x.modele === 'seance_paiement_rappel';
+  switch (x.modePaiement) {
+    case 'carte':
+      return {
+        ...rien, lien: true, virement: rappel,
+        phrase: x.origine === 'site'
+          ? `Votre paiement par carte de ${x.montant} n’a pas abouti : votre rendez-vous est bien gardé, et vous pouvez le régler ici, au moins 3 jours avant la séance.`
+          : `Le règlement de ${x.montant} se fait par carte, en ligne, au moins 3 jours avant la séance :`,
+      };
+    case 'virement':
+      return { ...rien, lien: rappel, virement: true, phrase: `Le règlement de ${x.montant} se fait par virement, dès que possible :` };
+    case 'especes':
+      return { ...rien, phrase: `Le règlement de ${x.montant} se fait en espèces, le jour de la séance.` };
+    default:
+      return {
+        phrase: `Le règlement de ${x.montant} est à faire au moins 3 jours avant la séance.`,
+        lien: true, virement: true, surPlace: x.surPlace,
+      };
+  }
+};
 
 /** « 80 € », « 62,50 € ». */
 export const euros = (centimes: number) =>
@@ -215,7 +290,7 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   if (!c) return { annuler: 'objet_absent' };
   const s = await db.prepare(`
     SELECT s.id, s.statut, s.revision, s.debut, s.mode, s.visio_url, s.identite_recue, s.questionnaire_id, s.liens_version,
-      s.montant_centimes, s.etat_paiement,
+      s.montant_centimes, s.etat_paiement, s.mode_paiement, s.origine,
       EXISTS (SELECT 1 FROM paiements p WHERE p.seance_id = s.id AND p.statut = 'reussi') AS paiement_reussi,
       t.libelle AS type, t.nature, t.questionnaire_requis, c.prenom, c.nom, c.email, c.telephone
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
@@ -248,6 +323,12 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
 
   const debut = Number(s.debut);
   const lieu = lieuDuRendezVous(s.mode, s.visio_url);
+  const montant = Number(s.montant_centimes) > 0 ? euros(Number(s.montant_centimes)) : '';
+  const paye = s.etat_paiement === 'payee' || Number(s.paiement_reussi) === 1;
+  const reglement = reglementDeLaSeance({
+    modele: c.modele, modePaiement: (s.mode_paiement as ModeDeReglement | null) ?? null, origine: String(s.origine ?? ''),
+    etatPaiement: String(s.etat_paiement), paye, montant, surPlace: s.mode === 'sur_place' || s.mode === null,
+  });
 
   let questionnaire = '';
   const origine = env.ORIGINE_SITE?.trim();
@@ -269,12 +350,15 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
       quand: quand(debut),
       lieu,
       visio: s.mode === 'visio' && s.visio_url ? String(s.visio_url) : '',
-      montant: Number(s.montant_centimes) > 0 ? euros(Number(s.montant_centimes)) : '',
+      montant,
       // Le lien de paiement (§14.6.6) : seulement par e-mail, pour une séance qui attend un
       // paiement et dans un environnement qui en fabrique. Sinon vide : sa ligne disparaît.
-      lien_paiement: c.canal === 'email' && c.modele !== 'seance_annulation' && seancePayable(s) && Number(s.paiement_reussi) !== 1
+      lien_paiement: c.canal === 'email' && c.modele !== 'seance_annulation' && seancePayable(s) && !paye && reglement.lien
         ? (await lienDePaiement(env, String(s.id), Number(s.liens_version), maintenant)) ?? '' : '',
-      reglement_sur_place: s.mode === 'sur_place' || s.mode === null ? REGLEMENT_SUR_PLACE : '',
+      // Le règlement choisi décide de ce que l'e-mail donne (16/12/2026) ; vide, la ligne disparaît.
+      reglement: reglement.phrase,
+      ...(reglement.virement ? {} : { coordonnees_bancaires: '' }),
+      reglement_sur_place: reglement.surPlace ? REGLEMENT_SUR_PLACE : '',
       questionnaire,
       enregistrement: c.modele === 'seance_confirmation' && s.nature === 'rencontre' ? ENREGISTREMENT : '',
       // Hors des textes : l'encadré du virement le reprend (06/12/2026).

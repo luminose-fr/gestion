@@ -14,7 +14,7 @@ import { createSessionToken } from '../src/auth';
 import { MESSAGE_NON_RELIEE } from '../src/clients/base';
 import { CODE_INCIDENT } from '../src/routes/clients-commun';
 import { MESSAGE_NOTE_MODIFIEE } from '../src/routes/clients';
-import { MESSAGE_CHEVAUCHEMENT } from '../src/routes/seances';
+import { MESSAGE_CHEVAUCHEMENT, MESSAGE_ESPECES_A_DISTANCE } from '../src/routes/seances';
 import { MESSAGE_COMPLET, MESSAGE_DEJA_INSCRITE, MESSAGE_INSCRITS } from '../src/routes/evenements';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, ajouterEvenement, compter, TYPES, MINUTE, HEURE } from './helpers/clients';
@@ -578,6 +578,22 @@ describe('NORMATIF — l’agenda ne se modifie que par ses décisions', () => {
     await poser('client-b', LUNDI + 100 * MINUTE);
     expect((await appeler('PATCH', '/api/seances/passee', { typeSeanceId: TYPES.breathwork, statut: 'absent' })).status).toBe(200);
     expect(base.query('SELECT occupe_jusqua, statut FROM seances WHERE id = ?', 'passee')[0]).toEqual({ occupe_jusqua: LUNDI + 105 * MINUTE, statut: 'absent' });
+  });
+
+  it('le règlement que la personne a dit (16/12/2026) : enregistré ; les espèces attendent ; jamais à distance', async () => {
+    const v = (await json(await poser('client-a', LUNDI, TYPES.seance, { modePaiement: 'virement' }))).id;
+    expect(base.query('SELECT mode_paiement, etat_paiement FROM seances WHERE id = ?', v)[0]).toEqual({ mode_paiement: 'virement', etat_paiement: 'a_payer' });
+    const e = (await json(await poser('client-b', LUNDI + 3 * HEURE, TYPES.seance, { modePaiement: 'especes' }))).id;
+    expect(base.query('SELECT mode_paiement, etat_paiement FROM seances WHERE id = ?', e)[0]).toEqual({ mode_paiement: 'especes', etat_paiement: 'attente_especes' });
+    const distance = await poser('client-a', LUNDI + 7 * 24 * HEURE, TYPES.seance, { modePaiement: 'especes', mode: 'visio' });
+    expect(distance.status).toBe(400);
+    expect((await json(distance)).error).toBe(MESSAGE_ESPECES_A_DISTANCE);
+    // Une séance offerte n'a pas de règlement : le choix ne s'enregistre pas.
+    const o = (await json(await poser('client-a', LUNDI + 7 * 24 * HEURE, TYPES.rencontre, { modePaiement: 'carte' }))).id;
+    expect(base.query('SELECT mode_paiement FROM seances WHERE id = ?', o)[0]).toEqual({ mode_paiement: null });
+    // Il se change après coup, et la séance le rend.
+    expect((await appeler('PATCH', `/api/seances/${v}`, { modePaiement: 'carte' })).status).toBe(200);
+    expect((await json(await appeler('GET', `/api/seances/${v}`))).modePaiement).toBe('carte');
   });
 
   it('jamais le début, jamais « prévue » ni « annulée » par une modification', async () => {

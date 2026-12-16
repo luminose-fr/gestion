@@ -40,6 +40,10 @@ export const reponseReservation = z.strictObject({
   reponse: z.string().max(2000),
 });
 
+/** Les règlements qu'une séance payante propose (16/12/2026). */
+export const MODES_DE_REGLEMENT = ['carte', 'virement', 'especes'] as const;
+export type ModeDeReglement = (typeof MODES_DE_REGLEMENT)[number];
+
 /** `POST /v1/reservation` (contrat §3.1). */
 export const reservation = z.strictObject({
   cle,
@@ -55,6 +59,10 @@ export const reservation = z.strictObject({
   questionnaire: questionnaireJoint.optional(),
   // Le jeton du créneau gardé (blocage.ts), qu'il libère.
   blocage: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+  // Le règlement choisi, pour une séance payante (Florent, 16/12/2026) : par carte, tout
+  // de suite ; par virement, dès que possible ; en espèces, le jour de la séance — jamais
+  // pour une séance à distance. Absent : rien n'est choisi, la séance attend un paiement.
+  paiement: z.enum(MODES_DE_REGLEMENT).optional(),
   provenance: z.strictObject({
     clic: z.strictObject({ type: z.string().max(20), id: z.string().max(200), date: dateSansHeure }).optional(),
     utm: z.record(z.string().max(30), z.string().max(200)).optional(),
@@ -72,6 +80,8 @@ export const reponseReserver = z.union([
     ok: z.literal(true), reference, debut: dateAvecDecalage, fin: dateAvecDecalage,
     // Lot 9 du 13/12/2026 : un premier échange seulement — l'identifiant de la séance, pour la conversion.
     numeroDeCommande: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional(),
+    // Par carte (16/12/2026) : la page de paiement de cette séance, où le site mène tout de suite.
+    paiement: z.strictObject({ mode: z.literal('carte'), url_paiement: z.url({ protocol: /^https$/ }).max(1000) }).optional(),
   }),
   refus,
 ]);

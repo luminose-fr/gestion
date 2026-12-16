@@ -178,6 +178,8 @@ describe('les données de départ', () => {
       // 0026 : les alertes du 13/12 ; `envois_ouverts` vient de l'aide de test (base en service).
       alerte_paiement_refuse: 3, alerte_questionnaire_manquant: 3, envois_ouverts: 1,
       alerte_agenda: 3,
+      // Le règlement choisi d'une séance (0031) : le rappel du virement à J-4, l'alerte de J-2 par e-mail.
+      rappel_virement_avant_h: 96, alerte_virement_attendu: 1,
       // Une inscription vaut sans paiement (0016_inscriptions_sans_paiement.sql).
       relance_inscription_h: 72, relance_avant_stage_h: 168, a_contacter_inscription_h: 168, a_contacter_avant_stage_h: 120,
       retenues_site_max_evenement: 8,

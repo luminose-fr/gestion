@@ -122,6 +122,12 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
     instructions.push(db.prepare(`
       UPDATE seances SET etat_paiement = 'payee', updated_at = ?2
       WHERE id = ?1 AND etat_paiement IN ('a_payer', 'attente_especes') AND ${passe}`).bind(t.seance_id, maintenant));
+    // Par carte, depuis le site (16/12/2026) : la confirmation attendait de savoir si le
+    // paiement aboutirait. Il a abouti : elle part au passage suivant, et le dit.
+    instructions.push(db.prepare(`
+      UPDATE ordres SET prevu_le = ?2, updated_at = ?2
+      WHERE objet_type = 'seance' AND objet_id = ?1 AND sorte = 'message.email' AND modele_cle = 'seance_confirmation'
+        AND etat = 'prevu' AND prevu_le > ?2 AND ${passe}`).bind(t.seance_id, maintenant));
   }
   if (t.inscription_id) {
     instructions.push(

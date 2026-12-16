@@ -84,6 +84,8 @@ export type NouvelleSeance = {
   etatPaiement: 'a_payer' | 'attente_especes' | 'payee' | 'offerte' | 'annulee';
   montantCentimes: number;
   mode?: 'sur_place' | 'visio' | 'appel' | null;
+  /** Le règlement choisi (16/12/2026) : carte, virement, espèces ; vide si rien n'est choisi. */
+  modePaiement?: 'carte' | 'virement' | 'especes' | null;
   visioUrl?: string | null;
   origine: 'site' | 'console' | 'import';
   listeAttente?: boolean;
@@ -115,19 +117,19 @@ export const lotCreation = (
         id, client_id, type_seance_id, identite_recue, debut, duree_min, occupe_jusqua,
         revision, statut, etat_paiement, montant_centimes, mode, visio_url, agenda_etat, liens_version,
         liste_attente, conditions_acceptees_le, conditions_version, questionnaire_id, origine,
-        clic_annonce, provenance, created_at, updated_at
+        clic_annonce, provenance, created_at, updated_at, mode_paiement
       )
       SELECT ?1,
         CASE WHEN ?19 IS NULL THEN ?2 ELSE (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(c.id) END FROM clients c WHERE c.cle_client = ?19) END,
         ?3, ?4, ?5, ?6, borne.fin,
         0, 'prevue', ?7, ?8, ?9, ?10, 'a_ecrire', 1,
-        ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?18
+        ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?18, ?20
       FROM (SELECT ?5 + (?6 + ${marge('?3')}) * ${MINUTE} AS fin) AS borne
       WHERE ${libre('?5', 'borne.fin')} AND (${enPlus})`).bind(
       s.id, s.clientId, s.typeSeanceId, s.identiteRecue ?? null, s.debut, s.dureeMin,
       s.etatPaiement, s.montantCentimes, s.mode ?? null, s.visioUrl ?? null,
       s.listeAttente ? 1 : 0, s.conditionsAccepteesLe ?? null, s.conditionsVersion ?? null, s.questionnaireId ?? null,
-      s.origine, s.clicAnnonce ?? null, s.provenance ?? null, maintenant, cleClient,
+      s.origine, s.clicAnnonce ?? null, s.provenance ?? null, maintenant, cleClient, s.modePaiement ?? null,
     ),
     // Lié par l'existence de la séance : refusée, elle n'existe pas.
     db.prepare(`
@@ -253,6 +255,7 @@ export type ChangementSeance = {
     etatPaiement: Seance['etatPaiement'];
     montantCentimes: number;
     mode: Seance['mode'];
+    modePaiement: Seance['modePaiement'];
     listeAttente: boolean;
   }>;
   /** Ce qui change l'intervalle : le type, la durée. */
@@ -274,7 +277,7 @@ export const changerSeance = async (db: D1Database, ch: ChangementSeance, mainte
   const valeurs: unknown[] = [ch.seanceId, maintenant];
   const param = (v: unknown) => { valeurs.push(v); return `?${valeurs.length}`; };
   const colonnes: Record<keyof ChangementSeance['champs'], string> = {
-    statut: 'statut', etatPaiement: 'etat_paiement', montantCentimes: 'montant_centimes', mode: 'mode', listeAttente: 'liste_attente',
+    statut: 'statut', etatPaiement: 'etat_paiement', montantCentimes: 'montant_centimes', mode: 'mode', modePaiement: 'mode_paiement', listeAttente: 'liste_attente',
   };
   for (const [cle, colonne] of Object.entries(colonnes) as [keyof ChangementSeance['champs'], string][]) {
     const v = ch.champs[cle];

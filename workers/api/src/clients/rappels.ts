@@ -48,7 +48,7 @@ export const recalculerRappels = async (db: D1Database, maintenant: number): Pro
   const futures = `SELECT id FROM seances WHERE statut = 'prevue' AND debut > ?1 AND origine <> 'import'`;
   const [reglage, lues, ordresLus] = await db.batch([
     lireReglagesDesRappels(db),
-    db.prepare(`SELECT s.id, s.revision, s.debut, s.montant_centimes, s.etat_paiement, s.questionnaire_id, t.questionnaire_requis
+    db.prepare(`SELECT s.id, s.revision, s.debut, s.montant_centimes, s.etat_paiement, s.mode_paiement, s.questionnaire_id, t.questionnaire_requis
       FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id
       WHERE s.statut = 'prevue' AND s.debut > ?1 AND s.origine <> 'import'`).bind(maintenant),
     db.prepare(`SELECT cle_unicite, etat, prevu_le, tentatives, motif FROM ordres

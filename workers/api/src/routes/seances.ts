@@ -67,7 +67,7 @@ type Brut = Record<string, unknown>;
 const enSortie = (s: Brut) => ({
   id: s.id, debut: iso(s.debut as number), fin: iso((s.debut as number) + Number(s.duree_min) * 60_000),
   occupeJusqua: iso(s.occupe_jusqua as number), dureeMin: s.duree_min, revision: s.revision,
-  statut: s.statut, etatPaiement: s.etat_paiement, montantCentimes: s.montant_centimes, mode: s.mode,
+  statut: s.statut, etatPaiement: s.etat_paiement, modePaiement: s.mode_paiement ?? null, montantCentimes: s.montant_centimes, mode: s.mode,
   listeAttente: Number(s.liste_attente) === 1, agendaEtat: s.agenda_etat, origine: s.origine,
   type: s.type_id ? { id: s.type_id, cle: s.type_cle, libelle: s.type_libelle } : null,
   libelleImporte: s.libelle_importe,
@@ -327,6 +327,8 @@ seances.put('/:id/notes', async (c) => {
 
 const MODES = ['sur_place', 'visio', 'appel'] as const;
 const PAIEMENTS = ['a_payer', 'attente_especes', 'payee', 'offerte', 'annulee'] as const;
+const REGLEMENTS = ['carte', 'virement', 'especes'] as const;
+export const MESSAGE_ESPECES_A_DISTANCE = 'Une séance à distance ne se règle pas en espèces.';
 
 const Pose = z.strictObject({
   clientId: identifiant,
@@ -335,6 +337,9 @@ const Pose = z.strictObject({
   dureeMin: z.number().int().min(5).max(24 * 60).optional(),
   mode: z.enum(MODES).optional(),
   montantCentimes: z.number().int().min(0).max(10_000_000).optional(),
+  // Le règlement que la personne a choisi, au téléphone ou par SMS (Florent, 16/12/2026) :
+  // la séance l'attend, et la confirmation permet de le faire (lien de paiement, coordonnées).
+  modePaiement: z.enum(REGLEMENTS).nullable().optional(),
 });
 
 /** Le mode par défaut d'un type, d'après son lieu. */
@@ -346,12 +351,20 @@ seances.post('/', async (c) => {
   const type = await gabaritType(db, pose.typeSeanceId);
   if (!type) throw new Refus('Ce type de séance n’existe pas.', 400);
   const id = newId();
+  const mode = pose.mode ?? modeDuLieu(type.lieu);
+  if (pose.modePaiement === 'especes' && mode !== 'sur_place') throw new Refus(MESSAGE_ESPECES_A_DISTANCE, 400);
+  const defaut = type.etatPaiementDefaut as (typeof PAIEMENTS)[number];
+  const montant = pose.montantCentimes ?? type.montantCentimes;
+  // Une séance sans rien à payer n'a pas de règlement : le choix ne s'enregistre pas.
+  const payante = defaut === 'a_payer' && montant > 0;
+  const modePaiement = payante ? pose.modePaiement ?? null : null;
   const issue = await creerSeance(db, {
     id, clientId: pose.clientId, typeSeanceId: type.id, debut: pose.debut,
     dureeMin: pose.dureeMin ?? type.dureeMin,
-    etatPaiement: type.etatPaiementDefaut as (typeof PAIEMENTS)[number],
-    montantCentimes: pose.montantCentimes ?? type.montantCentimes,
-    mode: pose.mode ?? modeDuLieu(type.lieu),
+    etatPaiement: modePaiement === 'especes' ? 'attente_especes' : defaut,
+    montantCentimes: montant,
+    mode,
+    modePaiement,
     origine: 'console',
   }, 'florent', Date.now());
   if (!issue.faite) throw await refusChevauchement(db, pose.debut, pose.dureeMin ?? type.dureeMin, type.id);
@@ -420,6 +433,7 @@ const Modification = z.strictObject({
   etatPaiement: z.enum(PAIEMENTS).optional(),
   montantCentimes: z.number().int().min(0).max(10_000_000).optional(),
   mode: z.enum(MODES).nullable().optional(),
+  modePaiement: z.enum(REGLEMENTS).nullable().optional(),
   listeAttente: z.boolean().optional(),
   typeSeanceId: identifiant.nullable().optional(),
   dureeMin: z.number().int().min(5).max(24 * 60).optional(),
@@ -433,7 +447,10 @@ seances.patch('/:id', async (c) => {
   const issue = await changerSeance(db, { seanceId: id, champs, typeSeanceId, dureeMin }, Date.now());
   // Le type, la durée ou le mode changent le titre, la fin ou la visio : l'agenda suit.
   if (issue.faite) {
-    if (typeSeanceId !== undefined || dureeMin !== undefined || champs.mode !== undefined) apresChangement(c.env, () => c.executionCtx, id);
+    // Un règlement choisi après coup inscrit ce qui lui revient (le rappel du virement, l'alerte de J-2).
+    if (typeSeanceId !== undefined || dureeMin !== undefined || champs.mode !== undefined || champs.modePaiement !== undefined) {
+      apresChangement(c.env, () => c.executionCtx, id);
+    }
     return c.json({ id });
   }
   if (!(await etatSeance(db, id))) throw new Refus(SEANCE_INTROUVABLE, 404);

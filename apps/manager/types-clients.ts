@@ -84,6 +84,8 @@ export type Confiance = {
 export type Seance = {
   id: string; debut: string; fin: string; occupeJusqua: string; dureeMin: number; revision: number;
   statut: StatutSeance; etatPaiement: EtatPaiement; montantCentimes: number; mode: ModeSeance | null;
+  /** Le règlement choisi par la personne (16/12/2026). */
+  modePaiement?: ModeReglement | null;
   listeAttente: boolean; agendaEtat: 'a_ecrire' | 'ecrit' | 'echec'; origine: 'site' | 'console' | 'import';
   type: TypeVu | null; libelleImporte: string | null; personne: PersonneVue;
 };
@@ -153,12 +155,14 @@ export type NotesSeance = {
   reponses: { rang: number; question: string; reponse: string }[];
 };
 
+export type ModeReglement = 'carte' | 'virement' | 'especes';
 export type PoseRendezVous = {
   clientId: string; typeSeanceId: string; debut: string; dureeMin?: number; mode?: ModeSeance; montantCentimes?: number;
+  modePaiement?: ModeReglement | null;
 };
 export type ModificationSeance = Partial<{
   statut: 'realisee' | 'absent'; etatPaiement: EtatPaiement; montantCentimes: number; mode: ModeSeance | null;
-  listeAttente: boolean; typeSeanceId: string | null; dureeMin: number;
+  modePaiement: ModeReglement | null; listeAttente: boolean; typeSeanceId: string | null; dureeMin: number;
 }>;
 
 export type Evenement = {

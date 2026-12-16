@@ -13,14 +13,14 @@ import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, FOCUS, Pastille, Repli
 import { Markdown } from '../ui';
 import * as Clients from '../../services/clientsService';
 import { ErreurClients } from '../../services/clientsService';
-import type { EtatPaiement, NotesSeance, SeanceDetaillee, StatutSeance } from '../../types-clients';
+import type { EtatPaiement, ModeReglement, NotesSeance, SeanceDetaillee, StatutSeance } from '../../types-clients';
 import { RichTextarea } from '../RichTextarea';
 import { MarkdownToolbar } from '../MarkdownToolbar';
 import { PoserRendezVous } from './PoserRendezVous';
 import { CarteEnregistrement } from './Enregistrement';
 import {
   aller, centimesDepuis, euros, EtatLecture, heure, jourDe, jourEnLettres, messageDe,
-  MODES, nomComplet, PAIEMENTS, STATUTS, useGardeSaisie, useLecture,
+  MODES, nomComplet, PAIEMENTS, REGLEMENTS, STATUTS, useGardeSaisie, useLecture,
 } from './commun';
 
 /**
@@ -452,7 +452,8 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
   };
 
   const typeLibelle = s.type?.libelle ?? s.libelleImporte ?? 'Type inconnu';
-  const resume = [dureeEnClair(s.dureeMin), s.mode ? MODES[s.mode].toLowerCase() : null, montantEnClair(s.montantCentimes)].filter(Boolean).join(' · ');
+  const resume = [dureeEnClair(s.dureeMin), s.mode ? MODES[s.mode].toLowerCase() : null, montantEnClair(s.montantCentimes),
+    s.modePaiement ? REGLEMENTS[s.modePaiement].toLowerCase() : null].filter(Boolean).join(' · ');
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
@@ -564,6 +565,21 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
                     {(Object.keys(PAIEMENTS) as EtatPaiement[]).map((k) => <option key={k} value={k}>{PAIEMENTS[k].libelle}</option>)}
                   </Choix>
                 </div>
+                {s.montantCentimes > 0 && (
+                  // Le règlement choisi (16/12/2026) : les espèces mettent la séance « en attente
+                  // d'espèces », et la quitter la remet « à payer ». Jamais d'espèces à distance.
+                  <Choix id="seance-reglement" label="Règlement choisi" value={s.modePaiement ?? ''} disabled={enCours}
+                    onChange={(e) => {
+                      const v = (e.target.value || null) as ModeReglement | null;
+                      const etat: EtatPaiement | undefined = v === 'especes' && s.etatPaiement === 'a_payer' ? 'attente_especes'
+                        : v !== 'especes' && s.etatPaiement === 'attente_especes' ? 'a_payer' : undefined;
+                      void agir(() => Clients.modifierSeance(id, { modePaiement: v, ...(etat ? { etatPaiement: etat } : {}) }));
+                    }}>
+                    <option value="">Pas choisi</option>
+                    {(Object.keys(REGLEMENTS) as ModeReglement[]).filter((k) => k !== 'especes' || (s.mode !== 'visio' && s.mode !== 'appel') || s.modePaiement === 'especes')
+                      .map((k) => <option key={k} value={k}>{REGLEMENTS[k]}</option>)}
+                  </Choix>
+                )}
                 {montant === null ? (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-second">Montant</span>

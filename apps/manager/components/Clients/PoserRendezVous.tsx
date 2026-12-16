@@ -19,8 +19,8 @@ import { duree as dureeEnClair, heureCreneau, montant as montantEnClair } from '
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bouton, Champ, Choix, Etiquette, FOCUS, Fenetre, Pastille, Repliable, Secondaire, CLASSES_LIBELLE } from '../charte';
 import * as Clients from '../../services/clientsService';
-import type { ModeSeance, Seance, TypeReservation } from '../../types-clients';
-import { aujourdhui, centimesDepuis, heure, isoDepuis, jourDe, jourEnLettres, messageDe, MODES, nomComplet, STATUTS } from './commun';
+import type { ModeReglement, ModeSeance, Seance, TypeReservation } from '../../types-clients';
+import { aujourdhui, centimesDepuis, heure, isoDepuis, jourDe, jourEnLettres, messageDe, MODES, nomComplet, REGLEMENTS, STATUTS } from './commun';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -80,6 +80,8 @@ export const PoserRendezVous: React.FC<{
   const [duree, setDuree] = useState('');
   const [mode, setMode] = useState<ModeSeance | ''>('');
   const [montant, setMontant] = useState('');
+  // Le règlement que la personne a dit, au téléphone ou par SMS (Florent, 16/12/2026).
+  const [reglement, setReglement] = useState<ModeReglement | ''>('');
   const [duJour, setDuJour] = useState<Seance[] | null>(null);
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -143,6 +145,11 @@ export const PoserRendezVous: React.FC<{
   }, [jourVu, deplacer?.id]);
 
   const type = types.find((t) => t.id === typeId);
+  // Le règlement ne se demande que pour une séance payante ; les espèces, que sur place.
+  const montantVu = montant.trim() ? centimesDepuis(montant) : type?.montantCentimes ?? 0;
+  const payante = !!type && type.etatPaiementDefaut === 'a_payer' && (montantVu ?? 0) > 0;
+  const surPlace = (mode || (type?.lieu === 'sur_place' ? 'sur_place' : 'visio')) === 'sur_place';
+  const reglementVu = payante && (reglement !== 'especes' || surPlace) ? reglement : '';
   const heuresDuJour = parJour.get(jour) ?? [];
 
   const poser = async (debut: string) => {
@@ -166,6 +173,7 @@ export const PoserRendezVous: React.FC<{
         ...(duree.trim() ? { dureeMin: Number(duree) } : {}),
         ...(mode ? { mode } : {}),
         ...(centimes !== undefined ? { montantCentimes: centimes } : {}),
+        ...(reglementVu ? { modePaiement: reglementVu } : {}),
       });
       onPose(id);
     } catch (err) {
@@ -204,6 +212,13 @@ export const PoserRendezVous: React.FC<{
             <Choix id="rdv-type" label="Type" className="min-w-64 flex-1" value={typeId} onChange={(e) => { setTypeId(e.target.value); setHeureChoisie(null); }} autoFocus={!!fiche}>
               {types.map((t) => <option key={t.id} value={t.id}>{t.libelle} · {dureeEnClair(t.dureeMin)} · {montantEnClair(t.montantCentimes)}</option>)}
             </Choix>
+            {payante && (
+              <Choix id="rdv-reglement" label="Règlement" className="min-w-56 flex-1" value={reglementVu} onChange={(e) => setReglement(e.target.value as ModeReglement | '')}>
+                <option value="">Pas encore choisi</option>
+                {(Object.keys(REGLEMENTS) as ModeReglement[]).filter((k) => k !== 'especes' || surPlace)
+                  .map((k) => <option key={k} value={k}>{REGLEMENTS[k]}</option>)}
+              </Choix>
+            )}
           </div>
         )}
 
@@ -317,7 +332,12 @@ export const PoserRendezVous: React.FC<{
           </label>
         )}
 
-        <Secondaire>Il s’écrit dans l’agenda Google quand l’agenda est relié.</Secondaire>
+        <Secondaire>
+          Il s’écrit dans l’agenda Google quand l’agenda est relié.
+          {reglementVu === 'carte' && ' La confirmation donne le lien de paiement par carte.'}
+          {reglementVu === 'virement' && ' La confirmation donne vos coordonnées bancaires ; un rappel part avant la séance, et vous êtes prévenu à J-2 si le virement n’est pas marqué reçu.'}
+          {reglementVu === 'especes' && ' La séance attend un règlement en espèces : ni lien, ni rappel de paiement.'}
+        </Secondaire>
       </div>
     </Fenetre>
   );

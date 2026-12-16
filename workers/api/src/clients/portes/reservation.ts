@@ -44,6 +44,7 @@ import { notifierReservation } from '../notifications';
 import { lireCreneauxBloques, sansCreneauBloque, libererBlocage } from '../blocages';
 import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, completerLaFiche, envoiNeuf } from './publique';
 import { sansQuestionnaireDeCetEnvoi } from '../sensible';
+import { lienDePaiement } from '../paiements';
 
 const MINUTE = 60_000;
 const JOUR = 24 * 3_600_000;
@@ -150,7 +151,10 @@ export const creneaux = async (env: Env, lecture: unknown, maintenant: number): 
 // ─── Réserver ───────────────────────────────────────────────────────────────
 
 /** Le reçu d'une réservation : la référence et les dates. Ni identité, ni réponse. */
-type Recu = { ok: true; reference: string; debut: string; fin: string; numeroDeCommande?: string };
+type Recu = {
+  ok: true; reference: string; debut: string; fin: string; numeroDeCommande?: string;
+  paiement?: { mode: 'carte'; url_paiement: string };
+};
 
 /**
  * `POST /v1/reservation` (contrat §3.1).
@@ -207,6 +211,13 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   if (Number(lu.ligne.questionnaire_requis) === 1 && !r.questionnaire) return { reponse: invalide(['questionnaire']), suite: rien };
   if (r.questionnaire && !(lu.enPlus[2].results?.length)) return { reponse: invalide(['questionnaire.accord.version']), suite: rien };
 
+  // Le règlement choisi (Florent, 16/12/2026) : seulement pour une séance payante ; jamais
+  // d'espèces à distance. Les espèces mettent la séance « en attente d'espèces » : ni lien, ni rappel.
+  const mode = r.mode ?? (lu.ligne.lieu === 'sur_place' ? 'sur_place' : lu.ligne.lieu === 'visio' ? 'visio' : null);
+  const payante = lu.ligne.etat_paiement_defaut === 'a_payer' && Number(lu.ligne.montant_centimes) > 0;
+  const modePaiement = payante ? r.paiement ?? null : null;
+  if (modePaiement === 'especes' && mode !== 'sur_place') return { reponse: invalide(['paiement']), suite: rien };
+
   // L'intervalle occupé, marge comprise : c'est lui que la décision protège.
   const occupeJusqua = debut + (lu.type.dureeMin + lu.type.margeApresMin) * MINUTE;
   // L'agenda relu juste avant d'écrire, sur cet intervalle. Illisible : une panne, rien n'est réservé.
@@ -227,6 +238,12 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   // site envoie à Google — l'identifiant de la séance, le même que l'import hors ligne
   // (conversions.ts) : Google dédoublonne les deux sur ce numéro. Rien d'autre.
   if (lu.ligne?.nature === 'rencontre') recu.numeroDeCommande = seanceId;
+  // Par carte : la page de paiement de la séance, où le site mène la personne tout de suite.
+  // Un paiement qui n'aboutit pas ne défait rien : le rendez-vous reste, et l'e-mail le redonne.
+  if (modePaiement === 'carte') {
+    const url = await lienDePaiement(env, seanceId, 1, maintenant);
+    if (url?.startsWith('https://')) recu.paiement = { mode: 'carte', url_paiement: url };
+  }
 
   const clientNeuf = newId();
   const commandeId = newId();
@@ -244,9 +261,10 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     identiteRecue: JSON.stringify(r.identite),
     debut,
     dureeMin: lu.type.dureeMin,
-    etatPaiement: lu.ligne.etat_paiement_defaut as 'a_payer',
+    etatPaiement: modePaiement === 'especes' ? 'attente_especes' : lu.ligne.etat_paiement_defaut as 'a_payer',
     montantCentimes: Number(lu.ligne.montant_centimes),
-    mode: r.mode ?? (lu.ligne.lieu === 'sur_place' ? 'sur_place' : lu.ligne.lieu === 'visio' ? 'visio' : null),
+    mode,
+    modePaiement,
     origine: 'site',
     listeAttente: r.liste_attente ?? false,
     conditionsAccepteesLe: r.conditions ? maintenant : null,

@@ -119,6 +119,7 @@ export const ALERTES_FLUX: readonly { cle: string; libelle: string }[] = [
   { cle: 'alerte_agenda', libelle: 'Un rendez-vous que l’agenda Google n’a pas pu suivre' },
   { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
   { cle: 'alerte_paiement_refuse', libelle: 'Un paiement par carte que Stancer a refusé de créer' },
+  { cle: 'alerte_virement_attendu', libelle: 'À J-2, un virement choisi pour une séance et pas encore reçu' },
   { cle: 'alerte_commande', libelle: 'Une commande de l’Oracle payée' },
   { cle: 'alerte_echec', libelle: 'Un e-mail, un SMS, une conversion ou une facture qui n’a pas pu partir' },
 ];
@@ -133,12 +134,14 @@ export const CANAUX_ALERTE: readonly (readonly [number, string])[] = [[3, 'E-mai
  */
 export const DELAIS_FLUX = [
   'rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h',
-  'retenue_carte_h', 'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
+  'rappel_virement_avant_h', 'retenue_carte_h', 'relance_inscription_h', 'relance_avant_stage_h', 'a_contacter_inscription_h', 'a_contacter_avant_stage_h',
   'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max',
 ] as const;
 
 /** Les réglages dont dépend l'instant d'un rappel déjà inscrit : à l'enregistrement, ils sont recalculés. */
-export const REGLAGES_DES_RAPPELS = ['rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h'] as const;
+export const REGLAGES_DES_RAPPELS = [
+  'rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h', 'rappel_virement_avant_h',
+] as const;
 
 const MISE_EN_PAGE = { libelle: 'Mise en page des e-mails', adresse: '#reglages/flux/mise-en-page' };
 
@@ -147,12 +150,12 @@ const MISE_EN_PAGE = { libelle: 'Mise en page des e-mails', adresse: '#reglages/
 const RDV: PartieFlux[] = [
   { titre: 'Avant la séance', declencheurs: [
     { id: 'rdv_reserve', qui: 'personne', quand: 'Une personne réserve sur le site', signalements: ['conversion_non_importee'],
-      detail: 'La personne envoie sa réservation complète sur luminose.fr : le créneau, ses coordonnées et, si le type le demande, le questionnaire de santé. Rien ne part avant cet envoi. Dès qu’elle choisit son créneau, il lui est gardé quinze minutes, sans rien déclencher. L’alerte part tout de suite ; le reste, dans les cinq minutes.',
+      detail: 'La personne envoie sa réservation complète sur luminose.fr : le créneau, ses coordonnées, si le type le demande le questionnaire de santé et, pour une séance payante, son règlement — par carte tout de suite, par virement dès que possible, ou en espèces le jour même (jamais à distance). Rien ne part avant cet envoi. Dès qu’elle choisit son créneau, il lui est gardé quinze minutes, sans rien déclencher. Par carte, la page de paiement suit l’envoi ; une carte qui n’aboutit pas ne défait rien, le rendez-vous reste. L’alerte part tout de suite ; le reste, dans les cinq minutes.',
       effets: [
         { id: 'rdv_reserve_agenda', nature: 'agenda', libelle: 'Agenda', sous: 'écrit', detail: 'Le rendez-vous s’écrit dans l’agenda Google, avec un lien Meet pour une séance en visio.' },
         { id: 'rdv_reserve_confirmation', nature: 'message', libelle: 'Confirmation', sous: 'e-mail · SMS', message: 'seance_confirmation', canaux: ['email', 'sms'],
-          detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne, une fois qu’il est écrit dans l’agenda.',
-          contenu: ['lien du questionnaire : si le type le demande et qu’il manque (un rendez-vous posé par vous)', 'lien de paiement : si payante et pas payée', 'phrase sur l’enregistrement : premier échange'] },
+          detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne, une fois qu’il est écrit dans l’agenda. Par carte, l’e-mail attend un quart d’heure l’issue du paiement : il dit alors « règlement reçu », ou que la carte n’a pas abouti et redonne le lien ; payé plus tôt, il part aussitôt.',
+          contenu: ['lien du questionnaire : si le type le demande et qu’il manque (un rendez-vous posé par vous)', 'le règlement choisi : le lien de paiement (carte), les coordonnées bancaires (virement), ou « en espèces, le jour de la séance »', 'phrase sur l’enregistrement : premier échange'] },
         { id: 'rdv_reserve_alerte', nature: 'alerte', libelle: 'Réservation', sous: 'tout de suite', alerte: 'alerte_reservation', detail: 'Vous êtes prévenu de la réservation, sans rien de ce que la personne a écrit.' },
         { id: 'rdv_reserve_lettre', nature: 'lettre', libelle: 'Lettre', sous: 'une seule fois', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo, à sa première réservation venue du site. Une seule fois par fiche ; un rendez-vous posé par vous ne le fait jamais.',
           ailleurs: { libelle: 'La liste, dans Services › Brevo', adresse: '#reglages/services/brevo' } },
@@ -161,11 +164,11 @@ const RDV: PartieFlux[] = [
           ailleurs: { libelle: 'Sa valeur, dans Services › Google Ads', adresse: '#reglages/services/google_ads' } },
       ] },
     { id: 'rdv_pose', qui: 'vous', quand: 'Vous posez un rendez-vous',
-      detail: 'Depuis Gestion. La confirmation part toujours : il n’y a pas de case « Prévenir » à la création. Ni alerte, ni lettre, ni conversion.',
+      detail: 'Depuis Gestion. Pour une séance payante, vous choisissez le règlement que la personne vous a dit — carte, virement, espèces (pas à distance) — et la séance l’attend. La confirmation part toujours : il n’y a pas de case « Prévenir » à la création. Ni alerte, ni lettre, ni conversion.',
       effets: [
         { id: 'rdv_pose_agenda', nature: 'agenda', libelle: 'Agenda', sous: 'écrit', detail: 'Le rendez-vous s’écrit dans l’agenda Google.' },
         { id: 'rdv_pose_confirmation', nature: 'message', libelle: 'Confirmation', sous: 'e-mail · SMS', message: 'seance_confirmation', canaux: ['email', 'sms'],
-          detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne : le même texte que pour une réservation sur le site.' },
+          detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne : le même texte que pour une réservation sur le site. L’e-mail permet de régler comme elle l’a choisi : le lien de paiement par carte, les coordonnées bancaires pour un virement.' },
       ] },
     { id: 'rdv_questionnaire', qui: 'personne', quand: 'Le questionnaire de santé arrive', signalements: ['second_questionnaire', 'ecart_fiche'],
       detail: 'Réservé sur le site, un type qui le demande (le breathwork, par exemple) a son questionnaire rempli avant l’envoi : il arrive avec la réservation, jamais l’un sans l’autre. Pour un rendez-vous posé par vous, la personne le remplit par le lien de sa confirmation ou du rappel. Un second questionnaire pour une même séance, ou une fiche qui ne correspond pas, est signalé ici.',
@@ -181,8 +184,12 @@ const RDV: PartieFlux[] = [
     { id: 'rdv_temps', qui: 'temps', quand: 'Avant la séance',
       detail: 'Chaque envoi part à son délai, à l’heure des rappels. Un rappel qui tomberait moins d’une heure après la prise du rendez-vous ne part pas.',
       effets: [
-        { id: 'rdv_rappel_paiement', nature: 'message', libelle: 'Rappel paiement', detail: 'Un e-mail rappelle à la personne de régler sa séance, avec le lien de paiement. Il ne part pas si elle a payé, ou choisi les espèces, entre-temps.', sous: 'si non payée', titre: 'Rappel de paiement', message: 'seance_paiement_rappel', canaux: ['email'],
-          delais: ['rappel_paiement_avant_h', 'rappel_heure'], selon: 'payant', conditions: ['si la séance est payante', 'ni payée, ni en attente d’espèces'] },
+        { id: 'rdv_rappel_paiement', nature: 'message', libelle: 'Rappel paiement', detail: 'Un e-mail rappelle à la personne de régler sa séance, avec le lien de paiement et les coordonnées bancaires. Il ne part pas si elle a payé, ou choisi les espèces, entre-temps.', sous: 'si non payée', titre: 'Rappel de paiement', message: 'seance_paiement_rappel', canaux: ['email'],
+          delais: ['rappel_paiement_avant_h', 'rappel_heure'], selon: 'payant', conditions: ['si la séance est payante', 'ni payée, ni en attente d’espèces', 'pas par virement (rappel ci-dessous)'] },
+        { id: 'rdv_rappel_virement', nature: 'message', libelle: 'Rappel virement', detail: 'Le même rappel de paiement, plus près de la séance, pour une personne qui a choisi le virement et dont le virement n’est pas marqué reçu.', sous: 'si virement', titre: 'Rappel du virement', message: 'seance_paiement_rappel', canaux: ['email'],
+          delais: ['rappel_virement_avant_h', 'rappel_heure'], selon: 'payant', conditions: ['règlement par virement', 'pas encore marquée payée'] },
+        { id: 'rdv_virement_attendu', nature: 'alerte', libelle: 'Virement', sous: 'J-2', titre: 'Virement à vérifier', alerte: 'alerte_virement_attendu', selon: 'payant',
+          detail: 'Deux jours avant la séance, à l’heure des rappels, vous êtes prévenu si la personne a choisi le virement et que la séance n’est pas marquée payée : regardez le compte, et marquez-la « payée » si le virement est arrivé.' },
         { id: 'rdv_rappel_email', nature: 'message', libelle: 'Rappel', detail: 'Un e-mail rappelle le rendez-vous à la personne. Il part même si la séance est payée ; il tombe si elle est annulée, et suit la nouvelle date si elle est déplacée.', sous: 'e-mail', titre: 'Rappel par e-mail', message: 'seance_rappel', canaux: ['email'],
           delais: ['rappel_email_avant_h', 'rappel_heure'] },
         { id: 'rdv_rappel_questionnaire', nature: 'message', libelle: 'Rappel quest.', detail: 'Un e-mail redemande le questionnaire de santé, s’il n’est toujours pas arrivé. Une seule fois par séance.', sous: 'si manquant', titre: 'Rappel du questionnaire', message: 'questionnaire_rappel', canaux: ['email'],

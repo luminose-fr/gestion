@@ -15,7 +15,7 @@ import { Patience } from '../Feedback';
 import { ErreurClients } from '../../services/clientsService';
 import { surChangement } from '../../lib/changements';
 import { aDesModifications } from '../../lib/garde';
-import type { EtatPaiement, ModeSeance, StatutInscription, StatutSeance } from '../../types-clients';
+import type { EtatPaiement, ModeReglement, ModeSeance, StatutInscription, StatutSeance } from '../../types-clients';
 
 // ─── Les libellés (brief C2, règle 7) ───────────────────────────────────────
 
@@ -32,6 +32,13 @@ export const PAIEMENTS: Record<EtatPaiement, { libelle: string; ton: TonEtiquett
   payee: { libelle: 'Payée', ton: 'succes' },
   offerte: { libelle: 'Offerte', ton: 'neutre' },
   annulee: { libelle: 'Annulée', ton: 'neutre' },
+};
+
+/** Le règlement choisi d'une séance payante (16/12/2026) : jamais d'espèces à distance. */
+export const REGLEMENTS: Record<ModeReglement, string> = {
+  carte: 'Par carte',
+  virement: 'Par virement',
+  especes: 'En espèces, le jour même',
 };
 
 export const MODES: Record<ModeSeance, string> = {
