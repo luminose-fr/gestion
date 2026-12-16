@@ -52,6 +52,8 @@ import {
 } from '../sensible';
 import { placesBloquees, libererBlocage } from '../blocages';
 import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, envoiNeuf } from './publique';
+import { inscrireAlerteInscription, notifierInscription } from '../notifications';
+import { ATTENTE_CONFIRMATION_CARTE_MS } from '../messages-seances';
 import { inscrireMessageInscription, dates } from '../messages-inscriptions';
 
 const HEURE = 3_600_000;
@@ -252,7 +254,10 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
     inscrireContactBrevo(db, 'inscriptions', inscriptionId, maintenant),
     // 8. La place gardée ne garde plus rien : l'inscription l'occupe.
     libererBlocage(db, sauf, lie),
-    // 9. Le questionnaire joint, avec son accusé et l'alerte de Florent, puis son rattachement.
+    // 9. L’alerte de Florent, une seule (16/12/2026) : par carte, elle attend l'issue du paiement.
+    inscrireAlerteInscription(db, inscriptionId, maintenant,
+      montant > 0 && !virement ? maintenant + ATTENTE_CONFIRMATION_CARTE_MS : maintenant, lie),
+    // 10. Le questionnaire joint, avec son accusé, puis son rattachement.
     ...(questionnaire && r.questionnaire
       ? [
         ...lotDuQuestionnaire(db, questionnaire, r.questionnaire.cle, questionnaire.envoiEmpreinte, maintenant,
@@ -294,7 +299,15 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       if (q) await db.batch(lotCompletionFiche(db, q.id, Date.now()));
     }
   };
-  if (montant === 0 || virement) return { reponse: recu, suite };
+  if (montant === 0 || virement) {
+    return {
+      reponse: recu,
+      suite: async () => {
+        try { await notifierInscription(env, inscriptionId, Date.now()); } catch { console.error('incident: notification_inscription'); }
+        await suite();
+      },
+    };
+  }
 
   // La place est gardée : le paiement, maintenant. Une panne ici laisse l'inscription
   // retenue, sans paiement : elle reçoit l'e-mail d'un paiement non abouti, avec son lien.

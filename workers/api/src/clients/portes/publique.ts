@@ -138,8 +138,9 @@ export const lotDuQuestionnaire = (
     inscrireOrdre(db, {
       sorte: 'message.email', modeleCle: 'questionnaire_accuse', ...objet, prevuLe: maintenant, cleUnicite: `accuse:${id}`,
     }, maintenant, questionnaireExiste('?5')),
-    // L'alerte de Florent (§14.6.4) : qu'il est arrivé, rien de ce qu'il dit.
-    inscrireAlerteQuestionnaire(db, id, maintenant, questionnaireExiste('?5')),
+    // L'alerte de Florent (§14.6.4) : qu'il est arrivé, rien de ce qu'il dit. Joint à une
+    // réservation ou une inscription, il est dit dans l'alerte de celle-ci (16/12/2026).
+    ...(joint ? [] : [inscrireAlerteQuestionnaire(db, id, maintenant, questionnaireExiste('?5'))]),
     ouvrirAlerte(db, { sorte: 'a_rapprocher', ...objet }, maintenant, questionnaireExiste('?4', "q.rattachement = 'a_rapprocher'")),
     ouvrirAlerte(db, { sorte: 'a_revoir', ...objet }, maintenant, questionnaireExiste('?4', 'q.a_revoir = 1')),
     ouvrirAlerte(db, { sorte: 'second_questionnaire', ...objet }, maintenant,

@@ -18,7 +18,7 @@ import { signerJeton, secretDesPortes } from './jetons';
 import { inscrireOrdre } from './ordres';
 import { ouvrirAlerte } from './alertes';
 import { inscrireMessageInscription } from './messages-inscriptions';
-import { inscrireAlertePaiement } from './notifications';
+import { inscrireAlertePaiement, avancerAlerteDuGeste } from './notifications';
 
 /**
  * L'ordre de la facture brouillon d'un stage (Florent, 02/12/2026) : un par
@@ -144,6 +144,9 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
       ordreFactureInscription(db, t.inscription_id, maintenant, passe),
     );
   }
+  // Un geste, une alerte (16/12/2026) : l'alerte de la réservation ou de l'inscription qui
+  // attendait ce paiement part maintenant, et le dit ; le paiement n'a alors pas la sienne.
+  instructions.push(avancerAlerteDuGeste(db, t.id, maintenant, passe));
   instructions.push(inscrireAlertePaiement(db, t.id, maintenant, passe));
 
   const [passage] = await db.batch(instructions);

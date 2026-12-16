@@ -522,7 +522,7 @@ const Envois: React.FC<{ etat: Clients.EtatFlux; r: Valeurs }> = ({ etat, r }) =
 const MesAlertes: React.FC<{ s: Saisie }> = ({ s }) => (
   <Carte as="section" aria-labelledby="flux-alertes" className="flex flex-col gap-3 px-5 py-4">
     <div>
-      <TitreCarte id="flux-alertes">Les dix alertes pour vous</TitreCarte>
+      <TitreCarte id="flux-alertes">Les alertes pour vous</TitreCarte>
       <Secondaire>Jamais de donnée de santé. Le même réglage que sur le module de chaque étape. Les notifications arrivent sur les appareils abonnés dans <a href="#reglages/alertes" className={LIEN}>Alertes</a>.</Secondaire>
     </div>
     <div className="grid gap-3 md:grid-cols-2">

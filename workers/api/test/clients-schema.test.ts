@@ -180,6 +180,8 @@ describe('les données de départ', () => {
       alerte_agenda: 3,
       // Le règlement choisi d'une séance (0031) : le rappel du virement à J-4, l'alerte de J-2 par e-mail.
       rappel_virement_avant_h: 96, alerte_virement_attendu: 1,
+      // Un geste, une alerte (0033) : l'inscription à un stage a la sienne.
+      alerte_inscription: 3,
       // Une inscription vaut sans paiement (0016_inscriptions_sans_paiement.sql).
       relance_inscription_h: 72, relance_avant_stage_h: 168, a_contacter_inscription_h: 168, a_contacter_avant_stage_h: 120,
       retenues_site_max_evenement: 8,

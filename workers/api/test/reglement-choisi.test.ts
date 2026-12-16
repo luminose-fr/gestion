@@ -12,7 +12,7 @@ import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { ATTENTE_CONFIRMATION_CARTE_MS, cleAlerteVirement, messageDeSeance, reglementDeLaSeance } from '../src/clients/messages-seances';
 import { confirmerPaiement } from '../src/clients/paiements';
-import { composerVirementAttendu } from '../src/clients/notifications';
+import { composerVirementAttendu, composerReservation } from '../src/clients/notifications';
 
 const SITE = 'https://recette.luminose.fr';
 const PAGE = 'https://essai-recette.luminose.fr/';
@@ -89,6 +89,41 @@ describe('à la réservation sur le site', () => {
     expect(m.valeurs.reglement).toBe('Votre règlement de 80 € est bien reçu, merci.');
     expect(m.valeurs.lien_paiement).toBe('');
     expect(m.valeurs.coordonnees_bancaires).toBe('');
+  });
+
+  it('un geste, une alerte : par carte, l’alerte de Florent attend le paiement, qui la fait partir et n’a pas la sienne', async () => {
+    await reserver({ paiement: 'carte' });
+    const s = laSeance();
+    expect(ordre(`reservation:${s.id}`)).toEqual({ prevu_le: Number(s.created_at) + ATTENTE_CONFIRMATION_CARTE_MS, etat: 'prevu' });
+    const avant = await composerReservation(env.CLIENTS, String(s.id), OU);
+    expect(avant?.titre).toBe('[Recette] Nouvelle réservation : Séance, lun. 11 janv. à 9 h 30');
+    expect(avant?.texteComplet).toContain('Règlement : Pas encore payé 80 € par carte');
+    base.query(`INSERT INTO paiements (id, seance_id, prestataire, reference, statut, montant_centimes, devise, test, created_at, updated_at)
+      VALUES ('p1', ?, 'stancer', 'pi_essai', 'cree', 8000, 'EUR', 1, 0, 0)`, s.id);
+    const plusTard = MAINTENANT + 3 * MINUTE;
+    expect(await confirmerPaiement(env.CLIENTS, { prestataire: 'stancer', reference: 'pi_essai', montantCentimes: 8000, devise: 'EUR', test: true }, plusTard)).toBe('confirme');
+    expect(ordre(`reservation:${s.id}`).prevu_le).toBe(plusTard);
+    expect(ordre('paiement:p1')).toBeUndefined();
+    const apres = await composerReservation(env.CLIENTS, String(s.id), OU);
+    expect(apres?.titre).toBe('[Recette] Nouvelle réservation, payée : Séance, lun. 11 janv. à 9 h 30');
+    expect(apres?.texteComplet).toContain('Règlement : 80 €, payé par carte');
+  });
+
+  it('un paiement venu plus tard, l’alerte de la réservation partie : il a la sienne', async () => {
+    await reserver({ paiement: 'carte' });
+    const s = laSeance();
+    base.query(`UPDATE ordres SET etat = 'fait' WHERE cle_unicite = ?`, `reservation:${s.id}`);
+    base.query(`INSERT INTO paiements (id, seance_id, prestataire, reference, statut, montant_centimes, devise, test, created_at, updated_at)
+      VALUES ('p1', ?, 'stancer', 'pi_essai', 'cree', 8000, 'EUR', 1, 0, 0)`, s.id);
+    await confirmerPaiement(env.CLIENTS, { prestataire: 'stancer', reference: 'pi_essai', montantCentimes: 8000, devise: 'EUR', test: true }, MAINTENANT + 40 * MINUTE);
+    expect(ordre('paiement:p1')).toMatchObject({ etat: 'prevu' });
+  });
+
+  it('par virement ou en espèces, l’alerte part tout de suite et dit le règlement', async () => {
+    await reserver({ paiement: 'virement' });
+    const s = laSeance();
+    expect(ordre(`reservation:${s.id}`).prevu_le).toBe(MAINTENANT);
+    expect((await composerReservation(env.CLIENTS, String(s.id), OU))?.texteComplet).toContain('Règlement : 80 € par virement, attendu');
   });
 
   it('par virement : rappel à J-4 et non J-7, alerte de Florent à J-2', async () => {

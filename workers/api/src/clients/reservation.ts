@@ -40,6 +40,8 @@ export const REGLAGES_CONNUS = [
   'alerte_agenda',
   // 16/12/2026 : le règlement choisi d'une séance — le rappel du virement (J-4), l'alerte de J-2.
   'rappel_virement_avant_h', 'alerte_virement_attendu',
+  // 16/12/2026 : un geste, une alerte — l'inscription à un stage a la sienne.
+  'alerte_inscription',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 

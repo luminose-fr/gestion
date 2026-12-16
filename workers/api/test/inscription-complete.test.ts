@@ -89,6 +89,8 @@ describe('un rendez-vous qui demande le questionnaire : la séance et lui, ou ri
     expect(compter(base, 'ordres', "modele_cle = 'questionnaire_accuse'")).toBe(1);
     expect(compter(base, 'alertes', "sorte IN ('a_rapprocher', 'second_questionnaire')")).toBe(0);
     expect(compter(base, 'ordres', "modele_cle = 'questionnaire_rappel' AND etat = 'prevu'")).toBe(0);
+    // Un geste, une alerte (16/12/2026) : celle de la réservation dit le questionnaire, qui n'a pas la sienne.
+    expect(base.query("SELECT cle_unicite FROM ordres WHERE sorte = 'notification.florent'").map((o) => o.cle_unicite)).toEqual([`reservation:${s.id}`]);
     // La fiche s'est complétée avec ce que le questionnaire apporte.
     expect(base.query('SELECT ville FROM clients WHERE id = ?', s.client_id)[0].ville).toBe('Toulouse');
   });
@@ -183,6 +185,8 @@ describe('un stage qui demande le questionnaire : l’inscription et lui, ou rie
     expect(i.questionnaire_id).toBe(q.id);
     expect(q).toMatchObject({ inscription_id: i.id, evenement_id: 'ev1', client_id: i.client_id, rattachement: 'fait' });
     expect(compter(base, 'ordres', "modele_cle IN ('questionnaire_accuse', 'inscription_paiement_attente')")).toBe(2);
+    // Une seule alerte pour Florent : l'inscription, qui dit le virement et le questionnaire.
+    expect(base.query("SELECT cle_unicite FROM ordres WHERE sorte = 'notification.florent'").map((o) => o.cle_unicite)).toEqual([`inscription:${i.id}`]);
   });
 
   it('la place gardée : un autre ne peut ni la garder ni s’inscrire ; qui la tient s’inscrit', async () => {

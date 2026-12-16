@@ -105,19 +105,20 @@ export const NATURES: Record<NatureEffet, string> = {
 export const QUI: Record<QuiDeclenche, string> = { personne: 'La personne', vous: 'Vous', temps: 'Le temps', gestion: 'Gestion' };
 
 /**
- * Les dix alertes de Florent (§14.6.4) : un réglage par évènement, un masque
+ * Les alertes de Florent (§14.6.4) : un réglage par évènement, un masque
  * (1 e-mail, 2 appareils abonnés, 3 les deux, 0 rien). Chacune se règle sur
  * son module, et ce récapitulatif les reprend dans « Ce qui vaut pour tout » :
  * le même réglage, pas une copie.
  */
 export const ALERTES_FLUX: readonly { cle: string; libelle: string }[] = [
-  { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site' },
-  { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu' },
+  { cle: 'alerte_reservation', libelle: 'Une réservation faite sur le site, avec son règlement et son questionnaire' },
+  { cle: 'alerte_inscription', libelle: 'Une inscription à un stage faite sur le site, avec son règlement et son questionnaire' },
+  { cle: 'alerte_questionnaire', libelle: 'Un questionnaire de santé reçu seul, après la réservation' },
   { cle: 'alerte_questionnaire_manquant', libelle: 'La veille, un questionnaire de santé toujours manquant' },
   { cle: 'alerte_avance', libelle: 'Un rendez-vous avancé par la personne' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par la personne (pas encore possible depuis le site)' },
   { cle: 'alerte_agenda', libelle: 'Un rendez-vous que l’agenda Google n’a pas pu suivre' },
-  { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu (séance ou stage)' },
+  { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu plus tard, seul (séance ou stage)' },
   { cle: 'alerte_paiement_refuse', libelle: 'Un paiement par carte que Stancer a refusé de créer' },
   { cle: 'alerte_virement_attendu', libelle: 'À J-2, un virement choisi pour une séance et pas encore reçu' },
   { cle: 'alerte_commande', libelle: 'Une commande de l’Oracle payée' },
@@ -150,13 +151,13 @@ const MISE_EN_PAGE = { libelle: 'Mise en page des e-mails', adresse: '#reglages/
 const RDV: PartieFlux[] = [
   { titre: 'Avant la séance', declencheurs: [
     { id: 'rdv_reserve', qui: 'personne', quand: 'Une personne réserve sur le site', signalements: ['conversion_non_importee'],
-      detail: 'La personne envoie sa réservation complète sur luminose.fr : le créneau, ses coordonnées, si le type le demande le questionnaire de santé et, pour une séance payante, son règlement — par carte tout de suite, par virement dès que possible, ou en espèces le jour même (jamais à distance). Rien ne part avant cet envoi. Dès qu’elle choisit son créneau, il lui est gardé quinze minutes, sans rien déclencher. Par carte, la page de paiement suit l’envoi ; une carte qui n’aboutit pas ne défait rien, le rendez-vous reste. L’alerte part tout de suite ; le reste, dans les cinq minutes.',
+      detail: 'La personne envoie sa réservation complète sur luminose.fr : le créneau, ses coordonnées, si le type le demande le questionnaire de santé et, pour une séance payante, son règlement — par carte tout de suite, par virement dès que possible, ou en espèces le jour même (jamais à distance). Rien ne part avant cet envoi. Dès qu’elle choisit son créneau, il lui est gardé quinze minutes, sans rien déclencher. Par carte, la page de paiement suit l’envoi ; une carte qui n’aboutit pas ne défait rien, le rendez-vous reste. Votre alerte est une seule, qui dit tout : le règlement et le questionnaire joint. Elle part tout de suite ; par carte, dès que le paiement a abouti, ou au bout d’un quart d’heure s’il n’aboutit pas. Le reste, dans les cinq minutes.',
       effets: [
         { id: 'rdv_reserve_agenda', nature: 'agenda', libelle: 'Agenda', sous: 'écrit', detail: 'Le rendez-vous s’écrit dans l’agenda Google, avec un lien Meet pour une séance en visio.' },
         { id: 'rdv_reserve_confirmation', nature: 'message', libelle: 'Confirmation', sous: 'e-mail · SMS', message: 'seance_confirmation', canaux: ['email', 'sms'],
           detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne, une fois qu’il est écrit dans l’agenda. Par carte, l’e-mail attend un quart d’heure l’issue du paiement : il dit alors « règlement reçu », ou que la carte n’a pas abouti et redonne le lien ; payé plus tôt, il part aussitôt.',
           contenu: ['lien du questionnaire : si le type le demande et qu’il manque (un rendez-vous posé par vous)', 'le règlement choisi : le lien de paiement (carte), les coordonnées bancaires (virement), ou « en espèces, le jour de la séance »', 'phrase sur l’enregistrement : premier échange'] },
-        { id: 'rdv_reserve_alerte', nature: 'alerte', libelle: 'Réservation', sous: 'tout de suite', alerte: 'alerte_reservation', detail: 'Vous êtes prévenu de la réservation, sans rien de ce que la personne a écrit.' },
+        { id: 'rdv_reserve_alerte', nature: 'alerte', libelle: 'Réservation', sous: 'tout de suite', alerte: 'alerte_reservation', detail: 'Une seule alerte pour la réservation : le créneau, le règlement (payé ou non) et, s’il est joint, que le questionnaire est arrivé — sans rien de ce que la personne a écrit.' },
         { id: 'rdv_reserve_lettre', nature: 'lettre', libelle: 'Lettre', sous: 'une seule fois', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo, à sa première réservation venue du site. Une seule fois par fiche ; un rendez-vous posé par vous ne le fait jamais.',
           ailleurs: { libelle: 'La liste, dans Services › Brevo', adresse: '#reglages/services/brevo' } },
         { id: 'rdv_reserve_conversion', nature: 'ads', libelle: 'Conversion', sous: '1er rendez-vous', selon: 'rencontre',
@@ -248,7 +249,7 @@ const RDV: PartieFlux[] = [
       detail: 'Par le lien reçu. Si elle a fermé l’onglet, Gestion relit le paiement seule.',
       effets: [
         { id: 'rdv_paie_etat', nature: 'etat', libelle: 'Payée', detail: 'La séance passe « payée » dans Gestion, une fois le paiement vérifié chez Stancer, au bon montant. Rien ne part à la personne.', selon: 'payant' },
-        { id: 'rdv_paie_alerte', nature: 'alerte', libelle: 'Paiement reçu', detail: 'Vous êtes prévenu du paiement reçu.', sous: 'pour vous', alerte: 'alerte_paiement', selon: 'payant' },
+        { id: 'rdv_paie_alerte', nature: 'alerte', libelle: 'Paiement reçu', detail: 'Vous êtes prévenu du paiement reçu plus tard, par le lien. Payé en réservant, il est dans l’alerte de la réservation.', sous: 'pour vous', alerte: 'alerte_paiement', selon: 'payant' },
         { id: 'rdv_paie_facture', nature: 'facture', libelle: 'Facture', sous: 'après la séance', selon: 'payant',
           detail: 'Une facture brouillon se crée dans Qonto à la fin de la séance — tout de suite si elle est déjà passée : Qonto refuse une date future.' },
       ] },
@@ -279,6 +280,7 @@ const STAGES: PartieFlux[] = [
     { id: 'st_gratuit', qui: 'personne', quand: 'Inscription à un stage gratuit',
       detail: 'Si le stage demande le questionnaire de santé, il arrive avec l’inscription : jamais l’un sans l’autre.',
       effets: [
+        { id: 'st_gratuit_alerte', nature: 'alerte', libelle: 'Inscription', detail: 'Vous êtes prévenu de l’inscription, tout de suite, avec le questionnaire s’il est joint.', sous: 'pour vous', alerte: 'alerte_inscription' },
         { id: 'st_gratuit_confirmation', nature: 'message', libelle: 'Confirmation', detail: 'Un e-mail confirme l’inscription à la personne, aussitôt.', sous: 'e-mail', message: 'inscription_confirmation', canaux: ['email'] },
         { id: 'st_gratuit_lettre', nature: 'lettre', libelle: 'Lettre', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo. Une seule fois par fiche : si elle y est déjà, rien ne change.', sous: 'une seule fois' },
       ] },
@@ -287,14 +289,15 @@ const STAGES: PartieFlux[] = [
       effets: [
         { id: 'st_carte_etat', nature: 'etat', libelle: 'Payée', detail: 'L’inscription passe « payée » une fois le paiement vérifié chez Stancer, au bon montant. Jusque-là, la place est gardée.' },
         { id: 'st_carte_confirmation', nature: 'message', libelle: 'Confirmation', detail: 'Un e-mail confirme l’inscription à la personne, une fois le paiement vérifié.', sous: 'e-mail', message: 'inscription_confirmation', canaux: ['email'] },
-        { id: 'st_carte_alerte', nature: 'alerte', libelle: 'Paiement reçu', detail: 'Vous êtes prévenu du paiement reçu.', sous: 'pour vous', alerte: 'alerte_paiement' },
+        { id: 'st_carte_alerte', nature: 'alerte', libelle: 'Inscription', detail: 'Une seule alerte pour l’inscription et son paiement, dès que le paiement a abouti (au bout d’un quart d’heure sinon, en le disant). Un paiement venu plus tard, par le lien, a la sienne.', sous: 'pour vous', alerte: 'alerte_inscription' },
         { id: 'st_carte_lettre', nature: 'lettre', libelle: 'Lettre', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo. Une seule fois par fiche : si elle y est déjà, rien ne change.', sous: 'une seule fois' },
       ] },
     { id: 'st_virement', qui: 'personne', quand: 'Inscription « par virement »',
-      detail: 'Pas d’alerte pour vous. La place reste gardée. Si le stage demande le questionnaire de santé, il arrive avec l’inscription.',
+      detail: 'Une alerte pour vous, tout de suite. La place reste gardée. Si le stage demande le questionnaire de santé, il arrive avec l’inscription.',
       effets: [
         { id: 'st_virement_message', nature: 'message', libelle: 'Paiement en attente', detail: 'Un e-mail donne à la personne les coordonnées bancaires du virement, et un lien pour payer plutôt par carte. Il attend tant que l’IBAN n’est pas saisi.', sous: 'e-mail', message: 'inscription_paiement_attente', canaux: ['email'], attendSansIban: true,
           contenu: ['les coordonnées bancaires', 'un lien pour payer plutôt par carte'], ailleurs: MISE_EN_PAGE },
+        { id: 'st_virement_alerte', nature: 'alerte', libelle: 'Inscription', detail: 'Vous êtes prévenu de l’inscription, tout de suite : le virement attendu, et le questionnaire s’il est joint.', sous: 'pour vous', alerte: 'alerte_inscription' },
         { id: 'st_virement_iban', nature: 'a_traiter', libelle: 'Saisir l’IBAN', sous: 'tant qu’il manque',
           detail: '« Saisir les coordonnées bancaires » apparaît dans Aujourd’hui tant qu’elles manquent.', ailleurs: MISE_EN_PAGE },
         { id: 'st_virement_lettre', nature: 'lettre', libelle: 'Lettre', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo. Une seule fois par fiche : si elle y est déjà, rien ne change.', sous: 'une seule fois' },

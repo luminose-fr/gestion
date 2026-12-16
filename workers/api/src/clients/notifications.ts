@@ -5,6 +5,7 @@
  * 01/12/2026).
  *
  *   - `reservation:<séance>` — une réservation faite sur le site ;
+ *   - `inscription:<inscription>` — une inscription à un stage faite sur le site (16/12/2026) ;
  *   - `questionnaire:<questionnaire>` — un questionnaire de santé reçu ;
  *   - `echec:<ordre>` — un e-mail ou un SMS qui n'est pas parti ;
  *   - `paiement:<paiement>` — un paiement en ligne abouti (§14.6.6) ;
@@ -36,6 +37,14 @@
  *     que remise. Le jour où le canal se branche (Gmail relié, un appareil abonné), il ne doit pas
  *     déverser l'arriéré.
  *
+ * **Un geste, une alerte** (Florent, 16/12/2026) : une réservation ou une
+ * inscription faite sur le site n'envoie qu'UNE alerte, qui dit tout — le
+ * règlement (payé ou non) et le questionnaire joint. Par carte, elle attend
+ * l'issue du paiement (`ATTENTE_CONFIRMATION_CARTE_MS`, comme la confirmation
+ * de la personne) ; le paiement abouti la fait partir aussitôt, et n'a pas
+ * d'alerte à lui. Le questionnaire joint n'a pas d'alerte à lui non plus. Un
+ * paiement ou un questionnaire qui arrive plus tard, seul, garde la sienne.
+ *
  * Le texte (gabarit des alertes, brief du 06/12/2026) : l'objet porte
  * l'essentiel, pour tout lire sans ouvrir ; deux à quatre faits ; un bouton
  * qui ouvre l'objet concerné. Un nom complet (décision de Florent du 06/12),
@@ -49,7 +58,7 @@ import { ouvrirGmail } from './gmail';
 import { clesVapid, notifierLesAppareils } from './appareils';
 import type { Issue } from './remise';
 import { composerAlerte, type Alerte } from '@luminose/pratique';
-import { euros, jour, jourEtMois, quand, quandCourt } from './messages-seances';
+import { euros, jour, jourEtMois, quand, quandCourt, ATTENTE_CONFIRMATION_CARTE_MS } from './messages-seances';
 import { adresseDeLivraison, type CommandeLue } from './oracle';
 import { destinataireDepuis, lireQuestionnairePourAlerte, objetsSansQuestionnaire, questionnaireManqueEncore } from './sensible';
 import { instantDuRappel } from '@luminose/pratique';
@@ -60,21 +69,37 @@ const MINUTE = 60_000;
 /** Au-delà, l'alerte n'apprend plus rien à Florent : la console l'a déjà dit. */
 export const PEREMPTION_MS = 2 * 3_600_000;
 
-export type Evenement = 'reservation' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande'
+export type Evenement = 'reservation' | 'inscription' | 'questionnaire' | 'echec' | 'paiement' | 'annulation' | 'avance' | 'commande'
   | 'paiement_refuse' | 'questionnaire_manquant' | 'agenda' | 'virement_attendu';
 
 
 const OBJETS: Record<Evenement, string> = {
-  reservation: 'seance', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance',
+  reservation: 'seance', inscription: 'inscription', questionnaire: 'questionnaire', echec: 'ordre', paiement: 'paiement', annulation: 'seance', avance: 'seance',
   commande: 'commande_oracle', paiement_refuse: 'seance', questionnaire_manquant: 'seance', agenda: 'seance',
   virement_attendu: 'seance',
 };
 
-const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string) =>
+const inscrireAlerte = (db: D1Database, evenement: Evenement, objetId: string, maintenant: number, condition?: string, prevuLe = maintenant) =>
   inscrireOrdre(db, {
     sorte: 'notification.florent', modeleCle: null, objetType: OBJETS[evenement], objetId,
-    prevuLe: maintenant, cleUnicite: `${evenement}:${objetId}`,
+    prevuLe, cleUnicite: `${evenement}:${objetId}`,
   }, maintenant, condition);
+
+/**
+ * L'alerte d'un geste (réservation, inscription) encore en attente pour l'objet
+ * de ce paiement (`?5`) : le paiement y sera dit, il n'a pas d'alerte à lui.
+ */
+const gesteEnAttente = `EXISTS (
+  SELECT 1 FROM ordres g JOIN paiements gp ON gp.id = ?5
+  WHERE g.sorte = 'notification.florent' AND g.etat = 'prevu'
+    AND g.cle_unicite IN ('reservation:' || gp.seance_id, 'inscription:' || gp.inscription_id))`;
+
+/** Faire partir maintenant l'alerte du geste qui attendait ce paiement (`paiementId`). */
+export const avancerAlerteDuGeste = (db: D1Database, paiementId: string, maintenant: number, condition = '1') => db.prepare(`
+  UPDATE ordres SET prevu_le = ?2, updated_at = ?2
+  WHERE sorte = 'notification.florent' AND etat = 'prevu' AND prevu_le > ?2 AND (${condition})
+    AND cle_unicite IN (SELECT 'reservation:' || seance_id FROM paiements WHERE id = ?1
+      UNION ALL SELECT 'inscription:' || inscription_id FROM paiements WHERE id = ?1)`).bind(paiementId, maintenant);
 
 /**
  * Stancer a refusé de créer un paiement (13/12/2026) : une alerte par objet,
@@ -86,9 +111,13 @@ export const inscrireAlertePaiementRefuse = (db: D1Database, objetType: 'seance'
     prevuLe: maintenant, cleUnicite: `paiement_refuse:${objetType}:${objetId}`,
   }, maintenant);
 
-/** L'alerte d'une réservation. Rejouée, l'inscription ne double rien. */
-export const inscrireNotificationReservation = (db: D1Database, seanceId: string, maintenant: number) =>
-  inscrireAlerte(db, 'reservation', seanceId, maintenant);
+/** L'alerte d'une réservation. Rejouée, l'inscription ne double rien. `prevuLe` : par carte, plus tard. */
+export const inscrireNotificationReservation = (db: D1Database, seanceId: string, maintenant: number, prevuLe = maintenant) =>
+  inscrireAlerte(db, 'reservation', seanceId, maintenant, undefined, prevuLe);
+
+/** L'alerte d'une inscription à un stage faite sur le site ; `condition` : celle du lot qui l'écrit. */
+export const inscrireAlerteInscription = (db: D1Database, inscriptionId: string, maintenant: number, prevuLe: number, condition?: string) =>
+  inscrireAlerte(db, 'inscription', inscriptionId, maintenant, condition, prevuLe);
 
 /** L'alerte d'un questionnaire reçu ; `condition` : celle du lot qui l'écrit (`?5` porte son identifiant). */
 export const inscrireAlerteQuestionnaire = (db: D1Database, questionnaireId: string, maintenant: number, condition?: string) =>
@@ -102,8 +131,8 @@ export const inscrireAlerteEchec = (db: D1Database, ordreId: string, maintenant:
  * L'alerte d'un paiement en ligne abouti (§14.6.6) ; `condition` : celle du lot
  * qui le confirme — l'alerte n'existe que si le passage à `reussi` a eu lieu.
  */
-export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maintenant: number, condition?: string) =>
-  inscrireAlerte(db, 'paiement', paiementId, maintenant, condition);
+export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maintenant: number, condition = '1') =>
+  inscrireAlerte(db, 'paiement', paiementId, maintenant, `(${condition}) AND NOT ${gesteEnAttente}`);
 
 /**
  * L'alerte d'une annulation faite par la personne (textes du 06/12, §9). Aucun
@@ -156,12 +185,35 @@ const MODE: Record<string, string> = { visio: 'en visio', appel: 'par téléphon
 const lien = (ou: Lieu, ancre: string) => `${ou.origine}/#${ancre}`;
 
 /**
+ * Le règlement d'une réservation ou d'une inscription, en une ligne (16/12/2026) :
+ * payé ou non, et comment. Le paiement n'a plus d'alerte à lui quand il suit le geste.
+ */
+const reglementEnClair = (r: { mode: unknown; etat: unknown; montant: unknown; especes?: string }): { nom: string; etiquette?: string; valeur: string }[] =>
+  Number(r.montant ?? 0) > 0 ? [reglementDit(r)] : [];
+
+const reglementDit = (r: { mode: unknown; etat: unknown; montant: unknown; especes?: string }): { nom: string; etiquette?: string; valeur: string } => {
+  const montant = euros(Number(r.montant ?? 0));
+  if (r.etat === 'offerte') return { nom: 'Règlement', valeur: 'Offerte' };
+  if (r.etat === 'payee' || r.etat === 'confirmee') return { nom: 'Règlement', valeur: `${montant}, payé${r.mode === 'carte' ? ' par carte' : ''}` };
+  if (r.mode === 'carte') return { nom: 'Règlement', etiquette: 'Pas encore payé', valeur: `${montant} par carte : le paiement n’a pas abouti, le lien lui est envoyé` };
+  if (r.mode === 'virement') return { nom: 'Règlement', valeur: `${montant} par virement, attendu` };
+  if (r.mode === 'especes') return { nom: 'Règlement', valeur: `${montant} en espèces, ${r.especes ?? 'le jour même'}` };
+  return { nom: 'Règlement', valeur: `${montant}, à payer` };
+};
+
+/** Le questionnaire joint au geste : qu'il est là, à relire — rien de ce qu'il dit. */
+const questionnaireEnClair = (id: unknown, avec: string) =>
+  id ? [{ nom: 'Questionnaire', etiquette: 'À relire', valeur: `reçu avec ${avec}` }] : [];
+
+/**
  * Une réservation, depuis la séance du moment. `null` : la séance n'est plus à
- * annoncer. L'objet dit quoi et quand ; le nom, qui, est dans la phrase.
+ * annoncer. L'objet dit quoi et quand ; le nom, qui, est dans la phrase. Le
+ * règlement et le questionnaire joint y sont : c'est la seule alerte du geste.
  */
 export const composerReservation = async (db: D1Database, seanceId: string, ou: Lieu) => {
   const s = await db.prepare(`
-    SELECT s.statut, s.debut, s.mode, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom,
+    SELECT s.statut, s.debut, s.mode, s.client_id, s.identite_recue, s.mode_paiement, s.etat_paiement, s.montant_centimes,
+      s.questionnaire_id, t.libelle AS type, c.prenom, c.nom,
       (SELECT COUNT(*) FROM seances a WHERE a.client_id = s.client_id AND a.id <> s.id AND a.statut <> 'annulee') AS autres
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
     WHERE s.id = ?1`).bind(seanceId).first<Record<string, string | number | null>>();
@@ -170,8 +222,9 @@ export const composerReservation = async (db: D1Database, seanceId: string, ou: 
   const nom = qui(s.prenom ?? recue.prenom, s.nom ?? recue.nom) || 'Quelqu’un';
   const type = String(s.type ?? 'Séance');
   const debut = Number(s.debut);
+  const payee = s.etat_paiement === 'payee' && Number(s.montant_centimes) > 0;
   return habiller({
-    ton: 'marque', titre: 'Nouvelle réservation',
+    ton: 'marque', titre: payee ? 'Nouvelle réservation, payée' : 'Nouvelle réservation',
     precision: `${type}, ${quandCourt(debut)}`,
     phrase: `${nom} a réservé : ${type}, ${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}.`,
     faits: [
@@ -179,9 +232,42 @@ export const composerReservation = async (db: D1Database, seanceId: string, ou: 
       { nom: 'Pour', valeur: `${type}\n${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}` },
       // Sans fiche, on ne sait pas : la ligne « À rattacher » le dit déjà.
       ...(s.client_id ? [{ nom: 'Première séance', valeur: Number(s.autres) === 0 ? 'oui' : 'non' }] : []),
+      ...reglementEnClair({ mode: s.mode_paiement, etat: s.etat_paiement, montant: s.montant_centimes, especes: 'le jour de la séance' }),
+      ...questionnaireEnClair(s.questionnaire_id, 'la réservation'),
       ...(s.client_id ? [] : [{ nom: 'À faire', etiquette: 'À rattacher', valeur: 'à une fiche, ou en créer une' }]),
     ],
     bouton: { libelle: 'Ouvrir la séance', adresse: lien(ou, `agenda/${encodeURIComponent(seanceId)}`) },
+  }, ou);
+};
+
+/**
+ * Une inscription à un stage faite sur le site (16/12/2026) : qui, quel stage,
+ * le règlement et le questionnaire joint. `null` : elle n'est plus vivante.
+ */
+export const composerInscription = async (db: D1Database, inscriptionId: string, ou: Lieu) => {
+  const i = await db.prepare(`
+    SELECT i.statut, i.mode_paiement, i.montant_centimes, i.client_id, i.identite_recue, e.id AS evenement_id, e.nom AS evenement,
+      e.debut AS evenement_debut, c.prenom, c.nom, i.questionnaire_id
+    FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id
+    WHERE i.id = ?1`).bind(inscriptionId).first<Record<string, string | number | null>>();
+  if (!i || !['retenue', 'payee', 'confirmee'].includes(String(i.statut))) return null;
+  const recue = identiteRecue(i.identite_recue);
+  const nom = qui(i.prenom ?? recue.prenom, i.nom ?? recue.nom) || 'Quelqu’un';
+  const payee = i.statut === 'payee' && Number(i.montant_centimes) > 0;
+  const stage = String(i.evenement);
+  const date = jour(Number(i.evenement_debut));
+  return habiller({
+    ton: 'marque', titre: payee ? 'Nouvelle inscription, payée' : 'Nouvelle inscription',
+    precision: `${stage}, ${jourEtMois(Number(i.evenement_debut))}`,
+    phrase: `Inscription de ${nom} : ${stage}, ${date}.`,
+    faits: [
+      { nom: 'Personne', valeur: nom },
+      { nom: 'Pour', valeur: `${stage}\n${date}` },
+      ...reglementEnClair({ mode: i.mode_paiement, etat: i.statut, montant: i.montant_centimes, especes: 'sur place' }),
+      ...questionnaireEnClair(i.questionnaire_id, 'l’inscription'),
+      ...(i.client_id ? [] : [{ nom: 'À faire', etiquette: 'À rattacher', valeur: 'à une fiche, ou en créer une' }]),
+    ],
+    bouton: { libelle: 'Ouvrir le stage', adresse: lien(ou, `stages/${encodeURIComponent(String(i.evenement_id))}`) },
   }, ou);
 };
 
@@ -599,7 +685,7 @@ const raisonDEchec = (motif: string | null): string => {
 
 const evenementDe = (cleUnicite: string): Evenement | null => {
   const e = cleUnicite.split(':')[0];
-  return e === 'reservation' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance'
+  return e === 'reservation' || e === 'inscription' || e === 'questionnaire' || e === 'echec' || e === 'paiement' || e === 'annulation' || e === 'avance'
     || e === 'commande' || e === 'paiement_refuse' || e === 'questionnaire_manquant' || e === 'agenda' || e === 'virement_attendu' ? e : null;
 };
 
@@ -701,6 +787,7 @@ export const releverLesNotifications = async (
     else if (!parEmail && !surAppareils) continue;
     else {
       message = evenement === 'reservation' ? await composerReservation(db, o.objet_id, lieu)
+        : evenement === 'inscription' ? await composerInscription(db, o.objet_id, lieu)
         : evenement === 'questionnaire' ? await composerQuestionnaire(db, o.objet_id, lieu)
           : evenement === 'paiement' ? await composerPaiement(db, o.objet_id, lieu)
             : evenement === 'annulation' ? await composerAnnulation(db, o.objet_id, lieu)
@@ -757,9 +844,29 @@ export const releverLesNotifications = async (
   return bilan;
 };
 
-/** Après une réservation du site : inscrire l'alerte, et la remettre tout de suite. */
+/**
+ * Après une réservation du site : inscrire l'alerte, et la remettre tout de suite —
+ * sauf par carte : elle attend l'issue du paiement, pour tout dire en une fois.
+ */
 export const notifierReservation = async (env: Env, seanceId: string, maintenant: number) => {
   const db = baseClients(env);
-  await inscrireNotificationReservation(db, seanceId, maintenant).run();
+  const s = await db.prepare('SELECT mode_paiement, etat_paiement FROM seances WHERE id = ?1').bind(seanceId)
+    .first<{ mode_paiement: string | null; etat_paiement: string }>();
+  const carte = s?.mode_paiement === 'carte' && s.etat_paiement === 'a_payer';
+  await inscrireNotificationReservation(db, seanceId, maintenant, carte ? maintenant + ATTENTE_CONFIRMATION_CARTE_MS : maintenant).run();
+  if (carte) return { examines: 0, remises: 0, annulees: 0 } satisfies BilanNotifications;
   return releverLesNotifications(env, maintenant, 1, `reservation:${seanceId}`);
 };
+
+/** Après un paiement abouti : l'alerte du geste qui l'attendait part tout de suite (une instruction de lecture). */
+export const notifierApresPaiement = async (env: Env, paiementId: string, maintenant: number) => {
+  const db = baseClients(env);
+  const p = await db.prepare('SELECT seance_id, inscription_id FROM paiements WHERE id = ?1').bind(paiementId)
+    .first<{ seance_id: string | null; inscription_id: string | null }>();
+  const cle = p?.seance_id ? `reservation:${p.seance_id}` : p?.inscription_id ? `inscription:${p.inscription_id}` : null;
+  return cle ? releverLesNotifications(env, maintenant, 1, cle) : null;
+};
+
+/** Après une inscription du site sans carte à attendre : l'alerte, tout de suite. */
+export const notifierInscription = (env: Env, inscriptionId: string, maintenant: number) =>
+  releverLesNotifications(env, maintenant, 1, `inscription:${inscriptionId}`);

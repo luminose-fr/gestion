@@ -203,13 +203,13 @@ describe('Réglages › Flux : les textes et la mise en page (ex-Messages, lot 0
     expect(getByText(/« ê »/)).toBeTruthy();
   });
 
-  it('les dix alertes : dans « Ce qui vaut pour tout », le même réglage qu’au module', async () => {
+  it('les alertes : dans « Ce qui vaut pour tout », le même réglage qu’au module', async () => {
     window.location.hash = '#reglages/flux/tout';
     vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
     const reglages = vi.spyOn(ClientsMessages, 'modifierReglagesFlux').mockResolvedValue({ reglages: 1, rappels: null });
     const { getByText, getByLabelText } = render(<FluxReglages />);
-    await waitFor(() => expect(getByText('Les dix alertes pour vous')).toBeTruthy());
-    fireEvent.change(getByLabelText('Un questionnaire de santé reçu'), { target: { value: '2' } });
+    await waitFor(() => expect(getByText('Les alertes pour vous')).toBeTruthy());
+    fireEvent.change(getByLabelText('Un questionnaire de santé reçu seul, après la réservation'), { target: { value: '2' } });
     fireEvent.click(getByText('Enregistrer'));
     await waitFor(() => expect(reglages).toHaveBeenCalledWith({ alerte_questionnaire: 2 }));
   });

@@ -37,7 +37,7 @@ import {
   connexionStancer, creerClientStancer, creerPaiementStancer, lirePaiementStancer, etatDuStatut, StancerRefuse, type ConnexionStancer,
 } from '../stancer-api';
 import { EMAIL_CLIENT_MAX, LIBELLE_MAX, identifiantStancer, nomClientStancer, raccourcir } from '../stancer-libelle';
-import { inscrireAlertePaiementRefuse, inscrireAlerteEchec } from './notifications';
+import { inscrireAlertePaiementRefuse, inscrireAlerteEchec, notifierApresPaiement } from './notifications';
 
 /** Les refus connus de la facture, par leur début : leur rang se journalise, jamais leur texte. -1 : un refus de Qonto. */
 const REFUS_FACTURE = [
@@ -156,6 +156,10 @@ export const verifierPaiement = async (
     const issue = await confirmerPaiement(db, {
       prestataire: 'stancer', reference: pi.id, montantCentimes: pi.montant, devise: pi.devise, test: cx.test,
     }, maintenant);
+    // L'alerte du geste qui attendait ce paiement, tout de suite (16/12/2026) ; le passage la reprend sinon.
+    if (issue === 'confirme') {
+      try { await notifierApresPaiement(env, t.id, maintenant); } catch { console.error('incident: notification_paiement'); }
+    }
     // Un écart (montant, devise, environnement) n'est pas un paiement : Florent regarde.
     return { etat: issue === 'confirme' || issue === 'deja' ? 'reussi' : 'en_cours', seancePayee: issue === 'confirme' ? t.seance_id : null };
   }

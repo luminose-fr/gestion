@@ -358,13 +358,16 @@ describe('le paiement d’un stage — POST /v1/inscriptions/etat, et les places
     pi = String(r.corps.paiement.url_paiement).split('/').pop()!;
   });
 
-  it('payé chez Stancer : l’inscription payée, sa confirmation, sa facture, l’alerte — une fois', async () => {
+  it('payé chez Stancer : l’inscription payée, sa confirmation, sa facture, une seule alerte — une fois', async () => {
     expect((await envoyer('/v1/inscriptions/etat', { inscription: reference })).corps).toEqual({ ok: true, paiement: 'en_cours' });
     payer(pi);
     expect((await envoyer('/v1/inscriptions/etat', { inscription: reference })).corps).toEqual({ ok: true, paiement: 'recu' });
     expect(base.query('SELECT statut FROM inscriptions')[0].statut).toBe('payee');
     const ordres = base.query('SELECT sorte, cle_unicite FROM ordres ORDER BY sorte').map((o) => `${o.sorte} ${String(o.cle_unicite).split(':')[0]}`);
-    expect(ordres).toEqual(['contact.brevo contact', 'facture.qonto.creer facture', 'message.email inscription_confirmation', 'notification.florent paiement']);
+    // Un geste, une alerte (16/12/2026) : celle de l'inscription dit le paiement, et n'attend plus.
+    expect(ordres).toEqual(['contact.brevo contact', 'facture.qonto.creer facture', 'message.email inscription_confirmation', 'notification.florent inscription']);
+    const alerte = base.query("SELECT prevu_le, created_at FROM ordres WHERE sorte = 'notification.florent'")[0];
+    expect(Number(alerte.prevu_le)).toBeLessThan(Number(alerte.created_at) + 15 * 60_000);
     await envoyer('/v1/inscriptions/etat', { inscription: reference });
     expect(compter(base, 'ordres')).toBe(4);
   });
