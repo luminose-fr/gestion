@@ -13,7 +13,7 @@ import { duree as dureeEnClair, heureListe, jourCourt, montant as montantEnClair
 import React, { useEffect, useState } from 'react';
 import { Bouton, Carte, Champ, Etiquette, FOCUS, Pastille as PastilleCharte, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
 import * as Clients from '../../services/clientsService';
-import type { Confiance, Fiche, Professionnel } from '../../types-clients';
+import type { Confiance, Fiche, GesteListeNoire, Professionnel } from '../../types-clients';
 import {
   aller, dateCourte, euros, EtatLecture, heure, INSCRIPTIONS, jourEnLettres, messageDe, MODES, nomComplet,
   PAIEMENTS, useGardeSaisie, useLecture,
@@ -134,6 +134,84 @@ const ageEnClair = (f: Fiche) => {
 
 const LIEN = `rounded-controle font-semibold text-marque ${FOCUS}`;
 
+
+// ─── La liste noire (16/12/2026) ────────────────────────────────────────────
+
+const GESTES: Record<GesteListeNoire, { libelle: string; confirmer: string }> = {
+  forcer: { libelle: 'Mettre sur la liste noire', confirmer: 'Mettre sur la liste noire' },
+  lever: { libelle: 'Lever la liste noire', confirmer: 'Lever' },
+  regle: { libelle: 'Revenir à la règle', confirmer: 'Revenir à la règle' },
+};
+
+/**
+ * La liste noire d'une fiche : son état, pourquoi, et les gestes de Florent.
+ * Active, en rouge en tête de la fiche ; sinon, une carte discrète en bas.
+ * La règle : une absence restée à payer bloque la réservation en ligne jusqu'au
+ * règlement. « Lever » efface les absences non réglées d'aujourd'hui (une
+ * nouvelle compterait), « Mettre sur la liste noire » la force, « Revenir à la
+ * règle » défait l'un ou l'autre.
+ */
+const CarteListeNoire: React.FC<{ fiche: Fiche; dettes: Fiche['seances']; onChange: () => void }> = ({ fiche, dettes, onChange }) => {
+  // Une API d'avant le 16/12/2026 ne dit rien : la règle seule, lue sur les séances.
+  const ln = fiche.listeNoire ?? { active: dettes.length > 0, forcee: false, leveeLe: null, motif: null };
+  const [geste, setGeste] = useState<GesteListeNoire | 'motif' | null>(null);
+  const [motif, setMotif] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  const [refus, setRefus] = useState<string | null>(null);
+  const ouvrir = (g: GesteListeNoire | 'motif') => { setGeste(g); setMotif(g === 'regle' ? '' : ln.motif ?? ''); setRefus(null); };
+  const valider = async () => {
+    if (!geste) return;
+    setEnCours(true);
+    try {
+      await Clients.changerListeNoire(fiche.id, geste === 'motif' ? null : geste, motif.trim() || null);
+      setGeste(null);
+      onChange();
+    } catch (e) { setRefus(e instanceof Error ? e.message : String(e)); } finally { setEnCours(false); }
+  };
+  const pourquoi = ln.forcee ? 'Mise sur la liste noire par vous.'
+    : dettes.length === 1 ? 'Une absence n’est pas réglée.' : `${dettes.length} absences ne sont pas réglées.`;
+  const gestes: GesteListeNoire[] = [
+    ...(ln.active ? ['lever' as const] : ['forcer' as const]),
+    // Revenir à la règle défait un geste : la liste forcée, ou la levée.
+    ...(ln.forcee || ln.leveeLe ? ['regle' as const] : []),
+  ];
+  return (
+    <Carte as="section" aria-label="Liste noire" role={ln.active ? 'alert' : undefined}
+      className={`flex flex-col gap-2 px-4 py-3 ${ln.active ? '!border-sens-erreur !bg-sens-erreur-fond text-sens-erreur' : ''}`}>
+      {ln.active ? (
+        <>
+          <p className="font-semibold">× Liste noire : ne peut plus réserver en ligne, à régulariser avant toute nouvelle séance.</p>
+          <p className="text-secondaire">{pourquoi}{dettes.length > 0 && <> {dettes.map((x) => `${jourEnLettres(x.debut)} (${montantEnClair(x.montantCentimes)})`).join(' · ')}</>}</p>
+        </>
+      ) : (
+        <>
+          <Etiquette as="h2">Liste noire</Etiquette>
+          <Secondaire>{ln.leveeLe ? `Levée le ${jourEnLettres(ln.leveeLe)} : les absences non réglées d’avant ne comptent plus.` : 'Non. Une absence restée à payer l’y met, jusqu’au règlement.'}</Secondaire>
+        </>
+      )}
+      {ln.motif && geste === null && <p className="text-secondaire"><span className="font-semibold">Motif :</span> <span className="whitespace-pre-wrap">{ln.motif}</span></p>}
+      {geste === null ? (
+        <div className="flex flex-wrap gap-2">
+          {gestes.map((g) => <Bouton key={g} taille="petit" intention="borde" onClick={() => ouvrir(g)}>{GESTES[g].libelle}</Bouton>)}
+          {(ln.forcee || ln.leveeLe) && <Bouton taille="petit" intention="souligne" onClick={() => ouvrir('motif')}>{ln.motif ? 'Modifier le motif' : 'Ajouter un motif'}</Bouton>}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2 text-texte">
+          {geste !== 'regle' && (
+            <ZoneTexte id="liste-noire-motif" label="Motif (facultatif)" rows={2} className="[&_textarea]:min-h-0" autoFocus
+              value={motif} onChange={(e) => setMotif(e.target.value)} />
+          )}
+          {geste === 'regle' && <Secondaire>Le motif s’efface ; seule la règle décide : une absence restée à payer remet sur la liste.</Secondaire>}
+          {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
+          <div className="flex gap-2">
+            <Bouton taille="petit" disabled={enCours} onClick={() => void valider()}>{geste === 'motif' ? 'Enregistrer' : GESTES[geste].confirmer}</Bouton>
+            <Bouton taille="petit" intention="souligne" onClick={() => setGeste(null)}>Annuler</Bouton>
+          </div>
+        </div>
+      )}
+    </Carte>
+  );
+};
 export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const lecture = useLecture(() => Clients.lireFiche(id), [id]);
   const [edition, setEdition] = useState<Carteid | null>(null);
@@ -181,7 +259,10 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
 
   // Une absence non réglée : Florent ne reprend pas la personne tant qu'elle n'est pas régularisée
   // (décision du 28/11/2026). Elle se voit en tête de la fiche, en rouge.
-  const dettes = fiche.seances.filter((x) => x.statut === 'absent' && (x.etatPaiement === 'a_payer' || x.etatPaiement === 'attente_especes'));
+  // Depuis le 16/12/2026, Florent peut lever la liste noire : les absences d'avant la levée ne comptent plus.
+  const leveeLe = fiche.listeNoire?.leveeLe ? Date.parse(fiche.listeNoire.leveeLe) : null;
+  const dettes = fiche.seances.filter((x) => x.statut === 'absent' && (x.etatPaiement === 'a_payer' || x.etatPaiement === 'attente_especes')
+    && (leveeLe === null || Date.parse(x.debut) > leveeLe));
   const provenance = [fiche.origine, fiche.motCleGoogleAds ? `mot-clé : ${fiche.motCleGoogleAds}` : null].filter(Boolean).join(' · ');
   const realisees = fiche.seances.filter((x) => x.statut === 'realisee').length;
   const aVenir = fiche.seances.filter((x) => x.statut === 'prevue' && Date.parse(x.debut) > Date.now()).length;
@@ -203,12 +284,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
         <Secondaire>{provenance ? `Venue par ${provenance}` : 'Provenance inconnue'}</Secondaire>
       </div>
 
-      {dettes.length > 0 && (
-        <Carte as="div" role="alert" className="!border-sens-erreur !bg-sens-erreur-fond px-4 py-3 text-sens-erreur">
-          <p className="font-semibold">× {dettes.length === 1 ? 'Une absence n’est pas réglée' : `${dettes.length} absences ne sont pas réglées`} : à régulariser avant toute nouvelle séance.</p>
-          <p className="text-secondaire">{dettes.map((x) => `${jourEnLettres(x.debut)} (${montantEnClair(x.montantCentimes)})`).join(' · ')}</p>
-        </Carte>
-      )}
+      {(fiche.listeNoire?.active ?? dettes.length > 0) && <CarteListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
@@ -340,6 +416,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
                           <span className="flex min-w-38 flex-1 flex-col">
                             <span className="whitespace-nowrap font-semibold tabular-nums">{jourCourt(x.debut)} · {heureListe(x.debut)}</span>
                             <Secondaire className="truncate">{[x.type?.libelle ?? x.libelleImporte ?? 'Type inconnu', x.mode && MODES[x.mode].toLowerCase(), dureeEnClair(x.dureeMin)].filter(Boolean).join(' · ')}</Secondaire>
+                            {x.motif && (x.statut === 'annulee' || x.statut === 'absent') && <Secondaire className="truncate italic">Motif : {x.motif}</Secondaire>}
                           </span>
                           <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
                             {x.statut === 'realisee' ? <PastilleCharte ton="succes">Réalisée</PastilleCharte>
@@ -404,6 +481,8 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
               </ul>
             )}
           </Carte>
+
+          {!(fiche.listeNoire?.active ?? dettes.length > 0) && <CarteListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
 
           <EffacerLaPersonne fiche={{ id: fiche.id, prenom: fiche.prenom, nom: fiche.nom }} />
         </div>

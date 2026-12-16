@@ -19,6 +19,7 @@ import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../cl
 import { apercuEffacement, effacer } from '../clients/effacement';
 import { nomRecherche } from '@luminose/pratique';
 import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif, resumeEnSortie } from './clients-commun';
+import { changerListeNoire, changerMotifListeNoire } from '../clients/liste-noire';
 
 export const clients = famille();
 
@@ -189,8 +190,13 @@ clients.get('/:id', async (c) => {
       id: s.id, numero: s.numero === null ? null : Number(s.numero), debut: iso(s.debut as number), dureeMin: s.duree_min,
       type: s.type_id ? { id: s.type_id, cle: s.type_cle, libelle: s.type_libelle } : null,
       libelleImporte: s.libelle_importe, statut: s.statut, etatPaiement: s.etat_paiement,
-      montantCentimes: s.montant_centimes, mode: s.mode,
+      montantCentimes: s.montant_centimes, mode: s.mode, motif: s.motif ?? null,
     })),
+    // La liste noire (liste-noire.ts) : l'état qui compte, et ce que Florent en a décidé.
+    listeNoire: {
+      active: Number(f.sur_liste_noire) === 1, forcee: Number(f.liste_noire_forcee) === 1,
+      leveeLe: iso(f.liste_noire_levee_le as number | null), motif: (f.liste_noire_motif as string | null) ?? null,
+    },
     inscriptions: lue.inscriptions.map((i) => ({
       id: i.id, statut: i.statut, modePaiement: i.mode_paiement, retenueJusqua: iso(i.retenue_jusqua as number | null),
       montantCentimes: i.montant_centimes,
@@ -199,6 +205,25 @@ clients.get('/:id', async (c) => {
     // Le pluriel du mot est réservé à sensible.ts (§14.2, règle 3) : d'où ce nom composé.
     listeQuestionnaires: lue.listeQuestionnaires.map((q) => ({ id: q.id, date: iso(q.date), version: q.version, relu: q.relu, aRevoir: q.aRevoir })),
   });
+});
+
+/**
+ * La liste noire d'une fiche (16/12/2026) : `forcer`, `lever`, revenir à la
+ * `regle` ; ou, sans geste, changer le seul motif.
+ */
+const ListeNoire = z.strictObject({
+  geste: z.enum(['forcer', 'lever', 'regle']).optional(),
+  motif: z.string().trim().max(2_000).nullable(),
+});
+clients.put('/:id/liste-noire', async (c) => {
+  const id = c.req.param('id');
+  const { geste, motif } = await corps(c, ListeNoire);
+  const db = baseClients(c.env);
+  const fait = geste
+    ? await changerListeNoire(db, id, geste, motif || null, Date.now())
+    : await changerMotifListeNoire(db, id, motif || null, Date.now());
+  if (!fait) throw new Refus(FICHE_INTROUVABLE, 404);
+  return c.json({ id });
 });
 
 clients.patch('/:id', async (c) => {

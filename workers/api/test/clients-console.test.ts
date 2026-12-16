@@ -529,6 +529,41 @@ describe('NORMATIF — une note ne s’écrase pas en silence (règle 7)', () =>
   });
 });
 
+describe('le motif d’une annulation et la liste noire (16/12/2026)', () => {
+  beforeEach(async () => {
+    await ajouterClient(base, 'client-a', 'Émilie', 'Martin');
+  });
+
+  it('annuler avec un motif ; le motif se modifie et s’efface ; la fiche le montre', async () => {
+    const { id } = await json(await poser('client-a', LUNDI));
+    expect((await json(await appeler('POST', `/api/seances/${id}/annuler`, { prevenir: false, motif: 'Texte d’essai — motif' }))).fait).toBe(true);
+    expect((await json(await appeler('GET', `/api/seances/${id}`))).motif).toBe('Texte d’essai — motif');
+    await appeler('PATCH', `/api/seances/${id}`, { motif: 'Texte d’essai — autre' });
+    expect((await json(await appeler('GET', '/api/clients/client-a'))).seances[0].motif).toBe('Texte d’essai — autre');
+    await appeler('PATCH', `/api/seances/${id}`, { motif: '' });
+    expect((await json(await appeler('GET', `/api/seances/${id}`))).motif).toBeNull();
+  });
+
+  it('une absence non réglée met sur la liste noire ; lever, forcer, revenir à la règle', async () => {
+    // Dans le passé : la levée compte les absences d'avant maintenant.
+    await seanceBrute('abs', Date.UTC(2026, 0, 5, 8, 30), { statut: 'absent' });
+    const etat = async () => (await json(await appeler('GET', '/api/clients/client-a'))).listeNoire;
+    expect(await etat()).toEqual({ active: true, forcee: false, leveeLe: null, motif: null });
+    expect((await json(await appeler('GET', '/api/seances/abs'))).listeNoire).toBe(true);
+    await appeler('PUT', '/api/clients/client-a/liste-noire', { geste: 'lever', motif: 'Texte d’essai — entente' });
+    expect(await etat()).toMatchObject({ active: false, forcee: false, motif: 'Texte d’essai — entente' });
+    await appeler('PUT', '/api/clients/client-a/liste-noire', { motif: 'Texte d’essai — autre' });
+    expect((await etat()).motif).toBe('Texte d’essai — autre');
+    await appeler('PUT', '/api/clients/client-a/liste-noire', { geste: 'regle', motif: null });
+    expect(await etat()).toEqual({ active: true, forcee: false, leveeLe: null, motif: null });
+    await base.prepare("UPDATE seances SET etat_paiement = 'payee' WHERE id = 'abs'").run();
+    expect((await etat()).active).toBe(false);
+    await appeler('PUT', '/api/clients/client-a/liste-noire', { geste: 'forcer', motif: 'Texte d’essai — forcée' });
+    expect(await etat()).toMatchObject({ active: true, forcee: true });
+    expect((await appeler('PUT', '/api/clients/inconnue/liste-noire', { geste: 'forcer', motif: null })).status).toBe(404);
+  });
+});
+
 // ─── L'agenda (règles 6 et 11) ──────────────────────────────────────────────
 
 describe('NORMATIF — l’agenda ne se modifie que par ses décisions', () => {

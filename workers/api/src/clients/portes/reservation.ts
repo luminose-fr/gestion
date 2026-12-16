@@ -45,6 +45,7 @@ import { lireCreneauxBloques, sansCreneauBloque, libererBlocage } from '../bloca
 import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, completerLaFiche, envoiNeuf } from './publique';
 import { sansQuestionnaireDeCetEnvoi } from '../sensible';
 import { lienDePaiement } from '../paiements';
+import { surListeNoireSql } from '../liste-noire';
 
 const MINUTE = 60_000;
 const JOUR = 24 * 3_600_000;
@@ -106,13 +107,13 @@ export const lirePourCalculer = async (
 };
 
 /**
- * Une absence restée à payer, pour une fiche de cette clé. Sans clé (pas
- * d'e-mail), rien ne se lit : la règle ne vaut que pour une personne que la
- * base reconnaît. Une instruction, jointe à la lecture groupée.
+ * Une fiche de cette clé sur la liste noire (liste-noire.ts) : une absence
+ * restée à payer, ou le geste de Florent. Sans clé (pas d'e-mail), rien ne se
+ * lit : la règle ne vaut que pour une personne que la base reconnaît. Une
+ * instruction, jointe à la lecture groupée.
  */
 const absenceNonReglee = (db: D1Database, cleClient: string | null) => db.prepare(`
-  SELECT 1 FROM seances s JOIN clients c ON c.id = s.client_id
-  WHERE ?1 IS NOT NULL AND c.cle_client = ?1 AND s.statut = 'absent' AND s.etat_paiement IN ('a_payer', 'attente_especes')
+  SELECT 1 FROM clients c WHERE ?1 IS NOT NULL AND c.cle_client = ?1 AND ${surListeNoireSql('c')}
   LIMIT 1`).bind(cleClient);
 
 const exigerLaBase = (env: Env) => {

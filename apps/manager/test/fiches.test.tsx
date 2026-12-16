@@ -49,8 +49,26 @@ describe('la fiche', () => {
     routesChargees();
     vi.spyOn(Clients, 'lireFiche').mockResolvedValue({ ...FICHE, seances: [{ ...FICHE.seances[0], statut: 'absent', etatPaiement: 'a_payer' }] });
     const { getByRole } = render(<FicheView id="fiche-1" />);
-    await waitFor(() => expect(getByRole('alert').textContent).toContain('Une absence n’est pas réglée : à régulariser avant toute nouvelle séance.'));
+    await waitFor(() => expect(getByRole('alert').textContent).toContain('Liste noire : ne peut plus réserver en ligne'));
+    expect(getByRole('alert').textContent).toContain('Une absence n’est pas réglée.');
     expect(getByRole('alert').textContent).toMatch(/80\s€/);
+  });
+
+  it('la liste noire se lève avec un motif ; levée, la carte le dit et propose de revenir à la règle (16/12/2026)', async () => {
+    routesChargees();
+    const absente = { ...FICHE.seances[0], statut: 'absent' as const, etatPaiement: 'a_payer' as const };
+    const lire = vi.spyOn(Clients, 'lireFiche').mockResolvedValue({ ...FICHE, seances: [absente],
+      listeNoire: { active: true, forcee: false, leveeLe: null, motif: null } });
+    const changer = vi.spyOn(Clients, 'changerListeNoire').mockResolvedValue({ id: 'fiche-1' });
+    const { getByRole, getByLabelText, findByRole } = render(<FicheView id="fiche-1" />);
+    fireEvent.click(await findByRole('button', { name: 'Lever la liste noire' }));
+    fireEvent.change(getByLabelText('Motif (facultatif)'), { target: { value: 'Entente' } });
+    lire.mockResolvedValue({ ...FICHE, seances: [absente],
+      listeNoire: { active: false, forcee: false, leveeLe: '2026-12-16T10:00:00.000Z', motif: 'Entente' } });
+    fireEvent.click(getByRole('button', { name: 'Lever' }));
+    await waitFor(() => expect(changer).toHaveBeenCalledWith('fiche-1', 'lever', 'Entente'));
+    expect(await findByRole('button', { name: 'Revenir à la règle' })).toBeTruthy();
+    expect(getByRole('region', { name: 'Liste noire' }).textContent).toContain('Motif : Entente');
   });
 });
 

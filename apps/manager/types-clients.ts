@@ -53,6 +53,8 @@ export type ChampsFiche = Partial<{
 export type SeanceDeFiche = {
   id: string; numero: number | null; debut: string; dureeMin: number; type: TypeVu | null; libelleImporte: string | null;
   statut: StatutSeance; etatPaiement: EtatPaiement; montantCentimes: number; mode: ModeSeance | null;
+  /** Le motif d'une annulation ou d'une absence (16/12/2026). */
+  motif?: string | null;
 };
 export type InscriptionDeFiche = {
   id: string; statut: StatutInscription; modePaiement: 'carte' | 'virement' | null; retenueJusqua: string | null;
@@ -72,7 +74,15 @@ export type Fiche = {
   seances: SeanceDeFiche[]; inscriptions: InscriptionDeFiche[];
   /** Nommée ainsi parce que le pluriel du mot est réservé à `sensible.ts` (§14.2, règle 3). */
   listeQuestionnaires: QuestionnaireDeFiche[];
+  /**
+   * La liste noire (16/12/2026) : `active`, ce qui compte (la réservation en
+   * ligne est refusée) ; `forcee`, mise par Florent ; `leveeLe`, les absences
+   * non réglées d'avant ne comptent plus ; `motif`, ce qu'il en dit.
+   */
+  listeNoire?: ListeNoire;
 };
+export type ListeNoire = { active: boolean; forcee: boolean; leveeLe: string | null; motif: string | null };
+export type GesteListeNoire = 'forcer' | 'lever' | 'regle';
 
 /** `version` : la date de la dernière écriture, ou `null` pour une note qui n'existe pas. Elle se renvoie telle quelle. */
 export type NoteFiche = { texte: string; version: number | null };
@@ -102,6 +112,10 @@ export type SeanceDetaillee = Seance & {
   /** La dernière séance réalisée de la même personne. */
   precedente?: { id: string; debut: string } | null;
   questionnaireId?: string | null;
+  /** Le motif d'une annulation ou d'une absence (16/12/2026). */
+  motif?: string | null;
+  /** La personne est sur la liste noire. */
+  listeNoire?: boolean;
   /** La facture Qonto : `en_cours` quand Qonto n'a pas encore répondu. */
   facture?: { etat: 'creee' | 'en_cours'; numero: string | null; creeeLe: string | null } | null;
   /** Le paiement en ligne (§14.6.6) : la dernière tentative, réussie d'abord. */
@@ -174,6 +188,7 @@ export type PoseRendezVous = {
 export type ModificationSeance = Partial<{
   statut: 'realisee' | 'absent'; etatPaiement: EtatPaiement; montantCentimes: number; mode: ModeSeance | null;
   modePaiement: ModeReglement | null; listeAttente: boolean; typeSeanceId: string | null; dureeMin: number;
+  motif: string | null;
 }>;
 
 export type Evenement = {

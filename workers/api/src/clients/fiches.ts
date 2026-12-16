@@ -9,6 +9,7 @@
  */
 import { cleClient, nomRecherche, normaliserEmail, normaliserNom } from '@luminose/pratique';
 import { questionnairesDeLaFiche } from './sensible';
+import { surListeNoireSql } from './liste-noire';
 
 export const PAR_PAGE = 50;
 
@@ -208,6 +209,7 @@ export const lireFiche = async (db: D1Database, id: string): Promise<FicheComple
     db.prepare(`
       SELECT c.id, c.civilite, c.prenom, c.nom, c.email, c.telephone, c.date_naissance, c.annee_naissance_estimee, c.naissance_approx, c.profession, c.adresse,
         c.code_postal, c.ville, c.pays, c.origine, c.mot_cle_google_ads, c.created_at, c.updated_at,
+        c.liste_noire_forcee, c.liste_noire_levee_le, c.liste_noire_motif, ${surListeNoireSql('c')} AS sur_liste_noire,
         p.id AS pro_id, p.nom AS pro_nom,
         v.id AS via_id, v.prenom AS via_prenom, v.nom AS via_nom,
         k.id AS couple_id, k.prenom AS couple_prenom, k.nom AS couple_nom
@@ -218,7 +220,7 @@ export const lireFiche = async (db: D1Database, id: string): Promise<FicheComple
       WHERE c.id = ?1`).bind(id),
     db.prepare('SELECT id, prenom, nom FROM clients WHERE via_client_id = ?1 ORDER BY nom_recherche, id').bind(id),
     db.prepare(`
-      SELECT s.id, s.debut, s.duree_min, s.statut, s.etat_paiement, s.montant_centimes, s.mode, s.libelle_importe,
+      SELECT s.id, s.debut, s.duree_min, s.statut, s.etat_paiement, s.montant_centimes, s.mode, s.libelle_importe, s.motif,
         t.id AS type_id, t.cle AS type_cle, t.libelle AS type_libelle,
         CASE WHEN s.statut <> 'annulee'
           THEN ROW_NUMBER() OVER (PARTITION BY s.statut = 'annulee' ORDER BY s.debut, s.id) END AS numero

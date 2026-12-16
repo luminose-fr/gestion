@@ -121,6 +121,35 @@ const CartePaiementEnLigne: React.FC<{ s: SeanceDetaillee; enCours: boolean; agi
   );
 };
 
+/**
+ * Le motif d'une séance annulée ou manquée (16/12/2026) : un commentaire libre,
+ * saisi à l'annulation ou ici, et modifiable.
+ */
+const CarteMotif: React.FC<{ s: SeanceDetaillee; enCours: boolean; agir: (action: () => Promise<unknown>) => Promise<boolean> }> = ({ s, enCours, agir }) => {
+  const [saisie, setSaisie] = useState<string | null>(null);
+  const titre = s.statut === 'absent' ? 'Motif de l’absence' : 'Motif de l’annulation';
+  return (
+    <Carte className="flex flex-col gap-2 px-4 py-3">
+      <TitreCarte>{titre}</TitreCarte>
+      {saisie === null ? (
+        <>
+          {s.motif ? <p className="whitespace-pre-wrap">{s.motif}</p> : <Secondaire>Aucun motif.</Secondaire>}
+          <Bouton taille="petit" intention="borde" className="self-start" onClick={() => setSaisie(s.motif ?? '')}>{s.motif ? 'Modifier' : 'Ajouter un motif'}</Bouton>
+        </>
+      ) : (
+        <>
+          <ZoneTexte id="seance-motif" label={titre} masquerLabel rows={3} value={saisie} onChange={(e) => setSaisie(e.target.value)} autoFocus />
+          <div className="flex gap-2">
+            <Bouton taille="petit" disabled={enCours}
+              onClick={() => void agir(() => Clients.modifierSeance(s.id, { motif: saisie.trim() || null })).then((ok) => { if (ok) setSaisie(null); })}>Enregistrer</Bouton>
+            <Bouton taille="petit" intention="souligne" onClick={() => setSaisie(null)}>Annuler</Bouton>
+          </div>
+        </>
+      )}
+    </Carte>
+  );
+};
+
 const PAR: Record<string, string> = { florent: 'par Florent', personne: 'par la personne', import: 'à l’import' };
 
 type EtatNotes = 'a-jour' | 'en-attente' | 'enregistrement' | 'echec' | 'conflit';
@@ -458,6 +487,8 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
   const [decision, setDecision] = useState<Decision>(null);
   // Lot 07 : « Prévenir la personne », cochée par défaut, à chaque ouverture de la confirmation.
   const [prevenirAnnulation, setPrevenirAnnulation] = useState(true);
+  // Le motif de l'annulation (16/12/2026), saisi dans la confirmation.
+  const [motifAnnulation, setMotifAnnulation] = useState('');
   const [fenetre, setFenetre] = useState<null | 'deplacer' | 'suivant'>(null);
   const [montant, setMontant] = useState<string | null>(null);
   // « Terminer la séance » reste à l'écran une fois ouvert : encaisser la fait sortir du moment
@@ -491,7 +522,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
 
   const changerStatut = (statut: StatutSeance) => {
     if (statut === s.statut) return;
-    if (statut === 'annulee') { setPrevenirAnnulation(true); setDecision('annuler'); return; }
+    if (statut === 'annulee') { setPrevenirAnnulation(true); setMotifAnnulation(''); setDecision('annuler'); return; }
     if (statut === 'prevue') { void agir(() => Clients.remettreAPrevue(id)); return; }
     void agir(() => Clients.modifierSeance(id, { statut }));
   };
@@ -516,7 +547,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
             <summary className={`flex h-11 cursor-pointer list-none items-center rounded-controle bg-doux px-4 font-semibold text-marque hover:bg-doux-survol md:h-10 [&::-webkit-details-marker]:hidden ${FOCUS}`}>Autres actions</summary>
             <div role="menu" className="absolute right-0 z-30 mt-1 flex min-w-[220px] flex-col rounded-carte border border-bord bg-surface p-1 shadow-fenetre">
               {s.statut !== 'prevue' && <Bouton role="menuitem" intention="souligne" className="justify-start" disabled={enCours} onClick={() => void agir(() => Clients.remettreAPrevue(id))}>Remettre à « prévue »</Bouton>}
-              {s.statut === 'prevue' && <Bouton role="menuitem" intention="souligne" className="justify-start" onClick={() => { setPrevenirAnnulation(true); setDecision('annuler'); }}>Annuler la séance</Bouton>}
+              {s.statut === 'prevue' && <Bouton role="menuitem" intention="souligne" className="justify-start" onClick={() => { setPrevenirAnnulation(true); setMotifAnnulation(''); setDecision('annuler'); }}>Annuler la séance</Bouton>}
             </div>
           </details>
           {s.statut === 'prevue' && <Bouton intention="borde" onClick={() => setFenetre('deplacer')}>Déplacer</Bouton>}
@@ -544,6 +575,9 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
               : s.statut === 'realisee' ? <Pastille ton="succes">Réalisée</Pastille>
                 : s.statut === 'absent' ? <Pastille ton="erreur">Absente</Pastille>
                   : <Pastille ton="erreur">Annulée</Pastille>}
+          {s.listeNoire && s.personne.clientId && (
+            <a href={`#clients/${encodeURIComponent(s.personne.clientId)}`} className={`rounded-controle ${FOCUS}`}><Pastille ton="erreur">Liste noire</Pastille></a>
+          )}
           {dette ? <Pastille ton="erreur">À régulariser avant toute nouvelle séance</Pastille>
             : s.etatPaiement === 'payee' ? <Pastille ton="succes">Payée</Pastille>
               : s.etatPaiement === 'offerte' ? <Pastille signe="">Offerte</Pastille>
@@ -576,6 +610,8 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
 
         <aside className="flex flex-col gap-4">
           {terminer && <Terminer s={s} enCours={enCours} agir={agir} onSuivant={() => setFenetre('suivant')} />}
+
+          {(s.statut === 'annulee' || s.statut === 'absent') && <CarteMotif s={s} enCours={enCours} agir={agir} />}
 
           <Carte className="flex flex-col gap-2 px-4 py-3">
             <TitreCarte>Questionnaire de santé</TitreCarte>
@@ -668,10 +704,12 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
       <Fenetre ouverte={decision === 'annuler'} titre="Annuler cette séance ?" onFermer={() => setDecision(null)}
         actions={<>
           <Bouton intention="souligne" onClick={() => setDecision(null)}>Garder la séance</Bouton>
-          <Bouton onClick={() => { setDecision(null); void agir(() => Clients.annulerSeance(id, prevenirAnnulation)); }}>Annuler la séance</Bouton>
+          <Bouton onClick={() => { setDecision(null); void agir(() => Clients.annulerSeance(id, prevenirAnnulation, motifAnnulation.trim() || null)); }}>Annuler la séance</Bouton>
         </>}>
         <div className="flex flex-col gap-3">
           <p>Elle reste dans l’histoire de la fiche, et son créneau se libère.</p>
+          <ZoneTexte id="annulation-motif" label="Motif (facultatif)" rows={2} className="[&_textarea]:min-h-0"
+            value={motifAnnulation} onChange={(e) => setMotifAnnulation(e.target.value)} placeholder="Pourquoi la séance est annulée" />
           <label className="flex min-h-11 items-center gap-3 md:min-h-10">
             <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={prevenirAnnulation} onChange={(e) => setPrevenirAnnulation(e.target.checked)} />
             Prévenir la personne (e-mail et SMS)

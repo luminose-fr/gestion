@@ -22,7 +22,7 @@ import type {
   Seance, SeanceDetaillee, NotesSeance, PoseRendezVous, ModificationSeance,
   Evenement, EvenementDetaille, ChampsEvenement, Professionnel, ChampsProfessionnel,
   Reservation, ChampsType, PlageHoraire, Aujourdhui, JourAgenda, QuestionnaireSante, InscriptionAEncaisser,
-  Recents, LigneRecente, FiltresFiches, ValeurComptee, CodePromo, ChampsCodePromo,
+  Recents, LigneRecente, FiltresFiches, ValeurComptee, CodePromo, ChampsCodePromo, GesteListeNoire,
 } from '../types-clients';
 
 /** Un refus ou une panne d'une route des clients. `champs` : les champs en défaut d'une entrée invalide. */
@@ -139,8 +139,11 @@ export const poserRendezVous = (pose: PoseRendezVous) => appel<{ id: string }>('
 export const deplacerSeance = (seanceId: string, debut: string, revision: number, prevenir = true) =>
   appel<{ id: string }>(`/seances/${id(seanceId)}/deplacer`, 'POST', { debut, revision, prevenir });
 /** `fait: false` : la séance n'était plus prévue — rien n'a changé. */
-export const annulerSeance = (seanceId: string, prevenir = true) =>
-  appel<{ id: string; fait: boolean }>(`/seances/${id(seanceId)}/annuler`, 'POST', { prevenir });
+export const annulerSeance = (seanceId: string, prevenir = true, motif?: string | null) =>
+  appel<{ id: string; fait: boolean }>(`/seances/${id(seanceId)}/annuler`, 'POST', motif === undefined ? { prevenir } : { prevenir, motif });
+/** La liste noire d'une fiche : un geste (forcer, lever, revenir à la règle) avec son motif ; sans geste, le motif seul. */
+export const changerListeNoire = (clientId: string, geste: GesteListeNoire | null, motif: string | null) =>
+  appel<{ id: string }>(`/clients/${id(clientId)}/liste-noire`, 'PUT', geste ? { geste, motif } : { motif });
 export const remettreAPrevue = (seanceId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/prevoir`, 'POST');
 export const modifierSeance = (seanceId: string, champs: ModificationSeance) =>
   appel<{ id: string }>(`/seances/${id(seanceId)}`, 'PATCH', champs);

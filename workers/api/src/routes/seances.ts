@@ -285,6 +285,9 @@ seances.get('/:id', async (c) => {
     provenance: lue.seance.type_nature === 'rencontre' ? provenanceEnClair(lue.seance) : null,
     questionnaire: (lue.seance.questionnaire as string | null) ?? (Number(lue.seance.questionnaire_requis) === 1 ? 'pas_recu' : null),
     questionnaireId: lue.seance.questionnaire_id ?? null,
+    motif: lue.seance.motif ?? null,
+    // La fiche sur la liste noire (liste-noire.ts) : absence non réglée, ou geste de Florent.
+    listeNoire: Number(lue.seance.sur_liste_noire) === 1,
     facture: factureEnSortie(lue.seance),
     // Le paiement en ligne (§14.6.6) : la dernière tentative, réussie d'abord. Ni carte, ni lien.
     paiementEnLigne: lue.seance.en_ligne_statut
@@ -410,8 +413,12 @@ seances.post('/:id/annuler', async (c) => {
   const id = c.req.param('id');
   // Un corps facultatif : l'ancienne console annulait sans rien envoyer.
   const brut = await c.req.json().catch(() => ({}));
-  const { prevenir } = valider(z.strictObject({ prevenir: z.boolean().optional() }), brut ?? {});
-  const issue = await annulerSeance(db, id, 'florent', Date.now(), prevenir !== false);
+  const { prevenir, motif } = valider(z.strictObject({
+    prevenir: z.boolean().optional(),
+    // Le motif de l'annulation (16/12/2026), facultatif.
+    motif: z.string().trim().max(2_000).nullable().optional(),
+  }), brut ?? {});
+  const issue = await annulerSeance(db, id, 'florent', Date.now(), prevenir !== false, motif === undefined ? undefined : motif || null);
   if (!issue.faite && !(await etatSeance(db, id))) throw new Refus(SEANCE_INTROUVABLE, 404);
   if (issue.faite) { apresChangement(c.env, () => c.executionCtx, id); libererLeCreneau(c, id); }
   // Annuler une séance qui n'est plus prévue est sans effet : `fait` le dit.
@@ -439,6 +446,8 @@ const Modification = z.strictObject({
   mode: z.enum(MODES).nullable().optional(),
   modePaiement: z.enum(REGLEMENTS).nullable().optional(),
   listeAttente: z.boolean().optional(),
+  // Le motif d'une annulation ou d'une absence (16/12/2026) ; vide : rien de dit.
+  motif: z.string().trim().max(2_000).nullable().optional().transform((m) => (m === '' ? null : m)),
   typeSeanceId: identifiant.nullable().optional(),
   dureeMin: z.number().int().min(5).max(24 * 60).optional(),
 });

@@ -189,6 +189,18 @@ describe('réserver — POST /v1/reservation', () => {
     expect((await envoyer('/v1/reservation', reservation())).corps.ok).toBe(true);
   });
 
+  it('la liste noire levée par Florent : l’absence d’avant ne compte plus ; forcée, la porte est fermée sans absence (16/12/2026)', async () => {
+    ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
+    base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)
+      VALUES ('absente', 'c1', NULL, 1, 60, 3600001, 'absent', 'a_payer', 'console', 0, 0)`).run();
+    base.prepare('UPDATE clients SET liste_noire_levee_le = 2 WHERE id = ?').bind('c1').run();
+    expect((await envoyer('/v1/reservation', reservation())).corps.ok).toBe(true);
+    base.prepare("DELETE FROM seances WHERE origine = 'site'").run();
+    base.prepare('UPDATE clients SET liste_noire_levee_le = NULL, liste_noire_forcee = 1 WHERE id = ?').bind('c1').run();
+    base.prepare("UPDATE seances SET etat_paiement = 'payee' WHERE id = 'absente'").run();
+    expect((await envoyer('/v1/reservation', reservation())).corps).toEqual({ ok: false, motif: 'ferme' });
+  });
+
   it('deux fiches de cette clé : rien n’est rattaché, la séance garde l’identité reçue, une alerte est levée', async () => {
     ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
     ficheEssai(base, 'c2', { cle_client: 'emilie.martin@example.org emilie martin' });
