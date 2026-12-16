@@ -475,24 +475,57 @@ describe('NORMATIF — une note ne s’écrase pas en silence (règle 7)', () =>
   it('la séance : ses notes, ses réponses et la copie de Notion en lecture seule', async () => {
     await base.prepare(`INSERT INTO seances_reponses (id, seance_id, rang, question, reponse, created_at, updated_at) VALUES ('r1', 's1', 1, 'Qu’est-ce qui vous amène ?', 'Texte d’essai', 0, 0)`).run();
     const n = await json(await appeler('GET', '/api/seances/s1/notes'));
-    expect(n).toEqual({ texte: null, version: null, importNotion: null, reponses: [{ rang: 1, question: 'Qu’est-ce qui vous amène ?', reponse: 'Texte d’essai' }] });
+    expect(n).toEqual({
+      texte: null, demande: null, intention: null, version: null, demandePrecedente: null,
+      modele: '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n', questionnaire: null, titreDuResume: null,
+      importNotion: null, reponses: [{ rang: 1, question: 'Qu’est-ce qui vous amène ?', reponse: 'Texte d’essai' }],
+    });
     expect((await appeler('PUT', '/api/seances/s1/notes', { importNotion: 'x', version: null })).status).toBe(400);
-    expect((await appeler('PUT', '/api/seances/s1/notes', { demande: 'x', texte: null, version: null })).status).toBe(400);
+    expect((await appeler('PUT', '/api/seances/s1/notes', { travailPersonnel: 'x', texte: null, version: null })).status).toBe(400);
   });
 
-  it('les notes d’une séance : un seul texte ; une note de l’ancienne trame se lit en un texte, et s’écrit ainsi', async () => {
+  it('les notes d’une séance : un texte et deux champs ; une note de l’ancienne trame se lit ainsi, et s’écrit ainsi', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(T);
     await base.prepare(`INSERT INTO seances_notes (id, seance_id, demande, seance, reponse_sms, created_at, updated_at)
       VALUES ('n1', 's1', 'Texte d’essai — demande', 'Texte d’essai — séance', 'Texte d’essai — SMS', 1, 1)`).run();
     const n = await json(await appeler('GET', '/api/seances/s1/notes'));
-    expect(n.texte).toBe('## Demande\n\nTexte d’essai — demande\n\n## Séance\n\nTexte d’essai — séance\n\n## Réponse SMS\n\nTexte d’essai — SMS');
-    const v = (await json(await appeler('PUT', '/api/seances/s1/notes', { texte: n.texte, version: n.version }))).version;
-    expect(await base.prepare(`SELECT demande, seance, reponse_sms FROM seances_notes WHERE seance_id = 's1'`).first())
-      .toEqual({ demande: null, seance: n.texte, reponse_sms: null });
-    expect((await json(await appeler('GET', '/api/seances/s1/notes'))).texte).toBe(n.texte);
+    expect(n.texte).toBe('Texte d’essai — séance\n\n## Réponse SMS\n\nTexte d’essai — SMS');
+    expect(n.demande).toBe('Texte d’essai — demande');
+    const v = (await json(await appeler('PUT', '/api/seances/s1/notes', { texte: n.texte, demande: n.demande, intention: 'Texte d’essai — intention', version: n.version }))).version;
+    expect(await base.prepare(`SELECT demande, objectif, seance, reponse_sms FROM seances_notes WHERE seance_id = 's1'`).first())
+      .toEqual({ demande: 'Texte d’essai — demande', objectif: 'Texte d’essai — intention', seance: n.texte, reponse_sms: null });
+    expect(await json(await appeler('GET', '/api/seances/s1/notes'))).toMatchObject({ texte: n.texte, intention: 'Texte d’essai — intention' });
     // Un texte vide s'enregistre comme rien.
     await appeler('PUT', '/api/seances/s1/notes', { texte: '   ', version: v });
-    expect((await json(await appeler('GET', '/api/seances/s1/notes'))).texte).toBeNull();
+    const vide = await json(await appeler('GET', '/api/seances/s1/notes'));
+    expect([vide.texte, vide.demande, vide.intention]).toEqual([null, null, null]);
+  });
+
+  it('une note importée : ses titres « Demande » et « Objectif » reviennent dans leur champ', async () => {
+    await base.prepare(`INSERT INTO seances_notes (id, seance_id, seance, created_at, updated_at)
+      VALUES ('n1', 's1', '## Demande\n\nTexte d’essai — demande\n\n## Objectif\nTexte d’essai — objectif\n\n## Séance\n\nTexte d’essai — séance', 1, 1)`).run();
+    expect(await json(await appeler('GET', '/api/seances/s1/notes'))).toMatchObject({
+      texte: '## Séance\n\nTexte d’essai — séance', demande: 'Texte d’essai — demande', intention: 'Texte d’essai — objectif',
+    });
+  });
+
+  it('la demande initiale de la séance précédente est proposée à la suivante', async () => {
+    await seanceBrute('s-avant', LUNDI - 7 * 24 * HEURE);
+    await base.prepare(`INSERT INTO seances_notes (id, seance_id, demande, created_at, updated_at) VALUES ('n0', 's-avant', 'Texte d’essai — demande', 1, 1)`).run();
+    expect((await json(await appeler('GET', '/api/seances/s1/notes'))).demandePrecedente).toBe('Texte d’essai — demande');
+    // La séance d'avant ne se voit pas proposer celle d'après.
+    expect((await json(await appeler('GET', '/api/seances/s-avant/notes'))).demandePrecedente).toBeNull();
+  });
+
+  it('un entretien préalable : le questionnaire de la séance dans le modèle, puis « Entretien »', async () => {
+    await base.prepare(`UPDATE types_seance SET nature = 'rencontre' WHERE id = ?`).bind(TYPES.seance).run();
+    await base.prepare(`INSERT INTO questionnaires (id, contexte, client_id, seance_id, reponses, created_at, updated_at)
+      VALUES ('q1', 'decouverte', 'client-a', 's1', ?, 0, 0)`).bind(JSON.stringify({
+      questions: [{ cle: 'traitement', libelle: 'Un traitement en cours ?', reponse: 'Texte d’essai' }], informations: '',
+    })).run();
+    const n = await json(await appeler('GET', '/api/seances/s1/notes'));
+    expect(n.modele).toBe('## Questionnaire\n\n**Un traitement en cours ?**\nTexte d’essai\n\n## Entretien\n\n');
+    expect(n.titreDuResume).toBe('Entretien');
   });
 });
 

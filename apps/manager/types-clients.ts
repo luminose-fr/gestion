@@ -150,7 +150,18 @@ export type Aujourdhui = {
 /** Les notes d'une séance : un seul texte Markdown (retour de Florent du 27/11/2026). */
 export type NotesSeance = {
   texte: string | null;
+  /** Les deux champs courts (16/12/2026) : Demande initiale, Intention de la séance. */
+  demande: string | null;
+  intention: string | null;
   version: number | null;
+  /** La demande initiale de la séance précédente de la même personne, proposée quand celle-ci n'en a pas. */
+  demandePrecedente: string | null;
+  /** Ce qu'une note neuve propose (les titres, et pour un entretien le questionnaire). */
+  modele: string;
+  /** Le questionnaire de santé de la séance, en Markdown. */
+  questionnaire: string | null;
+  /** Le titre sous lequel un résumé gardé entre dans les notes ; `null` : il n'y entre pas. */
+  titreDuResume: string | null;
   importNotion: string | null;
   reponses: { rang: number; question: string; reponse: string }[];
 };

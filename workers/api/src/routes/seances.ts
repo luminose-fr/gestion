@@ -303,6 +303,9 @@ seances.get('/:id', async (c) => {
 // Un seul texte Markdown (clients/notes.ts) ; vide, il s'enregistre comme rien.
 const EcritureNotes = z.strictObject({
   texte: z.string().max(100_000).nullable(),
+  // Les deux champs courts (16/12/2026) ; absents, un ancien écran : ils s'écrivent vides.
+  demande: z.string().max(5_000).nullable().optional(),
+  intention: z.string().max(5_000).nullable().optional(),
   version: z.number().int().nonnegative().nullable(),
 });
 
@@ -316,8 +319,9 @@ seances.get('/:id/notes', async (c) => {
 seances.put('/:id/notes', async (c) => {
   const db = baseClients(c.env);
   const id = c.req.param('id');
-  const { texte, version } = await corps(c, EcritureNotes);
-  const issue = await ecrireNotesSeance(db, id, texte?.trim() ? texte : null, version, Date.now(), newId());
+  const { texte, demande, intention, version } = await corps(c, EcritureNotes);
+  const vide = (v: string | null | undefined) => (v?.trim() ? v : null);
+  const issue = await ecrireNotesSeance(db, id, { texte: vide(texte), demande: vide(demande), intention: vide(intention) }, version, Date.now(), newId());
   if (issue.ecrite) return c.json({ version: issue.version });
   if (!(await etatSeance(db, id))) throw new Refus(SEANCE_INTROUVABLE, 404);
   throw new Refus(MESSAGE_NOTE_MODIFIEE, 409);

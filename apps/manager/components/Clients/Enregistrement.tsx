@@ -15,6 +15,7 @@ import { dureeDuSon, trancheEnWav, TRANCHE_S, DUREE_MAX_S } from '../../lib/enre
 import { useGardeQuitter } from '../../lib/garde';
 import { duree } from '../../lib/format';
 import { messageDe } from './commun';
+import { ajouterAuxNotes } from '../../lib/notes';
 
 type Phase =
   | { nom: 'repos' }
@@ -22,7 +23,7 @@ type Phase =
   | { nom: 'resume' }
   | { nom: 'erreur'; message: string };
 
-const UnResume: React.FC<{ r: Clients.ResumeSeance; onChange: () => void }> = ({ r, onChange }) => {
+const UnResume: React.FC<{ r: Clients.ResumeSeance; onChange: () => void; dansLesNotes?: string }> = ({ r, onChange, dansLesNotes }) => {
   const [retouche, setRetouche] = useState<string | null>(null);
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -32,6 +33,24 @@ const UnResume: React.FC<{ r: Clients.ResumeSeance; onChange: () => void }> = ({
     setRefus(null);
     try { await geste(); setRetouche(null); onChange(); } catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
   };
+  // Gardé, le résumé d'un entretien entre aussi dans les notes, sous son titre (16/12/2026).
+  const garder = (texte: string) => void agir(async () => {
+    await Clients.garderResume(r.id, texte);
+    if (dansLesNotes && r.etat === 'propose') ajouterAuxNotes({ seanceId: r.seanceId, texte, titre: dansLesNotes });
+  });
+  if (dansLesNotes && r.etat === 'garde' && retouche === null) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Pastille ton="succes">Gardé</Pastille>
+        <Secondaire className="flex-1">Repris dans les notes, sous « {dansLesNotes} ».</Secondaire>
+        {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
+        <Bouton taille="petit" intention="souligne" className="!text-sens-erreur" disabled={enCours}
+          onClick={() => { if (window.confirm('Effacer ce résumé gardé ? Le texte repris dans les notes y reste.')) void agir(() => Clients.ecarterResume(r.id)); }}>
+          Effacer
+        </Bouton>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -44,10 +63,10 @@ const UnResume: React.FC<{ r: Clients.ResumeSeance; onChange: () => void }> = ({
       {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
       <div className="flex flex-wrap gap-2">
         {retouche !== null ? <>
-          <Bouton disabled={enCours || !retouche.trim()} onClick={() => void agir(() => Clients.garderResume(r.id, retouche))}>Garder ce texte</Bouton>
+          <Bouton disabled={enCours || !retouche.trim()} onClick={() => garder(retouche)}>Garder ce texte</Bouton>
           <Bouton intention="souligne" onClick={() => setRetouche(null)} disabled={enCours}>Annuler</Bouton>
         </> : <>
-          {r.etat === 'propose' && <Bouton disabled={enCours} onClick={() => void agir(() => Clients.garderResume(r.id, r.resume))}>Garder</Bouton>}
+          {r.etat === 'propose' && <Bouton disabled={enCours} onClick={() => garder(r.resume)}>{dansLesNotes ? `Garder dans les notes` : 'Garder'}</Bouton>}
           <Bouton intention="borde" disabled={enCours} onClick={() => setRetouche(r.resume)}>Retoucher</Bouton>
           <Bouton intention="souligne" className="!text-sens-erreur" disabled={enCours}
             onClick={() => { if (window.confirm(r.etat === 'propose' ? 'Écarter ce résumé ? Il est effacé.' : 'Effacer ce résumé gardé ?')) void agir(() => Clients.ecarterResume(r.id)); }}>
@@ -59,7 +78,7 @@ const UnResume: React.FC<{ r: Clients.ResumeSeance; onChange: () => void }> = ({
   );
 };
 
-export const CarteEnregistrement: React.FC<{ seanceId: string }> = ({ seanceId }) => {
+export const CarteEnregistrement: React.FC<{ seanceId: string; dansLesNotes?: string }> = ({ seanceId, dansLesNotes }) => {
   const [resumes, setResumes] = useState<Clients.ResumeSeance[] | null>(null);
   const [phase, setPhase] = useState<Phase>({ nom: 'repos' });
   const [survol, setSurvol] = useState(false);
@@ -103,8 +122,8 @@ export const CarteEnregistrement: React.FC<{ seanceId: string }> = ({ seanceId }
   return (
     <Carte as="section" aria-labelledby={`enregistrement-${seanceId}`} className="flex flex-col gap-3 px-5 pb-4 pt-3.5">
       <Etiquette as="h2" id={`enregistrement-${seanceId}`}>Enregistrement</Etiquette>
-      {propose && <UnResume r={propose} onChange={() => void relire()} />}
-      {gardes.map((r) => <UnResume key={r.id} r={r} onChange={() => void relire()} />)}
+      {propose && <UnResume r={propose} onChange={() => void relire()} dansLesNotes={dansLesNotes} />}
+      {gardes.map((r) => <UnResume key={r.id} r={r} onChange={() => void relire()} dansLesNotes={dansLesNotes} />)}
 
       {occupe ? (
         <p role="status" className="rounded-carte border border-bord bg-fond px-4 py-3">

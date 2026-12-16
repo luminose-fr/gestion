@@ -31,6 +31,8 @@ export const SEANCE_DETAILLEE: SeanceDetaillee = {
 
 export const NOTES: NotesSeance = {
   texte: '## Séance\n\nTexte d’essai\n\n## Réponse SMS\n\nTexte d’essai — SMS',
+  demande: null, intention: null, demandePrecedente: null,
+  modele: '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n', questionnaire: null, titreDuResume: null,
   version: 1795777200000, importNotion: null, reponses: [],
 };
 

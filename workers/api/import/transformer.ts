@@ -277,13 +277,14 @@ export const transformer = (exp: Export, maintenant: number, noms: NomsCorriges 
       clic_annonce: ls(p, 'gclid') as string | null, liste_attente: ls(p, 'recevoir_notification_disponibilite') ? 1 : 0,
       libelle_importe: titre || null, ...horodatage(p),
     });
-    const texte = texteDesNotes({
-      demande: ls(p, 'Demande') as string | null, objectif: ls(p, 'Objectif') as string | null, seance: corpsEnMarkdown(p.blocs),
-    });
+    // Demande et Objectif ont leur champ (« Demande initiale », « Intention de la séance », 16/12/2026).
+    const texte = texteDesNotes({ seance: corpsEnMarkdown(p.blocs) });
+    const demande = (ls(p, 'Demande') as string | null)?.trim() || null;
+    const objectif = (ls(p, 'Objectif') as string | null)?.trim() || null;
     const importNotion = corpsEnTexte(p.blocs).trim() ? corpsEnTexte(p.blocs) : null;
-    if (texte !== null || importNotion !== null) {
+    if (texte !== null || importNotion !== null || demande !== null || objectif !== null) {
       lignes.seances_notes.push({
-        id: `notes-${p.id}`, seance_id: p.id, demande: null, objectif: null, seance: texte,
+        id: `notes-${p.id}`, seance_id: p.id, demande, objectif, seance: texte,
         travail_personnel: null, idees_suite: null, reponse_sms: null, import_notion: importNotion, ...horodatage(p),
       });
     }

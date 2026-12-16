@@ -198,9 +198,9 @@ describe('Transformer — les séances', () => {
   it('le corps → les notes de la séance : un seul texte, entier, titres gardés, et sa copie brute', () => {
     const t = t0();
     expect(ligne(t, 'seances_notes', 'notes-s-1')).toMatchObject({
-      demande: null, objectif: null, travail_personnel: null, idees_suite: null, reponse_sms: null,
+      // Demande et Objectif dans leur champ (« Demande initiale », « Intention de la séance », 16/12/2026).
+      demande: 'Texte d’essai — demande', objectif: null, travail_personnel: null, idees_suite: null, reponse_sms: null,
       seance: [
-        '## Demande', '', 'Texte d’essai — demande', '',
         '## Séance', 'Texte d’essai — séance', '',
         '## Travail personnel', 'Texte d’essai — travail', '',
         '## Idées pour la suite', 'Texte d’essai — idées', '',

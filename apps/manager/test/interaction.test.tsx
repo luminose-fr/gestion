@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { Menu } from '../components/ui/Menu';
 import { ControleSegmente } from '../components/ui/ControleSegmente';
 import { ConfirmModal } from '../components/CommonModals';
@@ -90,7 +90,7 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute('open'); };
 }
-import { routesChargees, FICHE, RECENTS_VIDES } from './helpers/clients';
+import { routesChargees, FICHE, NOTES, RECENTS_VIDES } from './helpers/clients';
 
 describe('la console des clients', () => {
   afterEach(() => { vi.restoreAllMocks(); window.location.hash = ''; });
@@ -154,14 +154,14 @@ describe('la console des clients', () => {
     taper(vue.getByRole('textbox', { name: 'Notes de la séance' }), 'Texte d’essai — saisi');
     expect(vue.container.textContent).toContain('Modifications en attente');
     expect(ecrire).not.toHaveBeenCalled();
-    await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance-1', 'Texte d’essai — saisi', 1795777200000), ATTENTE);
+    await waitFor(() => expect(ecrire).toHaveBeenCalledWith('seance-1', { texte: 'Texte d’essai — saisi', demande: null, intention: null }, 1795777200000), ATTENTE);
     await waitFor(() => expect(vue.container.textContent).toContain('Enregistré'), ATTENTE);
     expect(ecrire).toHaveBeenCalledTimes(1);
   });
 
   it('une note neuve : le modèle de titres, rien d’enregistré sans frappe', async () => {
     routesChargees();
-    vi.spyOn(ClientsService, 'lireNotesSeance').mockResolvedValue({ texte: null, version: null, importNotion: null, reponses: [] });
+    vi.spyOn(ClientsService, 'lireNotesSeance').mockResolvedValue({ ...NOTES, texte: null, version: null });
     const ecrire = vi.spyOn(ClientsService, 'ecrireNotesSeance').mockResolvedValue({ version: 1 });
     const vue = render(<NotesDeSeance id="seance-1" />);
     await waitFor(() => expect(vue.container.textContent).toContain('Travail personnel'));
@@ -177,7 +177,7 @@ describe('la console des clients', () => {
     await waitFor(() => expect(vue.getByRole('textbox', { name: 'Notes de la séance' })).toBeTruthy());
     taper(vue.getByRole('textbox', { name: 'Notes de la séance' }), 'Texte d’essai — avant de partir');
     vue.unmount();
-    expect(ecrire).toHaveBeenCalledWith('seance-1', 'Texte d’essai — avant de partir', 1795777200000);
+    expect(ecrire).toHaveBeenCalledWith('seance-1', { texte: 'Texte d’essai — avant de partir', demande: null, intention: null }, 1795777200000);
   });
 
   it('une note, refus 409 : l’enregistrement s’arrête, le texte saisi reste, l’onglet est gardé', async () => {
@@ -198,6 +198,34 @@ describe('la console des clients', () => {
     taper(editeur, 'Texte d’essai — encore');
     await new Promise((r) => setTimeout(r, 1500));
     expect(ecrire).toHaveBeenCalledTimes(1);
+  });
+
+  it('un entretien neuf : le questionnaire dans les notes, le résumé gardé sous « Entretien »', async () => {
+    routesChargees();
+    vi.spyOn(ClientsService, 'lireNotesSeance').mockResolvedValue({
+      ...NOTES, texte: null, version: null, titreDuResume: 'Entretien', questionnaire: '**Traitement en cours ?**\nNon',
+      modele: '## Questionnaire\n\n**Traitement en cours ?**\nNon\n\n## Entretien\n\n',
+    });
+    const ecrire = vi.spyOn(ClientsService, 'ecrireNotesSeance').mockResolvedValue({ version: 1 });
+    const vue = render(<NotesDeSeance id="seance-1" />);
+    await waitFor(() => expect(vue.container.textContent).toContain('Traitement en cours ?'));
+    expect(vue.queryByText('Ajouter le questionnaire')).toBeNull();
+    const { ajouterAuxNotes } = await import('../lib/notes');
+    act(() => ajouterAuxNotes({ seanceId: 'seance-1', texte: '## La demande\n\nTexte d’essai — résumé' }));
+    await waitFor(() => expect(ecrire).toHaveBeenCalled(), ATTENTE);
+    expect(ecrire.mock.calls[0][1].texte).toBe('## Questionnaire\n\n**Traitement en cours ?**\nNon\n\n## Entretien\n\n### La demande\n\nTexte d’essai — résumé\n');
+  });
+
+  it('demande initiale et intention : à part du texte ; la demande se reprend de la séance précédente', async () => {
+    routesChargees();
+    vi.spyOn(ClientsService, 'lireNotesSeance').mockResolvedValue({ ...NOTES, texte: null, version: null, demandePrecedente: 'Texte d’essai — demande' });
+    const ecrire = vi.spyOn(ClientsService, 'ecrireNotesSeance').mockResolvedValue({ version: 1 });
+    const vue = render(<NotesDeSeance id="seance-1" />);
+    await waitFor(() => expect((vue.getByLabelText('Demande initiale') as HTMLTextAreaElement).value).toBe('Texte d’essai — demande'));
+    expect(vue.container.textContent).toContain('Reprise de la séance précédente.');
+    fireEvent.change(vue.getByLabelText('Intention de la séance'), { target: { value: 'Texte d’essai — intention' } });
+    await waitFor(() => expect(ecrire).toHaveBeenCalled(), ATTENTE);
+    expect(ecrire.mock.calls[0][1]).toMatchObject({ demande: 'Texte d’essai — demande', intention: 'Texte d’essai — intention' });
   });
 
   it('la réponse SMS se lit sous son titre', async () => {

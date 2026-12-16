@@ -131,8 +131,9 @@ export const lireSeance = (seanceId: string) => appel<SeanceDetaillee>(`/seances
 /** L'écran Aujourd'hui : la journée, la prochaine séance, À traiter — une lecture. */
 export const lireAujourdhui = () => appel<Aujourdhui>('/seances/aujourdhui');
 export const lireNotesSeance = (seanceId: string) => appel<NotesSeance>(`/seances/${id(seanceId)}/notes`);
-export const ecrireNotesSeance = (seanceId: string, texte: string | null, version: number | null) =>
-  appel<{ version: number }>(`/seances/${id(seanceId)}/notes`, 'PUT', { texte, version });
+export const ecrireNotesSeance = (
+  seanceId: string, notes: { texte: string | null; demande: string | null; intention: string | null }, version: number | null,
+) => appel<{ version: number }>(`/seances/${id(seanceId)}/notes`, 'PUT', { ...notes, version });
 export const poserRendezVous = (pose: PoseRendezVous) => appel<{ id: string }>('/seances', 'POST', pose);
 /** `prevenir` : « Prévenir la personne (e-mail et SMS) », cochée par défaut (lot 07). */
 export const deplacerSeance = (seanceId: string, debut: string, revision: number, prevenir = true) =>

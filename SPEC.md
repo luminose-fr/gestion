@@ -5552,15 +5552,28 @@ relu ou non). Sur ordinateur : les cartes à gauche, les séances à droite.
 
 **Une séance.** En tête : la date et l'heure, le type, la personne (qui ouvre sa fiche), le
 statut et le paiement, modifiables sur place, le montant. Actions : Déplacer, Annuler, Remettre
-à « prévue ». Puis **les notes** : un seul texte Markdown, dans un éditeur simple (gras,
-italique, titres, listes), pré-rempli à la création des titres Séance, Travail personnel, Idées
-pour la suite, Réponse SMS, que Florent garde ou efface ; « Copier la réponse SMS » copie le
-texte sous ce titre. Il s'enregistre seul, un court délai après la dernière frappe, avec la
+à « prévue ». Puis **les notes** : deux champs courts, *Demande initiale* et *Intention de la
+séance* (colonnes `demande` et `objectif` de `seances_notes` ; la demande initiale se propose
+d'après la séance précédente de la même personne), puis un seul texte Markdown, dans un éditeur
+simple (gras, italique, titres, listes), pré-rempli à la création des titres Séance, Travail
+personnel, Idées pour la suite, que Florent garde ou efface. Pour un entretien préalable (type de
+nature `rencontre`), le texte s'ouvre sur *Questionnaire* — les réponses du questionnaire de
+santé de la séance, recopiées — puis *Entretien*, où entre le résumé de l'enregistrement quand
+Florent le garde. Une note plus ancienne qui porte encore « Réponse SMS » garde « Copier la
+réponse SMS ». Il s'enregistre seul, un court délai après la dernière frappe, avec la
 version lue ; un 409 arrête l'enregistrement sans rien écraser, et le texte saisi reste.
 Quitter l'écran envoie ce qui attend ; l'onglet n'est retenu que si un enregistrement attend,
 est en cours ou a échoué. Dessous, en lecture : les réponses données à la réservation,
 l'histoire du rendez-vous, et, repliée, la copie brute reprise de Notion.
 
+> **Écart du 16/12/2026 (retours de Florent).** La Demande et l'Objectif de Notion reviennent
+> en deux champs, renommés *Demande initiale* et *Intention de la séance* ; une note où l'import
+> les avait versés en titres « Demande » et « Objectif » les rend à leurs champs à la lecture, et
+> la prochaine écriture les y range. « Réponse SMS » quitte le modèle. Le modèle d'une note
+> neuve vient de l'API (`modeleDesNotes`, `workers/api/src/clients/notes.ts`). Le questionnaire
+> de santé, que seul son écran montrait, entre dans les notes d'un entretien : c'est là que
+> Florent cherche ce que la personne a saisi en réservant.
+>
 > **Écart du 27/11/2026 (retour de Florent sur la recette de C2).** La trame en six champs et son
 > bouton Enregistrer sont remplacés par ce texte unique, enregistré pendant la frappe. **Sans
 > migration** : le texte vit dans la colonne `seance` de `seances_notes`, et chaque écriture vide

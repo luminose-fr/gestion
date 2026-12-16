@@ -9,7 +9,8 @@
 import { Bandeau } from '../charte/bandeau';
 import { duree as dureeEnClair, montant as montantEnClair } from '../../lib/format';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, FOCUS, Pastille, Repliable, Secondaire, TitreCarte, TitreEcran } from '../charte';
+import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, FOCUS, Pastille, Repliable, Secondaire, TitreCarte, TitreEcran, ZoneTexte } from '../charte';
+import { aLeTitre, EVENEMENT_AJOUT_NOTES, insererSousTitre, sousUnTitre, type AjoutNotes } from '../../lib/notes';
 import { Markdown } from '../ui';
 import * as Clients from '../../services/clientsService';
 import { ErreurClients } from '../../services/clientsService';
@@ -24,10 +25,11 @@ import {
 } from './commun';
 
 /**
- * Le modèle d'une note neuve : les titres de l'ancien modèle de page de Notion,
- * que Florent garde ou efface. Rien n'est enregistré tant qu'il n'a rien tapé.
+ * Le modèle d'une note neuve vient de l'API (`modeleDesNotes`, notes.ts) : il
+ * dépend de la séance (un entretien préalable a les siens, et son questionnaire).
+ * Celui-ci ne sert qu'aux tests et à une réponse d'un ancien Worker.
  */
-export const MODELE_NOTES = '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n\n## Réponse SMS\n\n';
+export const MODELE_NOTES = '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n';
 
 /** Le délai entre la dernière frappe et l'enregistrement. */
 export const DELAI_ENREGISTREMENT_MS = 1200;
@@ -123,8 +125,14 @@ const PAR: Record<string, string> = { florent: 'par Florent', personne: 'par la 
 
 type EtatNotes = 'a-jour' | 'en-attente' | 'enregistrement' | 'echec' | 'conflit';
 
+/** Ce qui s'enregistre ensemble : le texte et les deux champs courts (16/12/2026). */
+type Saisie = { texte: string; demande: string; intention: string };
+const pareilles = (a: Saisie, b: Saisie) => a.texte === b.texte && a.demande === b.demande && a.intention === b.intention;
+const ouNull = (v: string) => (v.trim() ? v : null);
+
 /**
- * Les notes : un seul texte Markdown, enregistré pendant la frappe, un court
+ * Les notes : un texte Markdown et deux champs courts (Demande initiale,
+ * Intention de la séance), enregistrés ensemble pendant la frappe, un court
  * délai après la dernière touche. La version lue part avec chaque écriture
  * (règle 7) : si la note a changé ailleurs, le 409 arrête l'enregistrement et
  * le texte saisi reste à l'écran. En quittant l'écran, ce qui attend part tout
@@ -133,14 +141,14 @@ type EtatNotes = 'a-jour' | 'en-attente' | 'enregistrement' | 'echec' | 'conflit
  */
 export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
   const lecture = useLecture(() => Clients.lireNotesSeance(id), [id]);
-  const [texte, setTexte] = useState('');
+  const [saisie, setSaisie] = useState<Saisie>({ texte: '', demande: '', intention: '' });
   const [etat, setEtat] = useState<EtatNotes>('a-jour');
   const [refus, setRefus] = useState<string | null>(null);
   const [copie, setCopie] = useState(false);
-
-  // Ce que l'enregistrement lit au moment où il part : le texte courant, la
+  // Ce que l'enregistrement lit au moment où il part : la saisie courante, la
   // version, et s'il faut repartir parce qu'on a tapé pendant le précédent.
-  const courant = useRef({ texte: '', version: null as number | null, enregistre: '', enVol: false, aRefaire: false, arrete: false });
+  const vide: Saisie = { texte: '', demande: '', intention: '' };
+  const courant = useRef({ saisie: vide, version: null as number | null, enregistre: vide, enVol: false, aRefaire: false, arrete: false });
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
   const monte = useRef(true);
 
@@ -149,12 +157,19 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
   const [luesDe, setLuesDe] = useState<NotesSeance | null>(null);
   if (lecture.phase === 'prete' && luesDe !== lecture.donnees) {
     const n = lecture.donnees;
-    const initial = n.texte ?? (n.version === null ? MODELE_NOTES : '');
+    const neuve = n.version === null;
+    const initiale: Saisie = {
+      texte: n.texte ?? (neuve ? n.modele ?? MODELE_NOTES : ''),
+      // La demande initiale se reprend de la séance précédente : elle vaut pour tout l'accompagnement.
+      demande: n.demande ?? (n.demandePrecedente ?? ''),
+      intention: n.intention ?? '',
+    };
+    const enregistree: Saisie = { texte: n.texte ?? initiale.texte, demande: n.demande ?? initiale.demande, intention: n.intention ?? '' };
     setLuesDe(n);
-    setTexte(initial);
+    setSaisie(initiale);
     setEtat('a-jour');
     setRefus(null);
-    courant.current = { texte: initial, version: n.version, enregistre: n.texte ?? initial, enVol: false, aRefaire: false, arrete: false };
+    courant.current = { saisie: initiale, version: n.version, enregistre: neuve ? initiale : enregistree, enVol: false, aRefaire: false, arrete: false };
   }
 
   const enregistrer = useCallback(async () => {
@@ -162,16 +177,18 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
     if (minuteur.current) { clearTimeout(minuteur.current); minuteur.current = null; }
     if (c.arrete) return;
     if (c.enVol) { c.aRefaire = true; return; }
-    if (c.texte === c.enregistre) { if (monte.current) setEtat('a-jour'); return; }
-    const envoye = c.texte;
+    if (pareilles(c.saisie, c.enregistre)) { if (monte.current) setEtat('a-jour'); return; }
+    const envoyee = c.saisie;
     c.enVol = true;
     if (monte.current) { setEtat('enregistrement'); setRefus(null); }
     try {
-      const r = await Clients.ecrireNotesSeance(id, envoye.trim() ? envoye : null, c.version);
+      const r = await Clients.ecrireNotesSeance(id, {
+        texte: ouNull(envoyee.texte), demande: ouNull(envoyee.demande), intention: ouNull(envoyee.intention),
+      }, c.version);
       c.version = r.version;
-      c.enregistre = envoye;
+      c.enregistre = envoyee;
       c.enVol = false;
-      if (c.aRefaire || c.texte !== envoye) { c.aRefaire = false; void enregistrer(); return; }
+      if (c.aRefaire || !pareilles(c.saisie, envoyee)) { c.aRefaire = false; void enregistrer(); return; }
       if (monte.current) setEtat('a-jour');
     } catch (e) {
       c.enVol = false;
@@ -186,14 +203,28 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
     }
   }, [id]);
 
-  const saisir = (valeur: string) => {
-    setTexte(valeur);
-    courant.current.texte = valeur;
+  const saisir = useCallback((partie: Partial<Saisie>) => {
+    const suivante = { ...courant.current.saisie, ...partie };
+    courant.current.saisie = suivante;
+    setSaisie(suivante);
     if (courant.current.arrete) return;
     setEtat((e) => (e === 'enregistrement' ? e : 'en-attente'));
     if (minuteur.current) clearTimeout(minuteur.current);
     minuteur.current = setTimeout(() => { void enregistrer(); }, DELAI_ENREGISTREMENT_MS);
-  };
+  }, [enregistrer]);
+
+  // Ce qu'un autre endroit de l'écran ajoute aux notes (le résumé gardé d'un entretien) : comme une frappe.
+  const titreDuResume = lecture.phase === 'prete' ? lecture.donnees.titreDuResume ?? null : null;
+  useEffect(() => {
+    const recevoir = (e: Event) => {
+      const a = (e as CustomEvent<AjoutNotes>).detail;
+      const titre = a?.titre ?? titreDuResume;
+      if (!a || a.seanceId !== id || !titre) return;
+      saisir({ texte: insererSousTitre(courant.current.saisie.texte, titre, sousUnTitre(a.texte)) });
+    };
+    window.addEventListener(EVENEMENT_AJOUT_NOTES, recevoir);
+    return () => window.removeEventListener(EVENEMENT_AJOUT_NOTES, recevoir);
+  }, [id, saisir, titreDuResume]);
 
   // En quittant l'écran (une autre adresse de la console) : ce qui attend part tout de suite.
   // `monte` repasse à vrai à chaque montage : le mode strict de React démonte et remonte une fois.
@@ -219,7 +250,11 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
 
   if (lecture.phase !== 'prete') return <EtatLecture lecture={lecture} titre="Lecture des notes" />;
   const notes = lecture.donnees;
+  const texte = saisie.texte;
   const sms = reponseSmsDe(texte);
+  // Un questionnaire arrivé après les premières notes, ou une note d'avant le 16/12 : il s'ajoute d'un geste.
+  const questionnaireAAjouter = notes.questionnaire && !aLeTitre(texte, 'Questionnaire');
+  const demandeReprise = notes.demande === null && notes.demandePrecedente !== null && saisie.demande === notes.demandePrecedente;
 
   const copier = async () => {
     try {
@@ -230,7 +265,7 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
   };
 
   const ETATS: Record<EtatNotes, React.ReactNode> = {
-    'a-jour': notes.version !== null || texte !== (notes.texte ?? MODELE_NOTES) ? '✓ Enregistré' : undefined,
+    'a-jour': notes.version !== null || !pareilles(saisie, courant.current.enregistre) ? '✓ Enregistré' : undefined,
     'en-attente': 'Modifications en attente…',
     enregistrement: 'Enregistrement…',
     echec: <span className="font-semibold text-sens-erreur">× Pas enregistré.</span>,
@@ -243,10 +278,20 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
         <div className="flex flex-wrap items-center gap-3 border-b border-bord px-4 py-2.5">
           <TitreCarte className="flex-1">Notes</TitreCarte>
           <span role="status" aria-live="polite" className="text-secondaire text-second">{ETATS[etat]}</span>
+          {questionnaireAAjouter && (
+            <Bouton taille="petit" intention="borde" onClick={() => saisir({ texte: insererSousTitre(texte, 'Questionnaire', notes.questionnaire!) })}>Ajouter le questionnaire</Bouton>
+          )}
           {sms && <Bouton taille="petit" intention="borde" onClick={copier}>{copie ? 'Copiée' : 'Copier la réponse SMS'}</Bouton>}
         </div>
+        <div className="grid gap-3 border-b border-bord px-4 py-3 md:grid-cols-2">
+          <ZoneTexte id="notes-demande" label="Demande initiale" rows={2} className="[&_textarea]:min-h-0"
+            value={saisie.demande} onChange={(e) => saisir({ demande: e.target.value })}
+            aide={demandeReprise ? 'Reprise de la séance précédente.' : undefined} />
+          <ZoneTexte id="notes-intention" label="Intention de la séance" rows={2} className="[&_textarea]:min-h-0"
+            value={saisie.intention} onChange={(e) => saisir({ intention: e.target.value })} />
+        </div>
         <MarkdownToolbar className="border-b border-bord" />
-        <RichTextarea id="notes-seance" ariaLabel="Notes de la séance" value={texte} onChange={saisir} className="w-full min-h-[320px] px-4 py-3 text-champ-tel" placeholder="Les notes de la séance…" />
+        <RichTextarea id="notes-seance" ariaLabel="Notes de la séance" value={texte} onChange={(v) => saisir({ texte: v })} className="w-full min-h-[320px] px-4 py-3 text-champ-tel" placeholder="Les notes de la séance…" />
         <p className="border-t border-bord px-4 py-2 text-secondaire text-second">Les titres sont proposés : gardez-les ou effacez-les.</p>
         {refus && (
           <div role="alert" className="flex flex-wrap items-center gap-2 border-t border-bord px-4 py-2.5 text-secondaire text-sens-erreur">
@@ -514,7 +559,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
         <div className="flex min-w-0 flex-col gap-4">
           <NotesDeSeance id={id} />
           {/* SPEC §16 : déposer l'enregistrement, relire le résumé proposé. */}
-          <CarteEnregistrement seanceId={id} />
+          <CarteEnregistrement seanceId={id} dansLesNotes={entretien ? 'Entretien' : undefined} />
           <Carte className="px-4 py-3">
             <Repliable titre="Histoire du rendez-vous" resume={`${s.mouvements.length} mouvement${s.mouvements.length > 1 ? 's' : ''}`} ouvert>
               <ul className="flex flex-col gap-1.5">

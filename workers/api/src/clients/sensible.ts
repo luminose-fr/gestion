@@ -18,7 +18,7 @@
 import { ouvrirAlerte } from './alertes';
 import { newId } from '../db';
 import { seanceAuLienValable } from './portes/lien';
-import { texteDesNotes, type ColonnesTrame } from './notes';
+import { modeleDesNotes, questionnaireEnTexte, separerLesChamps, texteDesNotes, TITRE_ENTRETIEN, type ColonnesTrame } from './notes';
 export const TABLES_SENSIBLES = [
   'questionnaires',
   'seances_notes',
@@ -466,50 +466,104 @@ export const questionnaireDeLInscription = (db: D1Database, inscriptionId: strin
 
 // ─── Les notes d'une séance ─────────────────────────────────────────────────
 //
-// Un seul texte Markdown (notes.ts) : il s'écrit dans la colonne `seance`, et
-// chaque écriture vide les cinq autres colonnes de l'ancienne trame.
+// Un texte Markdown (notes.ts) dans la colonne `seance`, et deux champs courts :
+// la demande initiale (`demande`) et l'intention de la séance (`objectif`).
+// Chaque écriture vide les trois autres colonnes de l'ancienne trame.
 
 export type NotesSeance = {
   texte: string | null;
+  /** La demande initiale ; l'intention de la séance (retour du 16/12/2026). */
+  demande: string | null;
+  intention: string | null;
   version: number | null;
+  /** La demande initiale de la séance précédente de la même personne : ce que l'écran propose quand celle-ci n'en a pas. */
+  demandePrecedente: string | null;
+  /**
+   * Ce qu'une note neuve propose (`notes.ts`, `modeleDesNotes`). Pour un
+   * entretien préalable, le questionnaire de santé y entre, à la demande de
+   * Florent (16/12/2026) : c'est là qu'il cherche ce que la personne a saisi.
+   */
+  modele: string;
+  /** Le questionnaire de santé de la séance, en Markdown ; `null` sans questionnaire. */
+  questionnaire: string | null;
+  /** Le titre sous lequel un résumé gardé entre dans les notes ; `null` : il n'y entre pas. */
+  titreDuResume: string | null;
   /** En lecture seule : la copie brute de la page Notion d'origine. */
   importNotion: string | null;
   /** En lecture seule : les réponses données à la réservation, dans l'ordre. */
   reponses: { rang: number; question: string; reponse: string }[];
 };
 
-/** Deux lectures, en un aller-retour : la note et les réponses à la réservation. */
+const questionnaireDe = (brut: unknown): string | null => {
+  if (typeof brut !== 'string') return null;
+  let contenu: { questions?: unknown; informations?: unknown } = {};
+  try { contenu = JSON.parse(brut); } catch { return null; }
+  const questions = Array.isArray(contenu.questions)
+    ? (contenu.questions as Record<string, unknown>[]).map((q) => ({ libelle: String(q.libelle ?? ''), reponse: String(q.reponse ?? '') })).filter((q) => q.libelle)
+    : [];
+  const texte = questionnaireEnTexte(questions, typeof contenu.informations === 'string' ? contenu.informations : '');
+  return texte || null;
+};
+
+/**
+ * Trois lectures, en un aller-retour : la note, les réponses à la réservation,
+ * la séance (sa nature, son questionnaire, la demande initiale de la séance
+ * précédente de la même personne).
+ */
 export const lireNotesSeance = async (db: D1Database, seanceId: string): Promise<NotesSeance> => {
-  const [notes, reponses] = await db.batch([
+  const [notes, reponses, seance] = await db.batch([
     db.prepare(`
       SELECT demande, objectif, seance, travail_personnel, idees_suite, reponse_sms, import_notion, updated_at
       FROM seances_notes WHERE seance_id = ?1`).bind(seanceId),
     db.prepare('SELECT rang, question, reponse FROM seances_reponses WHERE seance_id = ?1 ORDER BY rang').bind(seanceId),
+    db.prepare(`
+      SELECT t.nature,
+        (SELECT q.reponses FROM questionnaires q WHERE q.id = s.questionnaire_id
+          OR (s.questionnaire_id IS NULL AND q.seance_id = s.id) ORDER BY q.created_at DESC LIMIT 1) AS questionnaire,
+        (SELECT TRIM(n.demande) FROM seances p JOIN seances_notes n ON n.seance_id = p.id
+          WHERE s.client_id IS NOT NULL AND p.client_id = s.client_id AND p.id <> s.id AND p.debut < s.debut
+            AND TRIM(COALESCE(n.demande, '')) <> ''
+          ORDER BY p.debut DESC LIMIT 1) AS demande_precedente
+      FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = ?1`).bind(seanceId),
   ]);
   const n = (notes.results[0] ?? null) as Record<string, string | number | null> | null;
+  const sc = (seance.results[0] ?? {}) as Record<string, string | null>;
+  const nature = sc.nature ?? null;
+  const questionnaire = questionnaireDe(sc.questionnaire);
+  let texte = n ? texteDesNotes(n as ColonnesTrame) : null;
+  let demande = (n?.demande as string | null)?.trim() || null;
+  let intention = (n?.objectif as string | null)?.trim() || null;
+  // Une note d'avant le 16/12/2026 : ses titres « Demande » et « Objectif » reviennent dans leur champ.
+  if (texte && demande === null && intention === null) ({ texte, demande, intention } = separerLesChamps(texte));
   return {
-    texte: n ? texteDesNotes(n as ColonnesTrame) : null,
-    importNotion: (n?.import_notion as string) ?? null,
+    texte, demande, intention,
     version: n ? Number(n.updated_at) : null,
+    demandePrecedente: sc.demande_precedente ?? null,
+    modele: modeleDesNotes(nature, questionnaire),
+    questionnaire,
+    titreDuResume: nature === 'rencontre' ? TITRE_ENTRETIEN : null,
+    importNotion: (n?.import_notion as string) ?? null,
     reponses: (reponses.results as Record<string, unknown>[]).map((r) => ({
       rang: Number(r.rang), question: String(r.question), reponse: String(r.reponse),
     })),
   };
 };
 
+export type EcritureNotes = { texte: string | null; demande: string | null; intention: string | null };
+
 export const ecrireNotesSeance = (
-  db: D1Database, seanceId: string, texte: string | null, version: number | null, maintenant: number, id: string,
+  db: D1Database, seanceId: string, e: EcritureNotes, version: number | null, maintenant: number, id: string,
 ): Promise<IssueNote> => issue(version === null
   ? db.prepare(`
-      INSERT INTO seances_notes (id, seance_id, seance, created_at, updated_at)
-      SELECT ?1, s.id, ?3, ?4, ?4 FROM seances s
+      INSERT INTO seances_notes (id, seance_id, seance, demande, objectif, created_at, updated_at)
+      SELECT ?1, s.id, ?3, ?5, ?6, ?4, ?4 FROM seances s
       WHERE s.id = ?2 AND NOT EXISTS (SELECT 1 FROM seances_notes n WHERE n.seance_id = ?2)`)
-    .bind(id, seanceId, texte, maintenant).run()
+    .bind(id, seanceId, e.texte, maintenant, e.demande, e.intention).run()
   : db.prepare(`
-      UPDATE seances_notes SET demande = NULL, objectif = NULL, seance = ?2, travail_personnel = NULL, idees_suite = NULL,
+      UPDATE seances_notes SET demande = ?5, objectif = ?6, seance = ?2, travail_personnel = NULL, idees_suite = NULL,
         reponse_sms = NULL, updated_at = MAX(?3, updated_at + 1)
       WHERE seance_id = ?1 AND updated_at = ?4`)
-    .bind(seanceId, texte, maintenant, version).run(),
+    .bind(seanceId, e.texte, maintenant, version, e.demande, e.intention).run(),
 version, maintenant);
 
 // ═══ Refonte de la console, lot 3 : l'écran Aujourd'hui ═══════════════════
@@ -532,8 +586,9 @@ export const etatQuestionnaireSql = (s: string) => `(
 
 // ═══ Refonte de la console, lot 8 : lire un questionnaire, le marquer relu ═
 //
-// Le seul écran qui montre les réponses : celui du questionnaire, ouvert par
-// Florent depuis la séance, la fiche ou Aujourd'hui. Aucune liste ne les
+// L'écran qui montre les réponses : celui du questionnaire, ouvert par
+// Florent depuis la séance, la fiche ou Aujourd'hui — et, depuis le 16/12/2026,
+// les notes d'un entretien préalable (`lireNotesSeance`). Aucune liste ne les
 // porte. Une lecture, deux décisions : relu, à revoir.
 
 export type QuestionnaireLu = {

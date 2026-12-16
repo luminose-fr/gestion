@@ -55,4 +55,20 @@ describe('déposer l’enregistrement d’une séance', () => {
     await waitFor(() => expect(container.textContent).toContain('quota'));
     expect(resumer).not.toHaveBeenCalled();
   });
+
+  it('un entretien : « Garder dans les notes » l’y verse ; gardé, il se dit en une ligne (les deux états)', async () => {
+    let resumes: Clients.ResumeSeance[] = [{ id: 'r1', seanceId: 's1', resume: '## La demande\nDormir.', etat: 'propose', dureeS: 610, creeLe: '2026-11-29T10:00:00+01:00' }];
+    vi.spyOn(Clients, 'lireResumesSeance').mockImplementation(async () => ({ resumes }));
+    vi.spyOn(Clients, 'garderResume').mockImplementation(async () => { resumes = [{ ...resumes[0], etat: 'garde' }]; return { id: 'r1' }; });
+    const recus: unknown[] = [];
+    const ecouter = (e: Event) => recus.push((e as CustomEvent).detail);
+    window.addEventListener('luminose:ajout-notes', ecouter);
+    const { container, getByText } = render(<CarteEnregistrement seanceId="s1" dansLesNotes="Entretien" />);
+    await waitFor(() => expect(container.textContent).toContain('Dormir.'));
+    fireEvent.click(getByText('Garder dans les notes'));
+    await waitFor(() => expect(container.textContent).toContain('Repris dans les notes, sous « Entretien »'));
+    expect(container.textContent).not.toContain('Dormir.');
+    expect(recus).toEqual([{ seanceId: 's1', texte: '## La demande\nDormir.', titre: 'Entretien' }]);
+    window.removeEventListener('luminose:ajout-notes', ecouter);
+  });
 });
