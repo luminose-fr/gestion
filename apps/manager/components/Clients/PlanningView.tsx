@@ -18,7 +18,7 @@ import { Bouton, Carte, Champ, Etiquette, Fenetre, FOCUS, Pastille, Secondaire }
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import * as Clients from '../../services/clientsService';
 import type { JourAgenda, Seance } from '../../types-clients';
-import { aller, aujourdhui, EtatLecture, heure, jourDe, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
+import { aller, aujourdhui, EtatLecture, heure, jourDe, lireDAvance, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
 import { PoserRendezVous } from './PoserRendezVous';
 
 
@@ -239,6 +239,14 @@ export const retenirAgenda = (vue: VuePlanning, date: string) => { retenu = { vu
 export const agendaRetenu = (): { vue: VuePlanning; date: string } | null =>
   retenu && Date.now() - retenu.a < OUBLI_MS ? { vue: retenu.vue, date: retenu.date } : null;
 
+// ─── La lecture d'une période ───────────────────────────────────────────────
+
+type Bornes = { debut: string; fin: string };
+const semaineDe = (lundi: string): Bornes => ({ debut: lundi, fin: plusJours(lundi, 6) });
+const clePeriode = (b: Bornes) => `agenda:${b.debut}:${b.fin}`;
+const lirePeriode = (b: Bornes) => Promise.all([Clients.seancesDeLaPeriode(b.debut, b.fin), Clients.disponibilites(b.debut, b.fin)])
+  .then(([s, d]) => ({ seances: s.seances, jours: d.jours }));
+
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
 /**
@@ -256,12 +264,18 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
   const lundi = lundiDe(reference);
   const premier = `${reference.slice(0, 7)}-01`;
   useEffect(() => { retenirAgenda(vue, vue === 'mois' ? premier : lundi); }, [vue, premier, lundi]);
-  const bornes = useMemo(() => (vue === 'mois' ? grilleDuMois(premier) : { debut: lundi, fin: plusJours(lundi, 6) }), [vue, premier, lundi]);
-  const lecture = useLecture(
-    () => Promise.all([Clients.seancesDeLaPeriode(bornes.debut, bornes.fin), Clients.disponibilites(bornes.debut, bornes.fin)])
-      .then(([s, d]) => ({ seances: s.seances, jours: d.jours })),
-    [vue, bornes.debut, bornes.fin],
-  );
+  const bornes = useMemo(() => (vue === 'mois' ? grilleDuMois(premier) : semaineDe(lundi)), [vue, premier, lundi]);
+  const lecture = useLecture(() => lirePeriode(bornes), [vue, bornes.debut, bornes.fin], clePeriode(bornes));
+  // Une fois la période lue, ses voisines se lisent d'avance : la semaine (ou le mois) d'avant
+  // et d'après, et l'autre vue. Changer de période ou de vue s'affiche alors sans attendre.
+  const prete = lecture.phase === 'prete';
+  useEffect(() => {
+    if (!prete) return;
+    const voisines = vue === 'mois'
+      ? [grilleDuMois(moisVoisin(premier, -1)), grilleDuMois(moisVoisin(premier, 1)), semaineDe(lundiDe(plusJours(premier, 3)))]
+      : [semaineDe(plusJours(lundi, -7)), semaineDe(plusJours(lundi, 7)), grilleDuMois(`${plusJours(lundi, 3).slice(0, 7)}-01`)];
+    for (const b of voisines) lireDAvance(clePeriode(b), () => lirePeriode(b));
+  }, [prete, vue, premier, lundi]);
   const jours = useMemo(() => new Map((lecture.phase === 'prete' ? lecture.donnees.jours : []).map((j) => [j.date, j])), [lecture]);
 
   const ouvrirJour = async (d: string) => {

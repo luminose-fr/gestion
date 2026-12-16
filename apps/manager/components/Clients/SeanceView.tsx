@@ -407,7 +407,7 @@ type Decision = null | 'annuler';
  * notes, un seul texte Markdown enregistré pendant la frappe, sont au centre.
  */
 export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
-  const lecture = useLecture(() => Clients.lireSeance(id), [id]);
+  const lecture = useLecture(() => Clients.lireSeance(id), [id], `seance:${id}`);
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [decision, setDecision] = useState<Decision>(null);

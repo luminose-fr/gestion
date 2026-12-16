@@ -51,7 +51,7 @@ const Ligne: React.FC<{ s: Seance; vue: Vue; premiere: boolean; onPaye: (s: Sean
 export const PaiementsView: React.FC = () => {
   const [premier] = useAdresse();
   const vue: Vue = premier === 'encaisses' ? 'encaisses' : 'a_encaisser';
-  const lecture = useLecture(() => Clients.lirePaiements(vue), [vue]);
+  const lecture = useLecture(() => Clients.lirePaiements(vue), [vue], `paiements:${vue}`);
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
 

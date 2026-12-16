@@ -76,7 +76,7 @@ const SITE: Record<Exclude<Clients.EtatDuSite, 'pret'>, string> = {
 };
 
 export const ListeEvenements: React.FC = () => {
-  const lecture = useLecture(() => Clients.listeEvenements(), []);
+  const lecture = useLecture(() => Clients.listeEvenements(), [], 'evenements');
   const [vue, setVue] = useState<'avenir' | 'passes' | 'codes'>('avenir');
   const [nouveauCode, setNouveauCode] = useState(false);
   if (lecture.phase !== 'prete') return <div className="mx-auto max-w-[1150px] px-4 py-5 md:px-8"><EtatLecture lecture={lecture} /></div>;

@@ -15,6 +15,7 @@ import { Patience } from '../Feedback';
 import { ErreurClients } from '../../services/clientsService';
 import { surChangement } from '../../lib/changements';
 import { aDesModifications } from '../../lib/garde';
+import { retenir, souvenir } from '../../lib/memoire';
 import type { EtatPaiement, ModeReglement, ModeSeance, StatutInscription, StatutSeance } from '../../types-clients';
 
 // ─── Les libellés (brief C2, règle 7) ───────────────────────────────────────
@@ -186,31 +187,48 @@ export const lectureEchouee = (e: unknown): Lecture<never> =>
  * Une lecture d'écran : chargement, puis la donnée, un refus, ou la base non
  * reliée. `recharger` relit sans repasser par l'état de chargement — la liste
  * ne clignote pas après un enregistrement.
+ *
+ * `cle` (facultative) : la lecture est gardée en mémoire sous ce nom
+ * (`lib/memoire.ts`). Revenir sur une clé déjà lue montre la donnée aussitôt,
+ * et la relit en arrière-plan, sans état de chargement.
  */
-export function useLecture<T>(lire: () => Promise<T>, deps: React.DependencyList): Lecture<T> & { recharger: () => Promise<void> } {
-  const [lecture, setLecture] = useState<Lecture<T>>({ phase: 'chargement' });
+export function useLecture<T>(lire: () => Promise<T>, deps: React.DependencyList, cle?: string): Lecture<T> & { recharger: () => Promise<void> } {
+  const [lecture, setLecture] = useState<Lecture<T>>(() => {
+    const vue = cle === undefined ? undefined : souvenir<T>(cle);
+    return vue === undefined ? { phase: 'chargement' } : { phase: 'prete', donnees: vue };
+  });
   const vivant = useRef(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const relire = useCallback(lire, deps);
   const recharger = useCallback(async () => {
     try {
       const donnees = await relire();
+      if (cle !== undefined) retenir(cle, donnees);
       if (vivant.current) setLecture({ phase: 'prete', donnees });
     } catch (e) {
       if (vivant.current) setLecture(lectureEchouee(e));
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relire]);
   useEffect(() => {
     vivant.current = true;
-    setLecture({ phase: 'chargement' });
+    const vue = cle === undefined ? undefined : souvenir<T>(cle);
+    setLecture(vue === undefined ? { phase: 'chargement' } : { phase: 'prete', donnees: vue });
     void recharger();
     return () => { vivant.current = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recharger]);
   // Dans l'app Mac, l'écran ouvert se relit seul quand la donnée a bougé ailleurs
   // (le site, l'autre Mac) — sauf si une saisie attend : on ne la bouscule pas.
   useEffect(() => surChangement(() => { if (!aDesModifications()) void recharger(); }), [recharger]);
   return { ...lecture, recharger } as Lecture<T> & { recharger: () => Promise<void> };
 }
+
+/** Lire d'avance, sans écran : une période voisine, pour qu'y aller soit immédiat. Un échec se tait. */
+export const lireDAvance = <T,>(cle: string, lire: () => Promise<T>) => {
+  if (souvenir(cle) !== undefined) return;
+  lire().then((d) => retenir(cle, d)).catch(() => { /* l'écran relira, et dira l'erreur s'il y en a une */ });
+};
 
 export const MESSAGE_NON_RELIEE = 'La base des clients n’est pas reliée à cet environnement.';
 

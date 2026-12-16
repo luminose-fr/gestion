@@ -12,6 +12,8 @@ export default defineConfig({
     environment: 'node',
     include: ['test/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    // La mémoire des lectures (lib/memoire.ts) se vide avant chaque test.
+    setupFiles: ['test/helpers/memoire.ts'],
 
     /**
      * Node ≥ 25 expose son PROPRE `localStorage` global, et celui-là masque

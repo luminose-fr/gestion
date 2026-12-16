@@ -97,3 +97,27 @@ describe('l’Agenda — revenir d’une séance', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('l’Agenda — la mémoire des périodes (retour du 16/12/2026)', () => {
+  it('les semaines voisines se lisent d’avance, et y aller les montre sans « chargement »', async () => {
+    routesChargees();
+    const lues = vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [SEANCE] });
+    vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: true });
+    const { container, rerender } = render(<PlanningView vue="semaine" date="2027-01-11" />);
+    await waitFor(() => expect(container.textContent).toContain(SEANCE.personne.prenom!));
+    // La semaine d'avant, celle d'après et le mois : lus sans qu'on les demande.
+    await waitFor(() => expect(lues.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(['2027-01-04', '2027-01-18', '2026-12-28'])));
+    rerender(<PlanningView vue="semaine" date="2027-01-18" />);
+    // La grille est là tout de suite, sans l'état de chargement.
+    expect(container.querySelectorAll('section')).toHaveLength(7);
+    expect(container.textContent).not.toContain('Lecture de la base des clients');
+  });
+
+  it('une écriture vide la mémoire : rien de ce qui était lu ne resservira', async () => {
+    const { retenir, souvenir } = await import('../lib/memoire');
+    retenir('agenda:x', { seances: [] });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    await Clients.rendreDateALaSemaine('2027-01-12');
+    expect(souvenir('agenda:x')).toBeUndefined();
+  });
+});

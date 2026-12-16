@@ -291,7 +291,7 @@ const LigneReception: React.FC<{ reception: Reception; enTete: boolean }> = ({ r
 const DATE_HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
 export const AujourdhuiView: React.FC<{ reception: Reception }> = ({ reception }) => {
-  const lecture = useLecture(Clients.lireAujourdhui, []);
+  const lecture = useLecture(Clients.lireAujourdhui, [], 'aujourdhui');
   const maintenant = lecture.phase === 'prete' ? Date.parse(lecture.donnees.maintenant) : Date.now();
 
   return (

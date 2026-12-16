@@ -15,6 +15,7 @@
  */
 import { WORKER_URL } from '../constants';
 import { getSessionToken } from '../auth';
+import { toutOublier } from '../lib/memoire';
 import type { EtatBloquant, MiseEnPage, SorteSignalement } from '@luminose/pratique';
 import type {
   PageFiches, FicheSemblable, ChampsFiche, Fiche, NoteFiche, Confiance,
@@ -34,6 +35,8 @@ export class ErreurClients extends Error {
   get nonReliee(): boolean { return this.statut === 409 && /n'est pas reliée/.test(this.message); }
 }
 
+const LECTURES_EN_POST = /^\/clients\/(recherche|toutes|semblables)\b/;
+
 const appel = async <T>(chemin: string, methode = 'GET', corps?: unknown): Promise<T> => {
   const res = await fetch(`${WORKER_URL}/api${chemin}`, {
     method: methode,
@@ -43,6 +46,9 @@ const appel = async <T>(chemin: string, methode = 'GET', corps?: unknown): Promi
     headers: { 'Content-Type': 'application/json', 'X-Session-Token': getSessionToken() ?? '' },
     body: corps === undefined ? undefined : JSON.stringify(corps),
   });
+  // Une écriture rend caduc ce que les écrans ont gardé en mémoire (lib/memoire.ts). Les
+  // recherches passent en POST pour ne pas mettre un nom dans l'adresse : elles ne changent rien.
+  if (methode !== 'GET' && !LECTURES_EN_POST.test(chemin)) toutOublier();
   const texte = await res.text();
   let donnees: any = null;
   try { donnees = texte ? JSON.parse(texte) : null; } catch { /* réponse non-JSON */ }
