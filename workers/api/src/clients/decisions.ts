@@ -202,10 +202,13 @@ export const lotRetablissement = (db: D1Database, seanceId: string, auteur: Aute
   instructions: [
     db.prepare(`
       INSERT INTO seances_mouvements (id, seance_id, nature, par, ancien_debut, nouveau_debut, revision, created_at, updated_at)
-      SELECT ?3, s.id, 'retablie', ?4, NULL, s.debut, s.revision, ?2, ?2 FROM seances s WHERE ${siRetablissable('s')}`)
+      SELECT ?3, s.id, 'retablie', ?4, NULL, s.debut, s.revision + 1, ?2, ?2 FROM seances s WHERE ${siRetablissable('s')}`)
       .bind(seanceId, maintenant, newId(), auteur),
+    // Une nouvelle révision (16/12/2026) : les messages de la séance portent la révision dans
+    // leur clé ; sans elle, rétablie puis annulée de nouveau, l'annulation ne trouvait pas de
+    // place, déjà prise par celle d'avant — rien ne partait. De même pour les rappels.
     db.prepare(`
-      UPDATE seances SET statut = 'prevue', agenda_etat = 'a_ecrire', updated_at = ?2
+      UPDATE seances SET statut = 'prevue', agenda_etat = 'a_ecrire', revision = revision + 1, updated_at = ?2
       WHERE ${siRetablissable('seances')}`)
       .bind(seanceId, maintenant),
   ],
@@ -231,9 +234,10 @@ export const lotAnnulation = (db: D1Database, seanceId: string, auteur: Auteur, 
   instructions: [
     db.prepare(`
       INSERT INTO seances_mouvements (id, seance_id, nature, par, ancien_debut, nouveau_debut, revision, prevenir, created_at, updated_at)
-      SELECT ?3, s.id, 'annulee', ?4, s.debut, NULL, s.revision, ?5, ?2, ?2 FROM seances s WHERE ${siAnnulable('s')}`)
+      SELECT ?3, s.id, 'annulee', ?4, s.debut, NULL, s.revision + 1, ?5, ?2, ?2 FROM seances s WHERE ${siAnnulable('s')}`)
       .bind(seanceId, maintenant, newId(), auteur, prevenir ? 1 : 0),
-    db.prepare(`UPDATE seances SET statut = 'annulee', agenda_etat = 'a_ecrire', motif = CASE WHEN ?3 THEN ?4 ELSE motif END, updated_at = ?2
+    // Une nouvelle révision, comme au rétablissement : chaque annulation a son message.
+    db.prepare(`UPDATE seances SET statut = 'annulee', agenda_etat = 'a_ecrire', revision = revision + 1, motif = CASE WHEN ?3 THEN ?4 ELSE motif END, updated_at = ?2
       WHERE ${siAnnulable('seances')}`)
       .bind(seanceId, maintenant, motif !== undefined ? 1 : 0, motif ?? null),
     // La conversion Google Ads d'une séance annulée : l'import qui attend tombe, l'import fait se retire (§14.6.9).

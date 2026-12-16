@@ -290,6 +290,35 @@ describe('lot 07 : textes par type, rappel de paiement, déplacement', () => {
     expect((await annulerSeance(base, 's1', 'florent', MAINTENANT, false)).faite).toBe(true);
     expect(await inscrireMessagesSeance(base, 's1', MAINTENANT)).toBe(0);
   });
+
+  it('annulée, rétablie, annulée de nouveau : la seconde annulation a son message (16/12/2026)', async () => {
+    const { annulerSeance, retablirSeance } = await import('../src/clients/decisions');
+    seance('s1');
+    await annulerSeance(base, 's1', 'florent', MAINTENANT);
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    // Rétablie avant le passage : l'annulation n'est pas partie, pas de nouvelle confirmation…
+    expect((await retablirSeance(base, 's1', 'florent', MAINTENANT + 1)).faite).toBe(true);
+    await inscrireMessagesSeance(base, 's1', MAINTENANT + 1);
+    expect(base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'seance_confirmation'")).toEqual([]);
+    // …mais les rappels de la nouvelle révision, oui.
+    expect(base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'seance_rappel' AND cle_unicite LIKE '%:2'")).toHaveLength(2);
+    await annulerSeance(base, 's1', 'florent', MAINTENANT + 2);
+    await inscrireMessagesSeance(base, 's1', MAINTENANT + 2);
+    expect(base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'seance_annulation' ORDER BY cle_unicite").map((o: any) => o.cle_unicite))
+      .toEqual(['seance_annulation:s1:1', 'seance_annulation:s1:3', 'sms:seance_annulation:s1:1', 'sms:seance_annulation:s1:3']);
+  });
+
+  it('rétablie après que l’annulation est partie : la confirmation repart', async () => {
+    const { annulerSeance, retablirSeance } = await import('../src/clients/decisions');
+    seance('s1');
+    await annulerSeance(base, 's1', 'florent', MAINTENANT);
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    executer(base, "UPDATE ordres SET etat = 'fait' WHERE cle_unicite = 'seance_annulation:s1:1'");
+    await retablirSeance(base, 's1', 'florent', MAINTENANT + 1);
+    await inscrireMessagesSeance(base, 's1', MAINTENANT + 1);
+    expect(base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'seance_confirmation' ORDER BY cle_unicite").map((o: any) => o.cle_unicite))
+      .toEqual(['seance_confirmation:s1:2', 'sms:seance_confirmation:s1:2']);
+  });
 });
 
 /**

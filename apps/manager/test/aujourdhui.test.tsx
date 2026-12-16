@@ -44,6 +44,30 @@ const JOUR: Aujourdhui = {
 };
 
 describe('Aujourd’hui', () => {
+  it('un réglage manque : en tête, les messages qui ne partent pas, et où le saisir', async () => {
+    vi.spyOn(Clients, 'lireAujourdhui').mockResolvedValue(JOUR);
+    vi.spyOn(Clients, 'lireFlux').mockResolvedValue({
+      envoisOuverts: true, canaux: { email: null, sms: 'sms_expediteur_absent' }, iban: true, limites: { email: false, sms: false },
+      textesAbsents: [], enAttente: { email: 0, sms: 31 }, signalements: [],
+    } as any);
+    const { container, getByText } = render(<AujourdhuiView reception={reception()} />);
+    await waitFor(() => expect(container.textContent).toContain('Des messages aux clients ne partent pas'));
+    expect(container.textContent).toContain('Les SMS n’ont pas de nom d’expéditeur.');
+    expect(getByText('Le saisir, dans la mise en page').getAttribute('href')).toBe('#reglages/flux/mise-en-page');
+  });
+
+  it('rien ne manque : pas de bandeau', async () => {
+    vi.spyOn(Clients, 'lireAujourdhui').mockResolvedValue(JOUR);
+    const flux = vi.spyOn(Clients, 'lireFlux').mockResolvedValue({
+      envoisOuverts: true, canaux: { email: null, sms: null }, iban: true, limites: { email: false, sms: false },
+      textesAbsents: [], enAttente: { email: 0, sms: 0 }, signalements: [],
+    } as any);
+    const { container } = render(<AujourdhuiView reception={reception()} />);
+    await waitFor(() => expect(container.textContent).toContain('Prochaine séance'));
+    await waitFor(() => expect(flux).toHaveBeenCalled());
+    expect(container.textContent).not.toContain('ne partent pas');
+  });
+
   it('chargement, puis la journée : prochaine séance, provenance, états, À traiter', async () => {
     vi.spyOn(Clients, 'lireAujourdhui').mockResolvedValue(JOUR);
     const { container, getByText } = render(<AujourdhuiView reception={reception()} />);

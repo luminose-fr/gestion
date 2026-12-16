@@ -151,7 +151,7 @@ describe('l’agenda à l’annulation (lot 6)', () => {
     await attendre(() => expect(seance(id).agenda_etat).toBe('echec'));
     expect(evenements.size).toBe(1);
     expect(base.query("SELECT cle_unicite, etat FROM ordres WHERE sorte = 'notification.florent' AND cle_unicite LIKE 'agenda:%'"))
-      .toEqual([{ cle_unicite: `agenda:${id}:0-annulee`, etat: 'prevu' }]);
+      .toEqual([{ cle_unicite: `agenda:${id}:1-annulee`, etat: 'prevu' }]);
     const alerte = await composerAgenda(base as unknown as D1Database, id, { recette: true, origine: 'https://gestion.test' });
     expect(alerte!.titre).toContain('Un rendez-vous annulé est resté dans l’agenda');
     expect(alerte!.texteComplet).toContain('le retirer de l’agenda à la main');

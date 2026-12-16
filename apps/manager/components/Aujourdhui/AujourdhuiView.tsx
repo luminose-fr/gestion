@@ -12,7 +12,8 @@
  */
 import { Bandeau } from '../charte/bandeau';
 import { duree as dureeEnClair, montant as montantEnClair } from '../../lib/format';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { causesDeBlocage, type CauseBlocage } from '@luminose/pratique';
 import { Bouton, Carte, Etiquette, Fenetre, FOCUS, Pastille, Secondaire } from '../charte';
 import { ADRESSE_RECEPTION, type Reception } from '../charte/cadre';
 import * as Clients from '../../services/clientsService';
@@ -286,6 +287,35 @@ const LigneReception: React.FC<{ reception: Reception; enTete: boolean }> = ({ r
   );
 };
 
+/**
+ * Les envois qui ne partent pas (16/12/2026) : un réglage manque — la clé de
+ * Brevo, le nom d'expéditeur des SMS, Google… —, et rien ne le disait hors de
+ * Réglages › Flux. En tête de l'écran d'ouverture, chaque cause avec son lien,
+ * comme la réception coupée. Une lecture qui échoue ne dit rien : Flux le dira.
+ */
+const EnvoisBloques: React.FC = () => {
+  const [causes, setCauses] = useState<CauseBlocage[]>([]);
+  useEffect(() => {
+    let vivant = true;
+    Clients.lireFlux().then((e) => { if (vivant) setCauses(causesDeBlocage(e)); }).catch(() => {});
+    return () => { vivant = false; };
+  }, []);
+  if (!causes.length) return null;
+  return (
+    <Carte as="div" className="!border-sens-alerte !bg-sens-alerte-fond">
+      <div role="alert" className="flex flex-col gap-2 px-4 py-3 text-sens-alerte">
+        <span className="block font-semibold">! Des messages aux clients ne partent pas</span>
+        {causes.map((c) => (
+          <span key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondaire">
+            <span className="min-w-0 flex-1">{c.raison}</span>
+            <a href={c.lien.adresse} className={cx('rounded-controle font-semibold underline hover:no-underline', FOCUS)}>{c.lien.libelle}</a>
+          </span>
+        ))}
+      </div>
+    </Carte>
+  );
+};
+
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
 const DATE_HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
@@ -299,6 +329,7 @@ export const AujourdhuiView: React.FC<{ reception: Reception }> = ({ reception }
       {/* La date, dans le bandeau, à côté du titre (retours du 28/11, §1.4). */}
       <Bandeau onglets={<span className="flex items-center whitespace-nowrap text-second first-letter:uppercase">{DATE_HEURE.format(maintenant).replace(':', ' h ')}</span>} />
       <LigneReception reception={reception} enTete />
+      <EnvoisBloques />
 
       {lecture.phase === 'chargement' && (
         <Carte as="div" aria-busy="true" className="px-4 py-4">

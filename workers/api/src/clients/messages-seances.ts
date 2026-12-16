@@ -66,12 +66,18 @@ export const lireCle = (cleUnicite: string): { canal: Canal; modele: ModeleSeanc
  * départ qu'on le sait, et qu'il s'annule sinon (§14.6).
  */
 export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, maintenant: number): Promise<number> => {
-  const [lu, reglage, mouvement] = await db.batch([
+  const [lu, reglage, mouvement, annulee] = await db.batch([
     db.prepare(`SELECT s.id, s.statut, s.revision, s.debut, s.origine, s.montant_centimes, s.etat_paiement, s.questionnaire_id,
       s.mode_paiement, s.created_at, t.questionnaire_requis FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id WHERE s.id = ?1`).bind(seanceId),
     lireReglagesDesRappels(db),
     db.prepare('SELECT nature, par, revision, prevenir FROM seances_mouvements WHERE seance_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(seanceId),
+    // L'annulation de la révision d'avant est-elle partie ? Rétablie, la séance ne se
+    // reconfirme que si la personne a appris l'annulation (16/12/2026).
+    db.prepare(`SELECT EXISTS (SELECT 1 FROM ordres o WHERE o.objet_type = 'seance' AND o.objet_id = s.id AND o.etat = 'fait'
+      AND o.cle_unicite IN ('seance_annulation:' || s.id || ':' || (s.revision - 1), 'sms:seance_annulation:' || s.id || ':' || (s.revision - 1))) AS prevenue
+      FROM seances s WHERE s.id = ?1`).bind(seanceId),
   ]);
+  const annulationPartie = Number((annulee.results?.[0] as { prevenue?: number } | undefined)?.prevenue ?? 0) === 1;
   const s = lu.results?.[0] as (SeanceDesRappels & { statut: string; origine: string; created_at: number }) | undefined;
   if (!s || s.origine === 'import') return 0;
   const r = reglagesDesRappels(reglage.results as { cle: string; valeur: number }[]);
@@ -86,10 +92,13 @@ export const inscrireMessagesSeance = async (db: D1Database, seanceId: string, m
 
   if (s.statut === 'prevue') {
     const deplacee = m?.nature === 'deplacee' && Number(m.revision) === revision;
+    // Rétablie sans que la personne ait su l'annulation : rien n'a changé pour elle, pas de confirmation.
+    const retablieSansBruit = m?.nature === 'retablie' && Number(m.revision) === revision && !annulationPartie;
     // Réservée à l'instant sur le site, à payer par carte : l'e-mail attend l'issue du paiement.
     const carteEnCours = s.origine === 'site' && s.mode_paiement === 'carte' && s.etat_paiement === 'a_payer'
       && maintenant - Number(s.created_at) < ATTENTE_CONFIRMATION_CARTE_MS;
     for (const canal of ['email', 'sms'] as const) {
+      if (retablieSansBruit) continue;
       if (!deplacee) {
         inscrire(canal, 'seance_confirmation', canal === 'email' && carteEnCours ? Number(s.created_at) + ATTENTE_CONFIRMATION_CARTE_MS : maintenant);
       }
