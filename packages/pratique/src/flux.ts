@@ -157,7 +157,7 @@ const RDV: PartieFlux[] = [
         { id: 'rdv_reserve_confirmation', nature: 'message', libelle: 'Confirmation', sous: 'e-mail · SMS', message: 'seance_confirmation', canaux: ['email', 'sms'],
           detail: 'Un e-mail et un SMS confirment le rendez-vous à la personne, une fois qu’il est écrit dans l’agenda. Par carte, l’e-mail attend un quart d’heure l’issue du paiement : il dit alors « règlement reçu », ou que la carte n’a pas abouti et redonne le lien ; payé plus tôt, il part aussitôt.',
           contenu: ['lien du questionnaire : si le type le demande et qu’il manque (un rendez-vous posé par vous)', 'le règlement choisi : le lien de paiement (carte), les coordonnées bancaires (virement), ou « en espèces, le jour de la séance »', 'phrase sur l’enregistrement : premier échange'] },
-        { id: 'rdv_reserve_alerte', nature: 'alerte', libelle: 'Réservation', sous: 'tout de suite', alerte: 'alerte_reservation', detail: 'Une seule alerte pour la réservation : le créneau, le règlement (payé ou non) et, s’il est joint, que le questionnaire est arrivé — sans rien de ce que la personne a écrit.' },
+        { id: 'rdv_reserve_alerte', nature: 'alerte', libelle: 'Réservation', sous: 'une seule, tout dit', alerte: 'alerte_reservation', detail: 'Une seule alerte pour la réservation : le créneau, le règlement (payé ou non) et, s’il est joint, que le questionnaire est arrivé — sans rien de ce que la personne a écrit. Elle part tout de suite ; par carte, dès que le paiement a abouti, ou au bout d’un quart d’heure s’il n’aboutit pas.' },
         { id: 'rdv_reserve_lettre', nature: 'lettre', libelle: 'Lettre', sous: 'une seule fois', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo, à sa première réservation venue du site. Une seule fois par fiche ; un rendez-vous posé par vous ne le fait jamais.',
           ailleurs: { libelle: 'La liste, dans Services › Brevo', adresse: '#reglages/services/brevo' } },
         { id: 'rdv_reserve_conversion', nature: 'ads', libelle: 'Conversion', sous: '1er rendez-vous', selon: 'rencontre',
@@ -176,8 +176,8 @@ const RDV: PartieFlux[] = [
       effets: [
         { id: 'rdv_questionnaire_accuse', nature: 'message', libelle: 'Questionnaire reçu', sous: 'e-mail', message: 'questionnaire_accuse', canaux: ['email'], selon: 'questionnaire',
           detail: 'Un e-mail confirme à la personne que son questionnaire est bien arrivé. Il ne reprend aucune de ses réponses.' },
-        { id: 'rdv_questionnaire_alerte', nature: 'alerte', libelle: 'Questionnaire', sous: 'pour vous', alerte: 'alerte_questionnaire', selon: 'questionnaire',
-          detail: 'Vous êtes prévenu de son arrivée, jamais de son contenu.' },
+        { id: 'rdv_questionnaire_alerte', nature: 'alerte', libelle: 'Questionnaire', sous: 's’il arrive seul', alerte: 'alerte_questionnaire', selon: 'questionnaire',
+          detail: 'Vous êtes prévenu de son arrivée, jamais de son contenu. Arrivé avec la réservation, il est dit dans l’alerte de la réservation : pas d’alerte de plus.' },
         { id: 'rdv_questionnaire_fiche', nature: 'etat', libelle: 'Fiche complétée', selon: 'questionnaire', detail: 'Les champs vides de la fiche du client se remplissent avec ce que la personne a donné, et la personne de confiance est ajoutée si la fiche n’en a pas. Rien de ce qui est déjà sur la fiche n’est remplacé : un écart (autre téléphone, autre e-mail, autre personne de confiance) est signalé ici.' },
         { id: 'rdv_questionnaire_relire', nature: 'a_traiter', libelle: 'Relire', sous: 'si séance ≤ 7 j', selon: 'questionnaire',
           detail: 'Une tâche « Relire le questionnaire » apparaît dans Aujourd’hui, si la séance a lieu dans les 7 jours.', conditions: ['si la séance est dans les 7 jours'] },
@@ -246,10 +246,10 @@ const RDV: PartieFlux[] = [
   ] },
   { titre: 'Le paiement et l’après', declencheurs: [
     { id: 'rdv_paie', qui: 'personne', quand: 'La personne paie en ligne', signalements: ['paiement_tardif', 'paiement_ecart'],
-      detail: 'Par le lien reçu. Si elle a fermé l’onglet, Gestion relit le paiement seule.',
+      detail: 'Juste après sa réservation, sur la page de paiement, ou plus tard par le lien reçu. Si elle a fermé l’onglet, Gestion relit le paiement seule.',
       effets: [
         { id: 'rdv_paie_etat', nature: 'etat', libelle: 'Payée', detail: 'La séance passe « payée » dans Gestion, une fois le paiement vérifié chez Stancer, au bon montant. Rien ne part à la personne.', selon: 'payant' },
-        { id: 'rdv_paie_alerte', nature: 'alerte', libelle: 'Paiement reçu', detail: 'Vous êtes prévenu du paiement reçu plus tard, par le lien. Payé en réservant, il est dans l’alerte de la réservation.', sous: 'pour vous', alerte: 'alerte_paiement', selon: 'payant' },
+        { id: 'rdv_paie_alerte', nature: 'alerte', libelle: 'Paiement reçu', detail: 'Vous êtes prévenu du paiement reçu plus tard, par le lien. Payé en réservant, il est dans l’alerte de la réservation : pas d’alerte de plus.', sous: 's’il vient plus tard', alerte: 'alerte_paiement', selon: 'payant' },
         { id: 'rdv_paie_facture', nature: 'facture', libelle: 'Facture', sous: 'après la séance', selon: 'payant',
           detail: 'Une facture brouillon se crée dans Qonto à la fin de la séance — tout de suite si elle est déjà passée : Qonto refuse une date future.' },
       ] },
@@ -289,7 +289,7 @@ const STAGES: PartieFlux[] = [
       effets: [
         { id: 'st_carte_etat', nature: 'etat', libelle: 'Payée', detail: 'L’inscription passe « payée » une fois le paiement vérifié chez Stancer, au bon montant. Jusque-là, la place est gardée.' },
         { id: 'st_carte_confirmation', nature: 'message', libelle: 'Confirmation', detail: 'Un e-mail confirme l’inscription à la personne, une fois le paiement vérifié.', sous: 'e-mail', message: 'inscription_confirmation', canaux: ['email'] },
-        { id: 'st_carte_alerte', nature: 'alerte', libelle: 'Inscription', detail: 'Une seule alerte pour l’inscription et son paiement, dès que le paiement a abouti (au bout d’un quart d’heure sinon, en le disant). Un paiement venu plus tard, par le lien, a la sienne.', sous: 'pour vous', alerte: 'alerte_inscription' },
+        { id: 'st_carte_alerte', nature: 'alerte', libelle: 'Inscription', detail: 'Une seule alerte pour l’inscription et son paiement, dès que le paiement a abouti (au bout d’un quart d’heure sinon, en le disant). Un paiement venu plus tard, par le lien, a la sienne.', sous: 'une seule, tout dit', alerte: 'alerte_inscription' },
         { id: 'st_carte_lettre', nature: 'lettre', libelle: 'Lettre', detail: 'La personne est inscrite à la liste de la lettre d’information, dans Brevo. Une seule fois par fiche : si elle y est déjà, rien ne change.', sous: 'une seule fois' },
       ] },
     { id: 'st_virement', qui: 'personne', quand: 'Inscription « par virement »',
