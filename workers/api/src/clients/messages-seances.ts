@@ -209,10 +209,32 @@ const REGLEE = ['payee', 'attente_especes', 'offerte', 'annulee'];
 const ADRESSE = 'au 2 avenue de Verdun, Le Moulin de Barrelles, 31290 Villefranche-de-Lauragais';
 const ENREGISTREMENT = 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.';
 
-/** Le lieu d'un rendez-vous, dans une phrase : « au 2 avenue de Verdun… », « en visio : … ». */
-export const lieuDuRendezVous = (mode: unknown, visioUrl: unknown) => mode === 'visio'
+/**
+ * Un téléphone tel que la personne l'a donné, lisible : un numéro français se lit par
+ * paires (« 06 12 34 56 78 », « +33 6 12 34 56 78 »), sans toucher à ses chiffres ;
+ * tout autre, tel quel. Le but est qu'elle reconnaisse le sien, ou y voie son erreur.
+ */
+export const telephoneLisible = (telephone: string) => {
+  const brut = telephone.replace(/\s+/g, ' ').trim();
+  const compact = brut.replace(/[\s.-]/g, '');
+  const national = /^0([1-9])(\d{8})$/.exec(compact);
+  const international = /^\+33([1-9])(\d{8})$/.exec(compact);
+  const paires = (huit: string) => huit.match(/\d{2}/g)!.join(' ');
+  if (national) return `0${national[1]} ${paires(national[2])}`;
+  if (international) return `+33 ${international[1]} ${paires(international[2])}`;
+  return brut;
+};
+
+/**
+ * Le lieu d'un rendez-vous, dans une phrase : « au 2 avenue de Verdun… », « en visio : … ».
+ * Par téléphone, le numéro donné est écrit en toutes lettres (Florent, 17/12/2026) : la
+ * personne le voit, et peut le corriger si elle s'est trompée.
+ */
+export const lieuDuRendezVous = (mode: unknown, visioUrl: unknown, telephone?: string | null) => mode === 'visio'
   ? (visioUrl ? `en visio : ${visioUrl}` : 'en visio (le lien vous sera envoyé)')
-  : mode === 'appel' ? 'par téléphone : je vous appelle au numéro que vous m’avez donné' : ADRESSE;
+  : mode === 'appel'
+    ? (telephone?.trim() ? `par téléphone : je vous appelle au ${telephoneLisible(telephone)}` : 'par téléphone : je vous appelle au numéro que vous m’avez donné')
+    : ADRESSE;
 
 const REGLEMENT_SUR_PLACE = 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.';
 
@@ -331,7 +353,7 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
   if (!prenom) return { destinataire: { prenom: '', nom: '', email: null, telephone: null }, valeurs: {} };
 
   const debut = Number(s.debut);
-  const lieu = lieuDuRendezVous(s.mode, s.visio_url);
+  const lieu = lieuDuRendezVous(s.mode, s.visio_url, telephone);
   const montant = Number(s.montant_centimes) > 0 ? euros(Number(s.montant_centimes)) : '';
   const paye = s.etat_paiement === 'payee' || Number(s.paiement_reussi) === 1;
   const reglement = reglementDeLaSeance({

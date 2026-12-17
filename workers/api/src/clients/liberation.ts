@@ -195,10 +195,11 @@ export const messageDeCreneau = async (env: Env, db: D1Database, cleUnicite: str
   if (!prenom) return { destinataire: { prenom: '', nom: '', email: null, telephone: null }, valeurs: {} };
   const debut = Number(l.debut);
   const propose = Number(l.propose);
+  const telephone = (l.telephone ?? recue.telephone ?? '').toString().trim() || null;
   return {
     destinataire: {
       prenom, nom: (l.nom ?? recue.nom ?? '').toString(),
-      email: (l.email ?? recue.email ?? '').toString().trim() || null, telephone: (l.telephone ?? recue.telephone ?? '').toString().trim() || null,
+      email: (l.email ?? recue.email ?? '').toString().trim() || null, telephone,
     },
     valeurs: {
       prenom,
@@ -206,7 +207,7 @@ export const messageDeCreneau = async (env: Env, db: D1Database, cleUnicite: str
       jour: jour(debut),
       quand: quand(debut),
       quand_propose: quand(propose),
-      lieu: lieuDuRendezVous(l.mode, l.visio_url),
+      lieu: lieuDuRendezVous(l.mode, l.visio_url, telephone),
       lien_deplacement: lien,
       // L'encadré des faits de la famille « créneau libéré » (courriel.ts).
       rendez_vous_actuel: quand(debut),

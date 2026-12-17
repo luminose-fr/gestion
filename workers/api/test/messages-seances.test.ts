@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { envPortes, executer, ficheEssai } from './helpers/portes';
 import { MAINTENANT, LUNDI_9H30, HEURE, TYPES } from './helpers/clients';
 import { isoDeParis } from '@luminose/pratique';
-import { inscrireMessagesSeance, quand } from '../src/clients/messages-seances';
+import { inscrireMessagesSeance, quand, telephoneLisible, lieuDuRendezVous } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
 import { notifierReservation, inscrireLesAlertesQuestionnaire, releverLesNotifications } from '../src/clients/notifications';
 import { readFileSync } from 'node:fs';
@@ -88,6 +88,24 @@ describe('les messages d’une séance', () => {
     expect(breathwork.texte).toContain('https://recette.luminose.fr/respiration-holotropique/questionnaire-sante.html#r=');
     expect(rencontre.texte).toContain('enregistré');
     expect(rencontre.texte).not.toContain('#r=');
+  });
+
+  it('par téléphone : le numéro donné, écrit en clair, pour que la personne le vérifie (17/12/2026)', async () => {
+    executer(base, `UPDATE clients SET telephone = '+33639980001' WHERE id = 'c1'`);
+    seance('s1', { mode: 'appel' });
+    await inscrireMessagesSeance(base, 's1', MAINTENANT);
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis()[0].texte).toContain('par téléphone : je vous appelle au +33 6 39 98 00 01.');
+  });
+
+  it('le téléphone lisible : par paires s’il est français, tel quel sinon ; sans numéro, la phrase d’avant', () => {
+    expect(telephoneLisible('0639980001')).toBe('06 39 98 00 01');
+    expect(telephoneLisible('06.39.98.00.01')).toBe('06 39 98 00 01');
+    expect(telephoneLisible('+33 6 39 98 00 01')).toBe('+33 6 39 98 00 01');
+    expect(telephoneLisible('063998001')).toBe('063998001');
+    expect(telephoneLisible('+41  79 123 45 67')).toBe('+41 79 123 45 67');
+    expect(lieuDuRendezVous('appel', null, null)).toBe('par téléphone : je vous appelle au numéro que vous m’avez donné');
+    expect(lieuDuRendezVous('appel', null, '06 39 98 00 01')).toBe('par téléphone : je vous appelle au 06 39 98 00 01');
   });
 
   it('déplacée après l’inscription : les messages de l’ancienne révision s’annulent au départ', async () => {
