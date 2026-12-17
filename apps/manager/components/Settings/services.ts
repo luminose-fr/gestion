@@ -177,6 +177,10 @@ export const SERVICES: Service[] = [
     sections: [
       { titre: 'Accès', aide: 'Le client OAuth créé dans Google Cloud, puis votre compte Google, connecté une fois.', champs: [{ type: 'google_acces' }] },
       { titre: 'Agenda', aide: 'Les agendas qui vous rendent indisponible, et celui où s’écrivent les rendez-vous.', champs: [{ type: 'google_agenda' }] },
+      { titre: 'Vos alertes', aide: 'Les e-mails que Gestion vous envoie à vous : réservation, annulation, paiement, envoi en échec. Ils partent de votre compte Google.', champs: [
+        { type: 'reglage', nom: 'ALERTES_EMAIL', libelle: 'Adresse qui reçoit vos alertes', forme: 'email', ph: 'vous@exemple.fr', facultatif: true,
+          aide: 'Vide : votre compte Google connecté en production, l’adresse qui reçoit tous les e-mails en recette. Remplie, elle sert dans les deux, sans toucher aux e-mails des personnes.' },
+      ] },
     ] },
   { id: 'brevo', nom: 'Brevo', famille: 'Messages et agenda', exigeBase: true,
     role: 'SMS, et inscription à la lettre',

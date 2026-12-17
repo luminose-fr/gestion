@@ -716,7 +716,11 @@ type Canaux = {
  */
 const ouvrirLesCanaux = async (env: Env): Promise<Canaux> => {
   const vapid = clesVapid(env);
-  const destination = destinationDesRemises(env, 'email');
+  // L'adresse réglée pour les alertes passe avant tout (17/12/2026) : c'est celle
+  // de Florent, jamais celle d'une personne, et la recette peut donc y écrire.
+  const reglee = env.ALERTES_EMAIL?.trim() ?? '';
+  const propre = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/.test(reglee) ? reglee : null;
+  const destination = propre ? { detournement: propre } : destinationDesRemises(env, 'email');
   const gmail = typeof destination === 'string' ? null : await ouvrirGmail(env);
   if (typeof destination === 'string' || !gmail || typeof gmail === 'string') return { email: null, vapid };
   const adresse = destination.detournement ?? gmail.compte;

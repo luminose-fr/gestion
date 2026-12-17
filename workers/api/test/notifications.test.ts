@@ -292,6 +292,16 @@ describe('les gestes de Florent dans la console le préviennent aussi (17/12/202
     seanceEssai(base, 's1', 'c1', LUNDI_9H30);
   });
 
+  it('l’adresse réglée pour les alertes passe avant le détournement, en recette comme en production', async () => {
+    env.ALERTES_EMAIL = 'alertes.florent@example.org';
+    await notifierGesteConsole(env, 's1', 'pose', MAINTENANT);
+    expect((await derniere()).email.destinataire.email).toBe('alertes.florent@example.org');
+    env.ENVIRONNEMENT = 'production';
+    await annulerSeance(db(), 's1', 'florent', MAINTENANT);
+    await notifierGesteConsole(env, 's1', 'annulation', MAINTENANT);
+    expect((await derniere()).email.destinataire.email).toBe('alertes.florent@example.org');
+  });
+
   it('poser : « Rendez-vous posé »', async () => {
     await notifierGesteConsole(env, 's1', 'pose', MAINTENANT);
     const alerte = await derniere();

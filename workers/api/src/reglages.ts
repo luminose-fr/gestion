@@ -25,7 +25,7 @@ export type FormeReglage = 'url' | 'texte' | 'email' | 'telephone' | 'nombre';
 
 export type ReglageTexte = {
   nom: keyof Env & string;
-  groupe: 'Pages du site' | 'Stages sur le site' | 'Factures' | 'Google Ads' | 'Recette' | 'Serveur MCP' | 'Quotas';
+  groupe: 'Pages du site' | 'Stages sur le site' | 'Factures' | 'Google Ads' | 'Recette' | 'Serveur MCP' | 'Quotas' | 'Alertes';
   libelle: string;
   aide: string;
   forme: FormeReglage;
@@ -38,7 +38,7 @@ export type ReglageTexte = {
    * côté de la clé (Florent, 10/12/2026 — le compte Cloudflare à côté de son
    * jeton), et non dans Site et adresses.
    */
-  connexion?: 'qonto' | 'github' | 'google_ads' | 'cloudflare';
+  connexion?: 'qonto' | 'github' | 'google_ads' | 'cloudflare' | 'google';
 };
 
 /** Les réglages lisibles, rangés par l'écran dans Réglages › Services et Réglages › Recette. */
@@ -57,6 +57,8 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
     aide: 'Seulement si l’accès passe par un compte administrateur. Sinon, vide.' },
   { nom: 'GOOGLE_ADS_CONVERSION_ACTION', connexion: 'google_ads', groupe: 'Google Ads', forme: 'texte', libelle: 'Action de conversion',
     aide: 'Le numéro de l’action « premier rendez-vous ».' },
+  { nom: 'ALERTES_EMAIL', connexion: 'google', facultatif: true, groupe: 'Alertes', forme: 'email', libelle: 'Adresse qui reçoit vos alertes',
+    aide: 'Les e-mails de Gestion pour vous. Vide : votre compte Google connecté en production, l’adresse du détournement en recette.' },
   { nom: 'DETOURNEMENT_EMAIL', horsProduction: true, groupe: 'Recette', forme: 'email', libelle: 'E-mails détournés vers',
     aide: 'Hors production, tout e-mail part à cette adresse. Vide, aucun ne part.' },
   { nom: 'DETOURNEMENT_SMS', horsProduction: true, groupe: 'Recette', forme: 'telephone', libelle: 'SMS détournés vers',

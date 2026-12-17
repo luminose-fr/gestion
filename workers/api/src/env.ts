@@ -146,6 +146,12 @@ export type Env = {
    * pouvoir écrire à une vraie personne.
    */
   DETOURNEMENT_EMAIL?: string;
+  /**
+   * L'adresse des alertes de Florent (17/12/2026), en production comme en recette.
+   * Vide : le compte Google connecté en production, le détournement ailleurs.
+   * Ce n'est jamais l'adresse d'une personne accompagnée : la recette peut y écrire.
+   */
+  ALERTES_EMAIL?: string;
   /** Le numéro vers lequel tout SMS est détourné hors production, au format `+33…`. Même règle. */
   DETOURNEMENT_SMS?: string;
 
