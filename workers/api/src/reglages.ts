@@ -70,7 +70,7 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
   { nom: 'MCP_IA_TAILLE_MAX', facultatif: true, groupe: 'Serveur MCP', forme: 'nombre', libelle: 'Taille d’une demande (caractères)',
     aide: 'Pièces et consigne comprises. Vide : 200 000.' },
   { nom: 'CLOUDFLARE_ACCOUNT_ID', connexion: 'cloudflare', groupe: 'Quotas', forme: 'texte', libelle: 'Compte Cloudflare',
-    aide: 'L’identifiant du compte (32 caractères, dans l’adresse du tableau de bord Cloudflare) dont Réglages › Quotas lit la consommation.' },
+    aide: 'L’identifiant du compte (32 caractères, dans l’adresse du tableau de bord Cloudflare) dont la fiche Cloudflare, dans Réglages › Système et services, lit la consommation.' },
 ];
 
 /** Les clés de Réglages › Services qui se posent par-dessus une variable du Worker. */

@@ -43,7 +43,7 @@ export const ChoixModeleImage: React.FC<{ id: string; choix: ModelesImage }> = (
     if (choix.modeles.length === 0) {
         return (
             <p className="text-xs text-second">
-                Aucun modèle d’image au catalogue : en ajouter un dans Réglages → Modèles IA, sortie « Image ».
+                Aucun modèle d’image au catalogue : en ajouter un dans Réglages › Rédaction IA › Catalogue, sortie « Image ».
             </p>
         );
     }

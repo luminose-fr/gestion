@@ -54,15 +54,24 @@ export type Service = {
 const ACCES = 'Ce qui permet à Gestion d’agir dans votre compte. Une clé se saisit et ne se relit plus : seuls ses quatre derniers caractères restent affichés.';
 const COMPTE = (nom: string) => `Les références de votre compte chez ${nom}.`;
 
+/**
+ * L'adresse de vos alertes : elle vivait dans la fiche Google ; depuis le 17/12/2026, dans
+ * Réglages › Mes alertes, à côté des appareils abonnés. Le stockage ne change pas.
+ */
+export const CHAMP_ALERTES: Extract<Champ, { type: 'reglage' }> = {
+  type: 'reglage', nom: 'ALERTES_EMAIL', libelle: 'Adresse qui reçoit vos alertes', forme: 'email', ph: 'vous@exemple.fr', facultatif: true,
+  aide: 'Les e-mails que Gestion vous envoie à vous — réservation, annulation, paiement, envoi en échec — partent de votre compte Google. Vide : ce compte en production, l’adresse qui reçoit tous les e-mails en recette. Remplie, elle sert dans les deux, sans toucher aux e-mails des personnes.',
+};
+
 export const SERVICES: Service[] = [
   // ── Rédaction IA ──
   { id: 'openrouter', nom: 'OpenRouter', famille: 'Rédaction IA', exigeBase: false, facultatif: true,
-    role: 'Modèles de rédaction, et lecture du solde du compte pour Quotas',
-    presentation: 'OpenRouter donne accès à la plupart des modèles de rédaction, avec une seule clé. Une seconde clé, de gestion, lit le solde du compte pour Quotas.',
+    role: 'Modèles de rédaction, et lecture du solde du compte',
+    presentation: 'OpenRouter donne accès à la plupart des modèles de rédaction, avec une seule clé. Une seconde clé, de gestion, lit le solde du compte pour Rédaction IA › Coûts et durées.',
     effet: 'Les modèles d’OpenRouter ne répondent pas.',
     sections: [{ titre: 'Accès', aide: ACCES, champs: [
       { type: 'cle', id: 'openrouter', libelle: 'Clé des modèles', aide: 'Dans OpenRouter, Keys.', facultatif: true },
-      { type: 'cle', id: 'openrouter_gestion', libelle: 'Clé de lecture du solde', aide: 'Une clé « de gestion » d’OpenRouter. Elle n’appelle aucun modèle : elle sert seulement à afficher le solde dans Quotas.', facultatif: true },
+      { type: 'cle', id: 'openrouter_gestion', libelle: 'Clé de lecture du solde', aide: 'Une clé « de gestion » d’OpenRouter. Elle n’appelle aucun modèle : elle sert seulement à afficher le solde dans Rédaction IA › Coûts et durées.', facultatif: true },
     ] }] },
   { id: 'anthropic', nom: 'Anthropic', famille: 'Rédaction IA', exigeBase: false, facultatif: true,
     role: 'Modèles Claude, appelés en direct',
@@ -111,9 +120,9 @@ export const SERVICES: Service[] = [
       { type: 'cle', id: 'github', libelle: 'Jeton', aide: 'Un jeton à grain fin, qui peut écrire dans le dépôt de Gestion et dans celui du site. Dans GitHub, Settings › Developer settings.' },
     ] }] },
   { id: 'cloudflare', nom: 'Cloudflare', famille: 'Site et hébergement', exigeBase: false,
-    role: 'Consommation du jour, pour Quotas',
-    presentation: 'Quotas lit chez Cloudflare la consommation du jour, face au plan gratuit.',
-    effet: 'Quotas ne montre pas la consommation de Cloudflare.',
+    role: 'Consommation du jour, face au plan gratuit',
+    presentation: 'Gestion lit chez Cloudflare la consommation du jour, face au plan gratuit : elle s’affiche en tête de cette fiche.',
+    effet: 'La consommation de Cloudflare ne se lit pas.',
     sections: [
       { titre: 'Accès', aide: ACCES, champs: [
         { type: 'cle', id: 'cloudflare', libelle: 'Jeton', aide: 'Un jeton qui a seulement le droit « Account Analytics: Read ».' },
@@ -177,10 +186,6 @@ export const SERVICES: Service[] = [
     sections: [
       { titre: 'Accès', aide: 'Le client OAuth créé dans Google Cloud, puis votre compte Google, connecté une fois.', champs: [{ type: 'google_acces' }] },
       { titre: 'Agenda', aide: 'Les agendas qui vous rendent indisponible, et celui où s’écrivent les rendez-vous.', champs: [{ type: 'google_agenda' }] },
-      { titre: 'Vos alertes', aide: 'Les e-mails que Gestion vous envoie à vous : réservation, annulation, paiement, envoi en échec. Ils partent de votre compte Google.', champs: [
-        { type: 'reglage', nom: 'ALERTES_EMAIL', libelle: 'Adresse qui reçoit vos alertes', forme: 'email', ph: 'vous@exemple.fr', facultatif: true,
-          aide: 'Vide : votre compte Google connecté en production, l’adresse qui reçoit tous les e-mails en recette. Remplie, elle sert dans les deux, sans toucher aux e-mails des personnes.' },
-      ] },
     ] },
   { id: 'brevo', nom: 'Brevo', famille: 'Messages et agenda', exigeBase: true,
     role: 'SMS, et inscription à la lettre',

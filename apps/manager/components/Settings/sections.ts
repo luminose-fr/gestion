@@ -3,78 +3,125 @@
  * mobiles et l'écran lui-même — pour qu'une section ajoutée le soit à un
  * seul endroit.
  */
-import { Bell, Cpu, Crosshair, Plug, FlaskConical, Download, Gauge, Cloud, CalendarClock, SunMoon, DoorOpen, Clock, Database, Fingerprint, Workflow } from 'lucide-react';
+import { Bell, CalendarClock, Workflow, Palette, Sparkles, Plug } from 'lucide-react';
 import type { AIModel } from '../../types';
 import type { ProviderKeyState } from '../../services/apiService';
 
+/**
+ * Une page de Réglages : un onglet d'une rubrique, ou la rubrique entière
+ * quand elle n'en a qu'un. L'adresse nomme la page (`#reglages/horaires`),
+ * pour qu'un lien d'ailleurs — Aujourd'hui, le Flux, un favori — mène droit
+ * au geste.
+ */
 export type SettingsSection =
-    | 'reception' | 'types' | 'horaires' | 'flux' | 'alertes'
-    | 'models' | 'presets' | 'mesures' | 'personas'
-    | 'services' | 'recette' | 'etat' | 'securite' | 'quotas' | 'backup'
-    | 'apparence';
+    | 'types' | 'horaires' | 'en-ligne' | 'flux' | 'coordonnees' | 'alertes'
+    | 'presets' | 'models' | 'mesures' | 'personas'
+    | 'services' | 'limites' | 'securite' | 'etat' | 'recette';
+
+export type Rubrique = 'reservations' | 'flux' | 'coordonnees' | 'alertes' | 'redaction' | 'systeme';
+
+export type PageReglages = {
+    id: SettingsSection;
+    /** Le nom de l'onglet ; une rubrique d'une seule page n'en montre pas. */
+    label: string;
+    /** Ce que la page donne à voir, sous le titre de l'écran. */
+    sousTitre: string;
+    /** La page lit la base des clients : sans elle, elle n'existe pas. */
+    base?: boolean;
+    /** La page n'existe pas en production. */
+    horsProduction?: boolean;
+};
 
 /**
- * Trois groupes (refonte, lot 9 — docs/refonte/01, §3, « Réglages ») : la
- * pratique d'abord, puis la rédaction IA, puis la console. « Données et
- * fonctionnement » passait sur deux lignes et « Console » n'avait qu'une
- * entrée : les deux ont fusionné (retours du 28/11, §2.1). « Console » devient « Gestion » le 10/12/2026
- * (règle de vocabulaire de Florent). Les anciennes adresses (`reservation`, `providers`, `adresses`,
- * `agenda`) sont reprises par `sectionDAvant`.
+ * Six rubriques en deux groupes (17/12/2026, décision de Florent : « Oui, en
+ * gardant Flux ») : ce qui sert la pratique au quotidien, puis les outils.
+ * Avant, quinze entrées côte à côte mêlaient un réglage de tous les jours
+ * (les horaires) et un garde-fou qu'on ne touche jamais (les reçus gardés) ;
+ * on cherchait la bonne porte. Une rubrique a ses onglets ; une page garde
+ * son adresse, et les adresses d'avant sont reprises par `sectionDAvant`.
  */
-export const SETTINGS_SECTIONS: Array<{
-    id: SettingsSection;
+export const RUBRIQUES: Array<{
+    id: Rubrique;
     label: string;
-    groupe: 'Pratique' | 'Rédaction IA' | 'Gestion';
-    /** Ce que la section donne à voir, sous le titre de l'écran. */
-    sousTitre: string;
+    groupe: 'Pratique' | 'Outils';
     icon: React.ComponentType<{ className?: string }>;
+    pages: PageReglages[];
 }> = [
-    { id: 'reception', groupe: 'Pratique', label: 'Réception du site',     sousTitre: 'Ce que luminose.fr enregistre : réservations, réponses de santé, inscriptions et paiements.', icon: DoorOpen },
-    { id: 'types',     groupe: 'Pratique', label: 'Types de rendez-vous',  sousTitre: 'Ce que la réservation propose, dans cet ordre. Glissez une ligne pour la déplacer.', icon: CalendarClock },
-    { id: 'horaires',  groupe: 'Pratique', label: 'Horaires habituels',    sousTitre: 'La semaine type, et les dates d’exception à venir', icon: Clock },
+    { id: 'reservations', groupe: 'Pratique', label: 'Agenda et réservations', icon: CalendarClock, pages: [
+        { id: 'types', base: true, label: 'Types', sousTitre: 'Ce que la réservation propose, dans cet ordre. Glissez une ligne pour la déplacer.' },
+        { id: 'horaires', base: true, label: 'Horaires', sousTitre: 'La semaine type, et les dates d’exception à venir.' },
+        { id: 'en-ligne', base: true, label: 'Réservation en ligne', sousTitre: 'Ce que luminose.fr a reçu ces dernières 24 heures. La réception se coupe en tête du Flux.' },
+    ] },
     // « Flux » (15/12/2026, docs/refonte/09-vue-flux.md) : Règles et Messages fondus en une vue de ce
-    // qui part seul — les textes, les délais, les canaux des alertes ne se règlent plus qu'ici.
-    { id: 'flux',      groupe: 'Pratique', label: 'Flux',                  sousTitre: 'Ce qui se passe seul, dans l’ordre : quand ceci arrive, voici ce qui part. Les textes, les délais, les canaux et ce qui est coupé se règlent ici ; la logique, elle, ne change pas d’ici.', icon: Workflow },
-    { id: 'alertes',   groupe: 'Pratique', label: 'Alertes',               sousTitre: 'Recevoir les alertes de la console en notification, sur cet appareil', icon: Bell },
-    { id: 'models',    groupe: 'Rédaction IA', label: 'Modèles',            sousTitre: 'Le catalogue, rangé par adaptateur',     icon: Cpu },
-    { id: 'presets',   groupe: 'Rédaction IA', label: 'Modèle par usage',   sousTitre: 'Quel modèle sert quel travail',          icon: Crosshair },
-    { id: 'mesures',   groupe: 'Rédaction IA', label: 'Coûts et durées',    sousTitre: 'Ce que chaque action consomme, et en combien de temps', icon: Gauge },
-    // « Services » (passation 08, 10/12/2026) : Connexions, Site et adresses et Agenda Google fondus en
-    // une fiche par service. « Recette » : les détournements, absente en production.
-    { id: 'services', groupe: 'Gestion', label: 'Services', sousTitre: 'Les services extérieurs dont Gestion se sert, et ce qu’il leur faut pour fonctionner : leurs accès, les références de votre compte chez eux, et leurs réglages.', icon: Plug },
-    { id: 'recette',  groupe: 'Gestion', label: 'Recette',  sousTitre: 'Où partent les e-mails et les SMS de la recette', icon: FlaskConical },
-    { id: 'etat',      groupe: 'Gestion', label: 'État',   sousTitre: 'La base des clients, reliée ou non', icon: Database },
-    { id: 'securite',  groupe: 'Gestion', label: 'Sécurité', sousTitre: 'Les clés d’accès : Touch ID à la connexion', icon: Fingerprint },
-    // « Quotas » (02/12/2026, demande de Florent) : ex-« Hébergement », depuis que le
-    // crédit OpenRouter s'y lit à côté des plafonds de Cloudflare.
-    { id: 'quotas',    groupe: 'Gestion', label: 'Quotas', sousTitre: 'Le crédit OpenRouter, et la consommation du jour face au plan gratuit Cloudflare', icon: Cloud },
-    { id: 'backup',    groupe: 'Gestion', label: 'Export éditorial', sousTitre: 'Les contenus, les séries, le corpus : un fichier JSON', icon: Download },
-    { id: 'apparence', groupe: 'Gestion', label: 'Apparence',               sousTitre: 'Le thème : celui de l’appareil, clair ou sombre', icon: SunMoon },
+    // qui part seul. Depuis le 17/12/2026, les deux interrupteurs y sont en tête.
+    { id: 'flux', groupe: 'Pratique', label: 'Flux', icon: Workflow, pages: [
+        { id: 'flux', base: true, label: 'Flux', sousTitre: 'Ce qui se passe seul, dans l’ordre : quand ceci arrive, voici ce qui part. En tête, les deux interrupteurs ; dessous, les textes, les délais, les canaux et ce qui est coupé. La logique, elle, ne change pas d’ici.' },
+    ] },
+    { id: 'coordonnees', groupe: 'Pratique', label: 'Coordonnées et habillage', icon: Palette, pages: [
+        { id: 'coordonnees', base: true, label: 'Coordonnées et habillage', sousTitre: 'Ce que vos messages reprennent — IBAN, téléphone, nom des SMS, signature — et l’habillage des e-mails, avec l’aperçu.' },
+    ] },
+    { id: 'alertes', groupe: 'Pratique', label: 'Mes alertes', icon: Bell, pages: [
+        { id: 'alertes', base: true, label: 'Mes alertes', sousTitre: 'Où vous arrivent vos alertes : votre adresse e-mail, et les appareils qui reçoivent les notifications.' },
+    ] },
+    { id: 'redaction', groupe: 'Outils', label: 'Rédaction IA', icon: Sparkles, pages: [
+        { id: 'presets', label: 'Modèle par usage', sousTitre: 'Quel modèle sert quel travail.' },
+        { id: 'models', label: 'Catalogue', sousTitre: 'Les modèles, rangés par adaptateur.' },
+        { id: 'mesures', label: 'Coûts et durées', sousTitre: 'Le crédit OpenRouter, et ce que chaque action consomme, en combien de temps.' },
+    ] },
+    // « Services » (passation 08, 10/12/2026) : une fiche par service ; la consommation de Cloudflare
+    // est dans sa fiche depuis le 17/12/2026.
+    { id: 'systeme', groupe: 'Outils', label: 'Système et services', icon: Plug, pages: [
+        { id: 'services', label: 'Services', sousTitre: 'Les services extérieurs dont Gestion se sert, et ce qu’il leur faut pour fonctionner : leurs accès, les références de votre compte chez eux, et leurs réglages.' },
+        { id: 'limites', base: true, label: 'Limites', sousTitre: 'Les garde-fous techniques : envois par jour, abus du site, reçus gardés, essais avant l’échec. À ne toucher qu’en cas d’abus.' },
+        { id: 'securite', label: 'Accès', sousTitre: 'Les clés d’accès : Touch ID à la connexion.' },
+        { id: 'etat', label: 'État', sousTitre: 'La base des clients, reliée ou non.' },
+        { id: 'recette', horsProduction: true, label: 'Recette', sousTitre: 'Où partent les e-mails et les SMS de la recette.' },
+    ] },
 ];
 
+/** Toutes les pages, dans l'ordre des rubriques. */
+export const PAGES_REGLAGES: Array<PageReglages & { rubrique: Rubrique }> =
+    RUBRIQUES.flatMap((r) => r.pages.map((p) => ({ ...p, rubrique: r.id })));
+
+/** La rubrique d'une page ; les rôles d'avant (`personas`) restent rangés sous la rédaction. */
+export const rubriqueDe = (section: SettingsSection): Rubrique =>
+    PAGES_REGLAGES.find((p) => p.id === section)?.rubrique ?? 'redaction';
+
+/** La page où s'ouvrent les Réglages (17/12/2026) ; sans la base des clients, la rédaction. */
+export const PAGE_D_OUVERTURE: SettingsSection = 'types';
+export const PAGE_SANS_BASE: SettingsSection = 'presets';
+
 /**
- * Les adresses d'avant le lot 9 : `#reglages/reservation` mène aux types de
- * rendez-vous ; `#reglages/regles` et `#reglages/messages`, au Flux. `personas` reste une section que l'écran sait montrer (l'adresse
- * d'avant), mais elle a quitté la liste : les rôles IA vivent dans Corpus → Carte.
+ * Les pages qu'on montre ici : sans la base, celles qui la lisent n'existent
+ * pas ; en production (ou tant qu'on ne sait pas), la recette non plus.
+ */
+export const pageVisible = (p: PageReglages, baseReliee: boolean | null, environnement: string | null) =>
+    !(p.base && baseReliee === false) && !(p.horsProduction && (environnement === 'production' || environnement === null));
+
+/**
+ * Les adresses d'avant. `#reglages/reservation` mène aux types de rendez-vous ;
+ * `regles` et `messages`, au Flux ; `reception` aussi, depuis que ses
+ * interrupteurs y sont (17/12/2026). `personas` reste une page que l'écran sait
+ * montrer, mais elle a quitté la liste : les rôles IA vivent dans Corpus → Carte.
  */
 export const sectionDAvant = (valeur: string): SettingsSection | null =>
     valeur === 'reservation' ? 'types'
-    // Règles et Messages sont devenus le Flux (15/12/2026) : un favori, un lien d'Aujourd'hui y mènent.
-    : valeur === 'regles' || valeur === 'messages' ? 'flux'
-    : valeur === 'providers' || valeur === 'adresses' || valeur === 'agenda' ? 'services'
+    : valeur === 'regles' || valeur === 'messages' || valeur === 'reception' ? 'flux'
+    : valeur === 'providers' || valeur === 'adresses' || valeur === 'agenda' || valeur === 'quotas' ? 'services'
     : null;
 
-/** La fiche qu'ouvre une adresse d'avant : `#reglages/agenda` mène à la fiche Google. */
-export const serviceDAvant = (valeur: string): string | null => (valeur === 'agenda' ? 'google' : null);
+/** La fiche qu'ouvre une adresse d'avant : `#reglages/agenda` mène à Google, `quotas` à Cloudflare. */
+export const serviceDAvant = (valeur: string): string | null =>
+    valeur === 'agenda' ? 'google' : valeur === 'quotas' ? 'cloudflare' : null;
 
 export const isSettingsSection = (value: string): value is SettingsSection =>
-    SETTINGS_SECTIONS.some(s => s.id === value);
+    value === 'personas' || PAGES_REGLAGES.some(s => s.id === value);
 
 export const settingsSectionLabel = (section: SettingsSection) =>
-    SETTINGS_SECTIONS.find(s => s.id === section)?.label ?? 'Réglages';
+    RUBRIQUES.find(r => r.id === rubriqueDe(section))?.label ?? 'Réglages';
 
 export const settingsSectionSousTitre = (section: SettingsSection) =>
-    SETTINGS_SECTIONS.find(s => s.id === section)?.sousTitre ?? '';
+    PAGES_REGLAGES.find(s => s.id === section)?.sousTitre ?? '';
 
 /**
  * Les modèles rangés sous leur adaptateur.

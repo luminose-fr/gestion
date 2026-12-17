@@ -14,7 +14,7 @@
  *   bancaires, saisies une fois ici et jamais dans un texte.
  *
  * L'adresse dit la vue : `#reglages/flux/texte/<message>?cible=type:<id>`,
- * `#reglages/flux/mise-en-page`. Rien ne s'écrase : un enregistrement crée
+ * la mise en page dans Coordonnées et habillage (`#reglages/coordonnees`). Rien ne s'écrase : un enregistrement crée
  * une version, et une version périmée (enregistrée ailleurs) est refusée.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -38,7 +38,7 @@ type Canal = Clients.CanalMessage;
 
 export type Vue = { page: 'liste' } | { page: 'mise-en-page' } | { page: 'message'; cle: string; cible: string | null };
 
-/** `#reglages/flux/texte/<message>?cible=…`, `#reglages/flux/mise-en-page` ; le reste est la frise. */
+/** `#reglages/flux/texte/<message>?cible=…` ; le reste est la frise. `mise-en-page` est redirigée vers Coordonnées. */
 export const lireVue = (): Vue => {
   const [chemin, requete = ''] = window.location.hash.replace(/^#/, '').split('?');
   const p = chemin.split('/');
@@ -95,7 +95,7 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
   const regles = <a href="#reglages/flux" className={cx(LIEN, 'text-secondaire')}>Changer le délai</a>;
   const g = (t: React.ReactNode) => <strong className="font-semibold">{t}</strong>;
   const phrases: Record<string, React.ReactNode> = {
-    seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console, une fois l’agenda écrit.</>,
+    seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans Gestion, une fois l’agenda écrit.</>,
     seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
       ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}{(r.rappel_virement_avant_h ?? 0) > 0 ? <> ({g(`${enJours(r.rappel_virement_avant_h)} avant`)} pour un virement)</> : null}, à {r.rappel_heure ?? 8} h 00, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
       : <>Le rappel de paiement est coupé dans le Flux. {regles}</>,
@@ -109,7 +109,7 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
     seance_avancee: <>Un e-mail et un SMS partent {g('quand une personne avance elle-même son rendez-vous')} sur un créneau libéré.</>,
     seance_annulation: <>Un e-mail et un SMS partent {g('quand vous annulez un rendez-vous')}, si « Prévenir la personne » est cochée.</>,
     inscription_confirmation: <>Un e-mail part {g('quand le paiement d’une inscription est reçu')}.</>,
-    inscription_paiement_attente: <>Un e-mail part {g('quand une personne choisit le virement')}, sur le site ou dans la console : les coordonnées bancaires, et le lien pour payer par carte.</>,
+    inscription_paiement_attente: <>Un e-mail part {g('quand une personne choisit le virement')}, sur le site ou dans Gestion : les coordonnées bancaires, et le lien pour payer par carte.</>,
     inscription_paiement_carte: <>Un e-mail part {g(`${(r.retenue_carte_h ?? 1) >= 24 ? enJours(r.retenue_carte_h) : `${r.retenue_carte_h ?? 1} h`} après un paiement par carte commencé et non abouti`)} sur le site : le lien de paiement, et les coordonnées bancaires. {regles}</>,
     inscription_relance: (r.relance_inscription_h ?? 0) > 0 || (r.relance_avant_stage_h ?? 0) > 0
       ? <>Un e-mail part {g(`${(r.relance_inscription_h ?? 0) > 0 ? `${enJours(r.relance_inscription_h)} après l’inscription` : ''}${(r.relance_inscription_h ?? 0) > 0 && (r.relance_avant_stage_h ?? 0) > 0 ? ', ou ' : ''}${(r.relance_avant_stage_h ?? 0) > 0 ? `${enJours(r.relance_avant_stage_h)} avant le stage si c’est plus tôt` : ''}`)}, si l’inscription n’est toujours pas payée. {regles}</>
@@ -669,12 +669,8 @@ export const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<voi
   const couleurConnue = COULEURS_ACCENT.find((c) => c.valeur.toUpperCase() === page.couleur.toUpperCase());
 
   return (
+    // Le titre est celui de Réglages › Coordonnées et habillage (17/12/2026) : plus de retour au Flux.
     <div className="flex flex-col gap-5 font-charte">
-      <div>
-        <a href="#reglages/flux/tout" className={cx(LIEN, 'text-secondaire')}>‹ Flux</a>
-        <h3 className={CLASSES_TITRE_ZONE}>Mise en page des e-mails</h3>
-        <Secondaire>L’habillage commun à tous les messages. Le texte de chaque message vient au milieu.</Secondaire>
-      </div>
       <div className="flex flex-wrap items-start gap-8">
         <div className="flex min-w-0 max-w-[560px] flex-[1_1_440px] flex-col gap-4">
           <Carte as="section" aria-labelledby="mep-entete" className="flex flex-col gap-3.5 px-5 py-4">
@@ -697,7 +693,7 @@ export const MiseEnPagePage: React.FC<{ d: Donnees; recharger: () => Promise<voi
           </Carte>
           <Carte as="section" aria-labelledby="mep-expediteur" className="grid grid-cols-1 gap-3.5 px-5 py-4 sm:grid-cols-2">
             <TitreCarte id="mep-expediteur" className="sm:col-span-2">Expéditeur</TitreCarte>
-            <Secondaire className="sm:col-span-2">Les e-mails partent de votre compte Google, celui de Réglages › Agenda.</Secondaire>
+            <Secondaire className="sm:col-span-2">Les e-mails partent de votre compte Google, celui de Système et services › Google.</Secondaire>
             {champ('expediteurNom', 'Nom affiché', 'Vide : le nom de votre compte Google.')}
             {champ('repondreA', 'Adresse de réponse', 'Vide : on vous répond sur le compte Google.')}
           </Carte>

@@ -17,7 +17,7 @@ describe('causesDeBlocage et modulesBloques', () => {
   it('les envois retenus bloquent tous les messages, et la pastille les compte une fois même sous d’autres causes', () => {
     const e = { ...SAIN, envoisOuverts: false, canaux: { email: 'google_non_relie', sms: 'brevo_cle_absente' } };
     const causes = causesDeBlocage(e);
-    expect(causes[0]).toMatchObject({ id: 'retenus', lien: { adresse: '#reglages/reception' } });
+    expect(causes[0]).toMatchObject({ id: 'retenus', lien: { adresse: '#reglages/flux' } });
     expect(causes.map((c) => c.id)).toEqual(['retenus', 'canal_email', 'canal_sms']);
     const m = modulesBloques(e);
     expect(m.size).toBe(messages.length);
@@ -57,10 +57,10 @@ describe('causesDeBlocage et modulesBloques', () => {
     expect(causesDeBlocage({ ...SAIN, textesAbsents: ['inconnu'] })).toEqual([]);
   });
 
-  it('une limite du jour atteinte renvoie à Réception du site', () => {
+  it('une limite du jour atteinte renvoie à Système et services › Limites', () => {
     const causes = causesDeBlocage({ ...SAIN, limites: { email: true, sms: true } });
     expect(causes.map((c) => c.id)).toEqual(['limite_email', 'limite_sms']);
-    expect(causes.every((c) => c.lien.adresse === '#reglages/reception')).toBe(true);
+    expect(causes.every((c) => c.lien.adresse === '#reglages/limites')).toBe(true);
   });
 });
 

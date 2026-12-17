@@ -8,7 +8,8 @@
  * qu'un clic du milieu ou « Copier le lien » fassent ce qu'on attend.
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Carte, Etiquette, FOCUS, Pastille } from './index';
+import { Carte, Etiquette, FOCUS, Pastille, lireTheme, poserTheme, type Theme } from './index';
+import { ChoixTheme } from './ChoixTheme';
 import { PastilleEnvironnement } from './environnement';
 import * as Api from '../../services/apiService';
 
@@ -24,7 +25,7 @@ export type IdNav =
   | 'contenus' | 'corpus' | 'reglages' | 'plus';
 
 /** Les tracés des maquettes (Nav.dc.html), sur une grille de 16. */
-const TRACES: Record<IdNav | 'ajouter' | 'replier' | 'idee' | 'fiche' | 'rechercher', string> = {
+const TRACES: Record<IdNav | 'ajouter' | 'replier' | 'idee' | 'fiche' | 'rechercher' | 'theme', string> = {
   aujourdhui: 'M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M8 5a3 3 0 100 6 3 3 0 000-6z',
   agenda: 'M3 4h10v9H3zM3 7h10M6 2v3M10 2v3',
   paiements: 'M2 4h12v8H2zM2 7h12',
@@ -39,6 +40,7 @@ const TRACES: Record<IdNav | 'ajouter' | 'replier' | 'idee' | 'fiche' | 'recherc
   plus: 'M3 4.5h10M3 8h10M3 11.5h10',
   ajouter: 'M8 3v10M3 8h10',
   rechercher: 'M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3',
+  theme: 'M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 2.5v11',
   replier: 'M2.5 3h11v10h-11zM6 3v10',
   idee: 'M8 2a4 4 0 00-2.5 7.1V11h5V9.1A4 4 0 008 2zM6.5 13.5h3',
   fiche: 'M8 8a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3 13.5c.5-2.5 2.5-3.5 5-3.5M12 10v4M10 12h4',
@@ -73,7 +75,7 @@ export const EDITORIAL: Entree[] = [
   { id: 'contenus', libelle: 'Contenus', adresse: '#social/conversations' },
   { id: 'corpus', libelle: 'Corpus', adresse: '#corpus/etat' },
 ];
-const REGLAGES: Entree = { id: 'reglages', libelle: 'Réglages', adresse: '#reglages/models' };
+const REGLAGES: Entree = { id: 'reglages', libelle: 'Réglages', adresse: '#reglages' };
 
 const RAISON_BASE = 'La base des clients n’est pas reliée ici';
 
@@ -117,14 +119,36 @@ export const useReception = (baseReliee: boolean | null): Reception => {
   return { portes, poser };
 };
 
-/** Où l'interrupteur se pose : Réglages → Pratique → Réception du site (lot 9).
- * Le lien suit sa propre adresse : passer par `onNaviguer('reglages')` rouvrait la dernière section
- * de Réglages visitée, ou Modèles, au lieu de Réception (17/12/2026). */
-export const ADRESSE_RECEPTION = '#reglages/reception';
+/** Où l'interrupteur se pose : en tête du Flux, à côté de celui des messages (17/12/2026).
+ * Le lien suit sa propre adresse : passer par `onNaviguer('reglages')` rouvrait la dernière page
+ * de Réglages visitée au lieu de l'interrupteur (17/12/2026). */
+export const ADRESSE_RECEPTION = '#reglages/flux';
 
 const Point: React.FC<{ ouverte: boolean }> = ({ ouverte }) => (
   <span aria-hidden="true" className={cx('mx-1 size-2 flex-none rounded-full', ouverte ? 'bg-sens-succes' : 'bg-sens-alerte')} />
 );
+
+// ─── Le thème ───────────────────────────────────────────────────────────────
+
+const NOM_THEME: Record<Theme, string> = { systeme: 'Thème de l’appareil', clair: 'Thème clair', sombre: 'Thème sombre' };
+const THEME_SUIVANT: Record<Theme, Theme> = { systeme: 'clair', clair: 'sombre', sombre: 'systeme' };
+
+/**
+ * Le thème dans le menu (17/12/2026) : il quittait Réglages, où il était la seule chose qui ne
+ * réglait pas Gestion mais ce navigateur. Un clic passe au suivant — appareil, clair, sombre.
+ */
+const BoutonTheme: React.FC<{ repliee: boolean }> = ({ repliee }) => {
+  const [theme, setTheme] = useState<Theme>(lireTheme);
+  const nom = NOM_THEME[theme];
+  return (
+    <button type="button" onClick={() => { const t = THEME_SUIVANT[theme]; poserTheme(t); setTheme(t); }}
+      aria-label={`${nom} — changer`} title={repliee ? nom : 'Changer de thème'}
+      className={cx('flex h-9 items-center gap-[10px] rounded-controle px-3 font-medium text-texte hover:bg-survole', repliee && 'justify-center px-0', FOCUS_DEDANS)}>
+      <Icone trace="theme" />
+      {!repliee && <span className="flex-1 text-left">{nom}</span>}
+    </button>
+  );
+};
 
 // ─── La barre latérale (Mac) ────────────────────────────────────────────────
 
@@ -162,7 +186,7 @@ const LienBarre: React.FC<{
       href={entree.adresse}
       aria-current={actif ? 'page' : undefined}
       aria-label={repliee ? entree.libelle : undefined}
-      title={repliee ? (compte ? `${entree.libelle} — ${compte} à voir` : entree.libelle) : undefined}
+      title={repliee ? (compte ? `${entree.libelle} — ${compte} à régler` : entree.libelle) : undefined}
       onClick={(e) => suivre(e, () => onNaviguer(entree.id))}
       className={cx(
         base, 'relative transition-colors duration-[var(--duree)]', FOCUS_DEDANS,
@@ -189,7 +213,7 @@ export const BarreLaterale: React.FC<{
   onNaviguer: (id: IdNav) => void;
   baseReliee: boolean | null;
   reception: Api.EtatDesPortes | null;
-  /** Ce qui attend un regard dans Réglages (la veille des modèles, SPEC §5.7). */
+  /** Ce qui bloque, dans Réglages : un envoi qui attend, un service à compléter (17/12/2026). */
   compteReglages?: number;
   /** Un contenu ouvert prend la largeur : la barre se replie, sans changer le choix retenu. */
   forcerRepliee?: boolean;
@@ -238,6 +262,7 @@ export const BarreLaterale: React.FC<{
           {!repliee && <><span className="flex-1 text-left">Rechercher</span><kbd className="text-secondaire font-normal text-second">⌘K</kbd></>}
         </button>
       )}
+      <BoutonTheme repliee={repliee} />
       <LienBarre entree={REGLAGES} actif={actif === 'reglages'} repliee={repliee} grisee={false} compte={compteReglages} onNaviguer={onNaviguer} />
 
       {reception && (
@@ -367,7 +392,7 @@ export const EcranPlus: React.FC<{
   const groupes: { nom: string; entrees: Entree[] }[] = [
     { nom: 'Pratique', entrees: PRATIQUE.filter(e => !BAS.includes(e)) },
     { nom: 'Éditorial', entrees: EDITORIAL.filter(e => !BAS.includes(e)) },
-    { nom: 'Console', entrees: [REGLAGES] },
+    { nom: 'Gestion', entrees: [REGLAGES] },
   ];
   return (
     <div className="mx-auto flex max-w-[560px] flex-col gap-3 px-4 py-4 font-charte text-courant text-texte">
@@ -401,12 +426,16 @@ export const EcranPlus: React.FC<{
                 ? <span key={e.id} aria-disabled="true" className={cx(classes, 'opacity-50')}>{corps}<span className="text-secondaire text-second">non reliée</span></span>
                 : <a key={e.id} href={e.adresse} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={cx(classes, 'hover:bg-survole')}>
                     {corps}
-                    {e.id === 'reglages' && !!compteReglages && <Pastille ton="alerte">{compteReglages} à voir</Pastille>}
+                    {e.id === 'reglages' && !!compteReglages && <Pastille ton="alerte">{compteReglages} à régler</Pastille>}
                   </a>;
             })}
           </Carte>
         </section>
       ))}
+      <section className="flex flex-col gap-1.5">
+        <Etiquette as="h2" className="px-1">Affichage</Etiquette>
+        <ChoixTheme />
+      </section>
       {onRechercher && (
         <button type="button" onClick={onRechercher}
           className={cx('flex min-h-12 items-center gap-3 rounded-carte border border-bord bg-surface px-3.5 shadow-carte', FOCUS)}>

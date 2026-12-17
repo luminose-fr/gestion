@@ -10,11 +10,13 @@
 import React, { useEffect, useState } from 'react';
 import {
     Cpu, Plus, Trash2, Save, ChevronLeft, User, CheckCircle2,
-    FlaskConical, AlertCircle, Download, KeyRound, Compass, Search, RefreshCw, Sparkles,
+    FlaskConical, AlertCircle, KeyRound, Compass, Search, RefreshCw, Sparkles,
 } from 'lucide-react';
-import { AIModel, MesureSynthese, QuotasReponse, QuotaPoste, SoldeOpenRouter } from '../../types';
-import { ChoixTheme } from '../charte/ChoixTheme';
-import { CLASSES_TITRE_ZONE } from '../charte/index';
+import { AIModel, MesureSynthese } from '../../types';
+import { CLASSES_TITRE_ZONE, Onglets, type Onglet } from '../charte/index';
+import { CreditOpenRouterLu } from './Quotas';
+import { CoordonneesReglages } from './CoordonneesReglages';
+import { MesAlertes } from './MesAlertes';
 import { BaseClients } from './BaseClients';
 import { RoleIA } from './RoleIA';
 import { ReservationReglages } from './ReservationReglages';
@@ -31,12 +33,13 @@ import {
     AI_ACTION_CATALOG, ATTENDU_FAMILLES, FAMILLES_MODELE, sortieDeFamille,
     profilerModele, normaliserNomModele,
 } from '@luminose/editorial';
-import { SettingsSection, grouperParAdaptateur, SETTINGS_SECTIONS, settingsSectionLabel, settingsSectionSousTitre } from './sections';
+import { SettingsSection, grouperParAdaptateur, PAGES_REGLAGES, settingsSectionLabel, settingsSectionSousTitre } from './sections';
 
-/** Les sections qui se lisent comme un formulaire : la pratique et la console. */
-// Le Flux garde la largeur des catalogues (sa frise et son panneau), dans le même cadre que
-// les autres sections : la liste à gauche, le même titre (17/12/2026, l'exception du 15/12 retirée).
-const ETROITES: SettingsSection[] = SETTINGS_SECTIONS.filter((s) => s.groupe !== 'Rédaction IA' && s.id !== 'flux').map((s) => s.id);
+/** Les pages qui se lisent comme un formulaire : 770 px au plus. */
+// Le Flux et les coordonnées (le formulaire et son aperçu côte à côte) gardent la largeur des
+// catalogues, dans le même cadre que les autres : la liste à gauche, le même titre (17/12/2026).
+const ETROITES: SettingsSection[] = PAGES_REGLAGES
+    .filter((s) => s.rubrique !== 'redaction' && s.id !== 'flux' && s.id !== 'coordonnees').map((s) => s.id);
 import { propositionsAVoir } from '../../services/catalogueModeles';
 import { Bouton, Carte, CLASSES_CHAMP, ControleSegmente, ecran, Etiquette, CLASSES_SURTITRE } from '../ui';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
@@ -44,6 +47,9 @@ import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 interface SettingsSpaceProps {
     section: SettingsSection;
+    /** Les pages de la rubrique ouverte, en onglets quand il y en a plus d'une (17/12/2026). */
+    onglets?: Onglet<SettingsSection>[];
+    onChoisirOnglet?: (id: SettingsSection) => void;
     /** Le rôle ouvert sous Personas — il vient de la route, comme le bloc du Corpus. */
     persona: string | null;
     /** La fiche ouverte sous Services (`#reglages/services/<id>`), et comment en changer. */
@@ -107,180 +113,6 @@ const SOURCES_EXPLORATEUR: Array<{ valeur: Api.SourceCatalogue; libelle: string;
     { valeur: 'anthropic', libelle: 'Anthropic en direct', lecture: 'Votre compte Anthropic, puis la référence OpenRouter' },
     { valeur: 'onemin', libelle: '1min.ai', lecture: '1min.ai, puis la référence OpenRouter' },
 ];
-
-/** Des octets en unité lisible. Base 1000, comme les plafonds annoncés. */
-const taille = (octets: number) => {
-    if (octets < 1_000_000) return `${decimal(octets / 1000, 0)} ko`;
-    if (octets < 1_000_000_000) return `${decimal(octets / 1_000_000)} Mo`;
-    return `${decimal(octets / 1_000_000_000, 2)} Go`;
-};
-
-const quantite = (n: number, unite: QuotaPoste['unite']) =>
-    unite === 'octets' ? taille(n) : Math.round(n).toLocaleString('fr-FR');
-
-/**
- * Les dates de relevé des plafonds, regroupées par date : tous les services
- * n'ont pas été relevés le même jour, et chacun doit porter la sienne.
- */
-const relevesParService = (quotas: QuotasReponse): Array<{ services: string[]; date: string }> => {
-    const parDate = new Map<string, string[]>();
-    for (const poste of quotas.postes) {
-        const date = poste.releveLe ?? quotas.seuilsReleves;
-        const services = parDate.get(date) ?? [];
-        if (!services.includes(poste.service)) services.push(poste.service);
-        parDate.set(date, services);
-    }
-    return [...parDate.entries()].map(([date, services]) => ({ date, services }));
-};
-
-/**
- * L'état d'un poste, en trois paliers.
- *
- * Le mot compte autant que la couleur, et c'est délibéré : un écran qui ne
- * signale un dépassement imminent que par une teinte le cache à qui ne
- * distingue pas cette teinte. La couleur accompagne l'état, elle ne le porte
- * jamais seule.
- */
-/** Une part sous le millième s'écrit « < 0,1 % » : « 0,0 % » se lit comme zéro. */
-const pourcent = (part: number | null) => {
-    if (part === null) return '—';
-    if (part > 0 && part < 0.001) return '< 0,1 %';
-    return `${decimal(part * 100, part < 0.1 ? 1 : 0)} %`;
-};
-
-/**
- * La couleur du remplissage suit l'état, et le TRACK reste le même pour les
- * quatre postes : une jauge se lit par sa longueur, pas par sa teinte.
- */
-const TON_TEXTE: Record<string, string> = {
-    calme: 'text-second',
-    attention: 'text-alerte',
-    critique: 'text-erreur',
-    inconnu: 'text-second',
-};
-
-const TON_REMPLISSAGE: Record<string, string> = {
-    calme: 'bg-marque/60',
-    attention: 'bg-alerte',
-    critique: 'bg-erreur',
-    inconnu: 'bg-transparent',
-};
-
-const etatDuPoste = (part: number | null) => {
-    if (part === null) return { mot: 'non communiqué', ton: 'inconnu' as const };
-    if (part >= 0.9) return { mot: 'proche du plafond', ton: 'critique' as const };
-    if (part >= 0.75) return { mot: 'à surveiller', ton: 'attention' as const };
-    return { mot: 'dans le plan gratuit', ton: 'calme' as const };
-};
-
-/** Des dollars, tels qu'OpenRouter les compte : deux décimales, quatre sous un centime. */
-const usd = (n: number) =>
-    `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: n !== 0 && Math.abs(n) < 0.01 ? 4 : 2 })} $`;
-
-const REINITIALISATION: Record<string, string> = { daily: 'chaque jour', weekly: 'chaque semaine', monthly: 'chaque mois' };
-
-/**
- * Le crédit OpenRouter (02/12/2026). Deux lignes, parce qu'OpenRouter rend deux
- * choses à deux clés différentes : le SOLDE du compte, à une clé de gestion
- * seulement ; la consommation de la clé des modèles, à elle-même. Sans clé de
- * gestion, la ligne du solde dit où la poser plutôt que de se taire.
- */
-const CreditOpenRouter: React.FC<{ solde: SoldeOpenRouter | null; erreur: string | null }> = ({ solde, erreur }) => {
-    if (erreur) {
-        return (
-            <div className="rounded-xl border border-bord bg-surface p-5">
-                <p className="text-xs font-semibold text-erreur flex items-start gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{erreur}</span>
-                </p>
-            </div>
-        );
-    }
-    if (!solde) return <div className="px-1"><EnCours label="Lecture du crédit OpenRouter…" /></div>;
-
-    const { compte, cle } = solde;
-    const part = cle && cle.limite !== null && cle.reste !== null && cle.limite > 0 ? 1 - cle.reste / cle.limite : null;
-    const etat = etatDuPoste(part);
-    return (
-        <div className="rounded-xl border border-bord bg-surface divide-y divide-bord/50">
-            <div className="p-5">
-                <div className="flex items-baseline justify-between gap-4">
-                    <div>
-                        <span className="text-sm font-semibold text-texte">Solde du compte</span>
-                        <span className="ml-2 text-micro text-second">OpenRouter</span>
-                    </div>
-                    {compte && <span className="text-lg font-bold tabular-nums text-texte shrink-0">{usd(compte.solde)}</span>}
-                </div>
-                {compte && (
-                    <p className="mt-1 text-xs tabular-nums text-second">
-                        {usd(compte.credite)} crédités depuis l'ouverture, {usd(compte.consomme)} consommés.
-                    </p>
-                )}
-                {solde.compteErreur && (
-                    <p className="mt-2 text-xs font-semibold text-erreur flex items-start gap-1.5">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>{solde.compteErreur}</span>
-                    </p>
-                )}
-                {!solde.gestionPosee && (
-                    <p className="mt-1 text-xs text-second">
-                        OpenRouter ne donne le solde du compte qu'à une clé de gestion (« Management key », dans ses
-                        réglages). Posez-la dans Réglages › Services › OpenRouter, « Clé de lecture du solde » :
-                        elle ne sert à rien d'autre, et ne ressort pas.
-                    </p>
-                )}
-            </div>
-
-            <div className="p-5">
-                <div className="flex items-baseline justify-between gap-4 mb-1">
-                    <div>
-                        <span className="text-sm font-semibold text-texte">Clé des modèles</span>
-                        <span className="ml-2 text-micro text-second">
-                            OpenRouter{cle?.libelle ? ` · ${cle.libelle}` : ''}
-                        </span>
-                    </div>
-                    {cle && cle.limite !== null && (
-                        <div className="text-xs tabular-nums text-second shrink-0">
-                            {cle.reste === null ? '—' : usd(cle.reste)} restants{' / '}{usd(cle.limite)}
-                        </div>
-                    )}
-                </div>
-                {cle && (
-                    <>
-                        <p className="text-xs tabular-nums text-second">
-                            Consommé : {usd(cle.jour)} aujourd'hui, {usd(cle.semaine)} cette semaine, {usd(cle.mois)} ce mois-ci (UTC).
-                        </p>
-                        {part !== null && (
-                            <>
-                                <div className="mt-2 h-1.5 rounded-full bg-fond overflow-hidden">
-                                    <div
-                                        className={`h-full rounded-full ${TON_REMPLISSAGE[etat.ton]}`}
-                                        style={{ width: `${Math.max(Math.min(part, 1) * 100, part > 0 ? 1 : 0)}%` }}
-                                    />
-                                </div>
-                                <p className={`mt-2 text-micro ${TON_TEXTE[etat.ton]}`}>
-                                    Limite de la clé{cle.reinitialisation ? `, remise à zéro ${REINITIALISATION[cle.reinitialisation] ?? cle.reinitialisation}` : ''}.
-                                </p>
-                            </>
-                        )}
-                        {cle.limite === null && (
-                            <p className="mt-1 text-micro text-second">Aucune limite fixée à cette clé : seul le solde du compte l'arrête.</p>
-                        )}
-                    </>
-                )}
-                {solde.cleErreur && (
-                    <p className="mt-2 text-xs font-semibold text-erreur flex items-start gap-1.5">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>{solde.cleErreur}</span>
-                    </p>
-                )}
-                {!solde.clePosee && (
-                    <p className="text-xs text-second">Aucune clé dans Réglages › Services › OpenRouter : les modèles d'OpenRouter ne répondent pas.</p>
-                )}
-            </div>
-        </div>
-    );
-};
 
 /*
   Le champ de l'application, repris de `ui/`. Les champs de cet écran ne lui
@@ -388,7 +220,7 @@ const VeilleModeles: React.FC<{
                 )}
                 {propositions.some(p => !ficheDe(p)) && (
                     <> Une version dont la fiche d'avant a quitté le catalogue s'ajoute comme un modèle neuf, à
-                    choisir ensuite dans Modèles par famille.</>
+                    choisir ensuite dans Rédaction IA › Modèle par usage.</>
                 )}
             </p>
             <ul className="divide-y divide-bord">
@@ -424,7 +256,7 @@ const VeilleModeles: React.FC<{
 };
 
 export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
-    section, persona, service = null, onOuvrirService = () => {}, onDonneesServices,
+    section, onglets, onChoisirOnglet, persona, service = null, onOuvrirService = () => {}, onDonneesServices,
     aiModels, onModelsChange, activeModelId, onActiveModelChange,
     actionModels, onActionModelsChange, familleModels, onFamilleModelsChange, providers, onProvidersChange,
     veille = null, onVeilleChange,
@@ -442,19 +274,12 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
 
     const [presetBusy, setPresetBusy] = useState<string | null>(null);
 
-    const [isExporting, setIsExporting] = useState(false);
-    const [exportError, setExportError] = useState<string | null>(null);
-
     // `null` = pas encore lu ; `[]` = lu, et il n'y a rien. Les deux états
     // n'appellent pas le même écran.
     const [mesures, setMesures] = useState<MesureSynthese[] | null>(null);
     const [mesuresErreur, setMesuresErreur] = useState<string | null>(null);
     const [demandesMcp, setDemandesMcp] = useState<Api.DemandesMcp | null>(null);
 
-    const [quotas, setQuotas] = useState<QuotasReponse | null>(null);
-    const [quotasErreur, setQuotasErreur] = useState<string | null>(null);
-    const [solde, setSolde] = useState<SoldeOpenRouter | null>(null);
-    const [soldeErreur, setSoldeErreur] = useState<string | null>(null);
 
     const [editModel, setEditModel] = useState<Partial<AIModel>>({
         name: '', apiCode: '', cost: 'medium', provider: 'onemin', vendor: '', strengths: '', bestUseCases: '', textQuality: 3, sortie: 'texte',
@@ -536,26 +361,6 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
         return () => { vivant = false; };
     }, [section]);
 
-    /**
-     * Les quotas se relisent à chaque entrée, comme les mesures. Ici la raison
-     * est plus forte encore : les compteurs se remettent à zéro à 00:00 UTC, et
-     * un chiffre gardé en cache traverserait cette frontière sans le dire.
-     */
-    useEffect(() => {
-        if (section !== 'quotas') return;
-        let vivant = true;
-        setQuotasErreur(null);
-        setSoldeErreur(null);
-        Api.fetchQuotas()
-            .then(q => { if (vivant) setQuotas(q); })
-            .catch(e => { if (vivant) setQuotasErreur(describeError(e)); });
-        // À part : OpenRouter qui ne répond pas n'efface pas les plafonds de Cloudflare, ni l'inverse.
-        Api.fetchSoldeOpenRouter()
-            .then(r => { if (vivant) setSolde(r); })
-            .catch(e => { if (vivant) setSoldeErreur(describeError(e)); });
-        return () => { vivant = false; };
-    }, [section]);
-
     // Le badge « Enregistré » s'efface tout seul.
     useEffect(() => {
         if (!saveSuccess) return;
@@ -603,29 +408,6 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
             setSaveError(describeError(e));
         } finally {
             setPresetBusy(null);
-        }
-    };
-
-    /**
-     * Le navigateur ne sait pas poser d'en-tête sur un clic de lien : on
-     * récupère la sauvegarde, puis on la fait descendre depuis un blob.
-     */
-    const handleExport = async () => {
-        if (isExporting) return;
-        setIsExporting(true);
-        setExportError(null);
-        try {
-            const { blob, filename } = await Api.fetchExport();
-            const url = URL.createObjectURL(blob);
-            const lien = document.createElement('a');
-            lien.href = url;
-            lien.download = filename;
-            lien.click();
-            URL.revokeObjectURL(url);
-        } catch (e: any) {
-            setExportError(e?.message || "La sauvegarde n'a pas pu être téléchargée.");
-        } finally {
-            setIsExporting(false);
         }
     };
 
@@ -1017,9 +799,19 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 (retours du 28/11, §2.2). La rédaction IA garde la largeur de ses catalogues. */}
             <div className={ETROITES.includes(section) ? 'flex max-w-[770px] flex-col gap-5 px-4 py-5 md:px-10 md:py-6' : ecran('liste')}>
                 {section !== 'personas' && (
-                    <header className={ETROITES.includes(section) ? '' : 'mb-5'}>
-                        <h2 className={`${CLASSES_TITRE_ZONE}`}>{settingsSectionLabel(section)}</h2>
-                        <p className="font-charte text-secondaire text-second">{settingsSectionSousTitre(section)}</p>
+                    <header className={`flex flex-col gap-3 ${ETROITES.includes(section) ? '' : 'mb-5'}`}>
+                        <div>
+                            <h2 className={`${CLASSES_TITRE_ZONE}`}>{settingsSectionLabel(section)}</h2>
+                            <p className="font-charte text-secondaire text-second">{settingsSectionSousTitre(section)}</p>
+                        </div>
+                        {/* Les pages d'une rubrique en onglets ; sur l'iPhone, la rangée défile. */}
+                        {onglets && onglets.length > 1 && onChoisirOnglet && (
+                            <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                                <div className="w-max min-w-full">
+                                    <Onglets libelle={settingsSectionLabel(section)} onglets={onglets} actif={section} onChange={onChoisirOnglet} />
+                                </div>
+                            </div>
+                        )}
                     </header>
                 )}
 
@@ -1814,6 +1606,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                 {/* ─── SAUVEGARDE ─── */}
                 {section === 'mesures' && (
                     <div className="animate-fade-in space-y-4">
+                        <CreditOpenRouterLu />
                         <div className="rounded-xl border border-bord bg-surface p-5">
                             <p className="text-sm leading-relaxed text-second">
                                 Chaque appel au modèle laisse une ligne : jetons, durée, coût, issue. La colonne qui
@@ -1930,140 +1723,18 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
                     </div>
                 )}
 
-                {section === 'quotas' && (
-                    <div className="animate-fade-in space-y-4 max-w-3xl">
-                        <CreditOpenRouter solde={solde} erreur={soldeErreur} />
-
-                        <div className="rounded-xl border border-bord bg-surface p-5">
-                            <p className="text-sm leading-relaxed text-second">
-                                La consommation depuis <strong className="font-semibold text-texte">00:00 UTC</strong>,
-                                face aux plafonds du plan gratuit. L'heure compte : les compteurs de Cloudflare se
-                                remettent à zéro à minuit UTC, pas à minuit à Paris. R2, lui, compte ses opérations
-                                au mois, depuis le 1<sup>er</sup> — et c'est le seul service qui facture au-delà.
-                            </p>
-                            <p className="mt-2 text-micro text-second">
-                                Les constructions de Pages n'y figurent pas — l'API d'analytics ne les expose pas.
-                                La dépense des modèles, action par action, se lit dans Coûts et durées.
-                            </p>
-                        </div>
-
-
-                        {quotasErreur && (
-                            <div className="rounded-xl border border-bord bg-surface p-5">
-                                <p className="text-xs font-semibold text-erreur flex items-start gap-1.5">
-                                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                    <span>{quotasErreur}</span>
-                                </p>
-                            </div>
-                        )}
-
-                        {!quotas && !quotasErreur && (
-                            <div className="px-1"><EnCours label="Lecture des quotas…" /></div>
-                        )}
-
-                        {quotas && (
-                            <>
-                                <div className="rounded-xl border border-bord bg-surface divide-y divide-bord/50">
-                                    {quotas.postes.map(poste => {
-                                        const part = poste.valeur === null ? null : poste.valeur / poste.seuil;
-                                        const etat = etatDuPoste(part);
-                                        return (
-                                            <div key={poste.id} className="p-5">
-                                                <div className="flex items-baseline justify-between gap-4 mb-2">
-                                                    <div>
-                                                        <span className="text-sm font-semibold text-texte">
-                                                            {poste.libelle}
-                                                        </span>
-                                                        <span className="ml-2 text-micro text-second">
-                                                            {poste.service} · {poste.periode === 'jour' ? 'par jour' : poste.periode === 'mois' ? 'par mois' : 'au total'}
-                                                        </span>
-                                                    </div>
-                                                    <div className="text-xs tabular-nums text-second shrink-0">
-                                                        {poste.valeur === null ? '—' : quantite(poste.valeur, poste.unite)}
-                                                        <span className="text-second">
-                                                            {' / '}{quantite(poste.seuil, poste.unite)}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                <div className="h-1.5 rounded-full bg-fond overflow-hidden">
-                                                    {part !== null && (
-                                                        <div
-                                                            className={`h-full rounded-full ${TON_REMPLISSAGE[etat.ton]}`}
-                                                            style={{ width: `${Math.max(Math.min(part, 1) * 100, part > 0 ? 1 : 0)}%` }}
-                                                        />
-                                                    )}
-                                                </div>
-
-                                                <div className={`mt-2 flex items-center gap-1.5 text-micro ${TON_TEXTE[etat.ton]}`}>
-                                                    {(etat.ton === 'attention' || etat.ton === 'critique') && (
-                                                        <AlertCircle className="w-3 h-3 shrink-0" />
-                                                    )}
-                                                    <span className="tabular-nums font-semibold">{pourcent(part)}</span>
-                                                    <span>·</span>
-                                                    <span>{etat.mot}</span>
-                                                </div>
-
-                                                {poste.note && (
-                                                    <p className="mt-1 text-micro text-second">
-                                                        {poste.note}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-
-                                <p className="text-micro text-second px-1">
-                                    Plafonds du plan gratuit relevés à la main dans la documentation Cloudflare
-                                    {' — '}{relevesParService(quotas).map(({ services, date }) =>
-                                        `${services.join(', ')} le ${new Date(date).toLocaleDateString('fr-FR')}`).join(' ; ')}
-                                    {' — '}aucune API ne les expose, ils ne se mettent pas à jour tout seuls.
-                                </p>
-                            </>
-                        )}
-                    </div>
-                )}
-
-                {/* Réglages → Pratique (refonte, lot 9) : la réception du site et ses limites, puis la réservation en trois parties. */}
-                {section === 'reception' && (
-                    <BaseClients partie="reception"><ReservationReglages partie="gardefous" /></BaseClients>
-                )}
+                {/* Agenda et réservations (17/12/2026) : les types, les horaires, ce que le site a reçu. */}
                 {section === 'types' && <ReservationReglages partie="types" />}
                 {section === 'horaires' && <ReservationReglages partie="horaires" />}
-                {/* Données et fonctionnement → État : la base des clients (SPEC §14.8). */}
+                {section === 'en-ligne' && <BaseClients partie="activite" />}
+                {section === 'coordonnees' && <CoordonneesReglages />}
+                {section === 'alertes' && <MesAlertes />}
+                {/* Système et services : les garde-fous techniques, l'accès, la base (SPEC §14.8). */}
+                {section === 'limites' && <ReservationReglages partie="gardefous" />}
                 {section === 'etat' && <BaseClients partie="etat" />}
                 {section === 'securite' && <SecuriteReglages />}
-                {section === 'alertes' && <AlertesReglages />}
 
 
-                {section === 'apparence' && <ChoixTheme />}
-
-                {section === 'backup' && (
-                    <div className="max-w-3xl animate-fade-in">
-                        <div className="rounded-xl border border-bord bg-surface p-5 space-y-3">
-                            <p className="text-sm leading-relaxed text-second">
-                                Un fichier JSON de toutes vos données — contenus, séries, modèles, conversations et
-                                productions IA, captures de l’Inbox et mesures, suppressions comprises. Le filet de Cloudflare ne remonte qu'à sept
-                                jours ; celui-ci ne s'efface pas.
-                            </p>
-                            {exportError && (
-                                <p className="text-xs font-semibold text-erreur">{exportError}</p>
-                            )}
-                            <Bouton
-                                onClick={handleExport}
-                                disabled={isExporting}
-                                taille="petit">
-                                {isExporting
-                                    ? <EnCours label="Préparation…" />
-                                    : <><Download className="w-3.5 h-3.5" /> Télécharger une sauvegarde</>}
-                            </Bouton>
-                            <p className="text-micro text-second">
-                                Les clés des fournisseurs et les fichiers vidéo/image de R2 en sont exclus. Conservez une copie de vos médias.
-                            </p>
-                        </div>
-                    </div>
-                )}
             </div>
 
             <ConfirmModal

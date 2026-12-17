@@ -103,7 +103,17 @@ export const LienDEssai: React.FC = () => {
   );
 };
 
-export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; children?: React.ReactNode }> = ({ environnement = 'production', children }) => {
+/**
+ * `partie` (17/12/2026) : « interrupteurs », les deux coupe-circuits, en tête du Flux ; « activite »,
+ * les 24 heures et l'essai, sous Agenda et réservations › Réservation en ligne. Sans `partie`, tout.
+ * `onChange` : un interrupteur posé, pour que le Flux relise ce qui attend.
+ */
+export const PortePublique: React.FC<{
+  environnement?: Api.NomEnvironnement; children?: React.ReactNode;
+  partie?: 'interrupteurs' | 'activite'; onChange?: () => void;
+}> = ({ environnement = 'production', children, partie, onChange }) => {
+  const interrupteurs = partie !== 'activite';
+  const activite = partie !== 'interrupteurs';
   const [etat, setEtat] = useState<Etat>({ phase: 'lecture' });
   const [confirmer, setConfirmer] = useState(false);
   const [confirmerEnvois, setConfirmerEnvois] = useState(false);
@@ -124,6 +134,7 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
     setEchec(null);
     try {
       setEtat({ phase: 'lue', portes: verifiee(await Api.poserInterrupteurDesPortes(ouverte)) });
+      onChange?.();
     } catch (e) {
       const statut = statutDe(e);
       setEchec(`L’interrupteur n’a pas répondu${statut ? ` (${statut})` : ''} — la réception est restée dans son état.`);
@@ -137,6 +148,7 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
     setEchec(null);
     try {
       setEtat({ phase: 'lue', portes: verifiee(await Api.poserEnvoisAuxClients(ouverts)) });
+      onChange?.();
     } catch (e) {
       const statut = statutDe(e);
       setEchec(`L’interrupteur des messages n’a pas répondu${statut ? ` (${statut})` : ''} — les messages sont restés dans leur état.`);
@@ -156,8 +168,9 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
   ] : [];
 
   return (
-    <div className="flex flex-col gap-5 font-charte" data-porte-publique={portes ? (portes.ouverte ? 'ouverte' : 'coupee') : etat.phase}>
-      <Carte as="section" className="flex flex-wrap items-center gap-5 p-5">
+    <div className={`flex flex-col gap-5 font-charte ${partie === 'interrupteurs' ? '@3xl:grid @3xl:grid-cols-2' : ''}`}
+      data-porte-publique={portes ? (portes.ouverte ? 'ouverte' : 'coupee') : etat.phase}>
+      {interrupteurs && <Carte as="section" className="flex flex-wrap items-center gap-5 p-5">
         <div className="min-w-60 flex-1">
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className={`size-2.5 rounded-full ${portes ? (portes.ouverte ? 'bg-sens-succes' : 'bg-sens-alerte') : 'bg-second'}`} />
@@ -173,8 +186,8 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
             options={[{ valeur: 'ouverte', libelle: 'Ouverte' }, { valeur: 'coupee', libelle: 'Coupée' }]}
             onChange={(v) => { if (v === 'coupee' && portes.ouverte) setConfirmer(true); if (v === 'ouverte' && !portes.ouverte) void basculer(true); }} />
         )}
-      </Carte>
-      {portes && (
+      </Carte>}
+      {interrupteurs && portes && (
         <Carte as="section" className="flex flex-wrap items-center gap-5 p-5" data-envois={portes.envoisOuverts ? 'ouverts' : 'retenus'}>
           <div className="min-w-60 flex-1">
             <div className="flex items-center gap-2">
@@ -192,9 +205,12 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
             onChange={(v) => { if (v === 'ouverts' && !portes.envoisOuverts) setConfirmerEnvois(true); if (v === 'retenus' && portes.envoisOuverts) void poserEnvois(false); }} />
         </Carte>
       )}
-      {echec && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {echec}</p>}
+      {echec && <p role="alert" className="text-secondaire font-semibold text-sens-erreur @3xl:col-span-2">× {echec}</p>}
+      {!interrupteurs && etat.phase === 'erreur' && (
+        <p className="text-secondaire text-second">État de la réception illisible{statutDe(etat.message) ? ` (${statutDe(etat.message)})` : ''}.</p>
+      )}
 
-      {portes && (
+      {activite && portes && (
         <section className="flex flex-col gap-2">
           <Etiquette as="h3">Ces dernières 24 heures</Etiquette>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -210,7 +226,7 @@ export const PortePublique: React.FC<{ environnement?: Api.NomEnvironnement; chi
 
       {children}
 
-      {portes && environnement !== 'production' && (
+      {activite && portes && environnement !== 'production' && (
         <details className="group rounded-carte border border-bord bg-surface shadow-carte">
           <summary className={`flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 [&::-webkit-details-marker]:hidden ${FOCUS}`}>
             <span aria-hidden="true" className="size-[7px] flex-none -rotate-45 border-b-[1.6px] border-r-[1.6px] border-second transition-transform duration-[var(--duree)] group-open:rotate-45" />

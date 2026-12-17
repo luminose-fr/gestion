@@ -608,7 +608,7 @@ const CarteView: React.FC = () => {
             Où voir ce qui part vraiment
           </Etiquette>
           <p className="text-sm leading-relaxed text-second">
-            <strong>Réglages → Personas.</strong> Chaque rôle y montre sa feuille de salle en
+            <strong>Rôles IA, plus bas.</strong> Chaque rôle y montre sa feuille de salle en
             premier — demandée au Worker, jamais recomposée dans le navigateur, sans quoi l'écran
             de vérification pourrait montrer autre chose que ce qui est envoyé — puis le prompt
             composé qui suit.

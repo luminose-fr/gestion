@@ -88,6 +88,7 @@ describe('un morceau périmé après un déploiement', () => {
 
 import * as ClientsMessages from '../services/clientsService';
 import { FluxReglages } from '../components/Settings/FluxReglages';
+import { CoordonneesReglages } from '../components/Settings/CoordonneesReglages';
 import { RESERVATION } from './helpers/clients';
 import { MISE_EN_PAGE_DEFAUT } from '@luminose/pratique';
 import { waitFor } from '@testing-library/react';
@@ -168,13 +169,13 @@ describe('Réglages › Flux : les textes et la mise en page (ex-Messages, lot 0
     await waitFor(() => expect(etat).toHaveBeenCalledWith('seance_rappel', 'type:t2', 'commun'));
   });
 
-  it('la mise en page : sa page, l’aperçu habillé, l’enregistrement avec sa version', async () => {
-    window.location.hash = '#reglages/flux/mise-en-page';
+  it('Coordonnées et habillage : sa page, l’aperçu habillé, l’enregistrement avec sa version', async () => {
+    window.location.hash = '#reglages/coordonnees';
     vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES({
       textes: [{ cle: 'seance_confirmation', canal: 'email', cible: 'commun', version: 1, objet: 'Confirmation', corps: 'Virement : {{coordonnees_bancaires}}', modifieLe: 1 }],
     }));
     const ecrire = vi.spyOn(ClientsMessages, 'ecrireMiseEnPage').mockResolvedValue({ version: 4 });
-    const { getByText, getByLabelText, queryByText, container } = render(<FluxReglages />);
+    const { getByText, getByLabelText, queryByText, container } = render(<CoordonneesReglages />);
     await waitFor(() => expect(getByText('Signature et pied')).toBeTruthy());
     // Sans coordonnées, la ligne disparaît, et Réglages le signale ; saisies, elles deviennent l'encadré du virement.
     expect(container.querySelector('iframe')?.getAttribute('srcdoc')).not.toContain('Virement');
@@ -192,26 +193,27 @@ describe('Réglages › Flux : les textes et la mise en page (ex-Messages, lot 0
   });
 
   it('un SMS qui dépasse avec un exemple long : la console prévient, et nomme les signes hors alphabet', async () => {
-    window.location.hash = '#reglages/flux/mise-en-page';
+    window.location.hash = '#reglages/coordonnees';
     vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES({
       textes: [{ cle: 'seance_rappel', canal: 'sms', cible: 'commun', version: 1, objet: '', modifieLe: 1,
         corps: 'Bonjour {{prenom}}, je vous rappelle notre rendez-vous : {{seance}}, {{quand}}. Un empêchement ? Prévenez-moi.' }],
     }));
-    const { getByText, findByText } = render(<FluxReglages />);
+    const { getByText, findByText } = render(<CoordonneesReglages />);
     await waitFor(() => expect(getByText('SMS de rappel')).toBeTruthy());
     expect(await findByText(/Plus d’un SMS/)).toBeTruthy();
     expect(getByText(/« ê »/)).toBeTruthy();
   });
 
-  it('les alertes : dans « Ce qui vaut pour tout », le même réglage qu’au module', async () => {
+  // Le récapitulatif des alertes doublait le réglage de chaque module : il est retiré (17/12/2026).
+  // « Ce qui vaut pour tout » montre les envois, et renvoie aux limites et aux coordonnées.
+  it('« Ce qui vaut pour tout » : plus de récapitulatif des alertes ; les limites et les coordonnées ont leur lien', async () => {
     window.location.hash = '#reglages/flux/tout';
     vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
-    const reglages = vi.spyOn(ClientsMessages, 'modifierReglagesFlux').mockResolvedValue({ reglages: 1, rappels: null });
-    const { getByText, getByLabelText } = render(<FluxReglages />);
-    await waitFor(() => expect(getByText('Les alertes pour vous')).toBeTruthy());
-    fireEvent.change(getByLabelText('Un questionnaire de santé reçu seul, après la réservation'), { target: { value: '2' } });
-    fireEvent.click(getByText('Enregistrer'));
-    await waitFor(() => expect(reglages).toHaveBeenCalledWith({ alerte_questionnaire: 2 }));
+    const { getByText, queryByText } = render(<FluxReglages />);
+    await waitFor(() => expect(getByText('Les envois')).toBeTruthy());
+    expect(queryByText('Les alertes pour vous')).toBeNull();
+    expect(getByText('Système et services › Limites').getAttribute('href')).toBe('#reglages/limites');
+    expect(getByText('Coordonnées et habillage')).toBeTruthy();
   });
 });
 
@@ -247,7 +249,7 @@ describe('Réglages › Flux : la frise, ce qui attend, les délais, les signale
     await waitFor(() => expect(getByText(/envois attendent/)).toBeTruthy());
     expect(getByText('Brevo n’a pas de clé : aucun SMS ne part.')).toBeTruthy();
     expect(getByText('La saisir, dans Services › Brevo').getAttribute('href')).toBe('#reglages/services/brevo');
-    expect(getByText('Les saisir, dans la mise en page').getAttribute('href')).toBe('#reglages/flux/mise-en-page');
+    expect(getByText('Les saisir, dans Coordonnées et habillage').getAttribute('href')).toBe('#reglages/coordonnees');
     expect(getAllByRole('button', { name: /Rappel par SMS.*en attente/ }).length).toBe(1);
     // Rendez-vous : les SMS de confirmation, rappel, déplacement, annulation, avancé ; Stages : le virement, deux fois.
     const onglets = [...container.querySelectorAll('[role="tab"]')].map((o) => o.textContent);

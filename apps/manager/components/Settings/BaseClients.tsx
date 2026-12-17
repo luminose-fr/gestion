@@ -25,8 +25,12 @@ type Etat =
 const nombre = (n: number, un: string, plusieurs: string) =>
   `${n.toLocaleString('fr-FR')} ${n > 1 ? plusieurs : un}`;
 
-/** `partie` (refonte, lot 9) : « etat » sans la porte (Données → État), « reception » la porte seule (Pratique → Réception du site). */
-export const BaseClients: React.FC<{ partie?: 'etat' | 'reception'; children?: React.ReactNode }> = ({ partie, children }) => {
+/**
+ * `partie` : « etat » sans la porte (Système et services › État) ; « activite », ce que le site a
+ * reçu en 24 heures, sans les interrupteurs, qui sont en tête du Flux (Agenda et réservations ›
+ * Réservation en ligne, 17/12/2026).
+ */
+export const BaseClients: React.FC<{ partie?: 'etat' | 'activite'; children?: React.ReactNode }> = ({ partie, children }) => {
   const [etat, setEtat] = useState<Etat>({ phase: 'lecture' });
 
   useEffect(() => {
@@ -45,11 +49,11 @@ export const BaseClients: React.FC<{ partie?: 'etat' | 'reception'; children?: R
   const fictives = etat.phase === 'lue' && reliee && etat.environnement.nom !== 'production';
   const statut = etat.phase === 'erreur' ? /^Erreur \d+/.exec(etat.message)?.[0] ?? null : null;
 
-  if (partie === 'reception') {
+  if (partie === 'activite') {
     if (etat.phase === 'lecture') return null;
     return reliee
-      ? <PortePublique environnement={etat.phase === 'lue' ? etat.environnement.nom : 'production'}>{children}</PortePublique>
-      : <Carte densite="contenu"><p className="text-sm text-second">La base des clients n’est pas reliée ici : le site ne reçoit rien, il n’y a pas de réception à couper.</p></Carte>;
+      ? <PortePublique partie="activite" environnement={etat.phase === 'lue' ? etat.environnement.nom : 'production'}>{children}</PortePublique>
+      : <Carte densite="contenu"><p className="text-sm text-second">La base des clients n’est pas reliée ici : le site ne reçoit rien.</p></Carte>;
   }
 
   return (
@@ -72,7 +76,7 @@ export const BaseClients: React.FC<{ partie?: 'etat' | 'reception'; children?: R
           n'apprendrait rien. */}
       {etat.phase === 'erreur' && (
         <p className="mt-2 text-xs font-semibold text-erreur">
-          État illisible{statut ? ` (${statut})` : ''} — le reste de la console n’en dépend pas.
+          État illisible{statut ? ` (${statut})` : ''} — le reste de Gestion n’en dépend pas.
         </p>
       )}
 
@@ -91,7 +95,7 @@ export const BaseClients: React.FC<{ partie?: 'etat' | 'reception'; children?: R
 
       {etat.phase === 'lue' && !reliee && (
         <p className="mt-2 text-xs text-second">
-          La liaison <code>CLIENTS</code> n’est pas posée dans cet environnement : le reste de la console
+          La liaison <code>CLIENTS</code> n’est pas posée dans cet environnement : le reste de Gestion
           fonctionne à l’identique. En production, elle ne le sera qu’après les protections de la phase S4.
         </p>
       )}

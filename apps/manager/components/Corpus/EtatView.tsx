@@ -19,6 +19,7 @@ import {
 } from '../../services/apiService';
 import { SURFACES, EXTENSION_CONNAISSANCE, type DefinitionSurface } from './surfaces';
 import { Bouton, Etiquette, CLASSES_SURTITRE } from '../ui';
+import { ExportEditorial } from './ExportEditorial';
 
 const NON_PROPOSABLE = ['suspendu', 'termine', 'candidat'];
 
@@ -441,6 +442,10 @@ const EtatView: React.FC = () => {
           ))}
         </Carte>
       )}
+
+      <Carte titre="Export éditorial">
+        <ExportEditorial />
+      </Carte>
     </div>
   );
 };

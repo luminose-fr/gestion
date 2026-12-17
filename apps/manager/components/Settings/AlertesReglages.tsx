@@ -1,5 +1,5 @@
 /**
- * Réglages › Alertes (SPEC §14.6.9) : recevoir les alertes de la console sur
+ * Réglages › Mes alertes (SPEC §14.6.9) : recevoir les alertes de Gestion sur
  * cet appareil, par notification web — ce que faisait l'ancienne application d'alertes.
  *
  * Cinq états, lus de l'appareil (`lib/notificationsWeb.ts`) : non pris en
@@ -82,25 +82,25 @@ export const AlertesReglages: React.FC<{ capacites?: Capacites }> = ({ capacites
       <Carte densite="contenu" rythme>
         <TitreSection
           as="h3" titre="Cet appareil"
-          sousTitre="Les alertes de la console — une réservation, un questionnaire reçu, un message qui n’a pas pu partir — en notification. Le nom de la personne et l’évènement, jamais de réponse de santé."
+          sousTitre="Les alertes de Gestion — une réservation, un questionnaire reçu, un message qui n’a pas pu partir — en notification. Le nom de la personne et l’évènement, jamais de réponse de santé."
         />
         {!clePublique && (
-          <Avis ton="alerte">Les notifications ne sont pas prêtes : la console n’a pas pu créer sa clé. Les alertes par e-mail, elles, partent.</Avis>
+          <Avis ton="alerte">Les notifications ne sont pas prêtes : Gestion n’a pas pu créer sa clé. Les alertes par e-mail, elles, partent.</Avis>
         )}
         {clePublique && etat === 'non_pris_en_charge' && (
           <Avis ton="neutre">Ce navigateur ne sait pas recevoir de notification web. Les alertes arrivent par e-mail.</Avis>
         )}
         {clePublique && etat === 'a_installer' && (
           <Avis ton="neutre">
-            <span className="font-semibold">Sur l’iPhone, ajoutez d’abord la console à l’écran d’accueil.</span>{' '}
+            <span className="font-semibold">Sur l’iPhone, ajoutez d’abord Gestion à l’écran d’accueil.</span>{' '}
             Dans Safari, touchez <Share className="inline size-4 align-text-bottom" aria-label="Partager" />, puis
-            « Sur l’écran d’accueil » <SquarePlus className="inline size-4 align-text-bottom" aria-hidden />. Ouvrez la console
+            « Sur l’écran d’accueil » <SquarePlus className="inline size-4 align-text-bottom" aria-hidden />. Ouvrez Gestion
             depuis la nouvelle icône Luminose et revenez ici : le bouton pour recevoir les alertes apparaîtra.
           </Avis>
         )}
         {clePublique && etat === 'refuse' && (
           <Avis ton="alerte">
-            Les notifications ont été refusées pour la console sur cet appareil. Pour revenir sur ce choix : dans les
+            Les notifications ont été refusées pour Gestion sur cet appareil. Pour revenir sur ce choix : dans les
             réglages de l’appareil (sur l’iPhone, Réglages › Notifications › Luminose), ou dans ceux du site, dans le navigateur.
           </Avis>
         )}
@@ -139,7 +139,7 @@ export const AlertesReglages: React.FC<{ capacites?: Capacites }> = ({ capacites
           </ul>
         )}
         <p className="text-sm text-secondaire">
-          Quelles alertes, et par quel canal : <a href="#reglages/flux/tout" className="font-semibold underline">Flux › Ce qui vaut pour tout</a>, ou sur le module de chaque alerte.
+          Quelles alertes, et par quel canal : sur le module de chaque alerte, dans le <a href="#reglages/flux" className="font-semibold underline">Flux</a>.
         </p>
       </Carte>
     </div>

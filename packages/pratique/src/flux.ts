@@ -144,7 +144,7 @@ export const REGLAGES_DES_RAPPELS = [
   'rappel_email_avant_h', 'rappel_sms_avant_h', 'rappel_heure', 'rappel_paiement_avant_h', 'rappel_questionnaire_avant_h', 'rappel_virement_avant_h',
 ] as const;
 
-const MISE_EN_PAGE = { libelle: 'Mise en page des e-mails', adresse: '#reglages/flux/mise-en-page' };
+const MISE_EN_PAGE = { libelle: 'Coordonnées et habillage', adresse: '#reglages/coordonnees' };
 
 // ─── Rendez-vous ────────────────────────────────────────────────────────────
 
@@ -372,19 +372,19 @@ const TOUT: PartieFlux[] = [
     { id: 'to_echec', qui: 'gestion', quand: 'Un envoi échoue',
       detail: 'Un e-mail, un SMS, une conversion, une facture ou un ajout à la lettre.',
       effets: [
-        { id: 'to_echec_reessais', nature: 'etat', libelle: 'Réessais', detail: 'Une panne passagère du service (indisponible, surchargé) est réessayée toutes les cinq minutes, jusqu’au nombre d’essais réglé. Un refus net ne se réessaie pas. Au bout, l’envoi passe en échec.', sous: 'puis l’échec', ailleurs: { libelle: 'Essais avant l’échec, dans Réception du site', adresse: '#reglages/reception' } },
+        { id: 'to_echec_reessais', nature: 'etat', libelle: 'Réessais', detail: 'Une panne passagère du service (indisponible, surchargé) est réessayée toutes les cinq minutes, jusqu’au nombre d’essais réglé. Un refus net ne se réessaie pas. Au bout, l’envoi passe en échec.', sous: 'puis l’échec', ailleurs: { libelle: 'Essais avant l’échec, dans Système et services › Limites', adresse: '#reglages/limites' } },
         { id: 'to_echec_alerte', nature: 'alerte', libelle: 'Échec d’un envoi', detail: 'Vous êtes prévenu de l’envoi qui n’a pas pu partir, pour prévenir la personne autrement.', sous: 'pour vous', alerte: 'alerte_echec' },
       ] },
     { id: 'to_service', qui: 'gestion', quand: 'Un service est déconnecté', signalements: ['canal_en_attente'],
       effets: [{ id: 'to_service_attente', nature: 'etat', libelle: 'Ses envois attendent', detail: 'Les envois de ce canal attendent, sans rien perdre, et partent dès que le service est reconnecté. Le signalement se ferme seul au premier envoi réussi.', sous: 'rien ne se perd', ailleurs: { libelle: 'Services', adresse: '#reglages/services' } }] },
     { id: 'to_limite', qui: 'gestion', quand: 'Une limite par jour est atteinte', signalements: ['borne_atteinte'],
-      effets: [{ id: 'to_limite_attente', nature: 'etat', libelle: 'Le reste attend', detail: 'Au-delà de la limite d’e-mails ou de SMS sur 24 heures, les envois suivants attendent et partent dès que le compte redescend.', sous: 'le lendemain', ailleurs: { libelle: 'Limites, dans Réception du site', adresse: '#reglages/reception' } }] },
+      effets: [{ id: 'to_limite_attente', nature: 'etat', libelle: 'Le reste attend', detail: 'Au-delà de la limite d’e-mails ou de SMS sur 24 heures, les envois suivants attendent et partent dès que le compte redescend.', sous: 'le lendemain', ailleurs: { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' } }] },
     { id: 'to_texte', qui: 'gestion', quand: 'Un message n’a pas de texte', signalements: ['modele_absent'],
       effets: [{ id: 'to_texte_attente', nature: 'etat', libelle: 'Il attend', detail: 'Un e-mail sans texte attend, et part dès que le texte est écrit. Un SMS sans texte, lui, ne part pas.', sous: 'signalé' }] },
     { id: 'to_ecart', qui: 'personne', quand: 'Paiement tardif ou d’un autre montant',
       effets: [{ id: 'to_ecart_signale', nature: 'etat', libelle: 'Enregistré, signalé', detail: 'Un paiement d’un autre montant n’est pas compté : il est signalé. Un paiement arrivé sur une inscription déjà rendue est enregistré et signalé, sans reprendre la place : à vous de rembourser ou de réinscrire.', sous: 'place non reprise' }] },
     { id: 'to_retenus', qui: 'vous', quand: 'Vous retenez les messages aux clients',
-      effets: [{ id: 'to_retenus_attente', nature: 'etat', libelle: 'Rien ne part', detail: 'Tant que l’interrupteur « Messages aux clients » est coupé, rien ne part aux personnes : les messages attendent la réouverture, et les rappels devenus trop vieux tombent. Vos alertes, elles, partent toujours.', sous: 'tout attend', ailleurs: { libelle: 'L’interrupteur, dans Réception du site', adresse: '#reglages/reception' } }] },
+      effets: [{ id: 'to_retenus_attente', nature: 'etat', libelle: 'Rien ne part', detail: 'Tant que l’interrupteur « Messages aux clients » est coupé, rien ne part aux personnes : les messages attendent la réouverture, et les rappels devenus trop vieux tombent. Vos alertes, elles, partent toujours.', sous: 'tout attend', ailleurs: { libelle: 'L’interrupteur, en tête du Flux', adresse: '#reglages/flux/tout' } }] },
   ] },
 ];
 
@@ -430,7 +430,7 @@ const RAISONS_EMAIL: Record<string, CauseBlocage['lien'] & { raison: string }> =
 };
 const RAISONS_SMS: Record<string, CauseBlocage['lien'] & { raison: string }> = {
   brevo_cle_absente: { raison: 'Brevo n’a pas de clé : aucun SMS ne part.', libelle: 'La saisir, dans Services › Brevo', adresse: '#reglages/services/brevo' },
-  sms_expediteur_absent: { raison: 'Les SMS n’ont pas de nom d’expéditeur.', libelle: 'Le saisir, dans la mise en page', adresse: '#reglages/flux/mise-en-page' },
+  sms_expediteur_absent: { raison: 'Les SMS n’ont pas de nom d’expéditeur.', libelle: 'Le saisir, dans Coordonnées et habillage', adresse: '#reglages/coordonnees' },
   acces_refuse: { raison: 'Brevo a refusé l’accès au dernier passage.', libelle: 'Vérifier la clé, dans Services › Brevo', adresse: '#reglages/services/brevo' },
   detournement_absent: { raison: 'La recette n’a pas de numéro où détourner les SMS.', libelle: 'Le saisir, dans Recette', adresse: '#reglages/recette' },
 };
@@ -447,7 +447,7 @@ export const causesDeBlocage = (e: EtatBloquant): CauseBlocage[] => {
   const causes: CauseBlocage[] = [];
   if (!e.envoisOuverts) {
     causes.push({ id: 'retenus', raison: 'Les messages aux clients sont retenus : rien ne part.',
-      lien: { libelle: 'L’interrupteur, dans Réception du site', adresse: '#reglages/reception' }, effets: messages });
+      lien: { libelle: 'L’interrupteur, en tête du Flux', adresse: '#reglages/flux' }, effets: messages });
   }
   const email = e.canaux.email ? RAISONS_EMAIL[e.canaux.email] ?? { raison: 'Les e-mails ne peuvent pas partir.', libelle: 'Services', adresse: '#reglages/services' } : null;
   if (email) causes.push({ id: 'canal_email', raison: email.raison, lien: { libelle: email.libelle, adresse: email.adresse }, effets: par('email') });
@@ -455,7 +455,7 @@ export const causesDeBlocage = (e: EtatBloquant): CauseBlocage[] => {
   if (sms) causes.push({ id: 'canal_sms', raison: sms.raison, lien: { libelle: sms.libelle, adresse: sms.adresse }, effets: par('sms') });
   if (!e.iban) {
     causes.push({ id: 'iban', raison: 'Les coordonnées bancaires manquent : le message du virement ne part pas.',
-      lien: { libelle: 'Les saisir, dans la mise en page', adresse: '#reglages/flux/mise-en-page' }, effets: messages.filter((x) => x.effet.attendSansIban) });
+      lien: { libelle: 'Les saisir, dans Coordonnées et habillage', adresse: '#reglages/coordonnees' }, effets: messages.filter((x) => x.effet.attendSansIban) });
   }
   // Une seule ligne pour tous les textes absents ; le lien ouvre le premier.
   const sansTexte = messages.filter((x) => x.effet.message && e.textesAbsents.includes(x.effet.message) && x.effet.canaux?.includes('email'));
@@ -465,9 +465,9 @@ export const causesDeBlocage = (e: EtatBloquant): CauseBlocage[] => {
       lien: { libelle: un ? 'L’écrire' : 'Écrire le premier', adresse: `#reglages/flux/texte/${encodeURIComponent(sansTexte[0].effet.message!)}` }, effets: sansTexte });
   }
   if (e.limites.email) causes.push({ id: 'limite_email', raison: 'La limite d’e-mails du jour est atteinte : le reste part demain.',
-    lien: { libelle: 'Les limites, dans Réception du site', adresse: '#reglages/reception' }, effets: par('email') });
+    lien: { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' }, effets: par('email') });
   if (e.limites.sms) causes.push({ id: 'limite_sms', raison: 'La limite de SMS du jour est atteinte : le reste part demain.',
-    lien: { libelle: 'Les limites, dans Réception du site', adresse: '#reglages/reception' }, effets: par('sms') });
+    lien: { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' }, effets: par('sms') });
   return causes.filter((c) => c.effets.length > 0);
 };
 

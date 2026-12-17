@@ -1,4 +1,4 @@
-# SPEC v3.23 — gestion.luminose.fr
+# SPEC v3.24 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -300,6 +300,11 @@
 > confirmez » ou par Florent en posant le rendez-vous (`seances.mode_paiement`, migration 0031) ;
 > la confirmation dit le règlement et donne de quoi le faire ; le virement se rappelle à J-4 et
 > Florent est prévenu à J-2 s'il n'est pas marqué reçu.
+> **v3.24 (17/12/2026)** : Réglages rangés en six rubriques (§14.6.14, décision de Florent,
+> « Oui, en gardant Flux ») — Agenda et réservations, Flux, Coordonnées et habillage, Mes alertes,
+> puis Rédaction IA et Système et services. Rien ne change de fonctionnement ; les deux
+> interrupteurs passent en tête du Flux, l'export éditorial dans Corpus › État, le thème dans le
+> menu ; la pastille de Réglages ne compte plus que ce qui bloque.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4793,9 +4798,11 @@ en fenêtre par-dessus la frise.
 
 **La logique se lit, elle ne s'écrit pas.** Le Flux ne change aucun enchaînement : il montre
 ceux du code. On y règle seulement ce qui se réglait déjà — les textes, les délais, les canaux,
-ce qui est coupé, les dix alertes à Florent. Un réglage vit à un seul endroit : l'interrupteur
-« Messages aux clients », les limites par jour et les essais avant l'échec restent dans Réception
-du site ; Flux › Ce qui vaut pour tout les montre en lecture, avec le lien.
+ce qui est coupé, les dix alertes à Florent. Un réglage vit à un seul endroit : les limites par
+jour et les essais avant l'échec vivent dans Système et services › Limites ; Flux › Ce qui vaut
+pour tout les montre en lecture, avec le lien. Depuis la v3.24 (§14.6.14), les interrupteurs
+« Réception du site » et « Messages aux clients » sont en tête du Flux, et la mise en page a
+sa rubrique.
 
 **Le référentiel.** `packages/pratique/src/flux.ts` (`FLUX`, `ALERTES_FLUX`, `DELAIS_FLUX`,
 `REGLAGES_DES_RAPPELS`) décrit toutes les étapes ; l'écran ne lit que lui. `workers/api/test/
@@ -4918,6 +4925,51 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    0031 remplace, dans la dernière version de chaque confirmation qui la porte encore, la phrase
    « Le règlement de {{montant}} est à faire au moins 3 jours avant la séance. » et son lien par
    ces quatre lignes ; un texte réécrit autrement n'est pas touché.
+
+#### 14.6.14 Réglages en six rubriques — NORMATIF (v3.24, décision de Florent du 17/12/2026)
+
+Quinze entrées côte à côte mêlaient un réglage de tous les jours (les horaires) et un garde-fou
+qu'on ne touche jamais (les reçus gardés), et un même sujet vivait à trois endroits (les alertes :
+l'adresse dans Google, les appareils dans Alertes, les canaux en double dans le Flux). Florent, le
+17/12 : « c'est compliqué à utiliser, et une des raisons est le rangement confus ». Première
+étape : **ranger sans rien changer au fonctionnement** ; les onze valeurs encore écrites dans le
+code deviendront réglables à la seconde.
+
+**Les rubriques.** `apps/manager/components/Settings/sections.ts` (`RUBRIQUES`) en est la seule
+autorité ; une page garde son adresse (`#reglages/<page>`), la liste montre les rubriques, une
+rubrique de plusieurs pages les montre en onglets.
+
+| Groupe | Rubrique | Pages (onglets) |
+| :--- | :--- | :--- |
+| Pratique | Agenda et réservations | Types (`types`) · Horaires (`horaires`) · Réservation en ligne (`en-ligne` : les 24 heures du site, et l'essai hors production) |
+| Pratique | Flux | `flux` — en tête, les deux interrupteurs : la réception du site et les messages aux clients ; dessous, la vue du §14.6.11 |
+| Pratique | Coordonnées et habillage | `coordonnees` — l'ancienne « Mise en page des e-mails » : IBAN, téléphone, nom des SMS, signature, couleur, aperçu |
+| Pratique | Mes alertes | `alertes` — l'adresse des alertes (`ALERTES_EMAIL`, sortie de la fiche Google), les appareils abonnés, le renvoi au Flux |
+| Outils | Rédaction IA | Modèle par usage (`presets`) · Catalogue (`models`) · Coûts et durées (`mesures`, avec le crédit OpenRouter) |
+| Outils | Système et services | Services (`services` ; la consommation de Cloudflare dans sa fiche) · Limites (`limites` : les limites de sécurité) · Accès (`securite`) · État (`etat`) · Recette (`recette`, hors production) |
+
+Sans la base des clients, les pages qui la lisent n'existent pas (la pratique entière, et
+Limites) ; Réglages s'ouvre alors sur Modèle par usage. Avec elle, sur Types.
+
+**Ce qui sort de Réglages.** L'export éditorial va dans Corpus › État ; le thème dans le menu
+(un bouton de la barre latérale, une carte « Affichage » de l'écran Plus). Le récapitulatif des
+alertes de Flux › Ce qui vaut pour tout disparaît : le canal d'une alerte se règle sur son
+module, et nulle part ailleurs. Les envois qui ne partent pas restent en tête d'Aujourd'hui, une
+ligne par cause avec le lien du réglage qui les débloque ; la ligne disparaît quand c'est fait.
+
+**Les adresses d'avant** mènent à la nouvelle place : `reception` → Flux (ses interrupteurs),
+`reservation` → Types, `quotas` → la fiche Cloudflare, `flux/mise-en-page` et
+`messages/mise-en-page` → Coordonnées et habillage, `backup` → Corpus › État, `apparence` →
+Plus ; celles d'avant le 15/12 restent comprises (`sectionDAvant`, `adresseRemplacee`). L'indicateur
+« Réception du site » du menu mène au Flux.
+
+**La pastille.** Celle de Réglages ne compte que ce qui bloque : les envois du Flux qui attendent,
+les services à compléter, la recette sans détournement — la somme des pastilles de la liste. La
+veille des modèles reste une pastille de l'onglet Catalogue, hors de ce compte.
+
+**Les noms.** « Gestion » partout où l'écran disait « la console » ; le groupe « Console » de
+l'écran Plus s'appelle Gestion ; Personas, Modèles par famille, Réglages › Agenda, Quotas ne sont
+plus cités.
 
 ### 14.7 Le temps
 

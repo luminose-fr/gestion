@@ -11,11 +11,15 @@
  * touche jamais à la logique.
  *
  * Messages et Règles y sont fondus : un délai, un canal d'alerte, un texte ne
- * se règlent plus qu'ici. Les limites et l'interrupteur des envois restent dans
- * Réception du site : le Flux les montre, en lecture, avec le lien.
+ * se règlent plus qu'ici. Les deux interrupteurs — la réception du site, les
+ * messages aux clients — sont en tête depuis le 17/12/2026 : ce qui arrête
+ * tout est au-dessus de ce qu'il arrête. Le canal de chaque alerte se règle
+ * sur son module, et nulle part ailleurs. Les limites d'envoi vivent dans
+ * Système et services › Limites : le Flux les montre, en lecture, avec le lien.
  *
  * L'adresse : `#reglages/flux/<typologie>`, `#reglages/flux/texte/<message>?cible=…`
- * (l'éditeur, dans une fenêtre, par-dessus la frise), `#reglages/flux/mise-en-page`.
+ * (l'éditeur, dans une fenêtre, par-dessus la frise). La mise en page a sa
+ * rubrique, Coordonnées et habillage.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -33,7 +37,8 @@ import type { Reservation, TypeReservation } from '../../types-clients';
 import { delai } from '../../lib/format';
 import { useGardeQuitter } from '../../lib/garde';
 import { EtatLecture, messageDe, useLecture } from '../Clients/commun';
-import { EditeurMessage, MiseEnPagePage, Tableau, adresseMessage, useVue } from './MessagesReglages';
+import { EditeurMessage, Tableau, adresseMessage, useVue } from './MessagesReglages';
+import { PortePublique } from './PortePublique';
 import { OPTIONS, enJoursPleins, exempleRappel, lundiProchain } from './ReservationReglages';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -439,7 +444,7 @@ const DetailEffet: React.FC<{
       {alerte && (
         <div className="flex flex-col gap-1">
           <ChoixAlerte cle={alerte.cle} s={s} />
-          <Secondaire>Le même réglage que dans « Ce qui vaut pour tout ». Les notifications arrivent sur les appareils abonnés dans <a href="#reglages/alertes" className={LIEN}>Alertes</a>.</Secondaire>
+          <Secondaire>Les notifications arrivent sur les appareils abonnés, et les e-mails à votre adresse, dans <a href="#reglages/alertes" className={LIEN}>Mes alertes</a>.</Secondaire>
         </div>
       )}
       <PhrasesDelais e={e} s={s} />
@@ -506,11 +511,9 @@ const Envois: React.FC<{ etat: Clients.EtatFlux; r: Valeurs }> = ({ etat, r }) =
   <Carte as="section" aria-labelledby="flux-envois" className="flex flex-col gap-3 px-5 py-4">
     <div className="flex flex-wrap items-center gap-2">
       <TitreCarte id="flux-envois" className="flex-1">Les envois</TitreCarte>
-      <Bouton taille="petit" intention="borde" onClick={() => { window.location.hash = 'reglages/flux/mise-en-page'; }}>Mise en page des e-mails</Bouton>
+      <Bouton taille="petit" intention="borde" onClick={() => { window.location.hash = 'reglages/coordonnees'; }}>Coordonnées et habillage</Bouton>
     </div>
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-secondaire sm:grid-cols-[auto_1fr]">
-      <dt className="text-second">Messages aux clients</dt>
-      <dd>{etat.envoisOuverts ? <Pastille ton="succes">Ils partent</Pastille> : <Pastille ton="alerte">Retenus</Pastille>}</dd>
       <dt className="text-second">Limites par jour</dt>
       <dd>{r.emails_max_jour ?? '—'} e-mails · {r.sms_max_jour ?? '—'} SMS</dd>
       <dt className="text-second">Essais avant l’échec</dt>
@@ -522,19 +525,7 @@ const Envois: React.FC<{ etat: Clients.EtatFlux; r: Valeurs }> = ({ etat, r }) =
         <dd>{etat.enAttente.email} e-mail{etat.enAttente.email > 1 ? 's' : ''} · {etat.enAttente.sms} SMS</dd>
       </>}
     </dl>
-    <Secondaire>Ces réglages restent dans <a href="#reglages/reception" className={LIEN}>Réception du site</a> : ils protègent la réception autant que les envois.</Secondaire>
-  </Carte>
-);
-
-const MesAlertes: React.FC<{ s: Saisie }> = ({ s }) => (
-  <Carte as="section" aria-labelledby="flux-alertes" className="flex flex-col gap-3 px-5 py-4">
-    <div>
-      <TitreCarte id="flux-alertes">Les alertes pour vous</TitreCarte>
-      <Secondaire>Jamais de donnée de santé. Le même réglage que sur le module de chaque étape. Les notifications arrivent sur les appareils abonnés dans <a href="#reglages/alertes" className={LIEN}>Alertes</a>.</Secondaire>
-    </div>
-    <div className="grid gap-3 md:grid-cols-2">
-      {ALERTES_FLUX.filter((a) => s.existe(a.cle)).map((a) => <ChoixAlerte key={a.cle} cle={a.cle} s={s} libelle={a.libelle} />)}
-    </div>
+    <Secondaire>Ces limites se règlent dans <a href="#reglages/limites" className={LIEN}>Système et services › Limites</a> : elles protègent la réception autant que les envois.</Secondaire>
   </Carte>
 );
 
@@ -649,8 +640,6 @@ const Vue: React.FC<{
         </div>
       )}
 
-      {typologie === 'tout' && <MesAlertes s={s} />}
-
       {!(etroit && detail) && s.barre}
 
       {/* Sur l'iPhone, le détail s'ouvre en feuille (maquette TelFlux) ; la feuille couvre l'écran,
@@ -690,13 +679,12 @@ export const FluxReglages: React.FC = () => {
   const d = messages.donnees;
   const apres = async () => { await Promise.all([reservation.recharger(), messages.recharger()]); };
 
-  if (vue.page === 'mise-en-page') {
-    return <div className="flex flex-col gap-4"><MiseEnPagePage d={d} recharger={async () => { await messages.recharger(); await etat.recharger(); }} /></div>;
-  }
   const m = vue.page === 'message' ? d.messages.find((x) => x.cle === vue.cle) : undefined;
   const fermer = () => { window.location.hash = `reglages/flux/${m ? TYPOLOGIE_DU_GROUPE[m.groupe] : typologie}`; };
   return (
     <div className="flex flex-col gap-4">
+      {/* Les deux interrupteurs, en tête (17/12/2026) : poser l'un relit ce qui attend. */}
+      <div className="@container"><PortePublique partie="interrupteurs" onChange={() => void etat.recharger()} /></div>
       <Vue d={d} res={reservation.donnees} etat={etat.donnees} typologie={typologie}
         rechargerEtat={etat.recharger} apresEnregistrement={apres} />
       <Fenetre large ouverte={!!m} titre={m ? `${NOM_TYPOLOGIE[TYPOLOGIE_DU_GROUPE[m.groupe]]} › ${m.libelle}` : 'Texte'} onFermer={fermer}>

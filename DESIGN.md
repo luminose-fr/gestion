@@ -45,7 +45,8 @@ Le cadre (lot 2) vit dans `components/charte/cadre.tsx` : la barre latérale à 
 (Pratique, Éditorial ; repliable en icônes, le choix retenu), la barre du bas de l'iPhone
 et sa feuille « Ajouter », l'écran « Plus » (`#plus`), la ligne d'état de la réception du
 site, et `ListeSecondNiveau` — au-delà de quatre vues, la liste vit dans l'écran.
-`components/Layout/` a disparu avec lui.
+`components/Layout/` a disparu avec lui. Depuis le 17/12/2026, le thème est dans le menu (un
+bouton de la barre latérale, une carte « Affichage » de l'écran Plus), plus dans Réglages.
 
 **Lot 9 : l'échelle d'avant se replie sur la charte.** Les couples de couleurs qu'elle
 écrivait à la main (`text-brand-main dark:text-dark-text`, `bg-white dark:bg-dark-surface`,
@@ -369,6 +370,12 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | `components/BandeauEnvironnement.tsx`, le liseré | `h-[3px]`, `z-80` | un liseré, pas un espacement : 4 px se liraient comme une barre, 2 se perdraient au bord de l'écran ; au-dessus des fenêtres (z-50 à z-70), parce qu'il ne doit jamais s'effacer |
 | `components/charte/environnement.tsx`, la pastille | capitales | le nom de l'environnement se lit d'un coup d'œil, comme un sur-titre ; la pastille de la charte (sans capitales) dit un état, celle-ci dit un lieu |
 | `components/Feedback.tsx`, la carte d'activité | `md:w-[340px]`, `bottom-[calc(69px+max(8px,env(safe-area-inset-bottom)))]` | la carte flottante de la maquette « Activité A » ; sur l'iPhone, posée 12 px au-dessus de la barre du bas, dont la hauteur dépend de la zone sûre |
+
+### Les exceptions du rangement de Réglages (17/12/2026, SPEC §14.6.14)
+
+| Où | Ce qui reste | Pourquoi |
+| :--- | :--- | :--- |
+| `components/Settings/SettingsSpace.tsx`, les onglets d'une rubrique | cinq onglets dans Système et services, en recette | la règle des quatre vues tient en production (Recette n'y existe pas) ; en recette, un cinquième onglet vaut mieux qu'une rubrique de plus pour une page que Florent seul ouvre. Sur l'iPhone, la rangée défile (`overflow-x-auto`, `w-max min-w-full`) plutôt que de passer à la ligne |
 
 ## Comment on saura que c'est fini
 

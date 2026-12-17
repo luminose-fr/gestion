@@ -210,7 +210,7 @@ export const VisuelsAFournir: React.FC<{ reel: ReelExplique; visuels: VisuelsRee
                 </div>
             ) : (
                 <p className="text-xs text-second">
-                    Aucun modèle d’image au catalogue : en ajouter un dans Réglages → Modèles IA, sortie « Image ».
+                    Aucun modèle d’image au catalogue : en ajouter un dans Réglages › Rédaction IA › Catalogue, sortie « Image ».
                 </p>
             ))}
             {illustrations.map((ill, k) => {

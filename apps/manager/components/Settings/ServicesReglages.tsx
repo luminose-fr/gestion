@@ -16,8 +16,9 @@ import * as Clients from '../../services/clientsService';
 import { Avis, messageDe as messageBrut } from '../Clients/commun';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 import { ChoixDesAgendas, ISSUES_AGENDA, issueAgendaDeLAdresse } from './AgendaReglages';
+import { QuotasCloudflare } from './Quotas';
 import {
-  SERVICES, RECETTE, type Champ, type Donnees, type EtatService, type Service,
+  SERVICES, RECETTE, CHAMP_ALERTES, type Champ, type Donnees, type EtatService, type Service,
   aCompleter, champVisible, etatDe, libelleDe, manquentEnRecette,
 } from './services';
 
@@ -353,6 +354,8 @@ const FicheService: React.FC<{ s: Service; d: Donnees; apres: () => Promise<void
         <PastilleEtat etat={etat} />
       </div>
       <p className="text-sm text-texte">{s.presentation}</p>
+      {/* La consommation du jour (l'ancien écran Quotas, 17/12/2026) : là où l'on se demande de quoi Cloudflare a besoin. */}
+      {s.id === 'cloudflare' && <QuotasCloudflare />}
       {etat === 'pas_encore' && (
         <Avis>
           <span className="font-semibold">Pas encore en service.</span> {s.vitDans ?? 'Ce service'} vit dans la base des clients, qui
@@ -393,6 +396,14 @@ export const ServicesReglages: React.FC<{
   return fiche
     ? <FicheService key={fiche.id} s={fiche} d={etat.d} apres={relire} retour={() => onOuvrir(null)} />
     : <ListeServices d={etat.d} ouvrir={onOuvrir} />;
+};
+
+/** L'adresse de vos alertes (Réglages › Mes alertes, 17/12/2026) : le même champ qu'une fiche. */
+export const AdresseDesAlertes: React.FC = () => {
+  const { etat, relire } = useDonnees();
+  if (etat.phase === 'chargement') return <Patience titre="Lecture de votre adresse" />;
+  if (etat.phase === 'refus') return <Avis ton="erreur">{etat.message}</Avis>;
+  return <ChampTexte c={CHAMP_ALERTES} d={etat.d} reclame={false} apres={relire} />;
 };
 
 export const RecetteReglages: React.FC<{ onDonnees?: (d: Donnees) => void }> = ({ onDonnees }) => {

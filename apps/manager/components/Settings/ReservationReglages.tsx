@@ -98,7 +98,7 @@ export const lundiProchain = () => {
   return d;
 };
 
-// ─── Les limites de sécurité (sous Réception du site) ──────────────────────
+// ─── Les limites de sécurité (Système et services › Limites) ───────────────
 
 const CLES_LIMITES = ['commandes_questionnaire_max_jour', 'commandes_reservation_max_jour', 'emails_max_jour',
   'ordre_relance_min', 'ordre_tentatives_max', 'recus_garde_h', 'retenues_site_max_evenement'] as const;
@@ -113,12 +113,9 @@ const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
   );
   return (
     <>
-      <details className="group rounded-carte border border-bord bg-surface shadow-carte">
-        <summary className={cx('flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 font-charte [&::-webkit-details-marker]:hidden', FOCUS)}>
-          <span aria-hidden="true" className="size-[7px] flex-none -rotate-45 border-b-[1.6px] border-r-[1.6px] border-second transition-transform duration-[var(--duree)] group-open:rotate-45" />
-          <span className="flex-1 font-semibold text-texte">Limites de sécurité</span>
-          <span className="hidden text-secondaire text-second sm:inline">À ne toucher qu’en cas d’abus</span>
-        </summary>
+      {/* Une page à elle depuis le 17/12/2026 (Système et services › Limites) : plus de repli,
+          le titre de la page dit déjà qu'on n'y touche qu'en cas d'abus. */}
+      <section aria-label="Limites de sécurité" className="rounded-carte border border-bord bg-surface shadow-carte">
         <div className="divide-y divide-bord px-5 pb-4">
           <div className="pb-2">
             <Etiquette as="h3" className="pb-1 pt-2">Acceptés par 24 heures</Etiquette>
@@ -148,7 +145,7 @@ const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
             <Phrase>Garder les reçus de commande pendant <Liste r={r} cle="recus_garde_h" libelle="Durée de conservation des reçus" options={OPTIONS.garde} horsListe={enJoursPleins} />.</Phrase>
           </div>
         </div>
-      </details>
+      </section>
       {r.barre}
     </>
   );
@@ -158,15 +155,15 @@ const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
 
 type Proposition = 'site' | 'console' | 'archive';
 const PROPOSITIONS: { valeur: Proposition; nom: string; aide: string }[] = [
-  { valeur: 'site', nom: 'Sur le site et dans la console', aide: 'Réservable en ligne.' },
-  { valeur: 'console', nom: 'Dans la console seulement', aide: 'Vous seul pouvez le poser. La réservation en ligne disparaît.' },
+  { valeur: 'site', nom: 'Sur le site et dans Gestion', aide: 'Réservable en ligne.' },
+  { valeur: 'console', nom: 'Dans Gestion seulement', aide: 'Vous seul pouvez le poser. La réservation en ligne disparaît.' },
   { valeur: 'archive', nom: 'Archivé', aide: 'Plus proposé nulle part. Les rendez-vous passés le gardent.' },
 ];
 const propositionDe = (t: Pick<TypeReservation, 'actif' | 'reservableEnLigne'>): Proposition =>
   !t.actif ? 'archive' : t.reservableEnLigne ? 'site' : 'console';
 const PASTILLE: Record<Proposition, React.ReactNode> = {
   site: <Pastille ton="succes">Sur le site</Pastille>,
-  console: <Pastille>Console seulement</Pastille>,
+  console: <Pastille>Gestion seulement</Pastille>,
   archive: <Pastille>Archivé</Pastille>,
 };
 

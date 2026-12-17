@@ -24,7 +24,8 @@ import { Markdown } from '../components/ui';
 import * as Api from '../services/apiService';
 import * as AiService from '../services/aiService';
 import * as Storage from '../services/storageService';
-import { SETTINGS_SECTIONS } from '../components/Settings/sections';
+import { PAGES_REGLAGES } from '../components/Settings/sections';
+import { CreditOpenRouterLu, QuotasCloudflare } from '../components/Settings/Quotas';
 import { PERSONAS_NAV } from '../components/Settings/apercus';
 import { AI_ACTION_CATALOG } from '@luminose/editorial';
 import { LoginPage } from '../components/LoginPage';
@@ -152,7 +153,7 @@ describe('espace Réglages', () => {
    * page blanche de SettingsPanel : ce qui n'est pas monté ici n'est vérifié
    * par rien.
    */
-  it.each(SETTINGS_SECTIONS.map(s => s.id))('la section %s se monte', (section) => {
+  it.each(PAGES_REGLAGES.map(s => s.id))('la page %s se monte', (section) => {
     expect(() => render(<SettingsSpace {...(props as any)} section={section} />)).not.toThrow();
   });
 
@@ -203,7 +204,7 @@ describe('espace Réglages', () => {
         valeur: 12_500_000, seuil: 5_000_000_000, unite: 'octets', periode: 'total' },
     ])), { status: 200 }));
 
-    const { container, findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
+    const { container, findByText } = render(<QuotasCloudflare />);
     await findByText('Requêtes');
 
     expect(container.textContent).toContain('1,5 %');
@@ -233,7 +234,7 @@ describe('espace Réglages', () => {
         valeur: 233.5, seuil: 10_000, unite: 'neurones', periode: 'jour', releveLe: '2026-10-04' },
     ])), { status: 200 }));
 
-    const { container, findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
+    const { container, findByText } = render(<QuotasCloudflare />);
     await findByText('Écritures (classe A)');
 
     expect(container.textContent).toContain('R2 · par mois');
@@ -256,7 +257,7 @@ describe('espace Réglages', () => {
         note: 'Cloudflare : unknown field "max"' },
     ])), { status: 200 }));
 
-    const { container, findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
+    const { container, findByText } = render(<QuotasCloudflare />);
     await findByText('Requêtes');
 
     expect(container.textContent).toContain('non communiqué');
@@ -278,18 +279,18 @@ describe('espace Réglages', () => {
         { status: 409 },
       ));
 
-    const { findByText } = render(<SettingsSpace {...(props as any)} section="quotas" />);
+    const { findByText } = render(<><CreditOpenRouterLu /><QuotasCloudflare /></>);
     expect(await findByText(/Réglages › Services › Cloudflare/)).toBeTruthy();
     // Le crédit OpenRouter se lit quand même : l'échec de Cloudflare ne l'emporte pas.
     expect(await findByText('12,35 $')).toBeTruthy();
   });
 
-  it('sans clé de gestion OpenRouter, Quotas dit où la poser, et la consommation de la clé se lit', async () => {
+  it('sans clé de gestion OpenRouter, Coûts et durées dit où la poser, et la consommation de la clé se lit', async () => {
     vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(String(url).includes('/quotas/openrouter')
       ? { ...SOLDE, gestionPosee: false, compte: null }
       : { postes: [], depuis: '2026-12-02T00:00:00Z', seuilsReleves: '2026-09-01' }), { status: 200 }));
-    const { findByText, container } = render(<SettingsSpace {...(props as any)} section="quotas" />);
-    expect(await findByText(/Réglages › Services › OpenRouter, « Clé de lecture du solde »/)).toBeTruthy();
+    const { findByText, container } = render(<CreditOpenRouterLu />);
+    expect(await findByText(/Réglages › Système et services › OpenRouter, « Clé de lecture du solde »/)).toBeTruthy();
     expect(container.textContent).toContain('Consommé : 0,42 $ aujourd\'hui');
   });
 
@@ -1040,6 +1041,20 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
     return appels;
   };
 
+  // Le rangement du 17/12/2026 : les interrupteurs en tête du Flux, l'activité sous Réservation en ligne.
+  it('en deux parties : les interrupteurs seuls, puis l’activité seule', async () => {
+    brancher();
+    const haut = render(<PortePublique partie="interrupteurs" />);
+    await haut.findByText('Ouverte');
+    expect(haut.container.textContent).toContain('Messages aux clients');
+    expect(haut.container.textContent).not.toContain('Ces dernières 24 heures');
+    cleanup();
+    const bas = render(<PortePublique partie="activite" environnement="recette" />);
+    await bas.findByText('Ces dernières 24 heures');
+    expect(bas.container.textContent).not.toContain('Messages aux clients');
+    expect(bas.container.textContent).toContain('Tester la réception');
+  });
+
   it('ouverte : les compteurs ; couper demande une confirmation, puis coupe', async () => {
     const appels = brancher();
     const { findByText, getByText, container } = render(<PortePublique />);
@@ -1309,7 +1324,7 @@ describe('Réglages › Alertes, dans chaque état de l’appareil', () => {
 
   it('les clés VAPID absentes : en attente, dit sans erreur', async () => {
     const vue = await monter(PRET, { clePublique: null, appareils: [] });
-    expect(vue.container.textContent).toContain('la console n’a pas pu créer sa clé');
+    expect(vue.container.textContent).toContain('Gestion n’a pas pu créer sa clé');
   });
 
   it('non pris en charge', async () => {
@@ -1319,7 +1334,7 @@ describe('Réglages › Alertes, dans chaque état de l’appareil', () => {
 
   it('à installer : un iPhone dans Safari', async () => {
     const vue = await monter({ ...PRET, ios: true, pushManager: false });
-    expect(vue.container.textContent).toContain('ajoutez d’abord la console à l’écran d’accueil');
+    expect(vue.container.textContent).toContain('ajoutez d’abord Gestion à l’écran d’accueil');
   });
 
   it('refusé', async () => {
@@ -3378,7 +3393,7 @@ describe('la console des clients — tranche C2b', () => {
     ['Professionnels', () => <ProfessionnelsView />, 'Cabinet d’essai'],
     ['Réglages → Types', () => <ReservationReglages partie="types" />, 'Modifier'],
     ['Réglages → Horaires', () => <ReservationReglages partie="horaires" />, 'La semaine type'],
-    ['Réglages → Limites', () => <ReservationReglages partie="gardefous" />, 'Limites de sécurité'],
+    ['Réglages → Limites', () => <ReservationReglages partie="gardefous" />, 'Acceptés par 24 heures'],
   ];
 
   it.each(ECRANS)('%s : chargé', async (_, ecranRendu, attendu) => {

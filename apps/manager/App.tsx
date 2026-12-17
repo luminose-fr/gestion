@@ -18,7 +18,8 @@ import { PERSONAS_NAV, personaParId, cheminPersona } from './components/Settings
 import { BLOCS, CORPUS_SECTIONS, CorpusSection, isBloc, isCorpusSection } from './components/Corpus/sections';
 import { fetchDocumentsCorpus, fetchInbox } from './services/apiService';
 import {
-  SettingsSection, isSettingsSection, sectionDAvant, serviceDAvant,
+  SettingsSection, isSettingsSection, sectionDAvant, serviceDAvant, PAGE_D_OUVERTURE, PAGE_SANS_BASE,
+  RUBRIQUES, PAGES_REGLAGES, pageVisible, rubriqueDe,
   grouperParAdaptateur,
 } from './components/Settings/sections';
 import { SERVICES } from './components/Settings/services';
@@ -39,7 +40,6 @@ import { Bandeau, OngletsBarre, SlotsBandeauContext } from './components/charte/
 import { Recherche, type Resultat } from './components/charte/Recherche';
 import { PRATIQUE, EDITORIAL, AUJOURDHUI } from './components/charte/cadre';
 import { proposerSaisie } from './components/Clients/NouvelleFicheView';
-import { SETTINGS_SECTIONS } from './components/Settings/sections';
 import { peutQuitter } from './lib/garde';
 import { surChangement } from './lib/changements';
 import type { ModeSuppressionSerie } from '@luminose/shared';
@@ -116,7 +116,7 @@ const getHashState = () => {
     const settingsSection: SettingsSection =
         space === 'settings' && parts[1] && isSettingsSection(parts[1]) ? parts[1]
         : space === 'settings' && parts[1] && sectionDAvant(parts[1]) ? sectionDAvant(parts[1])!
-        : 'models';
+        : PAGE_D_OUVERTURE;
     const settingsPersona: string | null =
         settingsSection === 'personas'
             ? (personaParId(parts[2])?.id ?? PERSONAS_NAV[0].id)
@@ -181,12 +181,17 @@ const adresseRemplacee = (): string | null => {
     if (parts[0] === 'seances') return ['agenda', ...parts.slice(1)].join('/');
     // Les rôles IA ont quitté Réglages pour Corpus → Carte (refonte, lot 9).
     if ((parts[0] === 'reglages' || parts[0] === 'settings') && parts[1] === 'personas') return 'corpus/carte';
+    // Le rangement en six rubriques (17/12/2026) : la mise en page a sa rubrique, l'export est parti
+    // dans Corpus → État, le thème dans le menu.
+    if (parts[0] === 'reglages' && (parts[1] === 'flux' || parts[1] === 'messages') && parts[2] === 'mise-en-page') return 'reglages/coordonnees';
+    if (parts[0] === 'reglages' && parts[1] === 'backup') return 'corpus/etat';
+    if (parts[0] === 'reglages' && parts[1] === 'apparence') return 'plus';
     // Règles et Messages sont devenus le Flux (15/12/2026) : un texte, la mise en page gardent leur place.
     if (parts[0] === 'reglages' && parts[1] === 'regles') return 'reglages/flux/rdv';
     if (parts[0] === 'reglages' && parts[1] === 'messages') {
         const reste = window.location.hash.includes('?') ? `?${window.location.hash.split('?')[1]}` : '';
         if (!parts[2]) return 'reglages/flux';
-        return parts[2] === 'mise-en-page' ? 'reglages/flux/mise-en-page' : `reglages/flux/texte/${parts[2]}${reste}`;
+        return parts[2] === 'mise-en-page' ? 'reglages/coordonnees' : `reglages/flux/texte/${parts[2]}${reste}`;
     }
     if (parts[0] === 'evenements') return ['stages', ...parts.slice(1)].join('/');
     if (parts[0] !== 'social') return null;
@@ -226,7 +231,7 @@ function App() {
    *  pas au démarrage : personne ne paie deux requêtes pour un espace qu'il
    *  n'ouvrira peut-être pas de la journée. */
   const [corpusCounts, setCorpusCounts] = useState<{ inbox?: number; parBloc?: Record<string, number> }>({});
-  const [currentSettingsSection, setCurrentSettingsSection] = useState<SettingsSection>('models');
+  const [currentSettingsSection, setCurrentSettingsSection] = useState<SettingsSection>(PAGE_D_OUVERTURE);
   const [currentSettingsPersona, setCurrentSettingsPersona] = useState<string | null>(null);
   const [currentSettingsService, setCurrentSettingsService] = useState<string | null>(null);
   /** Les pastilles de Services et de Recette, relues à chaque lecture de ces écrans. */
@@ -522,20 +527,29 @@ function App() {
 
   // Les pastilles de Services et de Recette : lues à la première ouverture de
   // Réglages, comme celles du Corpus, puis à chaque lecture de ces deux écrans.
+  // Lues dès l'ouverture : elles comptent dans la pastille de Réglages (17/12/2026).
   const servicesLus = useRef(false);
   useEffect(() => {
-    if (!authenticated || currentSpace !== 'settings' || servicesLus.current) return;
+    if (!authenticated || servicesLus.current) return;
     servicesLus.current = true;
     lireDonneesServices().then((d) => setComptesServices(comptesDeNavigation(d))).catch(() => {});
-  }, [authenticated, currentSpace]);
+  }, [authenticated]);
 
-  // La pastille du Flux : relue à l'ouverture de Réglages, puis chaque fois qu'on y revient.
+  // Sans la base des clients, la pratique n'a pas de réglages : Réglages s'ouvre sur la rédaction.
   useEffect(() => {
-    if (!authenticated || currentSpace !== 'settings' || baseReliee === false) return;
+    if (currentSpace !== 'settings' || baseReliee !== false) return;
+    const page = PAGES_REGLAGES.find((p) => p.id === currentSettingsSection);
+    if (page?.base) window.location.replace(`#reglages/${PAGE_SANS_BASE}`);
+  }, [currentSpace, currentSettingsSection, baseReliee]);
+
+  // La pastille du Flux : lue dès l'ouverture — elle compte dans celle de Réglages, qui ne dit que ce
+  // qui bloque (17/12/2026) —, puis relue chaque fois qu'on revient dans Réglages ou dans le Flux.
+  useEffect(() => {
+    if (!authenticated || baseReliee !== true) return;
     let vivant = true;
     lireFlux().then((e) => { if (vivant) setFluxBloques(modulesBloques(e).size); }).catch(() => {});
     return () => { vivant = false; };
-  }, [authenticated, currentSpace, currentSettingsSection === 'flux', baseReliee]);
+  }, [authenticated, currentSpace === 'settings', currentSettingsSection === 'flux', baseReliee]);
 
   // Les pastilles du panneau Corpus. Rechargées à chaque changement de section :
   // capturer puis revenir sur l'état doit faire bouger le compteur, sinon la
@@ -1323,6 +1337,22 @@ function App() {
       agenda: 'seances', clients: 'clients', stages: 'evenements', professionnels: 'professionnels', oracle: 'oracle',
       psychedeliques: 'psychedelics', plus: 'plus', aujourdhui: 'aujourdhui', paiements: 'paiements',
   };
+  // Réglages (17/12/2026) : les pages visibles d'une rubrique, et les pastilles. Seul ce qui bloque
+  // compte — un envoi qui attend, un service à compléter, la recette sans détournement ; la veille des
+  // modèles reste une pastille de l'onglet Catalogue, elle ne compte pas dans celle de Réglages.
+  const pagesVisibles = (r: string) => PAGES_REGLAGES.filter((p) => p.rubrique === r && pageVisible(p, baseReliee, nomEnvironnement));
+  const comptePage: Partial<Record<SettingsSection, number>> = {
+      flux: fluxBloques,
+      services: comptesServices.services,
+      recette: nomEnvironnement && nomEnvironnement !== 'production' ? comptesServices.recette : 0,
+  };
+  const comptesRubriques: Record<string, number> = Object.fromEntries(RUBRIQUES.map((r) =>
+      [r.id, pagesVisibles(r.id).reduce((n, p) => n + (comptePage[p.id] ?? 0), 0)]));
+  const compteReglages = Object.values(comptesRubriques).reduce((a, b) => a + b, 0);
+  const ongletsReglages = pagesVisibles(rubriqueDe(currentSettingsSection)).map((p) => ({
+      id: p.id, libelle: p.label, compte: p.id === 'models' ? propositionsAVoir(veille, aiModels).length : comptePage[p.id],
+  }));
+
   const idNav: IdNav | null =
       currentSpace === 'social' ? 'contenus'
       : currentSpace === 'settings' ? 'reglages'
@@ -1339,7 +1369,10 @@ function App() {
   const ecransCherchables: Resultat[] = [AUJOURDHUI, ...PRATIQUE, ...EDITORIAL]
       .filter((e) => !(e.base && baseReliee === false))
       .map((e) => ({ cle: `ecran-${e.id}`, nom: e.libelle, detail: PRATIQUE.includes(e) ? 'Pratique' : EDITORIAL.includes(e) ? 'Éditorial' : undefined, agir: () => naviguer(e.id) }))
-      .concat(SETTINGS_SECTIONS.map((r) => ({ cle: `reglages-${r.id}`, nom: r.label, detail: 'Réglages', agir: () => updateSettingsRoute(r.id) })));
+      .concat(PAGES_REGLAGES.filter((p) => pageVisible(p, baseReliee, nomEnvironnement)).map((p) => {
+          const r = RUBRIQUES.find((x) => x.id === p.rubrique)!;
+          return { cle: `reglages-${p.id}`, nom: p.label, detail: p.label === r.label ? 'Réglages' : `Réglages › ${r.label}`, agir: () => updateSettingsRoute(p.id) };
+      }));
   const actionsCherchables = (q: string): Resultat[] => [
       ...(baseReliee !== false && depuisPratique ? [
           { cle: 'action-fiche', nom: q ? `Nouvelle fiche « ${q} »` : 'Nouvelle fiche', detail: q ? 'Le texte tapé est reporté dans la fiche' : 'Pendant l’entretien préalable',
@@ -1388,7 +1421,7 @@ function App() {
           onNaviguer={naviguer}
           baseReliee={baseReliee}
           reception={reception.portes}
-          compteReglages={propositionsAVoir(veille, aiModels).length}
+          compteReglages={compteReglages}
           forcerRepliee={isEditorTakeover}
           onRechercher={() => setRechercheOuverte(true)}
           environnement={nomEnvironnement}
@@ -1448,7 +1481,7 @@ function App() {
                      <select
                         value={activeModelId}
                         onChange={(e) => handleActiveModelChange(e.target.value)}
-                        title="Modèle IA des familles sans réglage — Réglages → Modèles par famille"
+                        title="Modèle IA des familles sans réglage — Réglages › Rédaction IA › Modèle par usage"
                         className="appearance-none pl-6 pr-6 py-1.5 max-w-[180px] truncate rounded-lg border border-bord bg-fond text-xs font-semibold text-texte outline-hidden focus:border-marque transition-colors cursor-pointer"
                      >
                         {modelesDeTexte(aiModels).length === 0 && <option value="">Aucun modèle configuré</option>}
@@ -1562,26 +1595,21 @@ function App() {
         {currentSpace === 'plus' && (
             <main className="flex-1 overflow-y-auto bg-fond">
                 <EcranPlus onNaviguer={naviguer} baseReliee={baseReliee} reception={reception.portes}
-                    compteReglages={propositionsAVoir(veille, aiModels).length} onRechercher={() => setRechercheOuverte(true)} />
+                    compteReglages={compteReglages} onRechercher={() => setRechercheOuverte(true)} />
             </main>
         )}
 
         {currentSpace === 'settings' && (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row">
             {/* Au-delà de quatre vues, la liste vit dans l'écran (refonte, lot 2) ; le Flux aussi (17/12/2026). */}
+            {/* Six rubriques (17/12/2026) ; une rubrique rouvre sa première page visible. */}
             <ListeSecondNiveau
                 libelle="Réglages"
-                actif={currentSettingsSection}
-                onChoisir={(id) => updateSettingsRoute(id)}
-                entrees={SETTINGS_SECTIONS
-                    .filter(r => !(r.groupe === 'Pratique' && baseReliee === false))
-                    // La page Recette n'existe pas en production (passation 08).
-                    .filter(r => !(r.id === 'recette' && (nomEnvironnement === 'production' || nomEnvironnement === null)))
-                    .map(r => ({ id: r.id, libelle: r.label, groupe: r.groupe,
-                        compte: r.id === 'models' ? propositionsAVoir(veille, aiModels).length
-                            : r.id === 'services' ? comptesServices.services
-                            : r.id === 'recette' ? comptesServices.recette
-                            : r.id === 'flux' ? fluxBloques : undefined }))}
+                actif={rubriqueDe(currentSettingsSection)}
+                onChoisir={(id) => { const p = pagesVisibles(id)[0]; if (p) updateSettingsRoute(p.id); }}
+                entrees={RUBRIQUES
+                    .filter(r => pagesVisibles(r.id).length > 0)
+                    .map(r => ({ id: r.id, libelle: r.label, groupe: r.groupe, compte: comptesRubriques[r.id] }))}
             />
             {currentSettingsSection === 'personas' && (
                 <ListeSecondNiveau
@@ -1594,6 +1622,8 @@ function App() {
             <div className="flex-1 min-w-0 min-h-0 flex flex-col">
             <SettingsSpace
                 section={currentSettingsSection}
+                onglets={ongletsReglages}
+                onChoisirOnglet={(id) => updateSettingsRoute(id)}
                 persona={currentSettingsPersona}
                 service={currentSettingsService}
                 onOuvrirService={(id) => updateSettingsRoute('services', id)}

@@ -53,7 +53,7 @@ describe('Aujourd’hui', () => {
     const { container, getByText } = render(<AujourdhuiView reception={reception()} />);
     await waitFor(() => expect(container.textContent).toContain('Des messages aux clients ne partent pas'));
     expect(container.textContent).toContain('Les SMS n’ont pas de nom d’expéditeur.');
-    expect(getByText('Le saisir, dans la mise en page').getAttribute('href')).toBe('#reglages/flux/mise-en-page');
+    expect(getByText('Le saisir, dans Coordonnées et habillage').getAttribute('href')).toBe('#reglages/coordonnees');
   });
 
   it('rien ne manque : pas de bandeau', async () => {

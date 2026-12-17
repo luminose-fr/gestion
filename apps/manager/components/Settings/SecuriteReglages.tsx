@@ -56,7 +56,7 @@ export const SecuriteReglages: React.FC = () => {
                 </span>
                 {cles.length > 1 && deuxFacteurs && (
                   <Bouton taille="petit" intention="souligne" className="!text-sens-erreur" disabled={enCours}
-                    onClick={() => { if (window.confirm(`Retirer la clé « ${c.appareil ?? 'Clé d’accès'} » ? Cet appareil ne pourra plus ouvrir la console.`)) void agir(() => retirerCle(c.id)); }}>
+                    onClick={() => { if (window.confirm(`Retirer la clé « ${c.appareil ?? 'Clé d’accès'} » ? Cet appareil ne pourra plus ouvrir Gestion.`)) void agir(() => retirerCle(c.id)); }}>
                     Retirer
                   </Bouton>
                 )}

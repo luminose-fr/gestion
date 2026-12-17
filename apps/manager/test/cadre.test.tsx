@@ -126,7 +126,9 @@ describe('l’iPhone', () => {
     const texte = container.textContent ?? '';
     expect(texte.indexOf('Réception du site : ouverte')).toBe(0);
     expect(texte).toContain('3 reçus sur 24 h');
-    for (const nom of ['Stages', 'Professionnels', 'Psychédéliques', 'Contenus', 'Corpus', 'Réglages']) expect(texte).toContain(nom);
+    for (const nom of ['Stages', 'Professionnels', 'Psychédéliques', 'Contenus', 'Corpus', 'Réglages', 'Thème']) expect(texte).toContain(nom);
+    // Le groupe s'appelle Gestion, comme l'application (« Console » était périmé, 17/12/2026).
+    expect(texte).not.toContain('Console');
     expect([...container.querySelectorAll('a')].map(a => a.textContent)).not.toContain('Agenda');
   });
 
@@ -136,12 +138,12 @@ describe('l’iPhone', () => {
   });
 
   // Le 17/12/2026 : le clic passait par onNaviguer('reglages'), qui rouvre la dernière section de
-  // Réglages visitée. Le lien suit désormais sa propre adresse, #reglages/reception.
-  it('la réception mène à Réception du site, pas à la dernière section de Réglages', () => {
+  // Réglages visitée. Le lien suit sa propre adresse : l'interrupteur, en tête du Flux.
+  it('la réception mène à son interrupteur, en tête du Flux, pas à la dernière page de Réglages', () => {
     const naviguer = vi.fn();
     const { getByRole } = render(<EcranPlus onNaviguer={naviguer} baseReliee reception={COUPEE} />);
     const lien = getByRole('alert') as HTMLAnchorElement;
-    expect(lien.getAttribute('href')).toBe('#reglages/reception');
+    expect(lien.getAttribute('href')).toBe('#reglages/flux');
     const clic = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
     lien.dispatchEvent(clic);
     expect(clic.defaultPrevented).toBe(false);
