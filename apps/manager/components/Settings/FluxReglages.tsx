@@ -17,7 +17,7 @@
  * L'adresse : `#reglages/flux/<typologie>`, `#reglages/flux/texte/<message>?cible=…`
  * (l'éditeur, dans une fenêtre, par-dessus la frise), `#reglages/flux/mise-en-page`.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell, CalendarDays, CircleDot, Cog, Globe, Hand, Hourglass, ListTodo, Mail, Megaphone, MousePointerClick, Newspaper, Receipt, UserRound,
 } from 'lucide-react';
@@ -25,7 +25,7 @@ import {
   ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, FLUX, NATURES, QUI, REGLAGES_DES_RAPPELS, TYPOLOGIES, causesDeBlocage, modulesBloques,
   type CauseBlocage, type DeclencheurFlux, type EffetFlux, type NatureEffet, type QuiDeclenche, type SelonLeType, type SorteSignalement, type TypologieFlux,
 } from '@luminose/pratique';
-import { Bouton, Carte, Choix, Etiquette, Fenetre, Pastille, Secondaire, TitreCarte, FOCUS, CLASSES_TITRE_ZONE } from '../charte';
+import { Bouton, Carte, Choix, Etiquette, Fenetre, Pastille, Secondaire, TitreCarte, FOCUS } from '../charte';
 import { BarreEnregistrer, Compteur, ListeValeurs, Phrase, Positions, type OptionValeur } from '../charte/reglage';
 import { Tag } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
@@ -68,17 +68,24 @@ const typologieDeLAdresse = (): TypologieFlux | null => {
   return estTypologie(p[2]) ? p[2] : null;
 };
 
-/** La largeur où le panneau devient une feuille (iPhone, fenêtre étroite). */
-const useEtroit = () => {
-  const requete = '(max-width: 1023px)';
-  const [etroit, setEtroit] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(requete).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const m = window.matchMedia(requete);
-    const suivre = () => setEtroit(m.matches);
-    m.addEventListener?.('change', suivre);
-    return () => m.removeEventListener?.('change', suivre);
-  }, []);
+/**
+ * La largeur où le panneau devient une feuille (iPhone, fenêtre étroite). Depuis le 17/12/2026,
+ * le Flux vit dans le cadre de Réglages, la liste des sections à sa gauche : c'est la place
+ * laissée à la vue qui compte, plus celle de la fenêtre. Sous 768 px (le `@3xl` de la frise),
+ * le panneau ne tient plus à côté.
+ */
+const LARGEUR_DU_PANNEAU = 768;
+const useEtroit = (ref: React.RefObject<HTMLElement | null>) => {
+  const [etroit, setEtroit] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver !== 'function') return;
+    const suivre = () => setEtroit(el.getBoundingClientRect().width < LARGEUR_DU_PANNEAU);
+    suivre();
+    const o = new ResizeObserver(suivre);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [ref]);
   return etroit;
 };
 
@@ -333,9 +340,9 @@ const LigneDeclencheur: React.FC<{
   const choisi = sel?.declencheur === dcl.id && sel.effet === null;
   return (
     <li className="flex flex-col gap-2">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-start">
         <button type="button" onClick={() => onChoisir({ declencheur: dcl.id, effet: null })} aria-pressed={choisi}
-          className={cx('flex w-full flex-none items-start gap-2.5 rounded-carte border bg-surface px-3 py-2.5 text-left shadow-carte lg:w-[208px]', FOCUS,
+          className={cx('flex w-full flex-none items-start gap-2.5 rounded-carte border bg-surface px-3 py-2.5 text-left shadow-carte @3xl:w-[208px]', FOCUS,
             (dcl.manuel || dcl.bientot) ? 'border-dashed border-champ' : 'border-bord', choisi && 'ring-2 ring-marque', dcl.bientot && 'opacity-60')}>
           <span className={cx('flex size-7 flex-none items-center justify-center rounded-full', (dcl.manuel || dcl.bientot) ? 'bg-bas text-second' : 'bg-doux text-marque')}>
             <Icone className="size-4" />
@@ -355,7 +362,7 @@ const LigneDeclencheur: React.FC<{
           ))}
         </div>
       </div>
-      <div className="lg:pl-[220px]"><Signalements liste={signalements} onVu={onVu} /></div>
+      <div className="@3xl:pl-[220px]"><Signalements liste={signalements} onVu={onVu} /></div>
     </li>
   );
 };
@@ -557,7 +564,8 @@ const Vue: React.FC<{
   rechargerEtat: () => Promise<void>; apresEnregistrement: () => Promise<void>;
 }> = ({ d, res, etat, typologie, rechargerEtat, apresEnregistrement }) => {
   const s = useSaisie(res, apresEnregistrement);
-  const etroit = useEtroit();
+  const racine = useRef<HTMLDivElement | null>(null);
+  const etroit = useEtroit(racine);
   const [sel, setSel] = useState<Selection>(null);
   const [typeId, setTypeId] = useState<string>('');
   const [vueRdv, setVueRdv] = useState<'frise' | 'tableau'>('frise');
@@ -587,7 +595,7 @@ const Vue: React.FC<{
   const tableau = typologie === 'rdv' && vueRdv === 'tableau';
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={racine} className="@container flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-bord">
         <OngletsFlux actif={typologie} comptes={comptes} onChange={(t) => { window.location.hash = `reglages/flux/${t}`; }} />
         {typologie === 'rdv' && (
@@ -630,7 +638,7 @@ const Vue: React.FC<{
             ))}
           </div>
           {!etroit && (
-            <aside aria-label="Détail" className="sticky top-4 hidden w-[340px] flex-none lg:block">
+            <aside aria-label="Détail" className="sticky top-4 w-[340px] flex-none">
               <Carte className="flex max-h-[calc(100vh-2rem)] flex-col gap-4 overflow-y-auto px-5 py-4">
                 {detail
                   ? <>{detail}<button type="button" className={cx(LIEN, 'self-start text-secondaire')} onClick={() => setSel(null)}>Fermer le détail</button></>
@@ -673,32 +681,22 @@ export const FluxReglages: React.FC = () => {
     return () => window.removeEventListener('hashchange', suivre);
   }, []);
 
-  const entete = (
-    <div className="flex flex-col gap-1">
-      <nav aria-label="Fil d’Ariane" className="text-secondaire text-second">
-        <a href="#reglages/reception" className={LIEN}>Réglages</a> <span aria-hidden="true">›</span> Flux
-      </nav>
-      <h2 className={CLASSES_TITRE_ZONE}>Flux</h2>
-      <Secondaire className="max-w-[760px]">
-        Ce qui se passe seul, dans l’ordre : quand ceci arrive, voici ce qui part. Les textes, les délais, les canaux et ce qui est coupé se règlent ici ; la logique, elle, ne change pas d’ici.
-      </Secondaire>
-    </div>
-  );
+  // Le titre, le chapeau et la liste des sections sont ceux de Réglages (SettingsSpace, 17/12/2026) :
+  // le Flux n'a plus d'en-tête à lui ni de marge à lui.
   const enAttente = [messages, reservation, etat].find((l) => l.phase !== 'prete');
   if (enAttente || messages.phase !== 'prete' || reservation.phase !== 'prete' || etat.phase !== 'prete') {
-    return <div className="flex flex-col gap-4 px-4 py-5 md:px-8 md:py-6">{entete}<EtatLecture lecture={enAttente ?? messages} /></div>;
+    return <EtatLecture lecture={enAttente ?? messages} />;
   }
   const d = messages.donnees;
   const apres = async () => { await Promise.all([reservation.recharger(), messages.recharger()]); };
 
   if (vue.page === 'mise-en-page') {
-    return <div className="flex flex-col gap-4 px-4 py-5 md:px-8 md:py-6"><MiseEnPagePage d={d} recharger={async () => { await messages.recharger(); await etat.recharger(); }} /></div>;
+    return <div className="flex flex-col gap-4"><MiseEnPagePage d={d} recharger={async () => { await messages.recharger(); await etat.recharger(); }} /></div>;
   }
   const m = vue.page === 'message' ? d.messages.find((x) => x.cle === vue.cle) : undefined;
   const fermer = () => { window.location.hash = `reglages/flux/${m ? TYPOLOGIE_DU_GROUPE[m.groupe] : typologie}`; };
   return (
-    <div className="flex flex-col gap-4 px-4 py-5 md:px-8 md:py-6">
-      {entete}
+    <div className="flex flex-col gap-4">
       <Vue d={d} res={reservation.donnees} etat={etat.donnees} typologie={typologie}
         rechargerEtat={etat.recharger} apresEnregistrement={apres} />
       <Fenetre large ouverte={!!m} titre={m ? `${NOM_TYPOLOGIE[TYPOLOGIE_DU_GROUPE[m.groupe]]} › ${m.libelle}` : 'Texte'} onFermer={fermer}>

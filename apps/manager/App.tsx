@@ -1561,8 +1561,8 @@ function App() {
 
         {currentSpace === 'settings' && (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-            {/* Au-delà de quatre vues, la liste vit dans l'écran (refonte, lot 2). Le Flux, en pleine largeur, s'en passe. */}
-            {currentSettingsSection !== 'flux' && <ListeSecondNiveau
+            {/* Au-delà de quatre vues, la liste vit dans l'écran (refonte, lot 2) ; le Flux aussi (17/12/2026). */}
+            <ListeSecondNiveau
                 libelle="Réglages"
                 actif={currentSettingsSection}
                 onChoisir={(id) => updateSettingsRoute(id)}
@@ -1575,7 +1575,7 @@ function App() {
                             : r.id === 'services' ? comptesServices.services
                             : r.id === 'recette' ? comptesServices.recette
                             : r.id === 'flux' ? fluxBloques : undefined }))}
-            />}
+            />
             {currentSettingsSection === 'personas' && (
                 <ListeSecondNiveau
                     libelle="Rôles"

@@ -3333,7 +3333,6 @@ describe('Réglages › Flux', () => {
     }
     const { container } = render(<FluxReglages />);
     await waitFor(() => expect(container.textContent).toContain(NON_RELIEE_TEXTE));
-    expect(container.textContent).toContain('Réglages');
   });
 });
 

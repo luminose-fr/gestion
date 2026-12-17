@@ -358,9 +358,9 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | Où | Ce qui reste | Pourquoi |
 | :--- | :--- | :--- |
 | `components/Settings/FluxReglages.tsx`, le module | cercle `size-[30px]` et `md:size-[34px]`, liseré `border-[1.5px]`, colonne `w-[88px]` | le module de la maquette `Flux` (34 px sur le Mac, 30 sur l'iPhone `TelFlux`) : un pictogramme cerclé, pas un bouton ; le liseré de 1,5 px distingue le pointillé « coupé » du trait plein sans épaissir la frise ; 88 px tiennent « Questionnaire » sous le cercle |
-| `components/Settings/FluxReglages.tsx`, la frise | carte du déclencheur `lg:w-[208px]`, signalements `lg:pl-[220px]`, connecteurs `mt-[18px]` | la colonne des déclencheurs de la maquette (208 px), le pied des signalements aligné sous les modules qui les produisent (208 + l'espacement), et le trait d'union posé à mi-hauteur du cercle |
-| `components/Settings/FluxReglages.tsx`, le panneau | `w-[340px]`, `max-h-[calc(100vh-2rem)]` | le panneau de détail de la maquette, collant, qui défile seul plutôt que de pousser la frise |
-| `components/Settings/FluxReglages.tsx`, le texte | `max-w-[760px]` du chapeau, `underline-offset-[3px]` des liens | la mesure de lecture de la maquette ; le soulignement des liens de l'avis, décollé pour ne pas toucher les accents |
+| `components/Settings/FluxReglages.tsx`, la frise | carte du déclencheur `@3xl:w-[208px]`, signalements `@3xl:pl-[220px]`, connecteurs `mt-[18px]` | la colonne des déclencheurs de la maquette (208 px), le pied des signalements aligné sous les modules qui les produisent (208 + l'espacement), et le trait d'union posé à mi-hauteur du cercle |
+| `components/Settings/FluxReglages.tsx`, le panneau | `w-[340px]`, `max-h-[calc(100vh-2rem)]` | le panneau de détail de la maquette, collant, qui défile seul plutôt que de pousser la frise ; depuis le 17/12/2026, le Flux vit dans le cadre de Réglages (liste des sections à gauche, titre commun), et la frise comme le panneau se règlent sur la place de la vue (`@container`, `@3xl`), plus sur la fenêtre |
+| `components/Settings/FluxReglages.tsx`, le texte | `underline-offset-[3px]` des liens | le soulignement des liens de l'avis, décollé pour ne pas toucher les accents |
 
 ## Comment on saura que c'est fini
 
