@@ -123,6 +123,19 @@ describe('l’iPhone', () => {
     const { getByRole } = render(<EcranPlus onNaviguer={() => {}} baseReliee reception={COUPEE} />);
     expect(getByRole('alert').textContent).toContain('Réception du site : coupée');
   });
+
+  // Le 17/12/2026 : le clic passait par onNaviguer('reglages'), qui rouvre la dernière section de
+  // Réglages visitée. Le lien suit désormais sa propre adresse, #reglages/reception.
+  it('la réception mène à Réception du site, pas à la dernière section de Réglages', () => {
+    const naviguer = vi.fn();
+    const { getByRole } = render(<EcranPlus onNaviguer={naviguer} baseReliee reception={COUPEE} />);
+    const lien = getByRole('alert') as HTMLAnchorElement;
+    expect(lien.getAttribute('href')).toBe('#reglages/reception');
+    const clic = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    lien.dispatchEvent(clic);
+    expect(clic.defaultPrevented).toBe(false);
+    expect(naviguer).not.toHaveBeenCalled();
+  });
 });
 
 describe('le second niveau', () => {

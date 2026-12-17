@@ -116,7 +116,9 @@ export const useReception = (baseReliee: boolean | null): Reception => {
   return { portes, poser };
 };
 
-/** Où l'interrupteur se pose : Réglages → Pratique → Réception du site (lot 9). */
+/** Où l'interrupteur se pose : Réglages → Pratique → Réception du site (lot 9).
+ * Le lien suit sa propre adresse : passer par `onNaviguer('reglages')` rouvrait la dernière section
+ * de Réglages visitée, ou Modèles, au lieu de Réception (17/12/2026). */
 export const ADRESSE_RECEPTION = '#reglages/reception';
 
 const Point: React.FC<{ ouverte: boolean }> = ({ ouverte }) => (
@@ -233,7 +235,7 @@ export const BarreLaterale: React.FC<{
       <LienBarre entree={REGLAGES} actif={actif === 'reglages'} repliee={repliee} grisee={false} compte={compteReglages} onNaviguer={onNaviguer} />
 
       {reception && (
-        <a href={ADRESSE_RECEPTION} onClick={(e) => suivre(e, () => onNaviguer('reglages'))}
+        <a href={ADRESSE_RECEPTION}
           aria-label={`Réception du site : ${reception.ouverte ? 'ouverte' : 'coupée'}`}
           title={repliee ? `Réception du site : ${reception.ouverte ? 'ouverte' : 'coupée'}` : undefined}
           className={cx(
@@ -365,7 +367,7 @@ export const EcranPlus: React.FC<{
     <div className="mx-auto flex max-w-[560px] flex-col gap-3 px-4 py-4 font-charte text-courant text-texte">
       {reception && (reception.ouverte ? (
         <Carte as="div">
-          <a href={ADRESSE_RECEPTION} onClick={(e) => suivre(e, () => onNaviguer('reglages'))}
+          <a href={ADRESSE_RECEPTION}
             className={cx('flex min-h-11 items-center gap-2.5 rounded-carte px-3.5 py-2', FOCUS)}>
             <Point ouverte />
             <span className="flex-1">Réception du site : ouverte</span>
@@ -374,7 +376,7 @@ export const EcranPlus: React.FC<{
         </Carte>
       ) : (
         <Carte as="div" className="!border-sens-alerte !bg-sens-alerte-fond">
-          <a href={ADRESSE_RECEPTION} role="alert" onClick={(e) => suivre(e, () => onNaviguer('reglages'))}
+          <a href={ADRESSE_RECEPTION} role="alert"
             className={cx('flex min-h-11 items-center gap-2.5 rounded-carte px-3.5 py-2 font-semibold text-sens-alerte', FOCUS)}>
             <span className="flex-1">! Réception du site : coupée</span>
             <span className="text-secondaire font-semibold">Rouvrir</span>
