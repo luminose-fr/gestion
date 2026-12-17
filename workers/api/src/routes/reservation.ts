@@ -53,6 +53,10 @@ const ModificationType = z.strictObject({
   fenetreFinH: z.number().int().min(1).max(100_000).optional(),
   reservableEnLigne: z.boolean().optional(),
   actif: z.boolean().optional(),
+  // 17/12/2026 : ce qui faisait qu'un module du Flux s'applique à un type, réglable dans sa fiche.
+  questionnaireRequis: z.boolean().optional(),
+  listeAttenteProposee: z.boolean().optional(),
+  etatPaiementDefaut: z.enum(['a_payer', 'offerte']).optional(),
   ordre: z.number().int().min(0).max(1000).optional(),
 });
 
@@ -62,8 +66,9 @@ reservation.patch('/types/:id', async (c) => {
   if (champs.fenetreDebutH !== undefined && champs.fenetreFinH !== undefined && champs.fenetreFinH <= champs.fenetreDebutH) {
     throw new Refus('La fenêtre doit se fermer après s’être ouverte.', 400);
   }
-  // L'état de paiement par défaut suit le montant : 0 € s'offre, le reste est à payer.
-  const avecEtat = champs.montantCentimes === undefined ? champs : { ...champs, etatPaiementDefaut: champs.montantCentimes > 0 ? 'a_payer' as const : 'offerte' as const };
+  // Sans choix exprès, l'état de paiement par défaut suit le montant : 0 € s'offre, le reste est à payer.
+  const avecEtat = champs.montantCentimes === undefined || champs.etatPaiementDefaut !== undefined
+    ? champs : { ...champs, etatPaiementDefaut: champs.montantCentimes > 0 ? 'a_payer' as const : 'offerte' as const };
   if (!(await modifierType(baseClients(c.env), c.req.param('id'), avecEtat, Date.now()))) throw new Refus('Ce type n’existe pas.', 404);
   return c.json({ id: c.req.param('id') });
 });

@@ -47,7 +47,7 @@ import { stancerDe } from './stancer';
 import { newId } from '../db';
 import { identite as identiteDeFiche } from './fiches';
 import { inscrireContactBrevo } from './contacts';
-import { MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE } from './factures';
+import { ibanDesCoordonnees, MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE } from './factures';
 
 const MINUTE = 60_000;
 const JOUR = 24 * 60 * MINUTE;
@@ -408,7 +408,7 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
     const autreNom = c.facturation_nom?.trim();
     const autre = autreNom ? nomEnPersonne(autreNom) : null;
     const [iban, client] = await Promise.all([
-      ibanDeLOrganisation(cx, env.QONTO_IBAN),
+      ibanDeLOrganisation(cx, await ibanDesCoordonnees(db)),
       clientQonto(cx, autreNom ? null : connu, {
         prenom: autre?.prenom ?? c.prenom, nom: autre?.nom ?? c.nom, email: autreNom ? null : c.email,
         adresse: [fact.adresse, fact.complement].filter(Boolean).join(', '),

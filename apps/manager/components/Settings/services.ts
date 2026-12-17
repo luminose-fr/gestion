@@ -172,8 +172,9 @@ export const SERVICES: Service[] = [
         { type: 'cle', id: 'qonto_staging', libelle: 'Jeton du bac à sable', horsProduction: true,
           aide: 'Qonto le demande en plus de la clé, pour tout appel au bac à sable. Vous le trouvez dans l’espace développeur de Qonto. Sans lui, aucune facture d’essai n’est créée.' },
       ] },
+      // Un seul IBAN (Florent, 17/12/2026) : celui des virements, saisi dans Coordonnées et habillage.
       { titre: 'Compte', aide: COMPTE('Qonto'), champs: [
-        { type: 'reglage', nom: 'QONTO_IBAN', libelle: 'IBAN porté par les factures', aide: 'Vide : celui du compte principal.', ph: 'FR76 …', facultatif: true },
+        { type: 'lu', libelle: 'IBAN porté par les factures', texte: 'Celui des virements, saisi dans Réglages › Coordonnées et habillage. S’il n’est pas l’un de vos comptes Qonto, ou s’il manque, la facture porte le compte principal.' },
       ] },
     ] },
 

@@ -100,7 +100,9 @@ export const lundiProchain = () => {
 
 // ─── Les limites de sécurité (Système et services › Limites) ───────────────
 
-const CLES_LIMITES = ['commandes_questionnaire_max_jour', 'commandes_reservation_max_jour', 'emails_max_jour',
+// Toutes les limites, ici et nulle part ailleurs ; le Flux les montre sur leur module (`LIMITES_FLUX`).
+export const CLES_LIMITES = ['commandes_questionnaire_max_jour', 'commandes_reservation_max_jour', 'commandes_inscription_max_jour',
+  'emails_max_jour', 'sms_max_jour', 'blocages_max_simultanes',
   'ordre_relance_min', 'ordre_tentatives_max', 'recus_garde_h', 'retenues_site_max_evenement'] as const;
 
 const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
@@ -121,8 +123,20 @@ const Limites: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
             <Etiquette as="h3" className="pb-1 pt-2">Acceptés par 24 heures</Etiquette>
             {quota('commandes_questionnaire_max_jour', 'Questionnaires de santé')}
             {quota('commandes_reservation_max_jour', 'Réservations')}
+            {quota('commandes_inscription_max_jour', 'Inscriptions aux stages')}
             {quota('emails_max_jour', 'E-mails envoyés')}
+            {quota('sms_max_jour', 'SMS envoyés')}
           </div>
+          {r.existe('blocages_max_simultanes') && (
+            <div className="pb-2">
+              <Etiquette as="h3" className="pb-1 pt-4">Créneaux gardés</Etiquette>
+              <Phrase className="justify-between">
+                <label htmlFor="reglage-blocages_max_simultanes">Gardés un quart d’heure en même temps, au plus</label>
+                <Compteur id="reglage-blocages_max_simultanes" libelle="Créneaux et places gardés en même temps" min={1} max={1000}
+                  valeur={r.valeur('blocages_max_simultanes')} onChange={r.poser('blocages_max_simultanes')} modifie={r.modifie('blocages_max_simultanes')} />
+              </Phrase>
+            </div>
+          )}
           {r.existe('retenues_site_max_evenement') && (
             <div className="pb-2">
               <Etiquette as="h3" className="pb-1 pt-4">Inscriptions non payées</Etiquette>
@@ -174,12 +188,24 @@ const resumeType = (t: TypeReservation) => [
 
 const LIBELLE = `${CLASSES_LIBELLE}`;
 
+const NATURES: Record<TypeReservation['nature'], string> = { rencontre: 'Premier échange', seance: 'Séance' };
+
+/** Les cases d'un type (17/12/2026) : ce qui fait qu'un module du Flux s'applique à lui. */
+const CASES_TYPE: { cle: 'questionnaire' | 'listeAttente'; nom: string; aide: string }[] = [
+  { cle: 'questionnaire', nom: 'Le questionnaire de santé',
+    aide: 'Sur le site, la réservation ne part pas sans lui. Posé par vous, la confirmation donne son lien, et un rappel suit s’il manque.' },
+  { cle: 'listeAttente', nom: 'La liste d’attente',
+    aide: 'La personne peut demander un créneau plus tôt : un créneau libéré lui est proposé. Sans cette case, la demande du site est ignorée.' },
+];
+
 /** Le formulaire d'un type, ouvert dans sa ligne (§2.6). */
 const FormulaireType: React.FC<{ type: TypeReservation; onFermer: () => void; onEnregistre: () => void }> = ({ type, onFermer, onEnregistre }) => {
   const initial = {
     libelle: type.libelle, dureeMin: type.dureeMin, margeApresMin: type.margeApresMin, pasMin: type.pasMin, lieu: type.lieu,
     montant: String(type.montantCentimes / 100).replace('.', ','), fenetreDebutH: type.fenetreDebutH, fenetreFinH: type.fenetreFinH,
     proposition: propositionDe(type),
+    etat: (type.etatPaiementDefaut === 'offerte' ? 'offerte' : 'a_payer') as 'a_payer' | 'offerte',
+    questionnaire: type.questionnaireRequis, listeAttente: type.listeAttenteProposee,
   };
   const [s, setS] = useState(initial);
   const [refus, setRefus] = useState<string | null>(null);
@@ -202,6 +228,9 @@ const FormulaireType: React.FC<{ type: TypeReservation; onFermer: () => void; on
         libelle: s.libelle.trim(), dureeMin: s.dureeMin, margeApresMin: s.margeApresMin, pasMin: s.pasMin, lieu: s.lieu,
         montantCentimes: centimes, fenetreDebutH: s.fenetreDebutH, fenetreFinH: s.fenetreFinH,
         actif: s.proposition !== 'archive', reservableEnLigne: s.proposition === 'site',
+        questionnaireRequis: s.questionnaire, listeAttenteProposee: s.listeAttente,
+        // Non touché, l'état suit le montant (le serveur le déduit) ; choisi, il vaut tel quel.
+        ...(mod('etat') ? { etatPaiementDefaut: s.etat } : {}),
       });
       onEnregistre();
       onFermer();
@@ -210,8 +239,12 @@ const FormulaireType: React.FC<{ type: TypeReservation; onFermer: () => void; on
 
   return (
     <form onSubmit={enregistrer} className="flex flex-col gap-5 pb-5 pl-12 pr-5 pt-1 font-charte">
-      <Champ id={`${p}-libelle`} label="Nom affiché" value={s.libelle} onChange={(e) => poser('libelle')(e.target.value)}
-        className={cx('max-w-[420px]', mod('libelle') && '[&_input]:!border-marque')} />
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
+        <Champ id={`${p}-libelle`} label="Nom affiché" value={s.libelle} onChange={(e) => poser('libelle')(e.target.value)}
+          className={cx('min-w-0 max-w-[420px] flex-1', mod('libelle') && '[&_input]:!border-marque')} />
+        {/* La nature range le type (premier échange ou séance) : elle décide de textes et du Flux, et ne change pas. */}
+        <Secondaire className="pb-2.5">Nature : {NATURES[type.nature]}</Secondaire>
+      </div>
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex flex-col gap-1"><label htmlFor={`${p}-duree`} className={LIBELLE}>Durée</label>
           <ListeValeurs id={`${p}-duree`} libelle="Durée" valeur={s.dureeMin} options={OPTIONS.duree} horsListe={duree} onChange={poser('dureeMin')} modifie={mod('dureeMin')} className="w-36" /></div>
@@ -221,6 +254,21 @@ const FormulaireType: React.FC<{ type: TypeReservation; onFermer: () => void; on
           <ChampSuffixe id={`${p}-montant`} suffixe="€" inputMode="decimal" value={s.montant} onChange={(e) => poser('montant')(e.target.value)} modifie={mod('montant')} /></div>
         <Secondaire className="pb-2.5">0 € s’affiche « offert ».</Secondaire>
       </div>
+      <div className="flex flex-col gap-1.5">
+        <span id={`${p}-etat`} className={LIBELLE}>Quand vous le posez</span>
+        <Positions libelleId={`${p}-etat`} valeur={s.etat} onChange={poser('etat')}
+          options={[{ valeur: 'a_payer', libelle: 'À payer' }, { valeur: 'offerte', libelle: 'Offert' }]} />
+        <Secondaire>L’état de paiement proposé d’office. Sans y toucher, il suit le montant : 0 € est offert.</Secondaire>
+      </div>
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className={cx(LIBELLE, 'pb-1.5')}>Ce que ce type demande</legend>
+        {CASES_TYPE.map((o) => (
+          <label key={o.cle} className="flex cursor-pointer items-start gap-2.5 rounded-controle px-3 py-2">
+            <input type="checkbox" checked={s[o.cle]} onChange={(e) => poser(o.cle)(e.target.checked)} className="mt-1 accent-marque" />
+            <span className="flex flex-col"><span className={mod(o.cle) ? 'font-semibold' : GRAISSE_MOYENNE}>{o.nom}</span><Secondaire>{o.aide}</Secondaire></span>
+          </label>
+        ))}
+      </fieldset>
       <div className="flex flex-col gap-1.5">
         <span id={`${p}-lieu`} className={LIBELLE}>Lieu</span>
         <Positions libelleId={`${p}-lieu`} valeur={s.lieu} onChange={poser('lieu')}

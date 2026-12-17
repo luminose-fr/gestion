@@ -150,8 +150,10 @@ describe('la facture brouillon d’une séance', () => {
     expect(appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps.client_id).toBe('qc-connu');
   });
 
-  it('en production, le vrai compte, sans jeton de bac à sable, et le compte désigné s’il est là', async () => {
-    const e = { ...env, ENVIRONNEMENT: 'production', QONTO_JETON_STAGING: undefined, QONTO_IBAN: 'DE89 3704 0044 0532 0130 00' };
+  it('en production, le vrai compte, sans jeton de bac à sable, et l’IBAN des Coordonnées s’il est l’un des comptes', async () => {
+    const e = { ...env, ENVIRONNEMENT: 'production', QONTO_JETON_STAGING: undefined };
+    await base.prepare(`INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+      VALUES ('mp', 'mise_en_page', 'email', 'commun', 50, NULL, '{"iban":"DE89 3704 0044 0532 0130 00"}', 1, 1)`).run();
     reponses['GET /v2/organization'] = () => json({ organization: { bank_accounts: [
       { iban: 'FR7630006000011234567890189', main: true, status: 'active' }, { iban: 'DE89370400440532013000', main: false, status: 'active' }] } });
     await seance('s-1');

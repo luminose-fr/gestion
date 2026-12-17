@@ -170,8 +170,6 @@ export type Env = {
    */
   QONTO_CLE?: string;
   QONTO_JETON_STAGING?: string;
-  /** Le compte à indiquer, s'il n'est pas le principal de l'organisation. Facultatif. */
-  QONTO_IBAN?: string;
 
   /**
    * Stancer, pour le paiement d'une séance et d'un stage (SPEC §14.6.6, v3.11) :

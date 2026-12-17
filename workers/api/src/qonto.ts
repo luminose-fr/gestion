@@ -91,7 +91,7 @@ const motifDe = async (res: Response): Promise<string | null> => {
 };
 
 /**
- * Le compte où se paie la facture : celui que désigne `QONTO_IBAN` s'il est
+ * Le compte où se paie la facture : celui des Coordonnées (`ibanDesCoordonnees`) s'il est
  * parmi ceux de l'organisation, sinon le compte principal — celui que l'ancien scénario
  * indiquait. Le numéro ne s'écrit pas dans le dépôt : Qonto le donne.
  */

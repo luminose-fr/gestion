@@ -73,6 +73,8 @@ export type EffetFlux = {
   attendSansIban?: boolean;
   /** Où il se règle, quand ce n'est pas ici (une adresse de Gestion). */
   ailleurs?: { libelle: string; adresse: string };
+  /** Les limites qui le bornent (clés de `reglages`, `LIMITES_FLUX`) : montrées ici, réglées dans Limites. */
+  limites?: string[];
 };
 
 export type DeclencheurFlux = {
@@ -107,8 +109,7 @@ export const QUI: Record<QuiDeclenche, string> = { personne: 'La personne', vous
 /**
  * Les alertes de Florent (§14.6.4) : un réglage par évènement, un masque
  * (1 e-mail, 2 appareils abonnés, 3 les deux, 0 rien). Chacune se règle sur
- * son module, et ce récapitulatif les reprend dans « Ce qui vaut pour tout » :
- * le même réglage, pas une copie.
+ * son module, et nulle part ailleurs (le récapitulatif est parti le 17/12/2026).
  */
 export const ALERTES_FLUX: readonly { cle: string; libelle: string }[] = [
   { cle: 'alerte_reservation', libelle: 'Un rendez-vous réservé sur le site ou posé par vous, avec son règlement et son questionnaire' },
@@ -145,6 +146,21 @@ export const REGLAGES_DES_RAPPELS = [
 ] as const;
 
 const MISE_EN_PAGE = { libelle: 'Coordonnées et habillage', adresse: '#reglages/coordonnees' };
+const LIMITES = { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' };
+
+/**
+ * Les limites de sécurité (17/12/2026) : réglées dans Système et services › Limites, et
+ * nulle part ailleurs ; le Flux les montre, avec leur valeur, sur le module qu'elles bornent.
+ */
+export const LIMITES_FLUX: readonly { cle: string; libelle: string }[] = [
+  { cle: 'commandes_reservation_max_jour', libelle: 'Réservations venues du site, par 24 heures' },
+  { cle: 'commandes_questionnaire_max_jour', libelle: 'Questionnaires de santé venus du site, par 24 heures' },
+  { cle: 'commandes_inscription_max_jour', libelle: 'Inscriptions aux stages venues du site, par 24 heures' },
+  { cle: 'blocages_max_simultanes', libelle: 'Créneaux et places gardés en même temps' },
+  { cle: 'retenues_site_max_evenement', libelle: 'Inscriptions non payées venues du site, par stage' },
+  { cle: 'emails_max_jour', libelle: 'E-mails envoyés, par 24 heures' },
+  { cle: 'sms_max_jour', libelle: 'SMS envoyés, par 24 heures' },
+];
 
 // ─── Rendez-vous ────────────────────────────────────────────────────────────
 
@@ -377,8 +393,14 @@ const TOUT: PartieFlux[] = [
       ] },
     { id: 'to_service', qui: 'gestion', quand: 'Un service est déconnecté', signalements: ['canal_en_attente'],
       effets: [{ id: 'to_service_attente', nature: 'etat', libelle: 'Ses envois attendent', detail: 'Les envois de ce canal attendent, sans rien perdre, et partent dès que le service est reconnecté. Le signalement se ferme seul au premier envoi réussi.', sous: 'rien ne se perd', ailleurs: { libelle: 'Services', adresse: '#reglages/services' } }] },
-    { id: 'to_limite', qui: 'gestion', quand: 'Une limite par jour est atteinte', signalements: ['borne_atteinte'],
-      effets: [{ id: 'to_limite_attente', nature: 'etat', libelle: 'Le reste attend', detail: 'Au-delà de la limite d’e-mails ou de SMS sur 24 heures, les envois suivants attendent et partent dès que le compte redescend.', sous: 'le lendemain', ailleurs: { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' } }] },
+    { id: 'to_limite', qui: 'gestion', quand: 'Une limite est atteinte', signalements: ['borne_atteinte'],
+      effets: [
+        { id: 'to_limite_attente', nature: 'etat', libelle: 'Le reste attend', detail: 'Au-delà de la limite d’e-mails ou de SMS sur 24 heures, les envois suivants attendent et partent dès que le compte redescend.', sous: 'le lendemain',
+          limites: ['emails_max_jour', 'sms_max_jour'], ailleurs: LIMITES },
+        { id: 'to_limite_site', nature: 'site', libelle: 'Le site refuse', titre: 'Le site refuse la suite', sous: 'réessayer plus tard',
+          detail: 'Au-delà de ce que le site accepte — par 24 heures, par stage, ou de créneaux gardés en même temps —, il répond « trop de demandes » et invite à réessayer plus tard. Rien n’est écrit, rien ne part. Ces limites arrêtent un robot, pas vos visiteurs : ne les baissez qu’en cas d’abus.',
+          limites: ['commandes_reservation_max_jour', 'commandes_questionnaire_max_jour', 'commandes_inscription_max_jour', 'blocages_max_simultanes', 'retenues_site_max_evenement'], ailleurs: LIMITES },
+      ] },
     { id: 'to_texte', qui: 'gestion', quand: 'Un message n’a pas de texte', signalements: ['modele_absent'],
       effets: [{ id: 'to_texte_attente', nature: 'etat', libelle: 'Il attend', detail: 'Un e-mail sans texte attend, et part dès que le texte est écrit. Un SMS sans texte, lui, ne part pas.', sous: 'signalé' }] },
     { id: 'to_ecart', qui: 'personne', quand: 'Paiement tardif ou d’un autre montant',
@@ -465,9 +487,9 @@ export const causesDeBlocage = (e: EtatBloquant): CauseBlocage[] => {
       lien: { libelle: un ? 'L’écrire' : 'Écrire le premier', adresse: `#reglages/flux/texte/${encodeURIComponent(sansTexte[0].effet.message!)}` }, effets: sansTexte });
   }
   if (e.limites.email) causes.push({ id: 'limite_email', raison: 'La limite d’e-mails du jour est atteinte : le reste part demain.',
-    lien: { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' }, effets: par('email') });
+    lien: LIMITES, effets: par('email') });
   if (e.limites.sms) causes.push({ id: 'limite_sms', raison: 'La limite de SMS du jour est atteinte : le reste part demain.',
-    lien: { libelle: 'Les limites, dans Système et services', adresse: '#reglages/limites' }, effets: par('sms') });
+    lien: LIMITES, effets: par('sms') });
   return causes.filter((c) => c.effets.length > 0);
 };
 

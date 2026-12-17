@@ -18,12 +18,13 @@
  * Requêtes D1 : une lecture, une prise, une écriture finale (ou la levée de la
  * prise sur un échec). Trois, quel que soit le volume.
  */
-import { isoDeParis } from '@luminose/pratique';
+import { isoDeParis, lireMiseEnPage } from '@luminose/pratique';
 import type { Env } from '../env';
 import { Refus } from '../refus';
 import { resolveApiKey } from '../keys';
 import { clientQonto, connexionQonto, creerFactureBrouillon, ibanDeLOrganisation, ligneDeStage } from '../qonto';
 import { dates } from './messages-inscriptions';
+import { CLE_MISE_EN_PAGE } from './messages';
 
 export const PRISE_EXPIREE_MS = 2 * 60_000;
 
@@ -46,6 +47,19 @@ const LIBRE = `(facture_qonto_id IS NULL OR (facture_qonto_id LIKE 'en_cours:%'
   AND CAST(substr(facture_qonto_id, 10) AS INTEGER) < ?2 - ${PRISE_EXPIREE_MS}))`;
 
 export type FactureCreee = { id: string; numero: string | null; bacASable: boolean };
+
+/**
+ * L'IBAN des factures est celui des virements (Florent, 17/12/2026) : un seul, saisi dans
+ * Réglages › Coordonnées et habillage. Qonto l'imprime s'il est l'un des comptes de
+ * l'organisation ; sinon, ou s'il manque, la facture porte le compte principal.
+ */
+export const ibanDesCoordonnees = async (db: D1Database): Promise<string | undefined> => {
+  const lue = await db.prepare(`
+    SELECT corps FROM messages_modeles
+    WHERE cle = ?1 AND canal = 'email' AND cible = 'commun' AND deleted_at IS NULL ORDER BY version DESC LIMIT 1`)
+    .bind(CLE_MISE_EN_PAGE).first<{ corps: string }>();
+  return lireMiseEnPage(lue?.corps).iban || undefined;
+};
 
 export const creerFactureDeSeance = async (env: Env, db: D1Database, seanceId: string, maintenant: number): Promise<FactureCreee> => {
   const s = await db.prepare(`
@@ -77,7 +91,7 @@ export const creerFactureDeSeance = async (env: Env, db: D1Database, seanceId: s
 
   try {
     const [iban, client] = await Promise.all([
-      ibanDeLOrganisation(cx, env.QONTO_IBAN),
+      ibanDeLOrganisation(cx, await ibanDesCoordonnees(db)),
       clientQonto(cx, s.qonto_client_id, {
         prenom: s.prenom, nom: s.nom ?? '', email: s.email, adresse: s.adresse,
         codePostal: s.code_postal, ville: s.ville, pays: s.pays,
@@ -144,7 +158,7 @@ export const creerFactureDInscription = async (env: Env, db: D1Database, inscrip
 
   try {
     const [iban, client] = await Promise.all([
-      ibanDeLOrganisation(cx, env.QONTO_IBAN),
+      ibanDeLOrganisation(cx, await ibanDesCoordonnees(db)),
       clientQonto(cx, i.qonto_client_id, {
         prenom: i.prenom, nom: i.nom ?? '', email: i.email, adresse: i.adresse,
         codePostal: i.code_postal, ville: i.ville, pays: i.pays,

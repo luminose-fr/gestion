@@ -49,8 +49,6 @@ export const REGLAGES_TEXTE: ReglageTexte[] = [
     aide: 'La branche du dépôt du site où s’écrivent les stages. Vide, rien n’est écrit.' },
   { nom: 'SITE_DEPOT', connexion: 'github', facultatif: true, groupe: 'Stages sur le site', forme: 'texte', libelle: 'Dépôt du site',
     aide: 'propriétaire/nom. Vide : luminose-fr/luminose-fr.github.io.' },
-  { nom: 'QONTO_IBAN', connexion: 'qonto', facultatif: true, groupe: 'Factures', forme: 'texte', libelle: 'IBAN des factures',
-    aide: 'Le compte que portent les factures. Vide : le compte principal de Qonto.' },
   { nom: 'GOOGLE_ADS_CUSTOMER_ID', connexion: 'google_ads', groupe: 'Google Ads', forme: 'texte', libelle: 'Compte Google Ads',
     aide: 'Le numéro du compte qui reçoit les conversions (123-456-7890).' },
   { nom: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID', connexion: 'google_ads', facultatif: true, groupe: 'Google Ads', forme: 'texte', libelle: 'Compte gestionnaire',

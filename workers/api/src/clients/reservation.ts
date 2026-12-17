@@ -9,7 +9,9 @@ type Brut = Record<string, unknown>;
 
 /** Les clés de `reglages` que la console peut changer. Une phase qui en ajoute les ajoute ici. */
 export const REGLAGES_CONNUS = [
-  'rappel_email_avant_h', 'rappel_sms_avant_h', 'retenue_carte_h', 'retenue_virement_h',
+  // `retenue_virement_h` n'en est plus (17/12/2026) : depuis le 03/12, une place gardée pour un
+  // virement ne se rend plus, et ce délai ne réglait plus rien. Sa ligne reste en base, ignorée.
+  'rappel_email_avant_h', 'rappel_sms_avant_h', 'retenue_carte_h',
   'liste_attente_creneau_min_h', 'liste_attente_seance_min_h', 'liste_attente_personnes_max',
   // Phase S2a : les bornes de la porte publique et des ordres. L'interrupteur
   // (`porte_publique_ouverte`) n'en est pas : il a sa route, et sa confirmation.
@@ -42,6 +44,8 @@ export const REGLAGES_CONNUS = [
   'rappel_virement_avant_h', 'alerte_virement_attendu',
   // 16/12/2026 : un geste, une alerte — l'inscription à un stage a la sienne.
   'alerte_inscription',
+  // 17/12/2026 : les créneaux que le site garde en même temps, réglables dans Limites.
+  'blocages_max_simultanes',
 ] as const;
 export type CleReglage = (typeof REGLAGES_CONNUS)[number];
 
@@ -66,13 +70,13 @@ export const lireReservation = async (db: D1Database, aPartirDu: string) => {
 };
 
 export type ChampsType = Partial<{
-  libelle: string; etatPaiementDefaut: 'a_payer' | 'offerte'; dureeMin: number; margeApresMin: number; pasMin: number; lieu: 'sur_place' | 'visio' | 'visio_ou_appel';
+  libelle: string; etatPaiementDefaut: 'a_payer' | 'offerte'; questionnaireRequis: boolean; listeAttenteProposee: boolean; dureeMin: number; margeApresMin: number; pasMin: number; lieu: 'sur_place' | 'visio' | 'visio_ou_appel';
   montantCentimes: number; fenetreDebutH: number; fenetreFinH: number;
   reservableEnLigne: boolean; actif: boolean; ordre: number;
 }>;
 
 const COLONNES_TYPE: Record<keyof ChampsType, string> = {
-  libelle: 'libelle', etatPaiementDefaut: 'etat_paiement_defaut', dureeMin: 'duree_min', margeApresMin: 'marge_apres_min', pasMin: 'pas_min', lieu: 'lieu',
+  libelle: 'libelle', etatPaiementDefaut: 'etat_paiement_defaut', questionnaireRequis: 'questionnaire_requis', listeAttenteProposee: 'liste_attente_proposee', dureeMin: 'duree_min', margeApresMin: 'marge_apres_min', pasMin: 'pas_min', lieu: 'lieu',
   montantCentimes: 'montant_centimes', fenetreDebutH: 'fenetre_debut_h', fenetreFinH: 'fenetre_fin_h',
   reservableEnLigne: 'reservable_en_ligne', actif: 'actif', ordre: 'ordre',
 };

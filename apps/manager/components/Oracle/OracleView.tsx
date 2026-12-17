@@ -9,10 +9,12 @@
  * finalise là-bas, comme avant.
  */
 import React, { useState } from 'react';
-import { Bouton, Carte, Pastille, Secondaire } from '../charte';
+import { Bouton, Carte, Pastille, Secondaire, TitreCarte, CLASSES_LIBELLE } from '../charte';
+import { ChampSuffixe } from '../charte/reglage';
+import { useGardeQuitter } from '../../lib/garde';
 import { Bandeau } from '../charte/bandeau';
 import * as Clients from '../../services/clientsService';
-import { euros, EtatLecture, messageDe, useLecture } from '../Clients/commun';
+import { centimesDepuis, euros, EtatLecture, messageDe, useLecture } from '../Clients/commun';
 
 const jourCourt = (instant: number) =>
   new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(instant);
@@ -49,6 +51,56 @@ const Ligne: React.FC<{ c: Clients.CommandeOracle; premiere: boolean; enCours: b
     {c.statut === 'en_attente' && <Bouton taille="petit" intention="souligne" disabled={enCours} onClick={() => agir(c, 'annuler')}>Annuler</Bouton>}
   </li>
 );
+
+const enSaisie = (centimes: number) => String(centimes / 100).replace('.', ',');
+
+/**
+ * Le prix de l'Oracle (17/12/2026) : celui que le site demande, port compris, et la part du port
+ * que la facture distingue. Il ne vit qu'ici ; une commande déjà passée garde le sien.
+ */
+const PrixOracle: React.FC = () => {
+  const lecture = useLecture(() => Clients.lireReservation(), []);
+  const lus = lecture.phase === 'prete' ? lecture.donnees.reglages : null;
+  const initial = { prix: enSaisie(lus?.oracle_prix_centimes ?? 0), port: enSaisie(lus?.oracle_port_centimes ?? 0) };
+  const [s, setS] = useState<typeof initial | null>(null);
+  const [refus, setRefus] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const v = s ?? initial;
+  const modifie = !!s && (s.prix !== initial.prix || s.port !== initial.port);
+  useGardeQuitter(modifie);
+  if (!lus) return null;
+
+  const poser = (k: 'prix' | 'port') => (e: React.ChangeEvent<HTMLInputElement>) => { setRefus(null); setS({ ...v, [k]: e.target.value }); };
+  const enregistrer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const prix = centimesDepuis(v.prix);
+    const port = centimesDepuis(v.port);
+    if (prix === null || port === null) { setRefus('Un montant ne se lit pas : un nombre, en euros.'); return; }
+    if (port > prix) { setRefus('Le port ne peut pas dépasser le prix.'); return; }
+    setEnCours(true);
+    try {
+      await Clients.modifierReglages({ oracle_prix_centimes: prix, oracle_port_centimes: port });
+      await lecture.recharger();
+      setS(null);
+    } catch (err) { setRefus(messageDe(err)); }
+    finally { setEnCours(false); }
+  };
+  return (
+    <form onSubmit={enregistrer}><Carte className="flex flex-col gap-3 px-4 py-3">
+      <TitreCarte as="h2">Prix sur le site</TitreCarte>
+      <div className="flex flex-wrap items-end gap-4">
+        <label className="flex flex-col items-start gap-1"><span className={CLASSES_LIBELLE}>Un exemplaire, port compris</span>
+          <ChampSuffixe suffixe="€" inputMode="decimal" aria-label="Prix d’un exemplaire, port compris" value={v.prix} onChange={poser('prix')} modifie={!!s && v.prix !== initial.prix} /></label>
+        <label className="flex flex-col items-start gap-1"><span className={CLASSES_LIBELLE}>Dont le port</span>
+          <ChampSuffixe suffixe="€" inputMode="decimal" aria-label="Part du port" value={v.port} onChange={poser('port')} modifie={!!s && v.port !== initial.port} /></label>
+        <Bouton type="submit" disabled={!modifie || enCours}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</Bouton>
+      </div>
+      {refus
+        ? <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>
+        : <Secondaire>Multiplié par la quantité commandée. Les commandes déjà passées gardent leur prix.</Secondaire>}
+    </Carte></form>
+  );
+};
 
 export const OracleView: React.FC = () => {
   const lecture = useLecture(() => Clients.lireCommandesOracle(), []);
@@ -91,6 +143,7 @@ export const OracleView: React.FC = () => {
             </Carte>
           )}
           <Secondaire>La facture brouillon se crée dans Qonto au paiement : finalisez-la là-bas avant l’envoi.</Secondaire>
+          <PrixOracle />
         </>
       )}
     </div>

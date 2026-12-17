@@ -1,4 +1,4 @@
-# SPEC v3.24 — gestion.luminose.fr
+# SPEC v3.25 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -305,6 +305,10 @@
 > puis Rédaction IA et Système et services. Rien ne change de fonctionnement ; les deux
 > interrupteurs passent en tête du Flux, l'export éditorial dans Corpus › État, le thème dans le
 > menu ; la pastille de Réglages ne compte plus que ce qui bloque.
+> **v3.25 (17/12/2026)** : seconde étape du rangement (§14.6.14) — ce qui ne se réglait nulle
+> part se règle à un seul endroit : les cases d'un type dans sa fiche, le prix de l'Oracle sur
+> son écran, toutes les limites dans Limites, montrées par le Flux sur leur module ; un seul
+> IBAN, celui des Coordonnées, pour les virements et les factures Qonto.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4994,6 +4998,37 @@ veille des modèles reste une pastille de l'onglet Catalogue, hors de ce compte.
 l'écran Plus s'appelle Gestion ; Personas, Modèles par famille, Réglages › Agenda, Quotas ne sont
 plus cités.
 
+**Seconde étape (v3.25, Florent : « Oui »).** Onze valeurs lues par le code ne se réglaient nulle
+part. Chacune a maintenant une place, et une seule :
+
+| Valeur | Où elle se règle | Ce qu'elle fait |
+| :--- | :--- | :--- |
+| `questionnaire_requis` d'un type | sa fiche, « Ce que ce type demande » | le site refuse la réservation sans le questionnaire ; posé par Florent, la confirmation donne son lien et un rappel suit |
+| `liste_attente_proposee` d'un type | sa fiche | **la case décide désormais** : sans elle, la demande de liste d'attente venue du site est ignorée (`portes/reservation.ts`) ; avant, seul le Flux la lisait |
+| `etat_paiement_defaut` d'un type | sa fiche, « Quand vous le posez » : À payer · Offert | non touché, il suit le montant (0 € s'offre) ; choisi, il vaut tel quel |
+| `nature` d'un type | sa fiche, affichée, non modifiable | elle range le type (premier échange ou séance) |
+| `oracle_prix_centimes`, `oracle_port_centimes` | l'écran Oracle, « Prix sur le site » | le port ne dépasse pas le prix ; une commande passée garde le sien |
+| `sms_max_jour`, `commandes_inscription_max_jour`, `blocages_max_simultanes` | Système et services › Limites | avec les autres limites, qui y vivaient déjà |
+
+Deux valeurs n'avaient plus d'effet, et ne deviennent pas réglables : un réglage qui ne règle
+rien ment. **`retenue_virement_h`** : depuis le 03/12/2026, une place gardée pour un virement ne
+se rend plus ; l'attente d'un virement se règle par le rappel et « À contacter » de Flux ›
+Stages. L'inscription posée par Florent garde son échéance à l'instant de l'inscription, comme
+celle du site ; la clé sort de `REGLAGES_CONNUS`, sa ligne reste en base. **`conditions_annulation`**
+d'un type : ni le site ni les messages ne la lisent ; les conditions acceptées se gardent sur la
+séance.
+
+**Les limites dans le Flux.** `LIMITES_FLUX` (`packages/pratique/src/flux.ts`) les nomme ; Flux ›
+Ce qui vaut pour tout › « Une limite est atteinte » les montre sur deux modules — « Le reste
+attend » (e-mails, SMS) et « Le site refuse » (réservations, questionnaires, inscriptions,
+créneaux gardés, inscriptions non payées par stage) — avec leur valeur et le lien vers Limites.
+Un test exige que toute borne du code (`*_max_jour`, `*_max_simultanes`, `*_site_max_evenement`)
+soit une limite montrée, et un autre que toute limite montrée se règle dans Limites.
+
+**Un seul IBAN.** Celui de Coordonnées et habillage sert aux virements et aux factures Qonto
+(`ibanDesCoordonnees`) ; Qonto l'imprime s'il est l'un des comptes de l'organisation, sinon le
+compte principal. Le réglage `QONTO_IBAN` disparaît ; la fiche Qonto le dit en lecture.
+
 ### 14.7 Le temps
 
 - En base, un instant est en millisecondes UTC (§2.2). Un horaire est une heure de Paris.
@@ -5567,7 +5602,7 @@ traces d'envoi vers Brevo et la comptabilité — un envoi qui en porte un est r
 | `POST /api/seances/:id/annuler` | prévue → annulée, avec son mouvement. |
 | `POST /api/seances/:id/prevoir` | remet à « prévue » une séance annulée, réalisée ou marquée absente : par la décision d'agenda. |
 | `PATCH /api/seances/:id` | statut (`realisee`, `absent`), état de paiement, montant, mode, liste d'attente ; type et durée — **par la décision d'agenda quand la séance est prévue** (règle 11) : refus 409 si le nouvel intervalle, marge comprise, en chevauche un autre. Jamais le début, jamais `prevue`. |
-| `POST /api/seances/:id/facture` | la facture **brouillon** de la séance dans Qonto (décision du 29/11/2026), une fois : une séance rattachée à une fiche, avec un montant, ni offerte ni annulée, et sans facture — la sienne (`seances.facture_qonto_id`, migration 0010) ni celle que la reprise a posée sur son paiement. Le contenu reprend celui de Make (« Séance psychopraticien transpersonnel », « Hypnothérapie, méditation, breathwork holotropique », TVA 20 %, hors taxe déduit du montant, émise et échue le jour même, la date de la séance en période de prestation, payable sur le compte principal de l'organisation Qonto, ou celui de `QONTO_IBAN`). Le client Qonto : celui de la fiche s'il existe encore, sinon celui de même e-mail, sinon un nouveau, rangé sur la fiche. **Hors production, le bac à sable de Qonto seulement**, avec `QONTO_JETON_STAGING` ; la clé (`identifiant:clé-secrète`) se pose dans Réglages → Clés des fournisseurs, `QONTO_CLE` en repli. La séance est prise (`en_cours:<instant>`) avant l'appel : un double clic n'appelle qu'une fois ; une prise en plan se reprend après deux minutes. Écart à la règle 9 du §14.2, assumé : Florent attend la réponse à l'écran, et Make n'a pas de scénario pour un ordre `facture.qonto.creer`. Trois requêtes D1. |
+| `POST /api/seances/:id/facture` | la facture **brouillon** de la séance dans Qonto (décision du 29/11/2026), une fois : une séance rattachée à une fiche, avec un montant, ni offerte ni annulée, et sans facture — la sienne (`seances.facture_qonto_id`, migration 0010) ni celle que la reprise a posée sur son paiement. Le contenu reprend celui de Make (« Séance psychopraticien transpersonnel », « Hypnothérapie, méditation, breathwork holotropique », TVA 20 %, hors taxe déduit du montant, émise et échue le jour même, la date de la séance en période de prestation, payable sur le compte de l'IBAN des Coordonnées s'il est l'un de ceux de l'organisation Qonto, sinon sur son compte principal — §14.6.14, v3.25). Le client Qonto : celui de la fiche s'il existe encore, sinon celui de même e-mail, sinon un nouveau, rangé sur la fiche. **Hors production, le bac à sable de Qonto seulement**, avec `QONTO_JETON_STAGING` ; la clé (`identifiant:clé-secrète`) se pose dans Réglages → Clés des fournisseurs, `QONTO_CLE` en repli. La séance est prise (`en_cours:<instant>`) avant l'appel : un double clic n'appelle qu'une fois ; une prise en plan se reprend après deux minutes. Écart à la règle 9 du §14.2, assumé : Florent attend la réponse à l'écran, et Make n'a pas de scénario pour un ordre `facture.qonto.creer`. Trois requêtes D1. |
 
 **Les évènements**
 

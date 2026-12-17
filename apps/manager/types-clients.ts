@@ -266,4 +266,5 @@ export type Reservation = {
   reglages: Record<string, number>;
 };
 export type ChampsType = Partial<Pick<TypeReservation,
-  'libelle' | 'dureeMin' | 'margeApresMin' | 'pasMin' | 'lieu' | 'montantCentimes' | 'fenetreDebutH' | 'fenetreFinH' | 'reservableEnLigne' | 'actif' | 'ordre'>>;
+  'libelle' | 'dureeMin' | 'margeApresMin' | 'pasMin' | 'lieu' | 'montantCentimes' | 'fenetreDebutH' | 'fenetreFinH' | 'reservableEnLigne' | 'actif' | 'ordre'
+  | 'questionnaireRequis' | 'listeAttenteProposee'>> & { etatPaiementDefaut?: 'a_payer' | 'offerte' };

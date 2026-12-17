@@ -60,6 +60,7 @@ const estOuverte = (r: D1Result) => Number((r.results?.[0] as { valeur?: number 
 type LigneType = {
   id: string; duree_min: number; marge_apres_min: number; pas_min: number; fenetre_debut_h: number; fenetre_fin_h: number;
   montant_centimes: number; etat_paiement_defaut: string; lieu: string; nature: string; questionnaire_requis: number;
+  liste_attente_proposee: number;
 };
 
 /**
@@ -78,7 +79,7 @@ export const lirePourCalculer = async (
     db.prepare(INTERRUPTEUR),
     db.prepare(`
       SELECT id, duree_min, marge_apres_min, pas_min, fenetre_debut_h, fenetre_fin_h, montant_centimes, etat_paiement_defaut, lieu, nature,
-        questionnaire_requis
+        questionnaire_requis, liste_attente_proposee
       FROM types_seance WHERE cle = ?1 AND deleted_at IS NULL AND actif = 1 AND reservable_en_ligne = 1`).bind(cleType),
     db.prepare('SELECT jour, debut, fin FROM horaires WHERE deleted_at IS NULL'),
     db.prepare('SELECT date, debut, fin FROM horaires_dates WHERE deleted_at IS NULL AND date >= ?1 AND date <= ?2').bind(du, au),
@@ -267,7 +268,8 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     mode,
     modePaiement,
     origine: 'site',
-    listeAttente: r.liste_attente ?? false,
+    // La case du type décide (17/12/2026, réglable dans sa fiche) : sans elle, pas de liste d'attente.
+    listeAttente: (r.liste_attente ?? false) && Number(lu.ligne.liste_attente_proposee) === 1,
     conditionsAccepteesLe: r.conditions ? maintenant : null,
     conditionsVersion: r.conditions?.version ?? null,
     provenance: r.provenance ? JSON.stringify(r.provenance) : null,

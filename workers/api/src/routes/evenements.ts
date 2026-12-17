@@ -202,13 +202,12 @@ evenements.post('/:id/inscriptions', async (c) => {
   const id = newId();
   const maintenant = Date.now();
   try {
-    const retenue = virement
-      ? Number((await db.prepare("SELECT valeur FROM reglages WHERE cle = 'retenue_virement_h'").first<{ valeur: number }>())?.valeur ?? 168)
-      : 0;
     const issue = await prendrePlace(db, {
       id, evenementId, clientId, reference: reference(), origine: 'console',
       ...(virement
-        ? { statut: 'retenue' as const, modePaiement: 'virement' as const, retenueJusqua: maintenant + retenue * 3_600_000 }
+        // Comme sur le site (03/12/2026) : par virement, la place reste gardée sans échéance ;
+        // le rappel et « À contacter » du Flux prennent le relais.
+        ? { statut: 'retenue' as const, modePaiement: 'virement' as const, retenueJusqua: maintenant }
         : { statut: 'confirmee' as const }),
     }, maintenant);
     if (issue.faite) {

@@ -22,7 +22,7 @@ export type { MiseEnPage, Famille, Fait, Courriel } from './courriel.ts';
 export { composerAlerte } from './alerte.ts';
 export type { Alerte, FaitAlerte, TonAlerte } from './alerte.ts';
 export {
-  FLUX, TYPOLOGIES, NATURES, QUI, ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, REGLAGES_DES_RAPPELS, effetsDuFlux, declencheursDuFlux,
+  FLUX, TYPOLOGIES, NATURES, QUI, ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, LIMITES_FLUX, REGLAGES_DES_RAPPELS, effetsDuFlux, declencheursDuFlux,
   causesDeBlocage, modulesBloques,
 } from './flux.ts';
 export type {

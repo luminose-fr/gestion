@@ -14,8 +14,8 @@
  * se règlent plus qu'ici. Les deux interrupteurs — la réception du site, les
  * messages aux clients — sont en tête depuis le 17/12/2026 : ce qui arrête
  * tout est au-dessus de ce qu'il arrête. Le canal de chaque alerte se règle
- * sur son module, et nulle part ailleurs. Les limites d'envoi vivent dans
- * Système et services › Limites : le Flux les montre, en lecture, avec le lien.
+ * sur son module, et nulle part ailleurs. Les limites vivent dans Système et
+ * services › Limites : le Flux les montre sur leur module, avec leur valeur et le lien.
  *
  * L'adresse : `#reglages/flux/<typologie>`, `#reglages/flux/texte/<message>?cible=…`
  * (l'éditeur, dans une fenêtre, par-dessus la frise). La mise en page a sa
@@ -26,7 +26,7 @@ import {
   Bell, CalendarDays, CircleDot, Cog, Globe, Hand, Hourglass, ListTodo, Mail, Megaphone, MousePointerClick, Newspaper, Receipt, UserRound,
 } from 'lucide-react';
 import {
-  ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, FLUX, NATURES, QUI, REGLAGES_DES_RAPPELS, TYPOLOGIES, causesDeBlocage, modulesBloques,
+  ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, FLUX, LIMITES_FLUX, NATURES, QUI, REGLAGES_DES_RAPPELS, TYPOLOGIES, causesDeBlocage, modulesBloques,
   type CauseBlocage, type DeclencheurFlux, type EffetFlux, type NatureEffet, type QuiDeclenche, type SelonLeType, type SorteSignalement, type TypologieFlux,
 } from '@luminose/pratique';
 import { Bouton, Carte, Choix, Etiquette, Fenetre, Pastille, Secondaire, TitreCarte, FOCUS } from '../charte';
@@ -448,6 +448,19 @@ const DetailEffet: React.FC<{
         </div>
       )}
       <PhrasesDelais e={e} s={s} />
+      {e.limites && (
+        <div className="flex flex-col gap-1">
+          <Etiquette as="h3">Ses limites</Etiquette>
+          <dl className="flex flex-col gap-0.5 text-secondaire">
+            {e.limites.map((k) => (
+              <div key={k} className="flex justify-between gap-3">
+                <dt>{LIMITES_FLUX.find((l) => l.cle === k)?.libelle ?? k}</dt>
+                <dd className="font-semibold tabular-nums">{s.valeurs[k] ?? '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       {e.ailleurs && <a href={e.ailleurs.adresse} className={cx(LIEN, 'text-secondaire')}>{e.ailleurs.libelle} ›</a>}
     </div>
   );

@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import {
   PAGES_REGLAGES, PAGE_D_OUVERTURE, RUBRIQUES, isSettingsSection, pageVisible, rubriqueDe, sectionDAvant, serviceDAvant,
 } from '../components/Settings/sections';
-import { FLUX } from '@luminose/pratique';
+import { FLUX, LIMITES_FLUX } from '@luminose/pratique';
+import { CLES_LIMITES } from '../components/Settings/ReservationReglages';
 
 describe('Réglages : six rubriques', () => {
   it('Pratique puis Outils, six rubriques, et Réglages s’ouvre sur Agenda et réservations', () => {
@@ -49,5 +50,9 @@ describe('Réglages : six rubriques', () => {
       .map((e) => e.ailleurs?.adresse).filter((a): a is string => !!a && a.startsWith('#reglages/'));
     expect(adresses.length).toBeGreaterThan(0);
     for (const a of adresses) expect(isSettingsSection(a.split('/')[1]), a).toBe(true);
+  });
+
+  it('chaque limite que le Flux montre se règle dans Limites (17/12/2026)', () => {
+    for (const l of LIMITES_FLUX) expect(CLES_LIMITES as readonly string[]).toContain(l.cle);
   });
 });

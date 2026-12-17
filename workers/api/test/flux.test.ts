@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  FLUX, ALERTES_FLUX, DELAIS_FLUX, REGLAGES_DES_RAPPELS, effetsDuFlux, declencheursDuFlux, isoDeParis, type SorteSignalement,
+  FLUX, ALERTES_FLUX, DELAIS_FLUX, LIMITES_FLUX, REGLAGES_DES_RAPPELS, effetsDuFlux, declencheursDuFlux, isoDeParis, type SorteSignalement,
 } from '@luminose/pratique';
 import { MESSAGES } from '../src/clients/messages';
 import { REGLAGES_CONNUS } from '../src/clients/reservation';
@@ -55,6 +55,15 @@ describe('le référentiel du Flux face à ce qui s’exécute', () => {
     const surUnModule = new Set(effets.flatMap((e) => e.delais ?? []));
     expect([...surUnModule].sort()).toEqual([...DELAIS_FLUX].sort());
     for (const k of REGLAGES_DES_RAPPELS) expect(DELAIS_FLUX as readonly string[]).toContain(k);
+  });
+
+  it('chaque limite se montre sur un module, et chaque borne du code est une limite (17/12/2026)', () => {
+    const cles = LIMITES_FLUX.map((l) => l.cle).sort();
+    for (const k of cles) expect(REGLAGES_CONNUS as readonly string[]).toContain(k);
+    expect([...new Set(effets.flatMap((e) => e.limites ?? []))].sort()).toEqual(cles);
+    // Une borne qu'on ajoute sans la montrer fait échouer ce test : son nom le trahit.
+    const bornes = REGLAGES_CONNUS.filter((k) => /_max_jour$|_max_simultanes$|_site_max_evenement$/.test(k)).sort();
+    expect(bornes).toEqual(cles);
   });
 
   it('les rappels qu’une séance inscrit à l’avance sont tous des modules à délai', () => {
