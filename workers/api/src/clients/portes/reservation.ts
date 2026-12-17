@@ -43,7 +43,7 @@ import { inscrireImportConversion } from '../conversions';
 import { notifierReservation } from '../notifications';
 import { lireCreneauxBloques, sansCreneauBloque, libererBlocage } from '../blocages';
 import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, completerLaFiche, envoiNeuf } from './publique';
-import { sansQuestionnaireDeCetEnvoi } from '../sensible';
+import { sansQuestionnaireDeCetEnvoi, insertionReponsesReservation } from '../sensible';
 import { lienDePaiement } from '../paiements';
 import { surListeNoireSql } from '../liste-noire';
 
@@ -307,6 +307,12 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     inscrireContactBrevo(db, 'seances', seanceId, maintenant),
     // 7. Le créneau gardé ne garde plus rien : la séance l'occupe.
     libererBlocage(db, sauf, commandeExiste(`'${commandeId}'`)),
+    // 7 bis. Les réponses aux questions de la réservation (les trois de la rencontre) : jusqu'au
+    //    17/12/2026, le contrat les recevait et rien ne les gardait.
+    ...(r.reponses?.some((x) => x.reponse.trim())
+      ? [insertionReponsesReservation(db, seanceId, r.reponses.filter((x) => x.reponse.trim()), maintenant,
+        `${commandeExiste(`'${commandeId}'`)} AND EXISTS (SELECT 1 FROM seances WHERE id = '${seanceId}')`)]
+      : []),
     // 8. Le questionnaire joint, avec son accusé et l'alerte de Florent.
     ...(questionnaire && r.questionnaire
       ? lotDuQuestionnaire(db, questionnaire, r.questionnaire.cle, questionnaire.envoiEmpreinte, maintenant,

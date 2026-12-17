@@ -237,6 +237,27 @@ describe('réserver — POST /v1/reservation', () => {
     expect(autre.corps.numeroDeCommande).toBeUndefined();
   });
 
+  it('les trois questions d’une rencontre : gardées avec la séance, en tête de sa section « Questionnaire » (17/12/2026)', async () => {
+    const libres = (await lire('/v1/reservation/creneaux?type=rencontre&du=2027-01-11&au=2027-01-15')).corps.creneaux as string[];
+    const reponses = [
+      { rang: 1, question: 'Qu’est-ce qui vous amène ?', reponse: 'Des angoisses le soir.' },
+      { rang: 2, question: 'Qu’attendez-vous de l’accompagnement ?', reponse: '' },
+      { rang: 3, question: 'Êtes-vous prêt à vous engager ?', reponse: 'Oui' },
+    ];
+    expect((await envoyer('/v1/reservation', reservation({ type: 'rencontre', debut: libres[0], reponses }))).corps).toMatchObject({ ok: true });
+    const s = base.query("SELECT id FROM seances WHERE origine = 'site'")[0];
+    expect(base.query('SELECT rang, question, reponse FROM seances_reponses WHERE seance_id = ? ORDER BY rang', s.id)).toEqual([
+      { rang: 1, question: 'Qu’est-ce qui vous amène ?', reponse: 'Des angoisses le soir.' },
+      { rang: 2, question: 'Êtes-vous prêt à vous engager ?', reponse: 'Oui' },
+    ]);
+    const { lireNotesSeance } = await import('../src/clients/sensible');
+    const notes = await lireNotesSeance(base as unknown as D1Database, String(s.id));
+    expect(notes.modele).toContain('## Questionnaire');
+    expect(notes.modele).toContain('Des angoisses le soir.');
+    expect(notes.modele.indexOf('Des angoisses')).toBeLessThan(notes.modele.indexOf('## Entretien'));
+    expect(notes.reponses).toHaveLength(2);
+  });
+
   it('règle 4 : connue ou non, la même forme de réponse', async () => {
     ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
     const connue = await envoyer('/v1/reservation', reservation());

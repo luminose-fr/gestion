@@ -460,6 +460,19 @@ export const rattachementDuQuestionnaireJoint = (
 ];
 
 /** Le questionnaire que l'inscription vient de recevoir, s'il a une fiche à compléter. */
+/**
+ * Les réponses aux questions posées à la réservation (les trois de la rencontre),
+ * écrites avec la séance, dans le même lot, si `condition` tient. Le rang suit
+ * l'ordre reçu : unique par construction.
+ */
+export const insertionReponsesReservation = (
+  db: D1Database, seanceId: string, reponses: { question: string; reponse: string }[], maintenant: number, condition: string,
+) => db.prepare(`
+  INSERT INTO seances_reponses (id, seance_id, rang, question, reponse, created_at, updated_at)
+  SELECT lower(hex(randomblob(16))), ?1, CAST(r.key AS INTEGER) + 1, json_extract(r.value, '$.question'), json_extract(r.value, '$.reponse'), ?3, ?3
+  FROM json_each(?2) r WHERE ${condition}`)
+  .bind(seanceId, JSON.stringify(reponses.map((r) => ({ question: r.question, reponse: r.reponse }))), maintenant);
+
 export const questionnaireDeLInscription = (db: D1Database, inscriptionId: string) =>
   db.prepare(`SELECT q.id FROM questionnaires q WHERE q.inscription_id = ?1 AND q.client_id IS NOT NULL
     AND q.fiche_completee_le IS NULL ORDER BY q.created_at DESC LIMIT 1`).bind(inscriptionId).first<{ id: string }>();
@@ -529,7 +542,15 @@ export const lireNotesSeance = async (db: D1Database, seanceId: string): Promise
   const n = (notes.results[0] ?? null) as Record<string, string | number | null> | null;
   const sc = (seance.results[0] ?? {}) as Record<string, string | null>;
   const nature = sc.nature ?? null;
-  const questionnaire = questionnaireDe(sc.questionnaire);
+  const lues = (reponses.results as Record<string, unknown>[]).map((r) => ({
+    rang: Number(r.rang), question: String(r.question), reponse: String(r.reponse),
+  }));
+  // Une rencontre réservée sur le site (17/12/2026) : ses trois questions sont son
+  // questionnaire. Elles ouvrent la section, avant un questionnaire de santé s'il y en a un.
+  const questionnaire = [
+    nature === 'rencontre' ? questionnaireEnTexte(lues.map((r) => ({ libelle: r.question, reponse: r.reponse }))) : '',
+    questionnaireDe(sc.questionnaire) ?? '',
+  ].filter(Boolean).join('\n\n') || null;
   let texte = n ? texteDesNotes(n as ColonnesTrame) : null;
   let demande = (n?.demande as string | null)?.trim() || null;
   let intention = (n?.objectif as string | null)?.trim() || null;
@@ -543,9 +564,7 @@ export const lireNotesSeance = async (db: D1Database, seanceId: string): Promise
     questionnaire,
     titreDuResume: nature === 'rencontre' ? TITRE_ENTRETIEN : null,
     importNotion: (n?.import_notion as string) ?? null,
-    reponses: (reponses.results as Record<string, unknown>[]).map((r) => ({
-      rang: Number(r.rang), question: String(r.question), reponse: String(r.reponse),
-    })),
+    reponses: lues,
   };
 };
 
