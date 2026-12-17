@@ -35,7 +35,6 @@ import { ecran, TitreEcran } from './components/ui';
 
 // Components refactorisés
 import { BarreLaterale, BarreDuBas, FeuilleAjouter, EcranPlus, ListeSecondNiveau, useReception, type IdNav, type Geste } from './components/charte/cadre';
-import { TitreEcran as TitreCharte } from './components/charte';
 import { Bandeau, OngletsBarre, SlotsBandeauContext } from './components/charte/bandeau';
 import { Recherche, type Resultat } from './components/charte/Recherche';
 import { PRATIQUE, EDITORIAL, AUJOURDHUI } from './components/charte/cadre';
@@ -263,10 +262,8 @@ function App() {
   const [fils, setFils] = useState<ResumeFils | null>(null);
   const [montages, setMontages] = useState<ResumeMontages | null>(null);
   
-  /** Les deux portails du bandeau du haut, où un écran écrit son titre, ses onglets et son action. */
-  const [slotTitre, setSlotTitre] = useState<HTMLElement | null>(null);
-  const [slotSuite, setSlotSuite] = useState<HTMLElement | null>(null);
-  const slotsBandeau = useMemo(() => ({ titre: slotTitre, suite: slotSuite }), [slotTitre, slotSuite]);
+  /** Le portail de la barre fine, où un écran de détail écrit son fil d'Ariane (§1.4, 17/12/2026). */
+  const [slotFil, setSlotFil] = useState<HTMLElement | null>(null);
   /** Le « + » de la barre du bas (refonte, lot 2). */
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
   /** La base des clients : `null` tant qu'on ne sait pas, et rien ne se grise pendant ce temps. */
@@ -312,7 +309,7 @@ function App() {
 
   /**
    * Le registre d'activité ne connaît que des identifiants : on lui prête le
-   * catalogue pour qu'il puisse NOMMER le modèle dans le bandeau — c'est la
+   * catalogue pour qu'il puisse NOMMER le modèle dans la carte d'activité — c'est la
    * moitié de l'information quand on doute de son fournisseur (SPEC §3.5.1).
    */
   useEffect(() => { Activite.enregistrerModeles(aiModels); }, [aiModels]);
@@ -613,7 +610,7 @@ function App() {
     setIsSyncing(true);
     setError(null);
 
-    // La synchronisation se NOMME dans le bandeau au lieu de poser un voile sur
+    // La synchronisation se NOMME dans la carte d'activité au lieu de poser un voile sur
     // l'écran : elle ne réclame rien de Florent, donc elle ne doit rien lui
     // interdire — surtout celle qui part toute seule au démarrage.
     const suivi = Activite.ouvrir({ label: 'Synchronisation', cle: 'app:sync' });
@@ -1406,6 +1403,14 @@ function App() {
           onPlan={() => updateSerieRoute(serie.id)} onOuvrir={handleOpenSerieContent} />
   );
 
+  /** Le nom de la section : le fil d'Ariane du premier niveau, et le titre d'un écran qui n'en donne pas. */
+  const nomDeSection =
+      currentSpace === 'social' ? (currentSocialTab === 'series' && editingSerie ? `Série · ${editingSerie.titre}` : 'Contenus')
+      : ({ clients: 'Clients', seances: 'Agenda', evenements: 'Stages', plus: 'Plus', aujourdhui: 'Aujourd’hui',
+          paiements: 'Paiements', oracle: 'Oracle', professionnels: 'Professionnels', psychedelics: 'Psychédéliques',
+          corpus: 'Corpus', settings: 'Réglages' } as Record<string, string>)[currentSpace] ?? '';
+  const slotsBandeau = { fil: slotFil, titreParDefaut: nomDeSection };
+
   return (
     <SlotsBandeauContext.Provider value={slotsBandeau}>
     {/* `h-dvh`, pas `h-screen` : sur l'iPhone, 100vh vaut la hauteur barre de Safari repliée : la page dépassait sous la barre, et la
@@ -1442,40 +1447,20 @@ function App() {
             </div>
         )}
 
-        {/* 64 px, à la hauteur de l'en-tête du panneau : les deux bordures basses se prolongent.
-            Un contenu ouvert a son propre bandeau (SPEC §13.9) : celui-ci s'efface. */}
-        {/* Le bandeau du haut (retours du 28/11, §1.4) : le titre — ou le fil et le nom d'une page de
-            détail —, les vues en onglets, l'action principale à droite. Un écran y écrit par <Bandeau>. */}
-        {!isEditorTakeover && <header className="relative flex min-h-16 flex-wrap items-stretch gap-x-6 border-b border-bord bg-surface px-4 shrink-0 z-20 md:flex-nowrap md:px-8">
-            <div ref={setSlotTitre} className="group flex h-16 min-w-0 flex-1 items-center gap-3 md:flex-initial">
-            <div className="flex min-w-0 items-center gap-3 group-has-[[data-titre-ecran]]:hidden">
-              <TitreCharte className="truncate">
-                  {/* Le titre reste « Contenus » : la vue choisie se lit dans ses onglets, comme ailleurs. */}
-                  {currentSpace === 'social' && (currentSocialTab === 'series' && editingSerie ? `Série · ${editingSerie.titre}` : 'Contenus')}
-                  {currentSpace === 'clients' && 'Clients'}
-                  {currentSpace === 'seances' && 'Agenda'}
-                  {currentSpace === 'evenements' && 'Stages'}
-                  {currentSpace === 'plus' && 'Plus'}
-                  {currentSpace === 'aujourdhui' && 'Aujourd’hui'}
-                  {currentSpace === 'paiements' && 'Paiements'}
-                  {currentSpace === 'oracle' && 'Oracle'}
-                  {currentSpace === 'professionnels' && 'Professionnels'}
-                  {currentSpace === 'psychedelics' && 'Psychédéliques'}
-                  {currentSpace === 'corpus' && 'Corpus'}
-                  {currentSpace === 'settings' && 'Réglages'}
-              </TitreCharte>
-            </div>
-            {/* L'iPhone n'a pas de barre latérale : la pastille Recette suit le titre, celui de la coque
-                ou celui qu'un écran pose par <Bandeau> (`order-last` la range après lui). */}
-            <PastilleEnvironnement nom={nomEnvironnement} className="order-last md:hidden" />
+        {/* La barre fine (§1.4, 17/12/2026) : le fil d'Ariane à gauche — le nom de la section au premier
+            niveau, « Stages › Nom du stage » sur une page de détail, que l'écran y écrit par <Bandeau> —,
+            les outils à droite. Le titre, les onglets et les actions vivent dans le contenu.
+            Un contenu ouvert a son propre bandeau (SPEC §13.9) : celle-ci s'efface. */}
+        {!isEditorTakeover && <header className="relative z-20 flex h-12 shrink-0 items-center gap-4 border-b border-bord bg-surface px-4 md:px-8">
+            <div ref={setSlotFil} className="group flex min-w-0 flex-1 items-center gap-2">
+              <span className="truncate font-charte text-secondaire font-semibold text-texte group-has-[[data-fil-ariane]]:hidden">{nomDeSection}</span>
+              {/* L'iPhone n'a pas de barre latérale : la pastille Recette suit le fil (`order-last` la range après). */}
+              <PastilleEnvironnement nom={nomEnvironnement} className="order-last md:hidden" />
             </div>
 
-            {/* La suite : les onglets de l'écran, puis son action principale. Sur l'iPhone, une seconde rangée. */}
-            <div ref={setSlotSuite} className="order-last flex w-full min-w-0 flex-wrap items-stretch gap-x-4 md:order-none md:w-auto md:min-w-fit md:flex-1 md:flex-nowrap" />
-
-            <div className="ml-auto flex h-16 flex-none items-center gap-1.5">
+            <div className="ml-auto flex flex-none items-center gap-1.5">
                  {/* Sélecteur global du modèle IA — le repli des familles sans réglage. Il n'a de sens que dans
-                     l'éditorial (retours du 28/11, §1.4) ; sur téléphone, il céderait toute la place au titre. */}
+                     l'éditorial (retours du 28/11, §1.4) ; sur téléphone, la barre fine n'a de place que pour le fil. */}
                  {(currentSpace === 'social' || currentSpace === 'corpus') && <div className="relative hidden md:flex items-center">
                      <Cpu className="w-[13px] h-[13px] absolute left-2 text-second pointer-events-none" />
                      <select
@@ -1502,10 +1487,11 @@ function App() {
 
                  {/* L'icône tourne, pas le bouton : `disabled:animate-spin` faisait
                      pivoter la zone cliquable entière, halo de survol compris. */}
+                 {/* Sur l'iPhone, la barre fine ne garde que le fil et la déconnexion. */}
                  <button
                     onClick={() => synchroniser(true)}
                     disabled={isSyncing}
-                    className="p-2 rounded-lg text-second hover:bg-survole hover:text-texte transition-colors disabled:opacity-60"
+                    className="hidden md:block p-2 rounded-lg text-second hover:bg-survole hover:text-texte transition-colors disabled:opacity-60"
                     title={isSyncing ? 'Synchronisation en cours…' : 'Synchroniser'}
                  >
                      <RefreshCw className={`w-[14px] h-[14px] ${isSyncing ? 'animate-spin' : ''}`} />
@@ -1529,19 +1515,24 @@ function App() {
             Flottante, elle ne pousse rien ; sur l'iPhone, elle se pose sur la barre du bas. */}
         <BandeauActivite auDessusDeLaBarre={!isEditorTakeover} />
 
-        {/* Le second niveau, jusqu'à quatre vues : des onglets dans le bandeau (retours du 28/11, §1.4). */}
+        {/* Contenus et Corpus : la coque pose le haut de l'écran — le titre, puis les vues en onglets
+            (jusqu'à quatre, §1.4) — à la largeur des listes, au-dessus de la vue choisie. */}
         {currentSpace === 'social' && !isEditorTakeover && (
+          <div className="shrink-0 px-4 pt-5 md:px-8 md:pt-6"><div className="mx-auto max-w-6xl">
           <Bandeau onglets={
             <OngletsBarre libelle="Contenus" actif={currentSocialTab === 'series' ? 'conversations' : currentSocialTab}
               onChange={(tab) => updateRoute('social', tab)}
               onglets={LISTES.map(l => ({ id: l.id, libelle: l.label, compte: counts[l.id] }))} />
           } />
+          </div></div>
         )}
         {currentSpace === 'corpus' && (
+          <div className="shrink-0 px-4 pt-5 md:px-8 md:pt-6"><div className="mx-auto max-w-6xl">
           <Bandeau onglets={
             <OngletsBarre libelle="Corpus" actif={currentCorpusSection} onChange={(section) => updateCorpusRoute(section)}
               onglets={CORPUS_SECTIONS.map(c => ({ id: c.id, libelle: c.label, compte: c.id === 'inbox' ? corpusCounts.inbox : undefined }))} />
           } />
+          </div></div>
         )}
 
         {error && (

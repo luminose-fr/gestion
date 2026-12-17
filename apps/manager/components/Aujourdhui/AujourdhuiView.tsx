@@ -326,8 +326,8 @@ export const AujourdhuiView: React.FC<{ reception: Reception }> = ({ reception }
 
   return (
     <div className="mx-auto flex max-w-[880px] flex-col gap-6 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-8">
-      {/* La date, dans le bandeau, à côté du titre (retours du 28/11, §1.4). */}
-      <Bandeau onglets={<span className="flex items-center whitespace-nowrap text-second first-letter:uppercase">{DATE_HEURE.format(maintenant).replace(':', ' h ')}</span>} />
+      {/* La date, sous le titre : la ligne d'infos de l'écran (§1.4, 17/12/2026). */}
+      <Bandeau sousTitre={<span className="inline-block first-letter:uppercase">{DATE_HEURE.format(maintenant).replace(':', ' h ')}</span>} />
       <LigneReception reception={reception} enTete />
       <EnvoisBloques />
 

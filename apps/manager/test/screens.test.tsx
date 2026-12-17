@@ -34,6 +34,7 @@ import CalendarView from '../components/CalendarView';
 import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
 import { PastilleEnvironnement } from '../components/charte/environnement';
+import { Bandeau, OngletsBarre, SlotsBandeauContext } from '../components/charte/bandeau';
 import { BaseClients } from '../components/Settings/BaseClients';
 import { AlertesReglages } from '../components/Settings/AlertesReglages';
 import { ServicesReglages, RecetteReglages } from '../components/Settings/ServicesReglages';
@@ -940,6 +941,43 @@ describe('le fil (SPEC §13.10)', () => {
  * Le bandeau d'environnement a un retour anticipé — rien en production —, et
  * la ligne « Base des clients » trois états lus. Tous se montent (SPEC §14.8).
  */
+/**
+ * Le haut d'un écran (§1.4, option A du 17/12/2026) : le fil dans la barre fine, par portail ;
+ * le titre entier, la ligne d'infos, les actions et les onglets dans le contenu.
+ */
+describe('le haut d’un écran (§1.4)', () => {
+  it('le fil part dans la barre fine ; titre entier, infos, onglets et actions restent en place', () => {
+    const barre = document.createElement('div');
+    document.body.appendChild(barre);
+    const { container } = render(
+      <SlotsBandeauContext.Provider value={{ fil: barre, titreParDefaut: 'Stages' }}>
+        <Bandeau fil={{ libelle: 'Stages', href: '#stages' }} titre="Un très long nom de stage qui ne doit jamais être tronqué"
+          sousTitre="14 mars · Lyon · 180 € par personne"
+          onglets={<OngletsBarre libelle="Vues" actif="a" onChange={() => {}} onglets={[{ id: 'a', libelle: 'Inscrits' }, { id: 'b', libelle: 'Le stage' }]} />}
+          actions={<button type="button">Inscrire une personne</button>} />
+      </SlotsBandeauContext.Provider>,
+    );
+    expect(barre.querySelector('[data-fil-ariane]')?.textContent).toContain('Stages');
+    expect(barre.querySelector('[aria-current="page"]')?.textContent).toBe('Un très long nom de stage qui ne doit jamais être tronqué');
+    const titre = container.querySelector('h1');
+    expect(titre?.textContent).toBe('Un très long nom de stage qui ne doit jamais être tronqué');
+    expect(titre?.className).not.toContain('truncate');
+    expect(container.textContent).toContain('14 mars · Lyon');
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(container.querySelector('[data-fil-ariane]')).toBeNull();
+    cleanup();
+    barre.remove();
+  });
+
+  it('sans titre, celui de la section ; sans coque, le fil s’écrit en place', () => {
+    const avec = render(<SlotsBandeauContext.Provider value={{ fil: null, titreParDefaut: 'Agenda' }}><Bandeau /></SlotsBandeauContext.Provider>);
+    expect(avec.container.querySelector('h1')?.textContent).toBe('Agenda');
+    cleanup();
+    const seul = render(<Bandeau fil={{ libelle: 'Clients', href: '#clients' }} titre="Nouvelle fiche" />);
+    expect(seul.container.querySelector('[data-fil-ariane]')?.textContent).toContain('Clients');
+  });
+});
+
 describe('où l’on est (SPEC §14.8)', () => {
   it('le bandeau : rien en production ni avant lecture ; « Recette » et « Local » sinon', () => {
     for (const nom of ['production', null] as const) {

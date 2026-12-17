@@ -225,6 +225,13 @@ Dans `components/ui/`, comme le reste du socle :
 | `BarreProgression` | l'avancement d'un contenu, un segment par étape de son fil (6 px, ou 5 px en fin) |
 | `TitreEcran` | le titre d'écran (22/28) et celui d'un contenu ouvert (20/26), en Abril Display — de l'identité, hors de l'échelle typographique |
 
+**Le haut d'un écran (17/12/2026, SPEC §13, « Le haut d'un écran »).** Un écran ne pose pas son
+titre à la main : il écrit `<Bandeau>` (`components/charte/bandeau.tsx`) en tête de sa zone de
+travail. Le fil d'Ariane part dans la barre fine de la coque (48 px) ; le titre (`TitreEcran` de la
+charte, jamais `truncate`), la ligne d'infos (`sousTitre`, 13 px, texte second), les actions à
+droite et les onglets (`OngletsBarre`, 44 px, sur leur rangée) restent dans le contenu. Sur
+l'iPhone, les actions passent en pleine largeur sous les onglets.
+
 ### Rayons, ombres, bordures
 
 - Rayons : `rounded-md` (élément dans un champ), `rounded-lg` (bouton, champ, ligne),

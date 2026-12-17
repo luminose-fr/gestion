@@ -3,7 +3,7 @@
  * §4 — maquettes Stages, Stage, StageInfos, StageEdition). « Stages » est le
  * mot du site ; l'adresse est `#stages`.
  *
- * Un stage a deux onglets dans le bandeau : « Inscrits », par défaut — quatre
+ * Un stage a des onglets sous son titre : « Inscrits », par défaut — quatre
  * tuiles, puis une ligne par personne, avec « Encaisser » et « ··· » —, et
  * « Le stage », en lecture, que « Modifier » passe en saisie. Les inscrits et
  * les réglages ne se mélangent plus.
@@ -364,6 +364,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
   return (
     <div className="mx-auto flex max-w-[1150px] flex-col gap-4 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
       <Bandeau fil={{ libelle: 'Stages', href: '#stages' }} titre={e.nom}
+        sousTitre={<>{quand(e)}{e.ville && ` · ${e.ville}`}{e.prixCentimes !== null && ` · ${montantEnClair(e.prixCentimes)} par personne`}</>}
         onglets={<OngletsBarre libelle="Vues du stage" actif={vue} onChange={(v) => { setVue(v); setEdition(false); }}
           onglets={[{ id: 'inscrits', libelle: 'Inscrits', compte: actives.length }, { id: 'stage', libelle: 'Le stage' }, { id: 'messages', libelle: 'Messages' }]} />}
         actions={vue === 'inscrits'
@@ -378,9 +379,6 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
 
       {vue === 'inscrits' && (
         <>
-          <Secondaire>
-            {quand(e)}{e.ville && ` · ${e.ville}`}{e.prixCentimes !== null && ` · ${montantEnClair(e.prixCentimes)} par personne`}
-          </Secondaire>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Tuile valeur={actives.length} nom={e.placesTotales === null ? 'inscrits' : `inscrit${actives.length > 1 ? 's' : ''} sur ${e.placesTotales} places`} />
             <Tuile valeur={retenues} nom="places retenues, non payées" alerte={retenues > 0} />

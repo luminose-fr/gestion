@@ -3370,6 +3370,29 @@ vidéo a été exportée, et le studio — Remotion compris — ne se charge mê
 `dark-bg`, le survol `dark-sec-bg`, et la scène du studio reste `dark-bg` dans les deux
 thèmes.
 
+**Le haut d'un écran — NORMATIF (17/12/2026, option A).** Il remplace le bandeau unique des
+retours du 28/11 (`docs/refonte/05-retours-28-novembre.md`, §1.4), qui mettait le fil, le titre,
+les onglets et les actions dans une seule bande de 64 px : le titre y était tronqué dès qu'un
+écran avait des onglets. Les composants sont séparés, sur tous les écrans :
+
+- **La barre fine** de la coque (48 px, surface, bordure basse) porte le fil d'Ariane en 13 px :
+  le nom de la section au premier niveau ; « Stages › Nom du stage » sur une page de détail, le
+  parent en lien de la marque, la page courante en texte second. À droite, les outils : le
+  sélecteur de modèle (Contenus et Corpus seulement, sur le Mac), la synchronisation, la
+  déconnexion. Le filet d'activité court sur sa bordure basse. Sur l'iPhone : « ‹ Stages » (ou
+  le nom de la section) et la déconnexion.
+- **Dans le contenu**, en tête de la zone de travail et à sa largeur : le titre d'écran en
+  entier, sur plusieurs lignes s'il le faut, jamais tronqué ; dessous, la ligne d'infos quand
+  l'écran en a une (le jour et l'heure d'une séance, date · ville · prix d'un stage, l'âge et
+  les coordonnées d'une fiche) ; à droite, l'action principale et ses voisines.
+- **Les onglets** sur leur propre rangée sous le titre, l'actif souligné de 2 px, sur une
+  bordure basse à la largeur du contenu. Sur l'iPhone, l'action principale passe en pleine
+  largeur sous les onglets.
+
+Un écran l'écrit par `<Bandeau fil titre sousTitre onglets actions>` (`components/charte/bandeau.tsx`) :
+le fil part par portail dans la barre fine, le reste s'écrit en place. Un contenu ouvert garde son
+propre bandeau (§13.9) ; la barre fine s'efface avec lui.
+
 ### 13.14 La carte de la métaphore (v2.24) — NORMATIF
 
 **Pourquoi.** Le 28/10/2026, un Reel sur la retenue des émotions était confus de bout en

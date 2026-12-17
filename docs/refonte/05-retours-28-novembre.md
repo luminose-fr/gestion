@@ -16,6 +16,8 @@ Jetons ajoutés dans `tokens.css` : `--doux`, `--doux-survol`. Contraste du text
 Contrepartie assumée : la bordure seule n'atteint plus 3:1 sur le fond ; le champ reste identifiable par son libellé toujours visible, son fond teinté et son focus. À vérifier avec Florent si un contrôle d'accessibilité est prévu.
 
 **1.4 Onglets dans la barre du haut.** Partout, les vues d'un même écran sont des onglets **dans la barre du haut**, juste après le titre, avec leur compteur : Agenda (Semaine · Mois), Paiements (À encaisser · Encaissés), Stages (À venir · Passés), un stage (Inscrits · Le stage), Contenus (Conversations · Idées · Publiés), Corpus (État · Documents · À ranger · Carte). L'onglet actif est souligné de 2 px par `--marque`, posé sur la bordure basse de la barre. L'action principale de l'écran est à droite dans la même barre.
+
+> **Amendé le 17/12/2026 (option A).** Le fil reste dans une barre fine de 48 px ; le titre, sa ligne d'infos, les actions et les onglets descendent dans le contenu, les onglets sur leur propre rangée sous le titre. Voir SPEC §13, « Le haut d'un écran ».
 Sur une page de détail, la barre porte le fil : « Stages › » suivi du nom en titre. Plus de pastilles « À venir · 3 / Passés · 0 », plus d'onglets dans le contenu.
 **Tous les écrans du Mac ont ce bandeau blanc**, onglets ou pas : Aujourd'hui (avec la date), Clients, Nouvelle fiche, une fiche, une séance (nom, type et actions dans le bandeau), Professionnels, Psychédéliques, Questionnaire, Rattacher, Réglages. Les liens « ‹ Retour » en haut du contenu disparaissent au profit du fil dans le bandeau.
 Le sélecteur de modèle IA n'a de sens que dans l'éditorial : le retirer de la barre des écrans de la pratique et des réglages.

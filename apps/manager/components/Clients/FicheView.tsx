@@ -274,15 +274,16 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
+      {/* Sous le nom, l'âge, le téléphone et l'e-mail sur une ligne, sans « · » : des liens de la
+          marque, sans soulignement (§3). */}
       <Bandeau fil={{ libelle: 'Clients', href: '#clients' }} titre={nomComplet(fiche)}
+        sousTitre={<div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-courant text-texte">
+          {fiche.age !== null && <span className="font-semibold">{fiche.naissanceApprox ? `environ ${fiche.age} ans` : `${fiche.age} ans`}</span>}
+          {fiche.telephone && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`tel:${fiche.telephone.replace(/\s/g, '')}`}>{fiche.telephone}</a>}
+          {fiche.email && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`mailto:${fiche.email}`}>{fiche.email}</a>}
+          <Secondaire>{provenance ? `Venue par ${provenance}` : 'Provenance inconnue'}</Secondaire>
+        </div>}
         actions={<Bouton onClick={() => setRdvOuvert(true)}>Poser un rendez-vous</Bouton>} />
-      {/* L'âge, le téléphone et l'e-mail sur une ligne, sans « · » : des liens de la marque, sans soulignement (§3). */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {fiche.age !== null && <span className="font-semibold">{fiche.naissanceApprox ? `environ ${fiche.age} ans` : `${fiche.age} ans`}</span>}
-        {fiche.telephone && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`tel:${fiche.telephone.replace(/\s/g, '')}`}>{fiche.telephone}</a>}
-        {fiche.email && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`mailto:${fiche.email}`}>{fiche.email}</a>}
-        <Secondaire>{provenance ? `Venue par ${provenance}` : 'Provenance inconnue'}</Secondaire>
-      </div>
 
       {(fiche.listeNoire?.active ?? dettes.length > 0) && <CarteListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
 

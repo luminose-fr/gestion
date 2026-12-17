@@ -533,9 +533,12 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
-      {/* Le bandeau (retours du 28/11, §1.4) : le fil, le nom et le type, les actions. */}
+      {/* Le haut de l'écran (§1.4, 17/12/2026) : le fil dans la barre fine ; le nom et le type,
+          le jour et l'heure dessous, les actions à droite. */}
       <Bandeau
         fil={{ libelle: 'Agenda', href: '#agenda' }}
+        nomDansLeFil={`${nomComplet(s.personne)} · ${typeLibelle}`}
+        sousTitre={<><span className="first-letter:uppercase inline-block">{jourEnLettres(s.debut)}</span>, {heure(s.debut)} – {heure(s.fin)}{s.mode ? ` · ${LIEUX[s.mode] ?? MODES[s.mode]}` : ''}</>}
         titre={<>
           {s.personne.clientId
             ? <a href={`#clients/${encodeURIComponent(s.personne.clientId)}`} className="underline-offset-4 hover:underline">{nomComplet(s.personne)}</a>
@@ -566,10 +569,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
       )}
 
       <header>
-        <p className="text-second">
-          <span className="first-letter:uppercase inline-block">{jourEnLettres(s.debut)}</span>, {heure(s.debut)} – {heure(s.fin)}{s.mode ? ` · ${LIEUX[s.mode] ?? MODES[s.mode]}` : ''}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {s.statut === 'prevue' && passee ? <Pastille ton="alerte">Passée, restée « prévue »</Pastille>
             : s.statut === 'prevue' ? <Pastille>Prévue</Pastille>
               : s.statut === 'realisee' ? <Pastille ton="succes">Réalisée</Pastille>

@@ -38,6 +38,7 @@ export const QuestionnaireView: React.FC<{ id: string }> = ({ id }) => {
   return (
     <div className="mx-auto flex max-w-[960px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
       <Bandeau fil={retour} titre={`Questionnaire de santé · ${nomComplet(q.personne)}`}
+        sousTitre={`Reçu le ${dateCourte(q.recuLe)}, ${CONTEXTES[q.contexte] ?? q.contexte}${q.version ? ` · version ${q.version === 'complet' ? 'complète' : 'de suivi'}` : ''}.`}
         actions={<>
           {!q.aRevoir && <Bouton intention="borde" disabled={enCours} onClick={() => void agir(() => Clients.marquerQuestionnaireARevoir(id))}>À revoir avec la personne</Bouton>}
           {!q.reluLe && <Bouton disabled={enCours} onClick={() => void agir(() => Clients.marquerQuestionnaireRelu(id))}>Marquer relu</Bouton>}
@@ -45,8 +46,7 @@ export const QuestionnaireView: React.FC<{ id: string }> = ({ id }) => {
 
       <header className="flex flex-col gap-4 md:flex-row md:items-start">
         <div className="min-w-0 flex-1">
-          <p className="text-second">Reçu le {dateCourte(q.recuLe)}, {CONTEXTES[q.contexte] ?? q.contexte}{q.version ? ` · version ${q.version === 'complet' ? 'complète' : 'de suivi'}` : ''}.</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {q.reluLe ? <Pastille ton="succes">Relu le {dateCourte(q.reluLe)}</Pastille>
               : q.aRevoir ? <Pastille ton="alerte">À revoir avec la personne</Pastille>
                 : <Pastille ton="alerte">Non relu</Pastille>}
