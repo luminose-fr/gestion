@@ -87,9 +87,21 @@ const JourFerme: React.FC<{ j: JourAgenda; onOuvrir: (date: string) => void }> =
 
 // ─── La semaine ─────────────────────────────────────────────────────────────
 
+/**
+ * Sur l'iPhone, les jours s'empilent : la semaine en cours se montre à partir d'aujourd'hui,
+ * pas du lundi (Florent, 17/12/2026, un jeudi). Une autre semaine reste au lundi : aujourd'hui
+ * n'y est pas. Sur le Mac, les sept colonnes tiennent ensemble : rien ne bouge.
+ */
+const allerAAujourdhui = () => {
+  if (typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches) return;
+  document.getElementById(`jour-${aujourdhui()}`)?.scrollIntoView?.({ block: 'start' });
+};
+
 const Semaine: React.FC<{ lundi: string; seances: Seance[]; jours: Map<string, JourAgenda>; onOuvrir: (date: string) => void }> = ({ lundi, seances, jours, onOuvrir }) => {
   const parDate = parJour(seances);
   const auj = aujourdhui();
+  // Une fois par semaine affichée, pas à chaque relecture des séances.
+  useEffect(() => { allerAAujourdhui(); }, [lundi]);
   return (
     <div className="grid gap-3 md:grid-cols-7">
       {JOURS_COURTS.map((nom, i) => {
@@ -98,8 +110,8 @@ const Semaine: React.FC<{ lundi: string; seances: Seance[]; jours: Map<string, J
         const j = jours.get(date);
         const libres = libresEnClair(j);
         return (
-          <section key={date} aria-label={enLettres(date, JOUR_COURT)}
-            className={`flex min-w-0 flex-col gap-2 rounded-carte border p-2 ${date === auj ? 'border-marque bg-survole' : j?.ferme ? 'border-bord bg-bas' : 'border-bord'}`}>
+          <section key={date} id={`jour-${date}`} aria-label={enLettres(date, JOUR_COURT)}
+            className={`flex min-w-0 scroll-mt-16 flex-col gap-2 rounded-carte border p-2 ${date === auj ? 'border-marque bg-survole' : j?.ferme ? 'border-bord bg-bas' : 'border-bord'}`}>
             <div className="flex items-baseline justify-between gap-2 px-1">
               <span className="font-semibold">{nom} {Number(date.slice(8))}</span>
               <span className="text-secondaire text-second">{[date === auj ? 'aujourd’hui' : null, libres].filter(Boolean).join(' · ')}</span>
@@ -326,7 +338,7 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
           <div className="flex flex-1 items-center gap-2">
             <span className="mr-auto min-w-0 font-semibold first-letter:uppercase md:mr-2">{titre}</span>
             <Bouton taille="petit" intention="borde" onClick={precedent} aria-label={vue === 'mois' ? 'Mois précédent' : 'Semaine précédente'}>‹</Bouton>
-            <Bouton taille="petit" intention="borde" onClick={() => aller(`agenda/${vue}/${vue === 'mois' ? `${aujourdhui().slice(0, 7)}-01` : lundiDe(aujourdhui())}`)}>Aujourd’hui</Bouton>
+            <Bouton taille="petit" intention="borde" onClick={() => { aller(`agenda/${vue}/${vue === 'mois' ? `${aujourdhui().slice(0, 7)}-01` : lundiDe(aujourdhui())}`); if (vue === 'semaine') setTimeout(allerAAujourdhui, 0); }}>Aujourd’hui</Bouton>
             <Bouton taille="petit" intention="borde" onClick={suivant} aria-label={vue === 'mois' ? 'Mois suivant' : 'Semaine suivante'}>›</Bouton>
           </div>
         )}
