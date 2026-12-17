@@ -5,7 +5,7 @@
  *
  * - durée : `20 min`, `45 min` ; dès une heure, `1 h`, `1 h 15`, `2 h` —
  *   jamais `60 min`, `90 min` ni `1h30` ;
- * - heure : `9 h 30`, `13 h` dans le choix des créneaux (comme le site),
+ * - heure : `9 h 30`, `13 h 00` dans le choix des créneaux (comme le site),
  *   `09:30` dans les listes et l'agenda ;
  * - délai stocké en heures : `72` → `3 jours`, `168` → `1 semaine`,
  *   `720` → `30 jours`, `12` → `12 heures`, `4392` → `6 mois` ;
@@ -32,10 +32,10 @@ const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, weekday: 
 /** `lun. 7 déc.` : le jour d'une séance dans une liste. */
 export const jourCourt = (iso: string | number): string => JOUR_COURT.format(typeof iso === 'number' ? iso : Date.parse(iso));
 
-/** `9 h 30`, `13 h` : l'heure d'un créneau à choisir, comme sur le site. */
+/** `9 h 30`, `13 h 00` : l'heure d'un créneau à choisir, comme sur le site — les minutes toujours écrites (Florent, 17/12/2026). */
 export const heureCreneau = (iso: string | number): string => {
   const [h, m] = heureListe(iso).split(':');
-  return m === '00' ? `${Number(h)} h` : `${Number(h)} h ${m}`;
+  return `${Number(h)} h ${m}`;
 };
 
 /**

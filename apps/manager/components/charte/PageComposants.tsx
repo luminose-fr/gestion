@@ -129,7 +129,7 @@ export const PageComposants: React.FC = () => {
           actions={<><Bouton intention="souligne" onClick={() => setFenetre(false)}>Garder l’horaire</Bouton><Bouton onClick={() => setFenetre(false)}>Déplacer au jeudi 9 h</Bouton></>}
         >
           <Secondaire>Échap ferme la fenêtre ; le focus y reste tant qu’elle est ouverte.</Secondaire>
-          <Champ className="mt-4" label="Nouvel horaire" defaultValue="jeudi 3 décembre, 9 h" />
+          <Champ className="mt-4" label="Nouvel horaire" defaultValue="jeudi 3 décembre, 9 h 00" />
         </Fenetre>
       </div>
     </div>

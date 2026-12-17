@@ -35,7 +35,7 @@ export type Alerte = {
   ton?: TonAlerte;
   /** Le type d'alerte : « Nouvelle réservation ». Il ouvre l'objet. */
   titre: string;
-  /** L'objet après le titre : « Séance, mar. 15 déc. à 14 h ». */
+  /** L'objet après le titre : « Séance, mar. 15 déc. à 14 h 00 ». */
   precision?: string;
   /** Une phrase, reprise par la notification de l'iPhone. */
   phrase: string;

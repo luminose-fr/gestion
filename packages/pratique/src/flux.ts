@@ -306,7 +306,7 @@ const STAGES: PartieFlux[] = [
       effets: [{ id: 'st_non_abouti_message', nature: 'message', libelle: 'Carte non aboutie', detail: 'Si le paiement par carte n’a pas abouti au bout du délai, un e-mail renvoie à la personne le lien de paiement et les coordonnées bancaires. Une seule fois ; la place reste gardée.', sous: 'e-mail', titre: 'Paiement par carte non abouti',
         message: 'inscription_paiement_carte', canaux: ['email'], delais: ['retenue_carte_h'], contenu: ['le lien de paiement', 'les coordonnées bancaires'] }] },
     { id: 'st_impaye', qui: 'temps', quand: 'Toujours pas payée',
-      detail: 'Au premier des deux délais. Jamais moins d’un jour après l’inscription. Le rappel part entre l’heure des rappels et 21 h. La place reste gardée.',
+      detail: 'Au premier des deux délais. Jamais moins d’un jour après l’inscription. Le rappel part entre l’heure des rappels et 21 h 00. La place reste gardée.',
       effets: [
         { id: 'st_impaye_rappel', nature: 'message', libelle: 'Rappel paiement', detail: 'Un e-mail rappelle à la personne que son inscription n’est pas réglée, qu’elle ait choisi la carte ou le virement. Une seule fois.', sous: 'e-mail', titre: 'Rappel de paiement', message: 'inscription_relance', canaux: ['email'],
           delais: ['relance_inscription_h', 'relance_avant_stage_h'] },

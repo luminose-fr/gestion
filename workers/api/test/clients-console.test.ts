@@ -582,7 +582,7 @@ describe('NORMATIF — l’agenda ne se modifie que par ses décisions', () => {
     const refus = await poser('client-b', LUNDI + 30 * MINUTE);
     expect(refus.status).toBe(409);
     // Le refus dit avec qui (refonte, lot 4) : le nom de l'autre personne et ses heures, à Paris.
-    expect(await json(refus)).toEqual({ error: 'Ce créneau chevauche le rendez-vous de Émilie Martin, de 9 h 30 à 11 h.' });
+    expect(await json(refus)).toEqual({ error: 'Ce créneau chevauche le rendez-vous de Émilie Martin, de 9 h 30 à 11 h 00.' });
     expect(MESSAGE_CHEVAUCHEMENT).toMatch(/^Ce créneau chevauche/);
     expect([compter(base, 'seances'), compter(base, 'seances_mouvements')]).toEqual([1, 1]);
   });

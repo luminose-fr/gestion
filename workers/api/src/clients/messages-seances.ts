@@ -267,19 +267,19 @@ export const quand = (instant: number) => {
   const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
   const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(instant).map((x) => [x.type, x.value]));
-  return `${jour} à ${Number(p.hour)} h${p.minute === '00' ? '' : ` ${p.minute}`}`;
+  return `${jour} à ${Number(p.hour)} h ${p.minute}`;
 };
 
 /** « 14 décembre », à Paris : la date de l'objet d'un virement. */
 export const jourEtMois = (instant: number) =>
   new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(instant);
 
-/** « mar. 15 déc. à 14 h », à Paris : l'objet d'une alerte, qui se lit dans une liste. */
+/** « mar. 15 déc. à 14 h 00 », à Paris : l'objet d'une alerte, qui se lit dans une liste. */
 export const quandCourt = (instant: number) => {
   const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(instant);
   const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(instant).map((x) => [x.type, x.value]));
-  return `${jour} à ${Number(p.hour)} h${p.minute === '00' ? '' : ` ${p.minute}`}`;
+  return `${jour} à ${Number(p.hour)} h ${p.minute}`;
 };
 
 /** Ce que la personne écrit en objet de son virement : son nom, et la date. */

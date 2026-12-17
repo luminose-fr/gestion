@@ -145,8 +145,8 @@ describe('la fenêtre des rendez-vous', () => {
     const { getByText, getByLabelText, container } = render(<PoserRendezVous deplacer={{ ...SEANCE, revision: 3 }} onFermer={() => {}} onPose={pose} />);
     expect(container.textContent).toContain('Déplacer le rendez-vous');
     expect(container.querySelector('#rdv-type')).toBeNull();
-    await waitFor(() => expect(getByText('14 h')).toBeTruthy());
-    fireEvent.click(getByText('14 h'));
+    await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
+    fireEvent.click(getByText('14 h 00'));
     fireEvent.click(getByText('Déplacer ici'));
     await waitFor(() => expect(deplacer).toHaveBeenCalledWith('seance-1', '2027-01-11T14:00:00+01:00', 3, true));
     // Les heures se lisent sans la séance déplacée : elle ne s'occupe pas elle-même.
@@ -159,8 +159,8 @@ describe('la fenêtre des rendez-vous', () => {
     routesChargees();
     vi.spyOn(Clients, 'deplacerSeance').mockRejectedValue(new Clients.ErreurClients('Ce créneau chevauche le rendez-vous de Léo Martin, de 14 h à 15 h 30.', 409));
     const { getByText, getByRole } = render(<PoserRendezVous deplacer={SEANCE} onFermer={() => {}} onPose={() => {}} />);
-    await waitFor(() => expect(getByText('14 h')).toBeTruthy());
-    fireEvent.click(getByText('14 h'));
+    await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
+    fireEvent.click(getByText('14 h 00'));
     fireEvent.click(getByText('Déplacer ici'));
     await waitFor(() => expect(getByRole('alert').textContent).toContain('Léo Martin, de 14 h à 15 h 30'));
   });
@@ -169,7 +169,7 @@ describe('la fenêtre des rendez-vous', () => {
     routesChargees();
     const poser = vi.spyOn(Clients, 'poserRendezVous').mockResolvedValue({ id: 'nouvelle' });
     const { getByText, getByLabelText } = render(<PoserRendezVous fiche={{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin' }} date="2027-01-11" onFermer={() => {}} onPose={() => {}} />);
-    await waitFor(() => expect(getByText('14 h')).toBeTruthy());
+    await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
     fireEvent.click(getByText('Autre heure…'));
     fireEvent.change(getByLabelText('Heure'), { target: { value: '19:15' } });
     fireEvent.click(getByText('Poser à cette heure'));

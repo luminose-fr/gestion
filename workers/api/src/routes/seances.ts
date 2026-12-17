@@ -36,7 +36,7 @@ export const seances = famille();
 export const MESSAGE_CHEVAUCHEMENT = 'Ce créneau chevauche un autre rendez-vous.';
 
 /** « 9 h », « 10 h 15 », à l'heure de Paris. */
-const heureDeParis = (instant: number) => isoDeParis(instant).slice(11, 16).replace(/^0/, '').replace(':', ' h ').replace(/ h 00$/, ' h');
+const heureDeParis = (instant: number) => isoDeParis(instant).slice(11, 16).replace(/^0/, '').replace(':', ' h ');
 
 /**
  * Le refus d'un chevauchement dit avec qui (refonte, lot 4 ; 04, §5) : « …

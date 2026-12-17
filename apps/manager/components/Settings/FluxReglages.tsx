@@ -240,7 +240,7 @@ const PhrasesDelais: React.FC<{ e: EffetFlux; s: Saisie }> = ({ e, s }) => {
       {cles.map((k) => phrases[k] ?? null)}
       {rappel && (
         <Secondaire>
-          Pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h : {exemple ? `le ${exemple}` : 'rien ne part'}.
+          Pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h 00 : {exemple ? `le ${exemple}` : 'rien ne part'}.
         </Secondaire>
       )}
       {cles.some((k) => (REGLAGES_DES_RAPPELS as readonly string[]).includes(k)) && (

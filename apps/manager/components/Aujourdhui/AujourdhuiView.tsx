@@ -150,10 +150,10 @@ const Journee: React.FC<{ a: Aujourdhui; maintenant: number }> = ({ a, maintenan
 
 // ─── À traiter ──────────────────────────────────────────────────────────────
 
-/** « séance d'hier, 15 h 30 », « mardi 24 novembre, 10 h ». */
+/** « séance d'hier, 15 h 30 », « mardi 24 novembre, 10 h 00 ». */
 const echeance = (t: ATraiter, jour: string): string => {
   const date = t.seance.debut.slice(0, 10);
-  const h = heure(t.seance.debut).replace(/^0/, '').replace(':', ' h ').replace(/ h 00$/, ' h');
+  const h = heure(t.seance.debut).replace(/^0/, '').replace(':', ' h ');
   const veille = new Date(`${jour}T12:00:00Z`);
   veille.setUTCDate(veille.getUTCDate() - 1);
   if (date === jour) return `aujourd’hui, ${h}`;

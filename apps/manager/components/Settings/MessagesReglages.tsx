@@ -97,11 +97,11 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
   const phrases: Record<string, React.ReactNode> = {
     seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans la console, une fois l’agenda écrit.</>,
     seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
-      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}{(r.rappel_virement_avant_h ?? 0) > 0 ? <> ({g(`${enJours(r.rappel_virement_avant_h)} avant`)} pour un virement)</> : null}, à {r.rappel_heure ?? 8} h, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
+      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}{(r.rappel_virement_avant_h ?? 0) > 0 ? <> ({g(`${enJours(r.rappel_virement_avant_h)} avant`)} pour un virement)</> : null}, à {r.rappel_heure ?? 8} h 00, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
       : <>Le rappel de paiement est coupé dans le Flux. {regles}</>,
-    seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h. {regles}</>,
+    seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h 00. {regles}</>,
     questionnaire_rappel: (r.rappel_questionnaire_avant_h ?? 0) > 0
-      ? <>Un e-mail part {g(`${enJours(r.rappel_questionnaire_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h, seulement si {g('le questionnaire de santé demandé n’est pas arrivé')}, et une seule fois. La veille, s’il manque encore, vous êtes prévenu. {regles}</>
+      ? <>Un e-mail part {g(`${enJours(r.rappel_questionnaire_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h 00, seulement si {g('le questionnaire de santé demandé n’est pas arrivé')}, et une seule fois. La veille, s’il manque encore, vous êtes prévenu. {regles}</>
       : <>Le rappel du questionnaire est coupé dans le Flux. {regles}</>,
     questionnaire_accuse: <>Un e-mail part {g('dès que le questionnaire de santé arrive')}. Il ne reprend aucune réponse.</>,
     seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,
@@ -147,10 +147,10 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     evenement: 'Stage de printemps',
     dates: 'du samedi 5 au dimanche 6 juin',
     reste_a_payer: '240 €',
-    quand_propose: 'jeudi 10 décembre à 14 h',
+    quand_propose: 'jeudi 10 décembre à 14 h 00',
     lien_deplacement: 'https://www.luminose.fr/rendez-vous/avancer.html#creneau=exemple',
     rendez_vous_actuel: 'lundi 14 décembre à 9 h 30',
-    creneau_libere: 'jeudi 10 décembre à 14 h',
+    creneau_libere: 'jeudi 10 décembre à 14 h 00',
     adresse_livraison: '1 rue des Lilas\n31290 Villefranche-de-Lauragais',
     quantite: '1',
   };

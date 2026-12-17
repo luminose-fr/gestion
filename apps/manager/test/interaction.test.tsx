@@ -253,8 +253,8 @@ describe('la console des clients', () => {
     const pose = vi.fn();
     const vue = render(<PoserRendezVous fiche={{ id: FICHE.id, prenom: FICHE.prenom, nom: FICHE.nom }} date="2027-01-11" onFermer={() => {}} onPose={pose} />);
     // Le jour proposé et ses heures libres : choisir 14 h fait apparaître « Poser à cette heure » (§5).
-    await waitFor(() => expect(vue.getByText('14 h')).toBeTruthy());
-    fireEvent.click(vue.getByText('14 h'));
+    await waitFor(() => expect(vue.getByText('14 h 00')).toBeTruthy());
+    fireEvent.click(vue.getByText('14 h 00'));
     fireEvent.click(vue.getByText('Poser à cette heure'));
     await waitFor(() => expect(vue.container.textContent).toContain('Ce créneau chevauche un autre rendez-vous.'));
     expect(pose).not.toHaveBeenCalled();
