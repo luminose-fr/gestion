@@ -51,6 +51,7 @@ import { LISTES, REDIRECTIONS, estListe, libelleDeListe, listeDuContenu, type Li
 import { PanneauSerie, AvancementSerie } from './components/Contenu/Serie';
 import { CadreContenu, PiedContenu } from './components/Contenu/CadreContenu';
 import { BandeauEnvironnement } from './components/BandeauEnvironnement';
+import { PastilleEnvironnement } from './components/charte/environnement';
 
 const SettingsSpace = lazy(() => import('./components/Settings/SettingsSpace'));
 const CorpusSpace = lazy(() => import('./components/Corpus/CorpusSpace'));
@@ -1377,7 +1378,8 @@ function App() {
     {/* `h-dvh`, pas `h-screen` : sur l'iPhone, 100vh vaut la hauteur barre de Safari repliée : la page dépassait sous la barre, et la
         navigation du bas finissait dessous (retours du 30/11/2026). La hauteur dynamique suit la barre. */}
     <div className="flex flex-col h-dvh">
-    {/* Au-dessus de tout, barre latérale comprise : il ne s'efface jamais (SPEC §14.8). */}
+    {/* Le liseré de 3 px, au-dessus de tout, barre latérale comprise : il ne s'efface jamais (SPEC §14.8).
+        Le nom se lit dans la pastille, à côté de « Luminose » — ou du titre de l'écran sur l'iPhone. */}
     <BandeauEnvironnement nom={nomEnvironnement} />
     <div className="flex flex-1 min-h-0 bg-fond text-second font-sans transition-colors duration-200 overflow-hidden border-t border-bord">
 
@@ -1389,6 +1391,7 @@ function App() {
           compteReglages={propositionsAVoir(veille, aiModels).length}
           forcerRepliee={isEditorTakeover}
           onRechercher={() => setRechercheOuverte(true)}
+          environnement={nomEnvironnement}
       />
 
       <div className="flex-1 flex flex-col overflow-hidden min-w-0 relative">
@@ -1429,6 +1432,9 @@ function App() {
                   {currentSpace === 'settings' && 'Réglages'}
               </TitreCharte>
             </div>
+            {/* L'iPhone n'a pas de barre latérale : la pastille Recette suit le titre, celui de la coque
+                ou celui qu'un écran pose par <Bandeau> (`order-last` la range après lui). */}
+            <PastilleEnvironnement nom={nomEnvironnement} className="order-last md:hidden" />
             </div>
 
             {/* La suite : les onglets de l'écran, puis son action principale. Sur l'iPhone, une seconde rangée. */}
@@ -1485,9 +1491,10 @@ function App() {
             <FiletActivite />
         </header>}
 
-        {/* Le bandeau des appels en cours vit ici, dans la coque : un appel lancé
-            depuis l'atelier reste visible quand on revient à la liste (SPEC §3.5.1). */}
-        <BandeauActivite />
+        {/* La carte des appels en cours vit ici, dans la coque : un appel lancé
+            depuis l'atelier reste visible quand on revient à la liste (SPEC §3.5.1).
+            Flottante, elle ne pousse rien ; sur l'iPhone, elle se pose sur la barre du bas. */}
+        <BandeauActivite auDessusDeLaBarre={!isEditorTakeover} />
 
         {/* Le second niveau, jusqu'à quatre vues : des onglets dans le bandeau (retours du 28/11, §1.4). */}
         {currentSpace === 'social' && !isEditorTakeover && (

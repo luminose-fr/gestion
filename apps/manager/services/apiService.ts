@@ -20,7 +20,7 @@ import type {
 import type { DetailDeplacement } from '@luminose/editorial';
 
 /**
- * `temoin` NOMME l'opération dans le bandeau d'activité. Sans lui, la requête
+ * `temoin` NOMME l'opération dans la carte d'activité. Sans lui, la requête
  * reste anonyme : elle allume le filet de progression sous l'en-tête, sans
  * s'écrire nulle part. C'est le bon défaut — « PATCH /contents/… » n'apprend
  * rien, et un bandeau qui commente chaque frappe devient un bruit qu'on ignore.
@@ -543,7 +543,7 @@ export const fetchFeuilles = () =>
 /**
  * La synthèse des appels au modèle, agrégée par le Worker.
  *
- * Nommée dans le bandeau d'activité : c'est une lecture qu'on DEMANDE, et
+ * Nommée dans la carte d'activité : c'est une lecture qu'on DEMANDE, et
  * elle balaie toute la table. Les requêtes anonymes sont celles qu'on n'a pas
  * demandées.
  */

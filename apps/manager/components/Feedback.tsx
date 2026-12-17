@@ -10,7 +10,7 @@
  *   - `Barre`             la primitive — remplit quand on sait, balaie sinon ;
  *   - `EnCours`           ce qu'un bouton affiche pendant qu'il travaille ;
  *   - `Patience`          l'attente qui occupe un panneau entier ;
- *   - `BandeauActivite`   le témoin global des appels en cours, + `FiletActivite`.
+ *   - `BandeauActivite`   la carte flottante des appels en cours, + `FiletActivite`.
  */
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -212,67 +212,76 @@ export const FiletActivite: React.FC = () => {
   );
 };
 
-const LigneActivite: React.FC<{ tache: Tache; maintenant: number }> = ({ tache, maintenant }) => {
-  const secondes = Math.max(0, Math.round((maintenant - tache.debut) / 1000));
-  const part = Activite.partEstimee(tache, maintenant);
-  const long = Activite.traineEnLongueur(tache, maintenant);
-
-  return (
-    /* Le bandeau prolonge l'en-tête plutôt que de se fondre dans la page : posé
-       sur `bg-fond`, il avait exactement la couleur du fond des listes et
-       ne se voyait pas — c'est le reproche d'origine. */
-    <div className="px-4 md:px-6 py-2 bg-surface border-b border-bord animate-fade-in">
-      <div className="flex items-center gap-3 flex-wrap text-xs text-second">
-        <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
-        <span className="flex-1 min-w-0">
-          <strong className="font-bold text-texte">{tache.label}</strong>
-          {tache.persona ? ` — ${tache.persona}` : ''}
-          {tache.modele && (
-            <span className="text-second"> · {tache.modele}</span>
-          )}
-          {tache.etape && (
-            <span className="text-second"> · {tache.etape}</span>
-          )}
-        </span>
-        {long && (
-          <span className="shrink-0 text-alerte font-semibold">
-            plus long que d'habitude
-          </span>
-        )}
-        <span className="shrink-0 tabular-nums text-second">
-          {secondes} s
-        </span>
-      </div>
-      <Barre
-        part={part}
-        ton={long ? 'ambre' : 'brand'}
-        libelle={tache.label}
-        className="mt-1.5"
-      />
-    </div>
-  );
-};
+/** « + 1 autre : Export » ; « + 3 autres » — le libellé n'est donné que pour une seule. */
+export const resumeDesAutres = (autres: Tache[]): string | null =>
+  autres.length === 0 ? null
+  : autres.length === 1 ? `+ 1 autre : ${autres[0].label}`
+  : `+ ${autres.length} autres`;
 
 /**
- * Le bandeau des appels en cours. Il vit dans la coque de l'application, et non
- * dans l'écran qui déclenche : un appel lancé depuis l'atelier reste visible
- * quand on revient à la liste, et le bouton qui disparaît n'emporte plus la
- * seule trace de ce qui travaille (SPEC §3.5.1).
+ * La carte des appels en cours (SPEC §3.5.1). Elle vit dans la coque de
+ * l'application, et non dans l'écran qui déclenche : un appel lancé depuis
+ * l'atelier reste visible quand on revient à la liste, et le bouton qui
+ * disparaît n'emporte plus la seule trace de ce qui travaille.
+ *
+ * Flottante depuis le 17/12/2026 : le bandeau d'avant ajoutait une ligne par
+ * tâche sous l'en-tête et poussait la page à chaque appel. La carte se pose
+ * par-dessus, en bas à droite sur le Mac, au-dessus de la barre du bas sur
+ * l'iPhone (`auDessusDeLaBarre`, faux quand un contenu ouvert l'a retirée). Elle
+ * détaille la première tâche et résume les autres : la carte ne grandit pas avec
+ * leur nombre. Au-dessus du contenu (z-40), sous les fenêtres (z-50 et plus).
  *
  * Seules les tâches NOMMÉES s'y affichent — le reste n'allume que le filet.
+ * L'annonce au lecteur d'écran est montée en permanence, et ne porte que les
+ * libellés : les secondes qui défilent n'y ont pas leur place.
  */
-export const BandeauActivite: React.FC = () => {
+export const BandeauActivite: React.FC<{ auDessusDeLaBarre?: boolean }> = ({ auDessusDeLaBarre = true }) => {
   const taches = useTaches();
   const nommees = taches.filter(t => t.label);
   const maintenant = useHorloge(nommees.length > 0);
+  const [tache, ...autres] = nommees;
 
-  if (nommees.length === 0) return null;
-
-  return (
-    <div className="shrink-0">
-      {nommees.map(tache => (
-        <LigneActivite key={tache.id} tache={tache} maintenant={maintenant} />
-      ))}
-    </div>
+  const annonce = (
+    <span className="sr-only" aria-live="polite">
+      {nommees.map(t => t.label).join(', ')}
+    </span>
   );
+  if (!tache) return <>{annonce}</>;
+
+  const secondes = Math.max(0, Math.round((maintenant - tache.debut) / 1000));
+  const part = Activite.partEstimee(tache, maintenant);
+  const long = Activite.traineEnLongueur(tache, maintenant);
+  const detail = [tache.persona, tache.modele, tache.etape].filter(Boolean).join(' · ');
+  const reste = resumeDesAutres(autres);
+  // La barre du bas fait 57 px plus sa marge basse (au moins 8 px, la zone sûre sinon) : la carte
+  // se pose 12 px au-dessus. Sans elle, 12 px du bord — ou la zone sûre, si elle est plus haute.
+  const bas = auDessusDeLaBarre
+    ? 'bottom-[calc(69px+max(8px,env(safe-area-inset-bottom)))]'
+    : 'bottom-[max(12px,env(safe-area-inset-bottom))]';
+
+  // L'annonce reste à la même place dans l'arbre, au repos comme en travail : remontée au
+  // premier appel, une région vivante neuve ne serait pas lue.
+  return (<>
+    {annonce}
+    <div className={`pointer-events-none fixed inset-x-3 z-40 ${bas} md:inset-x-auto md:right-6 md:bottom-6 md:w-[340px]`}>
+      <div
+        data-carte-activite
+        className="pointer-events-auto rounded-carte border border-bord bg-surface p-4 font-charte shadow-fenetre animate-fade-in"
+      >
+        <div className="flex items-center gap-2">
+          <Loader2 className="size-4 shrink-0 animate-spin text-marque" aria-hidden />
+          <strong className="min-w-0 flex-1 truncate text-secondaire font-semibold text-texte">{tache.label}</strong>
+          <span className="shrink-0 tabular-nums text-etiquette text-second">{secondes} s</span>
+        </div>
+        {detail && <p className="mt-1 truncate pl-6 text-etiquette text-second">{detail}</p>}
+        <Barre part={part} ton={long ? 'ambre' : 'brand'} libelle={tache.label} className="mt-3" />
+        {long && <p className="mt-1.5 text-etiquette font-semibold text-sens-alerte">plus long que d'habitude</p>}
+        {reste && (
+          <p className="mt-3 truncate border-t border-bord pt-2 text-etiquette text-second" title={autres.map(t => t.label).join(', ')}>
+            {reste}
+          </p>
+        )}
+      </div>
+    </div>
+  </>);
 };

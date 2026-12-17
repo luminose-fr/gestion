@@ -32,6 +32,7 @@ import { PontAppMac } from '../components/PontAppMac';
 import CalendarView from '../components/CalendarView';
 import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
 import { BandeauEnvironnement } from '../components/BandeauEnvironnement';
+import { PastilleEnvironnement } from '../components/charte/environnement';
 import { BaseClients } from '../components/Settings/BaseClients';
 import { AlertesReglages } from '../components/Settings/AlertesReglages';
 import { ServicesReglages, RecetteReglages } from '../components/Settings/ServicesReglages';
@@ -952,6 +953,24 @@ describe('où l’on est (SPEC §14.8)', () => {
     expect(render(<BandeauEnvironnement nom="local" />).container.textContent).toContain('Local');
   });
 
+  it('le liseré annonce le détail ; la pastille dit le nom, et le détail en title (17/12/2026)', () => {
+    const lisere = render(<BandeauEnvironnement nom="recette" />);
+    expect(lisere.getByRole('status').textContent).toContain('n’atteint la production');
+    cleanup();
+    for (const nom of ['production', null] as const) {
+      expect(render(<PastilleEnvironnement nom={nom} />).container.innerHTML).toBe('');
+      cleanup();
+    }
+    const pastille = render(<PastilleEnvironnement nom="recette" />);
+    expect(pastille.container.textContent).toBe('Recette');
+    expect(pastille.container.firstElementChild?.getAttribute('title')).toContain('données fictives');
+    cleanup();
+    // Repliée : la fiole seule, le nom dans son étiquette.
+    const icone = render(<PastilleEnvironnement nom="local" icone />);
+    expect(icone.container.textContent).toBe('');
+    expect(icone.getByRole('img').getAttribute('aria-label')).toContain('Local');
+  });
+
   /** Une réponse par route : la ligne n'en appelle que deux. */
   const repondre = (environnement: unknown, etat?: unknown) => {
     const appels: string[] = [];
@@ -1650,6 +1669,20 @@ describe('témoins d’attente', () => {
 
     suivi.fermer();
     await waitFor(() => expect(container.textContent).toBe(''));
+  });
+
+  it('la carte flotte, détaille la première tâche et résume les autres (17/12/2026)', async () => {
+    const { container } = render(<BandeauActivite />);
+    const a = Activite.ouvrir({ nature: 'ia', label: 'Rédaction', persona: 'Rédacteur' });
+    const b = Activite.ouvrir({ label: 'Export' });
+    await waitFor(() => expect(container.textContent).toContain('+ 1 autre : Export'));
+    // Une seule carte, posée par-dessus : rien ne pousse la page.
+    expect(container.querySelectorAll('[data-carte-activite]')).toHaveLength(1);
+    expect(container.querySelector('[data-carte-activite]')?.parentElement?.className).toContain('fixed');
+    const c = Activite.ouvrir({ label: 'Synchronisation' });
+    await waitFor(() => expect(container.textContent).toContain('+ 2 autres'));
+    a.fermer(); b.fermer(); c.fermer();
+    await waitFor(() => expect(container.querySelector('[data-carte-activite]')).toBeNull());
   });
 
   it('le filet s’allume puis s’éteint, sans clignoter sur une requête éclair', async () => {

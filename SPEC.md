@@ -888,10 +888,21 @@ raisonnement du signalement d'échec vaut mot pour mot ici : sept appelants qui 
 chacun penser à afficher, c'est sept occasions d'oublier. `callAI` ne sert plus qu'à
 traduire l'identifiant d'action en libellé.
 
-**Le bandeau vit dans la coque de l'application**, sous l'en-tête, et non dans l'écran qui
-déclenche. Un appel lancé depuis l'atelier reste donc visible quand on revient à la
-liste — et il l'est aussi depuis Réglages ou Sous-titres, d'où partent des appels que
-l'éditeur n'a jamais vus.
+**Le témoin vit dans la coque de l'application**, et non dans l'écran qui déclenche. Un
+appel lancé depuis l'atelier reste donc visible quand on revient à la liste — et il l'est
+aussi depuis Réglages ou Sous-titres, d'où partent des appels que l'éditeur n'a jamais vus.
+
+**Une carte flottante, qui ne pousse rien — NORMATIF (17/12/2026).** Le bandeau d'avant
+ajoutait une ligne par tâche sous l'en-tête et décalait la page à chaque appel. Le témoin
+est une carte posée par-dessus le contenu (sous les fenêtres) : sur le Mac en bas à droite,
+à 24 px des bords, 340 px de large ; sur l'iPhone, pleine largeur moins 12 px de chaque
+côté, posée sur la barre du bas (zone sûre comprise), ou sur le bord quand un contenu
+ouvert l'a retirée. Elle reste visible contenu ouvert. Première ligne : le libellé de la
+première tâche, en gras, et les secondes ; deuxième : persona · modèle · étape ; puis la
+barre, ambre avec « plus long que d'habitude » quand l'échéance est dépassée ; les autres
+tâches se résument en une ligne (« + 1 autre : Export », « + 3 autres ») — la carte ne
+grandit pas avec leur nombre. Les libellés s'annoncent au lecteur d'écran (`aria-live`
+poli), pas les secondes. Le filet fin sous l'en-tête ne change pas.
 
 **Ce qui attend porte une barre — NORMATIF.** Aucun aller-retour ne se signale par un
 rond qui tourne seul : chaque témoin d'attente porte une barre de progression, et chaque
@@ -905,12 +916,12 @@ pas : son échéance est estimée d'après la médiane des appels comparables d�
 (même action, même modèle), gardés en local. Sous deux mesures, il n'y a pas d'habitude
 et la barre balaie. La progression estimée s'approche de 100 % **sans jamais l'atteindre**
 — une barre pleine avant la réponse est un mensonge qu'on ne peut plus rattraper. Passé
-deux fois et demie l'échéance attendue, le bandeau le dit : c'est le seul moment où
+deux fois et demie l'échéance attendue, la carte le dit : c'est le seul moment où
 l'écran sait distinguer « ça travaille » de « c'est bloqué ».
 
 **La synchronisation ne bloque plus l'écran.** Elle posait un voile sur toute la fenêtre,
 y compris celle qui part seule au démarrage : elle ne réclame rien, donc elle n'interdit
-rien. Elle se nomme dans le bandeau, comme le reste. Seule la première lecture du cache
+rien. Elle se nomme dans la carte d'activité, comme le reste. Seule la première lecture du cache
 occupe encore l'écran, faute d'avoir quoi que ce soit à montrer derrière.
 
 **Aucun résultat d'IA n'est écarté avant de savoir si la suite a abouti.** Le rapport du
@@ -2217,7 +2228,7 @@ version publicitaire, `…-scene-2-mecanique.mp4` pour une scène — le titre s
 ponctuation, coupé entre deux mots au-delà de soixante caractères (`noms.ts`). Sans titre,
 `reel-9x16.mp4` et `scene-2-mecanique.mp4`, comme avant. Un bouton par scène plutôt qu'un lot : un navigateur demande une
 autorisation pour plusieurs téléchargements d'un coup, et une scène se refait seule.
-L'export s'annonce dans le bandeau d'activité, avec sa progression réelle, et s'annule.
+L'export s'annonce dans la carte d'activité, avec sa progression réelle, et s'annule.
 
 **Un signal part à chaque export — corrigé le 25/10/2026.** Il était écrit ici « aucune
 télémétrie » : c'était faux. `renderMediaOnWeb` (Remotion 4.0.532) envoie à
@@ -5031,7 +5042,14 @@ longtemps** (`reserveeLe` croissant ; à égalité, par identifiant, pour un ord
 - Le poste de développement a lui aussi sa déclaration explicite de `CLIENTS` : la racine de la
   configuration n'en porte pas.
 - La recette a ses propres secrets et ses propres identifiants de connexion.
-- **La console dit où l'on est** : un bandeau « Recette » permanent. Rien dans les messages du
+- **La console dit où l'on est** : un liseré permanent de 3 px, couleur d'alerte, tout en haut
+  de la fenêtre — au-dessus de la barre latérale, de l'en-tête et d'un contenu ouvert —, et une
+  pastille « Recette » (ou « Local ») à la fiole : à côté de « Luminose » dans la barre
+  latérale (la fiole seule quand elle est repliée), à côté du titre de l'écran sur l'iPhone.
+  Le détail (« données fictives — rien de ce qui se fait ici n'atteint la production ») est
+  dans le `title` de la pastille et dans le texte que le liseré donne au lecteur d'écran
+  (`role="status"`). Rien en production, ni avant que le nom soit lu. Depuis le 17/12/2026 :
+  la rangée pleine largeur d'avant prenait une ligne à chaque écran. Rien dans les messages du
   contrat ne dit « test » ; c'est l'adresse appelée qui le dit.
 - Le jeu d'essai (identités fictives) se charge par une commande, qui vérifie la base qu'elle va
   écrire et refuse toute autre cible que le poste local ou la recette.

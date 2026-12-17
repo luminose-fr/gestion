@@ -190,7 +190,7 @@ export const tachesEnCours = (): Tache[] => taches;
 let nomsDeModeles: Record<string, string> = {};
 
 /**
- * L'application prête son catalogue. Sans lui, le bandeau afficherait un
+ * L'application prête son catalogue. Sans lui, la carte d'activité afficherait un
  * identifiant de base — et savoir « il se passe quelque chose » ne répond pas à
  * la question posée quand on doute de son choix de fournisseur (SPEC §3.5.1).
  */

@@ -362,6 +362,14 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | `components/Settings/FluxReglages.tsx`, le panneau | `w-[340px]`, `max-h-[calc(100vh-2rem)]` | le panneau de détail de la maquette, collant, qui défile seul plutôt que de pousser la frise ; depuis le 17/12/2026, le Flux vit dans le cadre de Réglages (liste des sections à gauche, titre commun), et la frise comme le panneau se règlent sur la place de la vue (`@container`, `@3xl`), plus sur la fenêtre |
 | `components/Settings/FluxReglages.tsx`, le texte | `underline-offset-[3px]` des liens | le soulignement des liens de l'avis, décollé pour ne pas toucher les accents |
 
+### Les exceptions de l'environnement et de l'activité (17/12/2026, SPEC §14.8 et §3.5.1)
+
+| Où | Ce qui reste | Pourquoi |
+| :--- | :--- | :--- |
+| `components/BandeauEnvironnement.tsx`, le liseré | `h-[3px]`, `z-80` | un liseré, pas un espacement : 4 px se liraient comme une barre, 2 se perdraient au bord de l'écran ; au-dessus des fenêtres (z-50 à z-70), parce qu'il ne doit jamais s'effacer |
+| `components/charte/environnement.tsx`, la pastille | capitales | le nom de l'environnement se lit d'un coup d'œil, comme un sur-titre ; la pastille de la charte (sans capitales) dit un état, celle-ci dit un lieu |
+| `components/Feedback.tsx`, la carte d'activité | `md:w-[340px]`, `bottom-[calc(69px+max(8px,env(safe-area-inset-bottom)))]` | la carte flottante de la maquette « Activité A » ; sur l'iPhone, posée 12 px au-dessus de la barre du bas, dont la hauteur dépend de la zone sûre |
+
 ## Comment on saura que c'est fini
 
 Ces commandes, lancées à la racine, doivent rendre **zéro ligne**. Un écran refait (lot 3 et suivants)

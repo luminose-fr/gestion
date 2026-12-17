@@ -145,7 +145,7 @@ export const compterPresences = (bloc: string): number =>
  * Le libellé est celui de l'ACTION, pas du persona : le Rédacteur tient deux
  * postes (rédiger, ajuster) et l'Artiste aussi, si bien qu'une colonne de noms
  * de personas afficherait deux fois « Rédacteur » sans qu'on sache lequel on
- * ouvre. Ce sont d'ailleurs les mots déjà employés par le bandeau d'activité.
+ * ouvre. Ce sont d'ailleurs les mots déjà employés par la carte d'activité.
  *
  * Le bloc partagé ferme la marche — il n'est pas une action, rien ne l'envoie
  * seul, mais on doit pouvoir le lire sans le chercher dans neuf prompts.

@@ -79,6 +79,17 @@ describe('la barre latérale', () => {
     const { container } = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} compteReglages={2} />);
     expect([...container.querySelectorAll('a')].find(a => a.textContent?.startsWith('Réglages'))?.textContent).toBe('Réglages2');
   });
+
+  it('la pastille Recette à côté de « Luminose », la fiole seule repliée, rien en production (SPEC §14.8)', () => {
+    const { container, unmount } = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} environnement="recette" />);
+    expect(container.querySelector('[data-environnement="recette"]')?.textContent).toBe('Recette');
+    unmount();
+    const repliee = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} environnement="recette" forcerRepliee />);
+    expect(repliee.getByRole('img', { name: /Recette/ }).textContent).toBe('');
+    repliee.unmount();
+    const prod = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} environnement="production" />);
+    expect(prod.container.querySelector('[data-environnement]')).toBeNull();
+  });
 });
 
 describe('l’iPhone', () => {

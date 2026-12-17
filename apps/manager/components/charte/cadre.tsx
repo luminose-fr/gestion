@@ -9,6 +9,7 @@
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Carte, Etiquette, FOCUS, Pastille } from './index';
+import { PastilleEnvironnement } from './environnement';
 import * as Api from '../../services/apiService';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -194,7 +195,9 @@ export const BarreLaterale: React.FC<{
   forcerRepliee?: boolean;
   /** Ouvre la recherche (⌘K). */
   onRechercher?: () => void;
-}> = ({ actif, onNaviguer, baseReliee, reception, compteReglages, forcerRepliee = false, onRechercher }) => {
+  /** Recette ou local : la pastille à côté de « Luminose » (SPEC §14.8) ; rien en production. */
+  environnement?: Api.NomEnvironnement | null;
+}> = ({ actif, onNaviguer, baseReliee, reception, compteReglages, forcerRepliee = false, onRechercher, environnement }) => {
   const [choix, setChoix] = useBarreRepliee();
   const repliee = choix || forcerRepliee;
   const lien = (e: Entree) => (
@@ -209,6 +212,7 @@ export const BarreLaterale: React.FC<{
     )}>
       <div className={cx('mb-2 flex h-10 items-center gap-2', repliee ? 'justify-center' : 'pl-3')}>
         {!repliee && <span className="flex-1 font-titre text-[19px] leading-none tracking-[-.01em]">Luminose</span>}
+        {!repliee && <PastilleEnvironnement nom={environnement} />}
         {!forcerRepliee && (
           <button type="button" onClick={() => setChoix(!choix)} aria-label={repliee ? 'Déplier la barre latérale' : 'Replier la barre latérale'}
             title={repliee ? 'Déplier la barre latérale' : 'Replier la barre latérale'}
@@ -217,6 +221,8 @@ export const BarreLaterale: React.FC<{
           </button>
         )}
       </div>
+      {/* Repliée, la fiole seule : 56 px ne tiennent pas le nom et le bouton côte à côte. */}
+      {repliee && <PastilleEnvironnement nom={environnement} icone className="mx-auto mb-2" />}
 
       {lien(AUJOURDHUI)}
       <TitreGroupe nom="Pratique" repliee={repliee} />

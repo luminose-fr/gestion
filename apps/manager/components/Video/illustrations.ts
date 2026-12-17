@@ -43,7 +43,7 @@ export interface IllustrationProposee {
 export async function genererIllustration(
     reel: ReelExplique,
     rang: number,
-    /** Un modèle d'image du catalogue : son identifiant, et son nom pour le bandeau d'activité. */
+    /** Un modèle d'image du catalogue : son identifiant, et son nom pour la carte d'activité. */
     modele: { id: string; libelle: string },
     urlDe: (id: string) => string | undefined,
 ): Promise<IllustrationProposee> {
