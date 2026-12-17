@@ -135,13 +135,12 @@ export const inscrireAlertePaiement = (db: D1Database, paiementId: string, maint
   inscrireAlerte(db, 'paiement', paiementId, maintenant, `(${condition}) AND NOT ${gesteEnAttente}`);
 
 /**
- * L'alerte d'une annulation faite par la personne (textes du 06/12, §9). Aucun
- * chemin ne l'inscrit encore : aujourd'hui, seule la console annule, et Florent
- * ne s'alerte pas de son propre geste. Elle attend la page du site qui laissera
- * la personne annuler ; le réglage `alerte_annulation` l'attend aussi.
+ * L'alerte d'une annulation, par la personne ou par Florent : depuis le
+ * 17/12/2026, Florent est prévenu de ses propres gestes aussi (« pour
+ * l'instant, faire simple »). La clé porte la révision : annuler, rétablir,
+ * annuler encore fait deux alertes, pas une clé déjà prise.
  */
-export const inscrireAlerteAnnulation = (db: D1Database, seanceId: string, maintenant: number) =>
-  inscrireAlerte(db, 'annulation', seanceId, maintenant, "EXISTS (SELECT 1 FROM seances WHERE id = ?5 AND statut = 'annulee')");
+export const cleAlerteAnnulation = (seanceId: string, revision: number) => `annulation:${seanceId}:${revision}`;
 
 /**
  * L'alerte d'un rendez-vous avancé par la personne (§14.6.8). La clé porte la
@@ -212,7 +211,7 @@ const questionnaireEnClair = (id: unknown, avec: string) =>
  */
 export const composerReservation = async (db: D1Database, seanceId: string, ou: Lieu) => {
   const s = await db.prepare(`
-    SELECT s.statut, s.debut, s.mode, s.client_id, s.identite_recue, s.mode_paiement, s.etat_paiement, s.montant_centimes,
+    SELECT s.statut, s.debut, s.mode, s.origine, s.client_id, s.identite_recue, s.mode_paiement, s.etat_paiement, s.montant_centimes,
       s.questionnaire_id, t.libelle AS type, c.prenom, c.nom,
       (SELECT COUNT(*) FROM seances a WHERE a.client_id = s.client_id AND a.id <> s.id AND a.statut <> 'annulee') AS autres
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
@@ -223,10 +222,13 @@ export const composerReservation = async (db: D1Database, seanceId: string, ou: 
   const type = String(s.type ?? 'Séance');
   const debut = Number(s.debut);
   const payee = s.etat_paiement === 'payee' && Number(s.montant_centimes) > 0;
+  // Posé depuis la console (17/12/2026) : Florent est prévenu de son propre geste aussi.
+  const parVous = s.origine === 'console';
+  const ce = `${type}, ${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}`;
   return habiller({
-    ton: 'marque', titre: payee ? 'Nouvelle réservation, payée' : 'Nouvelle réservation',
+    ton: 'marque', titre: parVous ? 'Rendez-vous posé' : payee ? 'Nouvelle réservation, payée' : 'Nouvelle réservation',
     precision: `${type}, ${quandCourt(debut)}`,
-    phrase: `${nom} a réservé : ${type}, ${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}.`,
+    phrase: parVous ? `Vous avez posé un rendez-vous pour ${nom} : ${ce}.` : `${nom} a réservé : ${ce}.`,
     faits: [
       { nom: 'Personne', valeur: nom },
       { nom: 'Pour', valeur: `${type}\n${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}` },
@@ -603,7 +605,7 @@ const DELAI_SANS_FRAIS_MS = 48 * 3_600_000;
  */
 export const composerAnnulation = async (db: D1Database, seanceId: string, ou: Lieu) => {
   const s = await db.prepare(`
-    SELECT s.statut, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom, m.ancien_debut, m.created_at AS annulee_le
+    SELECT s.statut, s.client_id, s.identite_recue, t.libelle AS type, c.prenom, c.nom, m.ancien_debut, m.par, m.created_at AS annulee_le
     FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
     LEFT JOIN seances_mouvements m ON m.id = (
       SELECT id FROM seances_mouvements WHERE seance_id = s.id AND nature = 'annulee' ORDER BY created_at DESC, id DESC LIMIT 1)
@@ -614,14 +616,18 @@ export const composerAnnulation = async (db: D1Database, seanceId: string, ou: L
   const type = String(s.type ?? 'Séance');
   const debut = Number(s.ancien_debut);
   const tard = debut - Number(s.annulee_le) < DELAI_SANS_FRAIS_MS;
+  // Annulée depuis la console : Florent sait déjà pourquoi, les 48 h ne décident rien.
+  const parVous = s.par !== 'personne';
   return habiller({
     ton: 'erreur', titre: 'Annulation',
     precision: `${type}, ${quandCourt(debut)}`,
-    phrase: `${nom} a annulé son rendez-vous, le ${jourEtMois(Number(s.annulee_le))}, à ${tard ? 'moins' : 'plus'} de 48 h.`,
+    phrase: parVous
+      ? `Vous avez annulé le rendez-vous de ${nom}, le ${jourEtMois(Number(s.annulee_le))}.`
+      : `${nom} a annulé son rendez-vous, le ${jourEtMois(Number(s.annulee_le))}, à ${tard ? 'moins' : 'plus'} de 48 h.`,
     faits: [
       { nom: 'Personne', valeur: nom },
       { nom: 'Pour', valeur: `${type}\n${quand(debut)}` },
-      ...(tard ? [{ nom: 'À faire', etiquette: 'À décider', valeur: 'séance due, sauf force majeure' }] : []),
+      ...(!parVous && tard ? [{ nom: 'À faire', etiquette: 'À décider', valeur: 'séance due, sauf force majeure' }] : []),
     ],
     bouton: s.client_id
       ? { libelle: 'Ouvrir la fiche', adresse: lien(ou, `clients/${encodeURIComponent(String(s.client_id))}`) }
@@ -641,16 +647,20 @@ export const composerAvance = async (db: D1Database, seanceId: string, revision:
     LEFT JOIN seances_mouvements m ON m.id = (
       SELECT id FROM seances_mouvements WHERE seance_id = s.id AND nature = 'deplacee' AND revision = ?2 ORDER BY created_at DESC, id DESC LIMIT 1)
     WHERE s.id = ?1`).bind(seanceId, revision).first<Record<string, string | number | null>>();
-  if (!s || s.statut !== 'prevue' || Number(s.revision) !== revision || s.par !== 'personne' || s.ancien_debut === null) return null;
+  if (!s || s.statut !== 'prevue' || Number(s.revision) !== revision || s.ancien_debut === null) return null;
   const recue = identiteRecue(s.identite_recue);
   const nom = qui(s.prenom ?? recue.prenom, s.nom ?? recue.nom) || 'Quelqu’un';
   const type = String(s.type ?? 'Séance');
   const debut = Number(s.debut);
   const ancien = Number(s.ancien_debut);
+  // Déplacé depuis la console (17/12/2026) : la même alerte, dite à Florent comme son geste.
+  const parVous = s.par !== 'personne';
   return habiller({
-    ton: 'marque', titre: 'Rendez-vous avancé',
+    ton: 'marque', titre: parVous ? 'Rendez-vous déplacé' : 'Rendez-vous avancé',
     precision: `${nom}, ${quandCourt(debut)}`,
-    phrase: `${nom} a pris un créneau libéré : son rendez-vous passe du ${quand(ancien)} au ${quand(debut)}.`,
+    phrase: parVous
+      ? `Vous avez déplacé le rendez-vous de ${nom} : du ${quand(ancien)} au ${quand(debut)}.`
+      : `${nom} a pris un créneau libéré : son rendez-vous passe du ${quand(ancien)} au ${quand(debut)}.`,
     faits: [
       { nom: 'Personne', valeur: nom },
       { nom: 'Nouveau', valeur: `${type}\n${quand(debut)}${MODE[String(s.mode)] ? `, ${MODE[String(s.mode)]}` : ''}` },
@@ -865,6 +875,24 @@ export const notifierApresPaiement = async (env: Env, paiementId: string, mainte
     .first<{ seance_id: string | null; inscription_id: string | null }>();
   const cle = p?.seance_id ? `reservation:${p.seance_id}` : p?.inscription_id ? `inscription:${p.inscription_id}` : null;
   return cle ? releverLesNotifications(env, maintenant, 1, cle) : null;
+};
+
+/**
+ * Après un geste de Florent dans la console — poser, déplacer, annuler — son
+ * alerte, tout de suite (17/12/2026 : « que ça vienne de moi ou du client, je
+ * veux les recevoir, pour l'instant »). Une lecture, une écriture, puis la remise.
+ */
+export const notifierGesteConsole = async (env: Env, seanceId: string, geste: 'pose' | 'deplacement' | 'annulation', maintenant: number) => {
+  const db = baseClients(env);
+  const s = await db.prepare('SELECT revision FROM seances WHERE id = ?1').bind(seanceId).first<{ revision: number }>();
+  if (!s) return null;
+  const revision = Number(s.revision);
+  const cle = geste === 'pose' ? `reservation:${seanceId}`
+    : geste === 'deplacement' ? cleAlerteAvance(seanceId, revision) : cleAlerteAnnulation(seanceId, revision);
+  await inscrireOrdre(db, {
+    sorte: 'notification.florent', modeleCle: null, objetType: 'seance', objetId: seanceId, prevuLe: maintenant, cleUnicite: cle,
+  }, maintenant).run();
+  return releverLesNotifications(env, maintenant, 1, cle);
 };
 
 /** Après une inscription du site sans carte à attendre : l'alerte, tout de suite. */

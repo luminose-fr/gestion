@@ -16,6 +16,7 @@ import { newId } from '../db';
 import { Refus } from '../refus';
 import { creerSeance, deplacerSeance, retablirSeance, annulerSeance, changerSeance } from '../clients/decisions';
 import { apresChangement } from '../clients/agenda-seances';
+import { notifierGesteConsole } from '../clients/notifications';
 import { libererApresMouvement } from '../clients/liberation';
 import type { Env } from '../env';
 import { lireAujourdhui, provenanceEnClair, HEURE_DU_SOIR } from '../clients/aujourdhui';
@@ -376,6 +377,7 @@ seances.post('/', async (c) => {
   }, 'florent', Date.now());
   if (!issue.faite) throw await refusChevauchement(db, pose.debut, pose.dureeMin ?? type.dureeMin, type.id);
   apresChangement(c.env, () => c.executionCtx, id);
+  alerterFlorent(c, id, 'pose');
   return c.json({ id }, 201);
 });
 
@@ -394,12 +396,21 @@ const libererLeCreneau = (c: { env: Env; executionCtx: { waitUntil: (p: Promise<
   try { c.executionCtx.waitUntil(travail); } catch { void travail; }
 };
 
+/**
+ * L'alerte du geste de Florent (17/12/2026), après la réponse : un échec ne
+ * défait rien de ce qui vient d'être fait.
+ */
+const alerterFlorent = (c: { env: Env; executionCtx: { waitUntil: (p: Promise<unknown>) => void } }, id: string, geste: 'pose' | 'deplacement' | 'annulation') => {
+  const travail = notifierGesteConsole(c.env, id, geste, Date.now()).catch(() => { console.error('alerte.geste_console'); });
+  try { c.executionCtx.waitUntil(travail); } catch { void travail; }
+};
+
 seances.post('/:id/deplacer', async (c) => {
   const db = baseClients(c.env);
   const id = c.req.param('id');
   const { debut, revision, prevenir } = await corps(c, Deplacement);
   const issue = await deplacerSeance(db, { seanceId: id, nouveauDebut: debut, revisionAttendue: revision, prevenir }, 'florent', Date.now());
-  if (issue.faite) { apresChangement(c.env, () => c.executionCtx, id); libererLeCreneau(c, id); return c.json({ id }); }
+  if (issue.faite) { apresChangement(c.env, () => c.executionCtx, id); libererLeCreneau(c, id); alerterFlorent(c, id, 'deplacement'); return c.json({ id }); }
   // Rien d'écrit : dire pourquoi, sans rien décider sur cette lecture.
   const etat = await etatSeance(db, id);
   if (!etat) throw new Refus(SEANCE_INTROUVABLE, 404);
@@ -420,7 +431,7 @@ seances.post('/:id/annuler', async (c) => {
   }), brut ?? {});
   const issue = await annulerSeance(db, id, 'florent', Date.now(), prevenir !== false, motif === undefined ? undefined : motif || null);
   if (!issue.faite && !(await etatSeance(db, id))) throw new Refus(SEANCE_INTROUVABLE, 404);
-  if (issue.faite) { apresChangement(c.env, () => c.executionCtx, id); libererLeCreneau(c, id); }
+  if (issue.faite) { apresChangement(c.env, () => c.executionCtx, id); libererLeCreneau(c, id); alerterFlorent(c, id, 'annulation'); }
   // Annuler une séance qui n'est plus prévue est sans effet : `fait` le dit.
   return c.json({ id, fait: issue.faite });
 });

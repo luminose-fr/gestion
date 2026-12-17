@@ -8,8 +8,8 @@ import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, LUNDI_9H30, HEURE, MINUTE } from './helpers/clients';
 import { envPortes, executer, seanceEssai, nouvelleCle, envoiComplet, ficheEssai } from './helpers/portes';
 import { reserver } from '../src/clients/portes/reservation';
-import { releverLesNotifications, inscrireNotificationReservation, inscrireAlerteAnnulation, PEREMPTION_MS } from '../src/clients/notifications';
-import { annulerSeance } from '../src/clients/decisions';
+import { releverLesNotifications, inscrireNotificationReservation, notifierGesteConsole, PEREMPTION_MS } from '../src/clients/notifications';
+import { annulerSeance, deplacerSeance } from '../src/clients/decisions';
 import { questionnaire } from '../src/clients/portes/publique';
 import { inscrireMessagesSeance } from '../src/clients/messages-seances';
 import { releverLesOrdres } from '../src/clients/ordres';
@@ -258,8 +258,7 @@ describe('l’alerte d’une annulation par la personne (textes du 06/12, §9)',
     ficheEssai(base, 'c1', { prenom: 'Zoé', nom: 'Essai', nom_recherche: 'zoe essai' });
     seanceEssai(base, 's1', 'c1', debut);
     await annulerSeance(base as unknown as D1Database, 's1', 'personne', quandAnnule);
-    await inscrireAlerteAnnulation(base as unknown as D1Database, 's1', quandAnnule).run();
-    await releverLesNotifications(env, quandAnnule);
+    await notifierGesteConsole(env, 's1', 'annulation', quandAnnule);
     return derniere();
   };
 
@@ -278,9 +277,46 @@ describe('l’alerte d’une annulation par la personne (textes du 06/12, §9)',
     expect(alerte.html).toContain('À décider');
   });
 
-  it('une séance qui n’est pas annulée n’inscrit rien', async () => {
+  it('une séance qui n’est plus annulée ne dit rien', async () => {
     seanceEssai(base, 's1', null, LUNDI_9H30);
-    await inscrireAlerteAnnulation(base as unknown as D1Database, 's1', MAINTENANT).run();
-    expect(notifications()).toHaveLength(0);
+    await notifierGesteConsole(env, 's1', 'annulation', MAINTENANT);
+    expect(emails()).toHaveLength(0);
+    expect(notifications().map((o) => o.etat)).toEqual(['annule']);
+  });
+});
+
+describe('les gestes de Florent dans la console le préviennent aussi (17/12/2026)', () => {
+  const db = () => base as unknown as D1Database;
+  beforeEach(() => {
+    ficheEssai(base, 'c1', { prenom: 'Zoé', nom: 'Essai', nom_recherche: 'zoe essai' });
+    seanceEssai(base, 's1', 'c1', LUNDI_9H30);
+  });
+
+  it('poser : « Rendez-vous posé »', async () => {
+    await notifierGesteConsole(env, 's1', 'pose', MAINTENANT);
+    const alerte = await derniere();
+    expect(alerte.titre).toBe('[Recette] Rendez-vous posé : Séance, lun. 11 janv. à 9 h 30');
+    expect(alerte.texte).toMatch(/^Vous avez posé un rendez-vous pour Zoé Essai : Séance, lundi 11 janvier à 9 h 30/);
+  });
+
+  it('déplacer : l’ancienne date et la nouvelle', async () => {
+    await deplacerSeance(db(), { seanceId: 's1', nouveauDebut: Date.parse('2027-01-12T14:00:00+01:00'), revisionAttendue: 0 }, 'florent', MAINTENANT);
+    await notifierGesteConsole(env, 's1', 'deplacement', MAINTENANT);
+    const alerte = await derniere();
+    expect(alerte.titre).toBe('[Recette] Rendez-vous déplacé : Zoé Essai, mar. 12 janv. à 14 h 00');
+    expect(alerte.texte).toBe('Vous avez déplacé le rendez-vous de Zoé Essai : du lundi 11 janvier à 9 h 30 au mardi 12 janvier à 14 h 00.');
+  });
+
+  it('annuler, rétablir, annuler encore : deux alertes, sans « À décider »', async () => {
+    const { retablirSeance } = await import('../src/clients/decisions');
+    await annulerSeance(db(), 's1', 'florent', MAINTENANT);
+    await notifierGesteConsole(env, 's1', 'annulation', MAINTENANT);
+    await retablirSeance(db(), 's1', 'florent', MAINTENANT + MINUTE);
+    await annulerSeance(db(), 's1', 'florent', MAINTENANT + 2 * MINUTE);
+    await notifierGesteConsole(env, 's1', 'annulation', MAINTENANT + 2 * MINUTE);
+    expect(emails()).toHaveLength(2);
+    const alerte = await derniere();
+    expect(alerte.texte).toBe('Vous avez annulé le rendez-vous de Zoé Essai, le 1 décembre.');
+    expect(alerte.html).not.toContain('À décider');
   });
 });
