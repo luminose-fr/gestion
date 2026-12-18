@@ -270,3 +270,19 @@ export const completerCivilite = (
   WHERE cle_client = ?1 AND ?2 IS NOT NULL AND civilite IS NULL
     AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?1) = 1
     AND ${condition}`).bind(cleClient, civilite, maintenant);
+
+/**
+ * L'adresse reçue avec une réservation par virement (18/12/2026) complète la fiche de
+ * cette clé quand elle n'en a aucune — adresse, code postal et ville vides —, et
+ * seulement si la fiche est seule de sa clé, comme la civilité. Une adresse déjà posée
+ * ne change pas. `condition` : la commande passée, écrite par l'appelant.
+ */
+export const completerAdresse = (
+  db: D1Database, cleClient: string | null,
+  a: { adresse: string; code_postal: string; ville: string; pays: string } | null, condition: string, maintenant: number,
+) => db.prepare(`
+  UPDATE clients SET adresse = ?2, code_postal = ?3, ville = ?4, pays = COALESCE(NULLIF(TRIM(pays), ''), ?5), updated_at = ?6
+  WHERE cle_client = ?1 AND ?2 IS NOT NULL
+    AND COALESCE(TRIM(adresse), '') = '' AND COALESCE(TRIM(code_postal), '') = '' AND COALESCE(TRIM(ville), '') = ''
+    AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?1) = 1
+    AND ${condition}`).bind(cleClient, a?.adresse.trim() ?? null, a?.code_postal.trim() ?? null, a?.ville.trim() ?? null, a?.pays ?? null, maintenant);

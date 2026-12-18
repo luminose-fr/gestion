@@ -70,6 +70,8 @@ const Ligne: React.FC<{ l: LigneEncaissement; onglet: Onglet | null; premiere: b
     <span className="w-20 text-right font-semibold tabular-nums">{montantEnClair(l.montantCentimes)}</span>
     {onglet === null ? (
       l.nature === 'seance' ? (
+        <span className="flex items-center gap-2">
+        {l.etat === 'recu' && <Pastille ton="succes">Payé</Pastille>}
         <Choix label={`Mode de paiement, ${nomComplet(l.personne)}`} masquerLabel className="w-40" value="" disabled={actions.enCours}
           onChange={(e) => { if (e.target.value) actions.choisirMode(l, e.target.value as Onglet); }}>
           <option value="">Choisir…</option>
@@ -77,6 +79,7 @@ const Ligne: React.FC<{ l: LigneEncaissement; onglet: Onglet | null; premiere: b
           <option value="virement">Virement</option>
           <option value="especes">Espèces</option>
         </Choix>
+        </span>
       ) : l.etat === 'attendu' && l.nature === 'stage' ? (
         <span className="flex gap-1.5">
           {ONGLETS.map((o) => (

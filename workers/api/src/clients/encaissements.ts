@@ -116,7 +116,7 @@ export const lireEncaissements = async (db: D1Database, maintenant: number): Pro
       'e.debut, i.created_at')),
     db.prepare(INSCRIPTION(`EXISTS (SELECT 1 FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi' AND p.reussi_le >= ?1)`,
       'e.debut DESC, i.created_at')).bind(depuis),
-    db.prepare(ACHAT(`a.statut = 'en_attente' AND a.test = 0 AND a.created_at >= ?1`, 'a.created_at'))
+    db.prepare(ACHAT(`a.statut = 'en_attente' AND a.created_at >= ?1`, 'a.created_at'))
       .bind(maintenant - JOURS_COMMANDE_ATTENDUE * JOUR),
     db.prepare(ACHAT(`a.statut IN ('payee', 'expediee') AND a.payee_le >= ?1`, 'a.payee_le DESC')).bind(depuis),
   ]);

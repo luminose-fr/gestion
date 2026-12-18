@@ -6,7 +6,7 @@
  * leur type.
  */
 import { z } from 'zod';
-import { cle, identite, dateAvecDecalage, dateSansHeure, reference } from './briques.ts';
+import { cle, identite, dateAvecDecalage, dateSansHeure, reference, LONGUEURS } from './briques.ts';
 import { refus } from './reponses.ts';
 import { questionnaireJoint } from './questionnaire.ts';
 
@@ -63,6 +63,15 @@ export const reservation = z.strictObject({
   // de suite ; par virement, dès que possible ; en espèces, le jour de la séance — jamais
   // pour une séance à distance. Absent : rien n'est choisi, la séance attend un paiement.
   paiement: z.enum(MODES_DE_REGLEMENT).optional(),
+  // L'adresse de facturation, exigée avec le virement (Florent, 18/12/2026) : Qonto ne facture
+  // pas sans elle. La carte la demande sur sa page de paiement ; les espèces s'en passent.
+  // Elle complète une fiche qui n'en a pas, jamais n'en remplace une.
+  adresse: z.strictObject({
+    adresse: z.string().max(LONGUEURS.adresse).regex(/\S/),
+    code_postal: z.string().max(LONGUEURS.code_postal).regex(/^[A-Za-z0-9 -]{2,12}$/),
+    ville: z.string().max(LONGUEURS.ville).regex(/\S/),
+    pays: z.string().regex(/^[A-Z]{2}$/),
+  }).optional(),
   provenance: z.strictObject({
     clic: z.strictObject({ type: z.string().max(20), id: z.string().max(200), date: dateSansHeure }).optional(),
     utm: z.record(z.string().max(30), z.string().max(200)).optional(),

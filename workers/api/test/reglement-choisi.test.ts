@@ -32,6 +32,7 @@ const envPorte = () => ({
   LIMITE_QUESTIONNAIRES: libre, LIMITE_LIENS: libre, LIMITE_CRENEAUX: libre, LIMITE_RESERVATIONS: libre,
   LIMITE_INSCRIPTIONS: libre, LIMITE_BLOCAGES: libre,
 });
+const ADRESSE = { adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' };
 const reserver = async (champs: Record<string, unknown> = {}) => {
   const r = await porte.fetch(new Request('https://api-recette.luminose.fr/v1/reservation', {
     method: 'POST', headers: { Origin: SITE, 'Content-Type': 'application/json' },
@@ -120,14 +121,14 @@ describe('à la réservation sur le site', () => {
   });
 
   it('par virement ou en espèces, l’alerte part tout de suite et dit le règlement', async () => {
-    await reserver({ paiement: 'virement' });
+    await reserver({ paiement: 'virement', adresse: ADRESSE });
     const s = laSeance();
     expect(ordre(`reservation:${s.id}`).prevu_le).toBe(MAINTENANT);
     expect((await composerReservation(env.CLIENTS, String(s.id), OU))?.texteComplet).toContain('Règlement : 80 € par virement, attendu');
   });
 
   it('par virement : rappel à J-4 et non J-7, alerte de Florent à J-2', async () => {
-    await reserver({ paiement: 'virement' });
+    await reserver({ paiement: 'virement', adresse: ADRESSE });
     const s = laSeance();
     expect(s).toMatchObject({ mode_paiement: 'virement', etat_paiement: 'a_payer' });
     expect(ordre(`seance_paiement_rappel:${s.id}:${s.revision}`).prevu_le).toBe(instantDuRappel(LUNDI, 4, 8));
@@ -143,7 +144,7 @@ describe('à la réservation sur le site', () => {
   });
 
   it('l’alerte du virement : composée tant qu’il manque ; rien si la séance est payée', async () => {
-    await reserver({ paiement: 'virement' });
+    await reserver({ paiement: 'virement', adresse: ADRESSE });
     const s = laSeance();
     const j2 = instantDuRappel(LUNDI, 2, 8);
     const a = await composerVirementAttendu(env.CLIENTS, String(s.id), Number(s.revision), OU, j2);
@@ -164,6 +165,23 @@ describe('à la réservation sur le site', () => {
     expect(m.valeurs).toMatchObject({
       reglement: 'Le règlement de 80 € se fait en espèces, le jour de la séance.', lien_paiement: '', coordonnees_bancaires: '', reglement_sur_place: '',
     });
+  });
+
+  it('par virement sans adresse : refusé, rien n’est écrit ; avec, elle complète la fiche neuve', async () => {
+    expect(await reserver({ paiement: 'virement' })).toEqual({ ok: false, motif: 'invalide', champs: ['adresse'] });
+    expect(compter(base, 'seances')).toBe(0);
+    expect((await reserver({ paiement: 'virement', adresse: ADRESSE })).ok).toBe(true);
+    expect(base.query("SELECT adresse, code_postal, ville, pays FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([
+      { adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
+    ]);
+  });
+
+  it('une adresse reçue ne remplace jamais celle de la fiche ; en espèces, elle est ignorée', async () => {
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
+    expect(base.query("SELECT adresse FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([{ adresse: null }]);
+    base.query("UPDATE clients SET adresse = '9 rue Autre', code_postal = '31000', ville = 'Toulouse' WHERE email = 'emilie.martin@example.org'");
+    expect((await reserver({ paiement: 'virement', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00' })).ok).toBe(true);
+    expect(base.query("SELECT adresse, ville FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([{ adresse: '9 rue Autre', ville: 'Toulouse' }]);
   });
 
   it('en espèces, à distance : refusé, rien n’est écrit', async () => {

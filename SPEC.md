@@ -4933,6 +4933,12 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    `especes` : `invalide` (`champs: ['paiement']`) à la porte, 400 dans Gestion ; rien n'est écrit.
 3. **Les espèces** mettent la séance « en attente d'espèces » (`etat_paiement`) : ni lien, ni
    coordonnées, ni rappel de paiement. La confirmation dit « en espèces, le jour de la séance ».
+   2 bis. **Le virement vient avec l'adresse de facturation** (Florent, 18/12/2026) : Qonto ne
+   facture pas sans elle. `POST /v1/reservation` avec `paiement: 'virement'` exige `adresse`
+   (`adresse`, `code_postal`, `ville`, `pays`) ; sans elle, `invalide` (`champs: ['adresse']`), rien
+   n'est écrit. Elle complète la fiche de cette clé qui n'a ni adresse, ni code postal, ni ville
+   — jamais ne remplace une adresse posée. La carte la demande sur sa page de paiement ; les
+   espèces s'en passent.
 4. **La carte, depuis le site** : la réponse porte `paiement: { mode: 'carte', url_paiement }` —
    la page de paiement de la séance (§14.6.6, le lien de sa confirmation) — où le site mène la
    personne aussitôt. Une carte qui n'aboutit pas ne défait rien : le rendez-vous reste.
