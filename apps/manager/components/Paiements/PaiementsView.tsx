@@ -95,7 +95,9 @@ export const PaiementsView: React.FC = () => {
             </span>
           </p>
           {lecture.donnees.seances.length === 0 ? (
-            <Carte className="px-4 py-4"><p>{vue === 'a_encaisser' ? 'Tout est encaissé. Rien ne vous attend ici.' : 'Aucun encaissement ces trois derniers mois.'}</p></Carte>
+            <Carte className="px-4 py-4"><p>{vue !== 'a_encaisser' ? 'Aucun encaissement ces trois derniers mois.'
+              // Des stages attendent dessous : « tout est encaissé » les démentait (vu en recette le 18/12/2026).
+              : lecture.donnees.inscriptions.length ? 'Aucune séance à encaisser.' : 'Tout est encaissé. Rien ne vous attend ici.'}</p></Carte>
           ) : (
             <Carte as="div" className="overflow-hidden">
               <ul>{lecture.donnees.seances.map((s, i) => <Ligne key={s.id} s={s} vue={vue} premiere={i === 0} onPaye={(x) => void marquerPaye(x)} enCours={enCours} />)}</ul>

@@ -39,8 +39,12 @@ describe('Paiements', () => {
     window.location.hash = '#paiements';
     const { container, getByText } = render(<PaiementsView />);
     await waitFor(() => expect(container.textContent).toContain('Stages à encaisser · 1'));
+    // Un stage attend : l'écran ne dit pas « tout est encaissé ».
+    expect(container.textContent).toContain('Aucune séance à encaisser.');
+    expect(container.textContent).not.toContain('Tout est encaissé');
     fireEvent.click(getByText('Virement'));
     await waitFor(() => expect(encaisser).toHaveBeenCalledWith('ins', 'virement'));
     await waitFor(() => expect(container.textContent).not.toContain('Stages à encaisser'));
+    expect(container.textContent).toContain('Tout est encaissé.');
   });
 });
