@@ -223,10 +223,11 @@ export type ChampsCodePromo = Partial<{
   code: string; reductionPourcent: number | null; reductionCentimes: number | null; evenementId: string | null;
   finLe: string | null; utilisationsMax: number | null; actif: boolean;
 }>;
-/** Une inscription à encaisser, sur l'écran Paiements. */
-export type InscriptionAEncaisser = {
-  id: string; statut: StatutInscription; modePaiement: 'carte' | 'virement' | null; retenueJusqua: string | null;
-  montantCentimes: number; stage: { id: string; nom: string; debut: string }; personne: PersonneVue;
+/** Une ligne de l'écran Paiements (18/12/2026) : séance, stage ou commande de l'Oracle, attendue ou reçue. */
+export type LigneEncaissement = {
+  nature: 'seance' | 'stage' | 'oracle'; id: string; ancre: string; personne: PersonneVue; libelle: string; date: string;
+  montantCentimes: number; mode: 'carte' | 'virement' | 'especes' | null; surPlace: boolean;
+  etat: 'attendu' | 'recu'; echu: boolean; absente: boolean; tentative: 'commencee' | 'refusee' | null;
 };
 export type EvenementDetaille = Evenement & {
   metaDescription: string | null; htmlPermalink: string | null; htmlProgramme: string | null; htmlPrix: string | null;

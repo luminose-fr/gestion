@@ -95,23 +95,61 @@ describe('les heures libres d’un type, pour poser un rendez-vous (retours du 2
   });
 });
 
-describe('Paiements (lot 8)', () => {
-  const seance = (id: string, jour: number, statut: string, paiement: string, montant = 8000) => {
-    const debut = Date.UTC(2026, 10, jour, 8, 0);
-    return base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, montant_centimes, origine, created_at, updated_at)
-      VALUES (?, 'client-a', ?, ?, 60, ?, ?, ?, ?, 'console', 0, 0)`).bind(id, TYPES.seance, debut, debut + 60 * MINUTE, statut, paiement, montant).run();
+describe('Paiements par mode (18/12/2026)', () => {
+  // « Maintenant » : le 1er décembre 2026, 9 h UTC (beforeEach).
+  const seance = (id: string, jour: number, statut: string, paiement: string, mode: string | null, montant = 8000) => {
+    const debut = Date.UTC(2026, 11, jour, 8, 0);
+    return base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, mode_paiement, montant_centimes, origine, created_at, updated_at)
+      VALUES (?, 'client-a', ?, ?, 60, ?, ?, ?, ?, ?, 'console', 0, 0)`).bind(id, TYPES.seance, debut, debut + 60 * MINUTE, statut, paiement, mode, montant).run();
   };
-  it('à encaisser : réalisées et absences dues, de la plus ancienne ; le total ; encaissés à part', async () => {
-    await seance('a', 20, 'realisee', 'a_payer');
-    await seance('b', 10, 'absent', 'a_payer', 5000);
-    await seance('c', 25, 'realisee', 'payee');
-    await seance('d', 15, 'realisee', 'offerte');
-    await seance('e', 28, 'annulee', 'a_payer');
-    const du = await (await appeler('GET', '/api/seances/paiements?vue=a_encaisser')).json() as any;
-    expect(du.seances.map((s: any) => s.id)).toEqual(['b', 'a']);
-    expect([du.nombre, du.totalCentimes]).toEqual([2, 13000]);
-    const recus = await (await appeler('GET', '/api/seances/paiements?vue=encaisses')).json() as any;
-    expect(recus.seances.map((s: any) => s.id)).toEqual(['c']);
-    expect((await appeler('GET', '/api/seances/paiements?vue=autre')).status).toBe(400);
+  const paiement = (id: string, lien: { seance?: string; inscription?: string }, prestataire: string, statut: string, reussiLe: number | null) =>
+    base.prepare(`INSERT INTO paiements (id, seance_id, inscription_id, prestataire, reference, montant_centimes, statut, reussi_le, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 8000, ?, ?, ?, ?)`).bind(id, lien.seance ?? null, lien.inscription ?? null, prestataire, `ref-${id}`, statut, reussiLe, reussiLe ?? 0, reussiLe ?? 0).run();
+
+  it('attendu passé ou à venir, reçu ; le mode, la nature, l’échu, la tentative', async () => {
+    const maintenant = Date.UTC(2026, 11, 1, 9, 0);
+    await seance('virement-a-venir', 21, 'prevue', 'a_payer', 'virement');
+    await seance('absente', 0, 'absent', 'a_payer', 'especes', 5000); // le 30/11 : échue
+    await seance('carte-refusee', 20, 'prevue', 'a_payer', 'carte');
+    await paiement('p-refuse', { seance: 'carte-refusee' }, 'stancer', 'echoue', null);
+    await seance('sans-mode', 22, 'prevue', 'a_payer', null);
+    await seance('especes-attendues', 23, 'prevue', 'attente_especes', null);
+    await seance('payee-avance', 28, 'prevue', 'payee', 'carte');
+    await paiement('p-avance', { seance: 'payee-avance' }, 'stancer', 'reussi', maintenant - 86_400_000);
+    await seance('offerte', 24, 'prevue', 'offerte', null);
+    await seance('annulee', 25, 'annulee', 'a_payer', 'carte');
+    await base.prepare(`INSERT INTO evenements (id, nom, type, debut, fin, ville, places_totales, prix_centimes, created_at, updated_at)
+      VALUES ('ev', 'Week-end de breathwork', 'respiration-holotropique', ?, ?, 'Toulouse', 12, 28000, 0, 0)`).bind(Date.UTC(2027, 1, 13, 9), Date.UTC(2027, 1, 14, 17)).run();
+    await ajouterClient(base, 'client-b', 'Inès', 'Durand');
+    await base.prepare(`INSERT INTO inscriptions (id, evenement_id, client_id, statut, mode_paiement, retenue_jusqua, reference, origine, created_at, updated_at) VALUES
+      ('i-virement', 'ev', 'client-a', 'retenue', 'virement', ?1, 'ref-i-virement-00001', 'site', 0, 0),
+      ('i-zettle', 'ev', 'client-b', 'payee', 'virement', NULL, 'ref-i-zettle-0000001', 'site', 0, 0)`).bind(maintenant + 86_400_000).run();
+    await paiement('p-zettle', { inscription: 'i-zettle' }, 'zettle', 'reussi', maintenant - 3_600_000);
+    await base.prepare(`INSERT INTO achats (id, cle, reference, statut, prenom, nom, email, adresse, code_postal, ville, prix_centimes, port_centimes,
+      montant_centimes, quantite, client_id, payee_le, created_at, updated_at) VALUES ('achat', 'cle-achat-0000000000', 'ref-achat-0000000000', 'payee', 'Émilie', 'Martin',
+      'emilie.martin@example.org', '1 rue', '33000', 'Bordeaux', 3500, 800, 4300, 1, NULL, ?, 0, 0)`).bind(maintenant - 7_200_000).run();
+
+    const { lignes } = await (await appeler('GET', '/api/seances/paiements')).json() as any;
+    const vue = (id: string) => {
+      const l = lignes.find((x: any) => x.id === id);
+      return l && [l.nature, l.mode, l.etat, l.echu, l.tentative];
+    };
+    expect(vue('absente')).toEqual(['seance', 'especes', 'attendu', true, null]);
+    expect(lignes.find((x: any) => x.id === 'absente').absente).toBe(true);
+    expect(vue('virement-a-venir')).toEqual(['seance', 'virement', 'attendu', false, null]);
+    expect(vue('carte-refusee')).toEqual(['seance', 'carte', 'attendu', false, 'refusee']);
+    expect(vue('sans-mode')).toEqual(['seance', null, 'attendu', false, null]);
+    // En attente d'espèces sans mode noté : c'est des espèces.
+    expect(vue('especes-attendues')).toEqual(['seance', 'especes', 'attendu', false, null]);
+    // Payée d'avance : reçue, même si la séance est à venir.
+    expect(vue('payee-avance')).toEqual(['seance', 'carte', 'recu', false, null]);
+    expect(vue('offerte')).toBeUndefined();
+    expect(vue('annulee')).toBeUndefined();
+    expect(vue('i-virement')).toEqual(['stage', 'virement', 'attendu', false, null]);
+    // Le paiement reçu l'emporte sur le mode choisi : le terminal, c'est la carte, sur place.
+    expect(vue('i-zettle')).toEqual(['stage', 'carte', 'recu', false, null]);
+    expect(lignes.find((x: any) => x.id === 'i-zettle').surPlace).toBe(true);
+    expect(vue('achat')).toEqual(['oracle', 'carte', 'recu', false, null]);
+    expect((await appeler('GET', '/api/seances/paiements?vue=a_encaisser')).status).toBe(400);
   });
 });

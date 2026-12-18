@@ -195,22 +195,3 @@ export const encaisserInscription = async (
   ]);
   return paiement.meta.changes === 1;
 };
-
-/**
- * Les inscriptions à encaisser, pour l'écran Paiements : une place gardée ou
- * confirmée, d'un stage payant, sans paiement réussi — du stage le plus proche
- * au plus lointain. L'identité par le prénom et le nom. Une instruction.
- */
-export const inscriptionsAEncaisser = async (db: D1Database): Promise<Brut[]> => {
-  const { results } = await db.prepare(`
-    SELECT i.id, i.statut, i.mode_paiement, i.retenue_jusqua, COALESCE(i.montant_centimes, e.prix_centimes) AS montant,
-      e.id AS evenement_id, e.nom AS evenement_nom, e.debut AS evenement_debut,
-      c.id AS client_id,
-      COALESCE(c.prenom, json_extract(i.identite_recue, '$.prenom')) AS personne_prenom,
-      COALESCE(c.nom, json_extract(i.identite_recue, '$.nom')) AS personne_nom
-    FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id
-    WHERE i.statut IN ('retenue', 'confirmee') AND e.deleted_at IS NULL AND COALESCE(i.montant_centimes, e.prix_centimes, 0) > 0
-      AND NOT EXISTS (SELECT 1 FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi')
-    ORDER BY e.debut, i.created_at LIMIT 200`).all();
-  return results as Brut[];
-};

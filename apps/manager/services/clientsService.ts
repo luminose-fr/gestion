@@ -21,7 +21,7 @@ import type {
   PageFiches, FicheSemblable, ChampsFiche, Fiche, NoteFiche, Confiance,
   Seance, SeanceDetaillee, NotesSeance, PoseRendezVous, ModificationSeance,
   Evenement, EvenementDetaille, ChampsEvenement, Professionnel, ChampsProfessionnel,
-  Reservation, ChampsType, PlageHoraire, Aujourdhui, JourAgenda, QuestionnaireSante, InscriptionAEncaisser,
+  Reservation, ChampsType, PlageHoraire, Aujourdhui, JourAgenda, QuestionnaireSante, LigneEncaissement,
   Recents, LigneRecente, FiltresFiches, ValeurComptee, CodePromo, ChampsCodePromo, GesteListeNoire,
 } from '../types-clients';
 
@@ -107,9 +107,8 @@ export const lireARattacher = () => appel<ARattacher>('/seances/a-rattacher');
 export const rattacherSeance = (seanceId: string, clientId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/rattacher`, 'POST', { clientId });
 export const rattacherEnvoiSante = (qid: string, clientId: string) => appel<{ id: string }>(`/sante/${id(qid)}/rattacher`, 'POST', { clientId });
 
-/** L'écran Paiements : à encaisser, ou encaissés ces trois derniers mois, et le total. */
-export const lirePaiements = (vue: 'a_encaisser' | 'encaisses') =>
-  appel<{ seances: Seance[]; nombre: number; totalCentimes: number; inscriptions: InscriptionAEncaisser[] }>(`/seances/paiements?vue=${vue}`);
+/** L'écran Paiements : séances, stages et Oracle, attendus ou reçus (trois mois), avec leur mode. */
+export const lirePaiements = () => appel<{ lignes: LigneEncaissement[] }>('/seances/paiements');
 /** Les jours d'une période pour l'Agenda : fermés ou non, et les créneaux libres. 62 jours au plus. */
 export const disponibilites = (du: string, au: string) =>
   appel<{ jours: JourAgenda[]; agendaLu: boolean }>(`/seances/disponibilites?du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}`);
