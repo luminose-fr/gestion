@@ -36,6 +36,15 @@ export const MESSAGE_BAC_A_SABLE_ABSENT =
   'Le bac à sable de Qonto n’est pas configuré dans cet environnement : il manque le jeton du portail des développeurs.';
 export const MESSAGE_CLE_QONTO_REFUSEE =
   'Qonto refuse la clé posée. Vérifiez-la dans Réglages › Services › Qonto (identifiant:clé-secrète).';
+/**
+ * Qonto ne facture pas un client sans adresse. Une réservation payée en espèces ou par
+ * virement n'en demande pas (seule la carte la demande) : le cas est donc courant, et le
+ * motif brut de Qonto (« attributes/customer/billing_address : … must have a valu », vu en
+ * recette le 18/12/2026) ne disait pas quoi faire. L'adresse de la fiche complète le client
+ * Qonto au prochain essai (`completerAdresse`).
+ */
+export const MESSAGE_ADRESSE_MANQUANTE =
+  'Qonto ne facture pas sans adresse : complétez l’adresse sur la fiche (Identité et coordonnées), puis recréez la facture.';
 
 const DELAI_MS = 15_000;
 
@@ -73,6 +82,7 @@ const appeler = async <T>(cx: Connexion, etape: Etape, methode: 'GET' | 'POST' |
   if (res.status === 401 || res.status === 403) throw new Refus(MESSAGE_CLE_QONTO_REFUSEE, 400);
   if (res.status === 422 || res.status === 400) {
     const motif = await motifDe(res);
+    if (etape === 'facture' && motif?.includes('billing_address')) throw new Refus(MESSAGE_ADRESSE_MANQUANTE, 400);
     throw new Refus(`Qonto refuse ${etape === 'facture' ? 'la facture' : 'la fiche'}${motif ? ` : ${motif}` : '.'}`, 400);
   }
   if (!res.ok) throw new Error(`qonto_${etape}_${res.status}`);

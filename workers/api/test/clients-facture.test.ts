@@ -9,7 +9,7 @@ import {
   MESSAGE_DEJA_FACTUREE, MESSAGE_NON_FACTURABLE, MESSAGE_SANS_FICHE, MESSAGE_SANS_MONTANT, PRISE_EXPIREE_MS,
 } from '../src/clients/factures';
 import {
-  MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_CLE_QONTO_REFUSEE,
+  MESSAGE_ADRESSE_MANQUANTE, MESSAGE_BAC_A_SABLE_ABSENT, MESSAGE_CLE_QONTO_ABSENTE, MESSAGE_CLE_QONTO_REFUSEE,
   QONTO_BAC_A_SABLE, QONTO_PRODUCTION, IBAN_BAC_A_SABLE, codePays, ibanValide, corpsClient, horsTaxe,
 } from '../src/qonto';
 import { makeEnv, type TestD1 } from './helpers/d1';
@@ -245,6 +245,16 @@ describe('ce que Qonto reçoit', () => {
     await seance('s-3');
     expect((await appeler('POST', '/api/seances/s-3/facture')).status).toBe(200);
     expect(appels.find((a) => a.url.endsWith('/v2/client_invoices'))!.corps.payment_methods.iban).toBe(IBAN_BAC_A_SABLE);
+  });
+
+  it('sans adresse, Qonto refuse : le refus dit quoi faire, et la séance redevient libre', async () => {
+    // Le motif exact reçu du bac à sable le 18/12/2026 (une réservation payée en espèces).
+    reponses['POST /v2/client_invoices'] = () => json({ errors: [{ code: 'invalid', detail: '`billing_address` must have a value', source: { pointer: 'attributes/customer/billing_address' } }] }, 422);
+    await seance('s-4');
+    const res = await appeler('POST', '/api/seances/s-4/facture');
+    expect(res.status).toBe(400);
+    expect((await res.json() as any).error).toBe(MESSAGE_ADRESSE_MANQUANTE);
+    expect(ligne('s-4').facture_qonto_id).toBeNull();
   });
 
   it('le pays en deux capitales, la France à défaut', () => {
