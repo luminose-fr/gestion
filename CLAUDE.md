@@ -22,6 +22,83 @@ Travailler **par phase** (SPEC §11). Aucune phase ne laisse l'application cass�
 - Plusieurs sessions partagent ce dossier : on n'y change pas de branche sous les pieds d'une
   autre (`checkout`, `reset --hard`), et l'on commite ses propres fichiers, pas ceux d'à côté.
 
+## Les règles de Florent — à suivre sans qu'il les rappelle (19/12/2026)
+
+Elles viennent de la rétro-analyse du 19/12/2026 : ce sont les dix règles qu'il a dû répéter le
+plus souvent, plus celle de la production. Les mêmes figurent dans les règles de gestion et dans
+celles du site : elles valent pour les deux projets.
+
+1. **Un seul dossier par projet.** Gestion : `~/Sites/gestion.luminose.fr` (VM :
+   `~/Shared/Sites/gestion.luminose.fr`). Site : `~/Sites/luminose.fr` (VM :
+   `~/Shared/Sites/luminose.fr`). Ni worktree, ni clone, ni copie à côté. Un garde-fou le refuse
+   (`tools/garde-fous/` de gestion, pour les deux dépôts) : ne pas chercher à le contourner.
+2. **Ce que Claude peut faire, il le fait.** Commandes sur la VM, mise en recette, essais,
+   fusions, captures : Claude les lance lui-même. Il ne demande à Florent que ses secrets, ses
+   yeux sur une décision, et son accord pour la production. Jamais « lance cette commande ».
+3. **Fusionner, puis nettoyer, dans le même fil.** Une branche annexe est fusionnée puis
+   supprimée (locale et GitHub), et rien ne reste à côté. Florent n'a pas à le demander.
+4. **La recette en autonomie, la production jamais sans son accord écrit.** En recette, Claude
+   fusionne, déploie et vérifie seul. En production, rien sans un accord écrit de Florent dans
+   le fil, pour ce geste-là.
+5. **`master` du site, c'est la production** (GitHub Pages publie `master`). On ne fusionne et
+   on n'envoie rien sur `master`, sauf le jour de la bascule, avec l'accord écrit de Florent.
+   Garde-fou automatique, côté Claude et côté git.
+6. **Homogène partout, sans qu'il le demande.** Une correction s'applique à tous les endroits
+   où le même motif existe, dans les deux projets. Une page se règle sur ses voisines
+   (navigation, titres, champs, confirmations). Une heure s'écrit « 11 h 00 », une adresse
+   met le code postal et la ville sur une ligne : un test refuse toute autre façon.
+7. **Dire ce qui reste à faire, sans qu'on le demande.** Chaque fin de travail dit ce qui est
+   fusionné, en recette, en production, et ce qui reste.
+8. **Ne pas réorganiser un écran à sa place.** On ajoute ce qui est demandé dans l'écran tel
+   qu'il est ; une refonte se propose, elle ne se fait pas d'office.
+9. **Le paramétrage vit dans la console, sans repli.** Pas de réglage dans un fichier ET dans la
+   console. Un réglage absent se voit à l'écran (« À saisir ») là où il agit, au lieu d'un
+   fonctionnement silencieusement dégradé.
+10. **Supprimer plutôt que garder.** Une page, une redirection, un écran ou un code qui ne sert
+    plus s'enlève ; on ne le laisse pas « au cas où ».
+11. **La réservation se fait en entier sur le site.** Coordonnées, créneau, questionnaire de
+    santé et paiement dans le même parcours ; le lien envoyé par message est l'exception. Les
+    parcours filtrent les inscriptions incomplètes.
+
+**Avant « c'est fait » : regarder l'écran.** Tout écran modifié se capture (360, 390 et 1280 px,
+clair et sombre) et Claude regarde les captures avant d'annoncer quoi que ce soit. Après chaque
+mise en recette, l'essai qui suit doit passer (la page s'affiche, aucune erreur).
+
+### Comment écrire à Florent
+
+- **8 lignes au plus**, en quatre rubriques : **Fait** / **Non fait** / **Non vérifié** /
+  **Décision attendue de toi**. Une rubrique vide s'écrit « rien ».
+- On parle de **ce qu'il verra à l'écran**, en nommant le projet (gestion ou le site). Pas de
+  noms de fichiers, de commandes, de branches ni de liste de tests, sauf s'il les demande.
+- On ne raconte pas ce qu'on a essayé. Le détail va dans le journal,
+  `~/Sites/_journal/<projet>/AAAA-MM-JJ-<sujet>.md` (hors dépôt), qu'il n'ouvre que s'il le veut.
+
+### Ce que Claude lance seul, en recette (Florent, 19/12/2026)
+
+Depuis le Mac, par `ssh flornet@192.168.64.4` (permission déjà accordée dans les réglages du
+projet), dans `~/Shared/Sites/gestion.luminose.fr`, après `source ~/.cf-luminose` :
+
+```
+./scripts/deploy.sh --env recette            # mise en recette (tests et typecheck bloquants)
+npm run essai -w workers/api -- --recette     # jeu d'essai de la recette
+git push origin main                          # le Mac n'a pas d'accès à GitHub : on pousse d'ici
+```
+
+Et pour regarder l'écran avant de dire « c'est fait » (les deux projets) :
+
+```
+node tools/ecran/captures.mjs gestion /#clients /#agenda   # console locale (npm run dev:api + npm run dev)
+node tools/ecran/captures.mjs site /rendez-vous.html       # site en recette
+node tools/ecran/essai-apres-deploiement.mjs site https://recette.luminose.fr
+```
+
+Les captures (360, 390, 1280 px, clair et sombre) se rapatrient sur le Mac (`scp`) et se
+regardent une par une. L'essai après déploiement de gestion est déjà dans
+`deploy.sh --env recette` : s'il échoue, la mise en recette n'est pas finie.
+
+Le site se met en recette depuis le même accès (voir ses propres règles). Personne ne demande à
+Florent de lancer l'une de ces commandes.
+
 ## Commandes
 
 ```

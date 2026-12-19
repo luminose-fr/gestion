@@ -296,6 +296,22 @@ if [ "$ENVIRONNEMENT" = "recette" ]; then
     ok "Porte déployée"
   fi
 
+  # L'essai après déploiement (Florent, 19/12/2026) : la page de connexion s'affiche, sans
+  # erreur JavaScript ni script bloqué. Né de la page blanche du 09/12, vue par Florent avant
+  # nous. Trois tentatives : Pages met quelques secondes à servir la nouvelle version.
+  step "Essai après déploiement : https://${CIBLE_DOMAINE}"
+  if [ "${DRY_RUN:-0}" = "1" ]; then
+    printf '   \033[2m$ node tools/ecran/essai-apres-deploiement.mjs gestion https://%s\033[0m\n' "$CIBLE_DOMAINE"
+  else
+    essai_ok=0
+    for tentative in 1 2 3; do
+      if node tools/ecran/essai-apres-deploiement.mjs gestion "https://${CIBLE_DOMAINE}"; then essai_ok=1; break; fi
+      sleep 10
+    done
+    [ "$essai_ok" = 1 ] || { warn "La recette est déployée, mais son essai échoue : à corriger avant d'annoncer quoi que ce soit."; exit 1; }
+    ok "La recette s'affiche, sans erreur"
+  fi
+
   step "Vérifications suggérées"
   if has porte; then
     printf '  - curl -s -o /dev/null -w "%%{http_code}\\n" https://%s/   # attendu : 404\n' "$CIBLE_PORTE_DOMAINE"

@@ -24,6 +24,7 @@
     "pretest": "npm run embarquer"
   },
   "devDependencies": {
+    "playwright-core": "1.61.1",
     "typescript": "^5.4.2",
     "wrangler": "^4.124.0"
   },
