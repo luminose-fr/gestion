@@ -1,0 +1,8 @@
+#!/bin/bash
+. "$(dirname "$(readlink -f "$0" 2>/dev/null || python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$0")")/commun.sh"
+bascule && exit 0
+dossier_principal || refuse "commit hors du dossier principal ($(git rev-parse --show-toplevel)) : copie ou dossier parallèle."
+if est_site && [ "$(git branch --show-current)" = "master" ]; then
+  refuse "commit sur master du site, c'est la production."
+fi
+exit 0

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Un nouveau worktree passe par ici (référence d'avant nulle) : on le refuse et on le retire.
+. "$(dirname "$(readlink -f "$0" 2>/dev/null || python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$0")")/commun.sh"
+[ "$1" = "0000000000000000000000000000000000000000" ] || exit 0
+commun="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+ici="$(cd "$(git rev-parse --git-dir)" && pwd)"
+[ "$commun" = "$ici" ] && exit 0           # un clone ou le dossier principal, pas un worktree
+arbre_autorise && exit 0
+bascule && exit 0
+haut="$(git rev-parse --show-toplevel)"
+git -C "$commun/.." worktree remove --force "$haut" >/dev/null 2>&1 || true
+refuse "worktree créé dans $haut : retiré. Travaille dans le dossier principal."
