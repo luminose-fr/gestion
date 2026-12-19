@@ -209,6 +209,18 @@ Choix.displayName = 'Choix';
 
 export type Onglet<T extends string> = { id: T; libelle: string; compte?: number };
 
+/** Fait défiler à l'horizontale le premier ancêtre qui défile, jusqu'à montrer `el` en entier. */
+export const amenerDansLaRangee = (el: HTMLElement | null) => {
+  let rangee = el?.parentElement ?? null;
+  const defile = (e: HTMLElement) => e.scrollWidth > e.clientWidth && /auto|scroll/.test(getComputedStyle(e).overflowX);
+  while (rangee && !defile(rangee)) rangee = rangee.parentElement;
+  if (!el || !rangee || rangee === document.documentElement || rangee === document.body) return;
+  const b = el.getBoundingClientRect();
+  const r = rangee.getBoundingClientRect();
+  const ecart = b.left < r.left ? b.left - r.left : b.right > r.right ? b.right - r.right : 0;
+  if (ecart) rangee.scrollLeft += ecart;
+};
+
 /**
  * Le second niveau d'un écran, jusqu'à quatre vues (au-delà : une liste à
  * gauche dans l'écran). Flèches gauche et droite, Début et Fin, comme un
@@ -218,6 +230,10 @@ export function Onglets<T extends string>({ onglets, actif, onChange, libelle }:
   onglets: Onglet<T>[]; actif: T; onChange: (id: T) => void; libelle: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Sur l'iPhone, la rangée défile (Réglages) : l'onglet actif est amené à la vue — « Recette »
+  // s'ouvrait coupé au bord de l'écran (19/12/2026).
+  const iActif = onglets.findIndex((o) => o.id === actif);
+  useEffect(() => { amenerDansLaRangee(refs.current[iActif] ?? null); }, [iActif]);
   const aller = (i: number) => {
     const n = (i + onglets.length) % onglets.length;
     onChange(onglets[n].id);

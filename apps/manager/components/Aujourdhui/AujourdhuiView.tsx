@@ -307,7 +307,8 @@ const EnvoisBloques: React.FC = () => {
         <span className="block font-semibold">! Des messages aux clients ne partent pas</span>
         {causes.map((c) => (
           <span key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-secondaire">
-            <span className="min-w-0 flex-1">{c.raison}</span>
+            {/* `basis-64` : sur l'iPhone, le lien passe sous la raison au lieu de la tasser en colonne étroite. */}
+            <span className="min-w-0 flex-1 basis-64">{c.raison}</span>
             <a href={c.lien.adresse} className={cx('rounded-controle font-semibold underline hover:no-underline', FOCUS)}>{c.lien.libelle}</a>
           </span>
         ))}

@@ -174,7 +174,7 @@ export const PortePublique: React.FC<{
         <div className="min-w-60 flex-1">
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className={`size-2.5 rounded-full ${portes ? (portes.ouverte ? 'bg-sens-succes' : 'bg-sens-alerte') : 'bg-second'}`} />
-            <TitreCarte>{portes ? (portes.ouverte ? 'Ouverte' : 'Coupée') : etat.phase === 'lecture' ? 'Lecture…' : 'État illisible'}</TitreCarte>
+            <TitreCarte>{portes ? (portes.ouverte ? 'Réception du site : ouverte' : 'Réception du site : coupée') : etat.phase === 'lecture' ? 'Lecture…' : 'État illisible'}</TitreCarte>
           </div>
           <Secondaire>
             {portes ? (portes.ouverte ? 'Le site enregistre tout ce qu’il reçoit.' : 'Le site reçoit « fermé » à tout envoi, et affiche votre téléphone.')

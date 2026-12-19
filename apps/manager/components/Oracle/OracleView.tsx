@@ -9,7 +9,7 @@
  * finalise là-bas, comme avant.
  */
 import React, { useState } from 'react';
-import { Bouton, Carte, Pastille, Secondaire, TitreCarte, CLASSES_LIBELLE } from '../charte';
+import { Bouton, Carte, FOCUS, Pastille, Secondaire, TitreCarte, CLASSES_LIBELLE } from '../charte';
 import { ChampSuffixe } from '../charte/reglage';
 import { useGardeQuitter } from '../../lib/garde';
 import { Bandeau } from '../charte/bandeau';
@@ -128,7 +128,8 @@ export const OracleView: React.FC = () => {
           {lecture.donnees.page === 'sans_page' && (
             <Carte className="px-4 py-3">
               <p className="font-semibold">La commande sur le site est en attente.</p>
-              <Secondaire>Il manque l’adresse de la page de commande (PAGE_ORACLE, dans le wrangler.toml du Worker) : le site ne peut rien encaisser pour l’instant.</Secondaire>
+              {/* L'adresse du site se saisit dans la console depuis le 10/12/2026 (règle « Code ou console ») ; la page, elle, est fixe. */}
+              <Secondaire>Il manque l’adresse du site : les commandes de l’Oracle ne peuvent pas être payées en ligne. <a href="#reglages/services/site" className={`rounded-controle font-semibold text-marque underline hover:no-underline ${FOCUS}`}>La saisir dans Système et services › Site luminose.fr</a></Secondaire>
             </Carte>
           )}
           <p className="flex flex-wrap items-baseline gap-x-3">

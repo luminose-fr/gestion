@@ -1083,7 +1083,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('en deux parties : les interrupteurs seuls, puis l’activité seule', async () => {
     brancher();
     const haut = render(<PortePublique partie="interrupteurs" />);
-    await haut.findByText('Ouverte');
+    await haut.findByText('Réception du site : ouverte');
     expect(haut.container.textContent).toContain('Messages aux clients');
     expect(haut.container.textContent).not.toContain('Ces dernières 24 heures');
     cleanup();
@@ -1096,13 +1096,13 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('ouverte : les compteurs ; couper demande une confirmation, puis coupe', async () => {
     const appels = brancher();
     const { findByText, getByText, container } = render(<PortePublique />);
-    await findByText('Ouverte');
+    await findByText('Réception du site : ouverte');
     // Les cinq tuiles des dernières 24 heures (retours du 28/11, §2.5).
     for (const t of ['3commandes reçues', '2ordres prévus', '1en cours de remise', '0en échec', '4alertes ouvertes']) expect(container.textContent).toContain(t);
     fireEvent.click(getByText('Coupée'));
     expect(appels.some((a) => a.methode === 'PUT')).toBe(false);
     fireEvent.click(getByText('Couper la réception'));
-    await findByText('Coupée');
+    await findByText('Réception du site : coupée');
     expect(appels.filter((a) => a.methode === 'PUT')).toEqual([
       { url: expect.stringMatching(/\/api\/portes\/interrupteur$/), methode: 'PUT', corps: '{"ouverte":false}' },
     ]);
@@ -1112,9 +1112,9 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('coupée : rouvrir sans confirmation', async () => {
     const appels = brancher({ ...ETAT, ouverte: false });
     const { findByText, getByText } = render(<PortePublique />);
-    await findByText('Coupée');
+    await findByText('Réception du site : coupée');
     fireEvent.click(getByText('Ouverte'));
-    await findByText('Ouverte');
+    await findByText('Réception du site : ouverte');
     expect(appels.find((a) => a.methode === 'PUT')?.corps).toBe('{"ouverte":true}');
   });
 
@@ -1145,7 +1145,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('sous « Base des clients » quand la base est reliée ; absente sinon', async () => {
     const appels = brancher();
     const reliee = render(<BaseClients />);
-    await reliee.findByText('Ouverte');
+    await reliee.findByText('Réception du site : ouverte');
     cleanup();
     appels.length = 0;
     vi.stubGlobal('fetch', async (url: string) => {
@@ -1180,7 +1180,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('en production : pas de lien d’essai', async () => {
     brancher();
     const { findByText, container } = render(<PortePublique environnement="production" />);
-    await findByText('Ouverte');
+    await findByText('Réception du site : ouverte');
     expect(container.textContent).not.toContain('Identifiant de séance');
     expect(container.querySelector('[data-lien-essai]')).toBeNull();
   });
@@ -1188,7 +1188,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('sans environnement dit : comme la production, pas de lien d’essai', async () => {
     brancher();
     const { findByText, container } = render(<PortePublique />);
-    await findByText('Ouverte');
+    await findByText('Réception du site : ouverte');
     expect(container.querySelector('[data-lien-essai]')).toBeNull();
   });
 
@@ -1196,7 +1196,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
     const appels = brancherLiens();
     const ouvrir = vi.spyOn(window, 'open').mockImplementation(() => null);
     const { findByText, getByText, getByLabelText, container } = render(<PortePublique environnement="recette" />);
-    await findByText('Ouverte');
+    await findByText('Réception du site : ouverte');
     expect(container.querySelector('[data-lien-essai="vide"]')).not.toBeNull();
     expect((getByText('Lien d’essai').closest('button') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(getByLabelText('Identifiant de séance'), { target: { value: 'essai-seance-01' } });
@@ -1217,7 +1217,7 @@ describe('la porte publique, dans Réglages (SPEC §14.5)', () => {
   it('un refus de l’API se dit, sans casser la carte', async () => {
     brancherLiens('Le secret des portes n’est pas posé dans cet environnement.');
     const { findByText, getByText, getByLabelText } = render(<PortePublique environnement="local" />);
-    await findByText('Ouverte');
+    await findByText('Réception du site : ouverte');
     fireEvent.change(getByLabelText('Identifiant de séance'), { target: { value: 's1' } });
     fireEvent.click(getByText('Lien d’essai'));
     await findByText('Le secret des portes n’est pas posé dans cet environnement.');

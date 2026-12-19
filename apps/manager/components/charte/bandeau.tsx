@@ -14,9 +14,9 @@
  * Le fil passe par un portail dans la barre fine ; le reste s'écrit en place. Sans
  * `titre`, l'écran prend celui que la coque donne pour sa section (`titreParDefaut`).
  */
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FOCUS, TitreEcran } from './index';
+import { amenerDansLaRangee, FOCUS, TitreEcran } from './index';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -106,12 +106,17 @@ export function OngletsBarre<T extends string>({ onglets, actif, onChange, libel
     const voisins = (e.currentTarget.parentElement?.querySelectorAll('[role="tab"]') ?? []) as NodeListOf<HTMLElement>;
     voisins[n]?.focus();
   };
+  // Sur l'iPhone, la rangée défile : l'onglet actif est amené à la vue — « Recette » s'ouvrait
+  // coupé au bord de l'écran. Seule la rangée bouge : `scrollIntoView` aurait aussi pu faire
+  // défiler le contenu de l'écran à la verticale (relecture de GPT-6.3 Astra, 19/12/2026).
+  const actifRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { amenerDansLaRangee(actifRef.current); }, [actif]);
   return (
     <div role="tablist" aria-label={libelle} className="flex flex-none items-stretch gap-1">
       {onglets.map((o, i) => {
         const choisi = o.id === actif;
         return (
-          <button key={o.id} type="button" role="tab" aria-selected={choisi} tabIndex={choisi ? 0 : -1}
+          <button key={o.id} ref={choisi ? actifRef : undefined} type="button" role="tab" aria-selected={choisi} tabIndex={choisi ? 0 : -1}
             onClick={() => onChange(o.id)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight') { e.preventDefault(); aller(i + 1, e); }

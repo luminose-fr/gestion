@@ -8,7 +8,7 @@
  * qu'un clic du milieu ou « Copier le lien » fassent ce qu'on attend.
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Carte, Etiquette, FOCUS, Pastille, lireTheme, poserTheme, type Theme } from './index';
+import { amenerDansLaRangee, Carte, Etiquette, FOCUS, Pastille, lireTheme, poserTheme, type Theme } from './index';
 import { ChoixTheme } from './ChoixTheme';
 import { PastilleEnvironnement } from './environnement';
 import * as Api from '../../services/apiService';
@@ -321,7 +321,16 @@ export const BarreDuBas: React.FC<{
     const choisi = actif === e.id;
     const classes = cx('flex h-[50px] flex-col items-center justify-center gap-1 rounded-controle', FOCUS_DEDANS,
       choisi ? 'font-semibold text-marque' : 'text-second', grisee && 'opacity-50');
-    const compte = grisee ? 0 : (comptes?.[e.id] ?? 0);
+    // « Plus » porte le point des entrées qu'il range (Oracle, 19/12/2026) : sans lui, une commande
+    // à expédier ne se voyait pas sur l'iPhone avant d'ouvrir « Plus ».
+    const ranges = PRATIQUE.filter((p) => !BAS.some((b) => b.id === p.id) && (comptes?.[p.id] ?? 0) > 0);
+    const compte = grisee ? 0 : e.id === 'plus'
+      ? ranges.reduce((n, p) => n + (comptes?.[p.id] ?? 0), 0)
+      : (comptes?.[e.id] ?? 0);
+    // Le nom lu de « Plus » dit ce qui attend dedans : « Plus — Oracle, 1 à expédier ».
+    const nomLu = e.id === 'plus'
+      ? `Plus — ${ranges.map((p) => `${p.libelle}, ${comptes?.[p.id]} ${QUOI[p.id]?.(comptes?.[p.id] ?? 0) ?? ''}`.trimEnd()).join(' ; ')}`
+      : titreCompte(e, compte);
     // Le point de la barre repliée : la case est trop étroite pour un nombre lisible.
     const corps = <>
       <span className="relative"><Icone trace={e.id} taille={20} />
@@ -331,7 +340,7 @@ export const BarreDuBas: React.FC<{
     return grisee
       ? <span key={e.id} aria-disabled="true" title={RAISON_BASE} className={classes}>{corps}</span>
       : <a key={e.id} href={e.adresse} aria-current={choisi ? 'page' : undefined}
-          aria-label={compte > 0 ? titreCompte(e, compte) : undefined} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={classes}>{corps}</a>;
+          aria-label={compte > 0 ? nomLu : undefined} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={classes}>{corps}</a>;
   };
   return (
     <nav aria-label="Navigation" className="md:hidden grid flex-none grid-cols-5 items-center border-t border-bord bg-surface px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] font-charte text-etiquette font-medium">
@@ -491,7 +500,8 @@ export function ListeSecondNiveau<T extends string>({ entrees, actif, onChoisir,
 }) {
   const actifRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    actifRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // La rangée seule, pas le contenu de l'écran à la verticale (19/12/2026).
+    amenerDansLaRangee(actifRef.current);
   }, [actif]);
   return (
     <nav aria-label={libelle} className={cx(

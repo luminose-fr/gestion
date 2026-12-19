@@ -123,6 +123,11 @@ describe('l’iPhone', () => {
   it('les pastilles sur l’iPhone : un point sur Aujourd’hui, le nombre d’Oracle dans « Plus »', () => {
     const bas = render(<BarreDuBas actif={null} onNaviguer={() => {}} onAjouter={() => {}} baseReliee comptes={{ aujourdhui: 2, oracle: 1 }} />);
     expect(bas.getByRole('link', { name: 'Aujourd’hui — 2 séances aujourd’hui' })).toBeTruthy();
+    // « Plus » porte le point d'Oracle, qu'il range : sans lui, rien ne se voyait sur la barre (19/12/2026).
+    expect(bas.getByRole('link', { name: 'Plus — Oracle, 1 à expédier' })).toBeTruthy();
+    cleanup();
+    const sansRien = render(<BarreDuBas actif={null} onNaviguer={() => {}} onAjouter={() => {}} baseReliee comptes={{ aujourdhui: 2, oracle: 0 }} />);
+    expect(sansRien.getByRole('link', { name: 'Plus' })).toBeTruthy();
     cleanup();
     const plus = render(<EcranPlus onNaviguer={() => {}} baseReliee reception={null} comptes={{ aujourdhui: 2, oracle: 1 }} />);
     expect([...plus.container.querySelectorAll('a')].find(a => a.textContent?.startsWith('Oracle'))?.textContent).toBe('Oracle1');
