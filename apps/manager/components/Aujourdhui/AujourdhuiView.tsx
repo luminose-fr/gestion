@@ -114,7 +114,7 @@ const LigneSeance: React.FC<{ s: SeanceDuJour; maintenant: number; premiere: boo
 );
 
 const Journee: React.FC<{ a: Aujourdhui; maintenant: number }> = ({ a, maintenant }) => {
-  const duJour = a.journee.filter((s) => s.debut.slice(0, 10) === a.jour);
+  const duJour = Clients.seancesDuJour(a);
   const demain = a.lendemainMatin ? a.journee.filter((s) => s.debut.slice(0, 10) === a.lendemainMatin) : [];
   return (
     <section aria-labelledby="titre-journee" className="flex flex-col gap-2">

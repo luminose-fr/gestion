@@ -80,6 +80,21 @@ describe('la barre latérale', () => {
     expect([...container.querySelectorAll('a')].find(a => a.textContent?.startsWith('Réglages'))?.textContent).toBe('Réglages2');
   });
 
+  it('Pratique dans l’ordre fixé par Florent (19/12/2026)', () => {
+    expect(PRATIQUE.map(e => e.libelle)).toEqual(['Agenda', 'Clients', 'Stages', 'Oracle', 'Paiements', 'Professionnels', 'Psychédéliques']);
+  });
+
+  it('les pastilles d’Aujourd’hui et d’Oracle ; zéro n’en fait pas ; repliée, un point et le nombre au survol', () => {
+    const { container, unmount } = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} comptes={{ aujourdhui: 3, oracle: 0 }} />);
+    const lien = (debut: string) => [...container.querySelectorAll('a')].find(a => a.textContent?.startsWith(debut))?.textContent;
+    expect(lien('Aujourd')).toBe('Aujourd’hui3');
+    expect(lien('Oracle')).toBe('Oracle');
+    unmount();
+    const repliee = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} comptes={{ aujourdhui: 1, oracle: 2 }} forcerRepliee />);
+    expect(repliee.getByRole('link', { name: 'Oracle' }).getAttribute('title')).toBe('Oracle — 2 à expédier');
+    expect(repliee.getByRole('link', { name: 'Aujourd’hui' }).getAttribute('title')).toBe('Aujourd’hui — 1 séance aujourd’hui');
+  });
+
   it('la pastille Recette à côté de « Luminose », la fiole seule repliée, rien en production (SPEC §14.8)', () => {
     const { container, unmount } = render(<BarreLaterale actif={null} onNaviguer={() => {}} baseReliee reception={null} environnement="recette" />);
     expect(container.querySelector('[data-environnement="recette"]')?.textContent).toBe('Recette');
@@ -103,6 +118,14 @@ describe('l’iPhone', () => {
     expect(getByRole('link', { name: 'Plus' }).getAttribute('aria-current')).toBe('page');
     fireEvent.click(getByRole('button', { name: /Ajouter/ }));
     expect(ajouter).toHaveBeenCalled();
+  });
+
+  it('les pastilles sur l’iPhone : un point sur Aujourd’hui, le nombre d’Oracle dans « Plus »', () => {
+    const bas = render(<BarreDuBas actif={null} onNaviguer={() => {}} onAjouter={() => {}} baseReliee comptes={{ aujourdhui: 2, oracle: 1 }} />);
+    expect(bas.getByRole('link', { name: 'Aujourd’hui — 2 séances aujourd’hui' })).toBeTruthy();
+    cleanup();
+    const plus = render(<EcranPlus onNaviguer={() => {}} baseReliee reception={null} comptes={{ aujourdhui: 2, oracle: 1 }} />);
+    expect([...plus.container.querySelectorAll('a')].find(a => a.textContent?.startsWith('Oracle'))?.textContent).toBe('Oracle1');
   });
 
   it('la feuille « Ajouter » : fermée, rien ; ouverte, trois gestes', () => {

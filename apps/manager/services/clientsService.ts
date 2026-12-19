@@ -129,6 +129,8 @@ export const ecarterResume = (resumeId: string) => appel<{ id: string }>(`/seanc
 export const lireSeance = (seanceId: string) => appel<SeanceDetaillee>(`/seances/${id(seanceId)}`);
 /** L'écran Aujourd'hui : la journée, la prochaine séance, À traiter — une lecture. */
 export const lireAujourdhui = () => appel<Aujourdhui>('/seances/aujourdhui');
+/** Les séances de la journée elle-même — la lecture y ajoute le lendemain matin, le soir. Les annulées n'y sont pas. */
+export const seancesDuJour = (a: Aujourdhui) => a.journee.filter((s) => s.debut.slice(0, 10) === a.jour);
 export const lireNotesSeance = (seanceId: string) => appel<NotesSeance>(`/seances/${id(seanceId)}/notes`);
 export const ecrireNotesSeance = (
   seanceId: string, notes: { texte: string | null; demande: string | null; intention: string | null }, version: number | null,

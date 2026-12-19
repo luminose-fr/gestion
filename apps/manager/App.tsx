@@ -24,7 +24,7 @@ import {
 } from './components/Settings/sections';
 import { SERVICES } from './components/Settings/services';
 import { comptesDeNavigation, lireDonnees as lireDonneesServices } from './components/Settings/ServicesReglages';
-import { lireFlux } from './services/clientsService';
+import { lireFlux, lireAujourdhui, seancesDuJour, lireCommandesOracle } from './services/clientsService';
 import { modulesBloques } from '@luminose/pratique';
 import AnalysisModal from './components/AnalysisModal';
 import { LoginPage } from './components/LoginPage';
@@ -34,7 +34,7 @@ import { BandeauActivite, EnCours, FiletActivite, Patience } from './components/
 import { ecran, TitreEcran } from './components/ui';
 
 // Components refactorisés
-import { BarreLaterale, BarreDuBas, FeuilleAjouter, EcranPlus, ListeSecondNiveau, useReception, type IdNav, type Geste } from './components/charte/cadre';
+import { BarreLaterale, BarreDuBas, FeuilleAjouter, EcranPlus, ListeSecondNiveau, useReception, type IdNav, type Geste, type ComptesNav } from './components/charte/cadre';
 import { Bandeau, OngletsBarre, SlotsBandeauContext } from './components/charte/bandeau';
 import { Recherche, type Resultat } from './components/charte/Recherche';
 import { PRATIQUE, EDITORIAL, AUJOURDHUI } from './components/charte/cadre';
@@ -237,6 +237,9 @@ function App() {
   const [comptesServices, setComptesServices] = useState<{ services: number; recette: number }>({ services: 0, recette: 0 });
   /** Les envois qui attendent, dans le Flux : la pastille de son entrée (les signalements n'y comptent pas — Florent, 15/12/2026). */
   const [fluxBloques, setFluxBloques] = useState(0);
+  /** Les pastilles d'Aujourd'hui (séances de la journée) et d'Oracle (commandes à expédier) — Florent, 19/12/2026. */
+  const [seancesAujourdhui, setSeancesAujourdhui] = useState(0);
+  const [oracleAExpedier, setOracleAExpedier] = useState(0);
   
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingSerieId, setEditingSerieId] = useState<string | null>(null);
@@ -547,6 +550,25 @@ function App() {
     lireFlux().then((e) => { if (vivant) setFluxBloques(modulesBloques(e).size); }).catch(() => {});
     return () => { vivant = false; };
   }, [authenticated, currentSpace === 'settings', currentSettingsSection === 'flux', baseReliee]);
+
+  // Les pastilles d'Aujourd'hui et d'Oracle : lues dès l'ouverture, puis relues en entrant dans
+  // leur écran et en le quittant — une séance posée dans l'Agenda, un colis marqué expédié se voient
+  // au retour. Une lecture qui échoue garde le dernier nombre : la pastille n'est qu'un repère.
+  const surLaJournee = currentSpace === 'aujourdhui' || currentSpace === 'seances';
+  useEffect(() => {
+    if (!authenticated || baseReliee !== true) return;
+    let vivant = true;
+    lireAujourdhui().then((a) => { if (vivant) setSeancesAujourdhui(seancesDuJour(a).length); }).catch(() => {});
+    return () => { vivant = false; };
+  }, [authenticated, baseReliee, surLaJournee]);
+  useEffect(() => {
+    if (!authenticated || baseReliee !== true) return;
+    let vivant = true;
+    lireCommandesOracle()
+      .then((o) => { if (vivant) setOracleAExpedier(o.commandes.filter((c) => c.statut === 'payee').length); })
+      .catch(() => {});
+    return () => { vivant = false; };
+  }, [authenticated, baseReliee, currentSpace === 'oracle']);
 
   // Les pastilles du panneau Corpus. Rechargées à chaque changement de section :
   // capturer puis revenir sur l'état doit faire bouger le compteur, sinon la
@@ -1346,6 +1368,7 @@ function App() {
   const comptesRubriques: Record<string, number> = Object.fromEntries(RUBRIQUES.map((r) =>
       [r.id, pagesVisibles(r.id).reduce((n, p) => n + (comptePage[p.id] ?? 0), 0)]));
   const compteReglages = Object.values(comptesRubriques).reduce((a, b) => a + b, 0);
+  const comptesNav: ComptesNav = { aujourdhui: seancesAujourdhui, oracle: oracleAExpedier };
   const ongletsReglages = pagesVisibles(rubriqueDe(currentSettingsSection)).map((p) => ({
       id: p.id, libelle: p.label, compte: p.id === 'models' ? propositionsAVoir(veille, aiModels).length : comptePage[p.id],
   }));
@@ -1427,6 +1450,7 @@ function App() {
           baseReliee={baseReliee}
           reception={reception.portes}
           compteReglages={compteReglages}
+          comptes={comptesNav}
           forcerRepliee={isEditorTakeover}
           onRechercher={() => setRechercheOuverte(true)}
           environnement={nomEnvironnement}
@@ -1586,7 +1610,7 @@ function App() {
         {currentSpace === 'plus' && (
             <main className="flex-1 overflow-y-auto bg-fond">
                 <EcranPlus onNaviguer={naviguer} baseReliee={baseReliee} reception={reception.portes}
-                    compteReglages={compteReglages} onRechercher={() => setRechercheOuverte(true)} />
+                    compteReglages={compteReglages} comptes={comptesNav} onRechercher={() => setRechercheOuverte(true)} />
             </main>
         )}
 
@@ -1805,7 +1829,7 @@ function App() {
     {/* L'iPhone : la barre du bas, dans le flux, sous l'écran — rien ne passe dessous.
         Un contenu ouvert prend l'écran entier, comme il prend la largeur sur le Mac. */}
     {!isEditorTakeover && (
-        <BarreDuBas actif={idNav} onNaviguer={naviguer} onAjouter={() => setAjoutOuvert(true)} baseReliee={baseReliee} />
+        <BarreDuBas actif={idNav} onNaviguer={naviguer} onAjouter={() => setAjoutOuvert(true)} baseReliee={baseReliee} comptes={comptesNav} />
     )}
     <Recherche
         ouverte={rechercheOuverte}

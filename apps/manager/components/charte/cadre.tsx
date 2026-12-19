@@ -56,7 +56,7 @@ export const Icone: React.FC<{ trace: keyof typeof TRACES; taille?: number }> = 
 type Entree = { id: IdNav; libelle: string; adresse: string; base?: boolean };
 
 /**
- * L'ordre suit la fréquence (01, §3, règle 3). `base` : l'entrée lit la base
+ * L'ordre suit la fréquence (01, §3, règle 3), revu par Florent le 19/12/2026. `base` : l'entrée lit la base
  * des clients, et se grise tant qu'elle n'est pas reliée (la production,
  * jusqu'à la phase S4). Une entrée n'entre qu'avec son écran : une entrée qui
  * ne mène nulle part n'a pas sa place.
@@ -65,10 +65,10 @@ export const AUJOURDHUI: Entree = { id: 'aujourdhui', libelle: 'Aujourd’hui', 
 export const PRATIQUE: Entree[] = [
   { id: 'agenda', libelle: 'Agenda', adresse: '#agenda', base: true },
   { id: 'clients', libelle: 'Clients', adresse: '#clients', base: true },
-  { id: 'paiements', libelle: 'Paiements', adresse: '#paiements', base: true },
   { id: 'stages', libelle: 'Stages', adresse: '#stages', base: true },
-  { id: 'professionnels', libelle: 'Professionnels', adresse: '#professionnels', base: true },
   { id: 'oracle', libelle: 'Oracle', adresse: '#oracle', base: true },
+  { id: 'paiements', libelle: 'Paiements', adresse: '#paiements', base: true },
+  { id: 'professionnels', libelle: 'Professionnels', adresse: '#professionnels', base: true },
   { id: 'psychedeliques', libelle: 'Psychédéliques', adresse: '#psychedeliques' },
 ];
 export const EDITORIAL: Entree[] = [
@@ -78,6 +78,19 @@ export const EDITORIAL: Entree[] = [
 const REGLAGES: Entree = { id: 'reglages', libelle: 'Réglages', adresse: '#reglages' };
 
 const RAISON_BASE = 'La base des clients n’est pas reliée ici';
+
+/**
+ * Les pastilles de la navigation : ce qui attend un geste. Réglages, ce qui bloque ;
+ * Aujourd'hui, les séances de la journée ; Oracle, les commandes payées à expédier
+ * (Florent, 19/12/2026). Zéro ou absent : pas de pastille.
+ */
+export type ComptesNav = Partial<Record<IdNav, number>>;
+const QUOI: Partial<Record<IdNav, (n: number) => string>> = {
+  reglages: () => 'à régler',
+  aujourdhui: (n) => `séance${n > 1 ? 's' : ''} aujourd’hui`,
+  oracle: () => 'à expédier',
+};
+const titreCompte = (e: Entree, n: number) => `${e.libelle} — ${n} ${QUOI[e.id]?.(n) ?? ''}`.trimEnd();
 
 /** Un clic simple navigue par l'application ; un clic du milieu ou avec ⌘ ouvre l'adresse ailleurs. */
 const suivre = (e: React.MouseEvent, agir: () => void) => {
@@ -186,7 +199,7 @@ const LienBarre: React.FC<{
       href={entree.adresse}
       aria-current={actif ? 'page' : undefined}
       aria-label={repliee ? entree.libelle : undefined}
-      title={repliee ? (compte ? `${entree.libelle} — ${compte} à régler` : entree.libelle) : undefined}
+      title={repliee ? (compte ? titreCompte(entree, compte) : entree.libelle) : undefined}
       onClick={(e) => suivre(e, () => onNaviguer(entree.id))}
       className={cx(
         base, 'relative transition-colors duration-[var(--duree)]', FOCUS_DEDANS,
@@ -215,18 +228,20 @@ export const BarreLaterale: React.FC<{
   reception: Api.EtatDesPortes | null;
   /** Ce qui bloque, dans Réglages : un envoi qui attend, un service à compléter (17/12/2026). */
   compteReglages?: number;
+  /** Les pastilles des autres entrées (Aujourd'hui, Oracle). */
+  comptes?: ComptesNav;
   /** Un contenu ouvert prend la largeur : la barre se replie, sans changer le choix retenu. */
   forcerRepliee?: boolean;
   /** Ouvre la recherche (⌘K). */
   onRechercher?: () => void;
   /** Recette ou local : la pastille à côté de « Luminose » (SPEC §14.8) ; rien en production. */
   environnement?: Api.NomEnvironnement | null;
-}> = ({ actif, onNaviguer, baseReliee, reception, compteReglages, forcerRepliee = false, onRechercher, environnement }) => {
+}> = ({ actif, onNaviguer, baseReliee, reception, compteReglages, comptes, forcerRepliee = false, onRechercher, environnement }) => {
   const [choix, setChoix] = useBarreRepliee();
   const repliee = choix || forcerRepliee;
   const lien = (e: Entree) => (
     <LienBarre key={e.id} entree={e} actif={actif === e.id} repliee={repliee}
-      grisee={!!e.base && baseReliee === false} onNaviguer={onNaviguer} />
+      grisee={!!e.base && baseReliee === false} compte={comptes?.[e.id]} onNaviguer={onNaviguer} />
   );
 
   return (
@@ -298,17 +313,25 @@ export const BarreDuBas: React.FC<{
   onNaviguer: (id: IdNav) => void;
   onAjouter: () => void;
   baseReliee: boolean | null;
-}> = ({ actif, onNaviguer, onAjouter, baseReliee }) => {
+  comptes?: ComptesNav;
+}> = ({ actif, onNaviguer, onAjouter, baseReliee, comptes }) => {
   const BAS = entreesDuBas(baseReliee);
   const case_ = (e: Entree) => {
     const grisee = !!e.base && baseReliee === false;
     const choisi = actif === e.id;
     const classes = cx('flex h-[50px] flex-col items-center justify-center gap-1 rounded-controle', FOCUS_DEDANS,
       choisi ? 'font-semibold text-marque' : 'text-second', grisee && 'opacity-50');
-    const corps = <><Icone trace={e.id} taille={20} /><span>{e.libelle}</span></>;
+    const compte = grisee ? 0 : (comptes?.[e.id] ?? 0);
+    // Le point de la barre repliée : la case est trop étroite pour un nombre lisible.
+    const corps = <>
+      <span className="relative"><Icone trace={e.id} taille={20} />
+        {compte > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1 size-2 rounded-full bg-marque" />}</span>
+      <span>{e.libelle}</span>
+    </>;
     return grisee
       ? <span key={e.id} aria-disabled="true" title={RAISON_BASE} className={classes}>{corps}</span>
-      : <a key={e.id} href={e.adresse} aria-current={choisi ? 'page' : undefined} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={classes}>{corps}</a>;
+      : <a key={e.id} href={e.adresse} aria-current={choisi ? 'page' : undefined}
+          aria-label={compte > 0 ? titreCompte(e, compte) : undefined} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={classes}>{corps}</a>;
   };
   return (
     <nav aria-label="Navigation" className="md:hidden grid flex-none grid-cols-5 items-center border-t border-bord bg-surface px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] font-charte text-etiquette font-medium">
@@ -386,8 +409,9 @@ export const EcranPlus: React.FC<{
   baseReliee: boolean | null;
   reception: Api.EtatDesPortes | null;
   compteReglages?: number;
+  comptes?: ComptesNav;
   onRechercher?: () => void;
-}> = ({ onNaviguer, baseReliee, reception, compteReglages, onRechercher }) => {
+}> = ({ onNaviguer, baseReliee, reception, compteReglages, comptes, onRechercher }) => {
   const BAS = entreesDuBas(baseReliee);
   const groupes: { nom: string; entrees: Entree[] }[] = [
     { nom: 'Pratique', entrees: PRATIQUE.filter(e => !BAS.includes(e)) },
@@ -427,6 +451,7 @@ export const EcranPlus: React.FC<{
                 : <a key={e.id} href={e.adresse} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={cx(classes, 'hover:bg-survole')}>
                     {corps}
                     {e.id === 'reglages' && !!compteReglages && <Pastille ton="alerte">{compteReglages} à régler</Pastille>}
+                    {e.id !== 'reglages' && !!comptes?.[e.id] && <span className="text-secondaire text-second tabular-nums">{comptes[e.id]}</span>}
                   </a>;
             })}
           </Carte>
