@@ -73,7 +73,7 @@ describe('le dernier fait', () => {
 describe('le moment d’un fait', () => {
   const MAINTENANT = Date.parse('2026-10-27T15:00:00Z');
   it('l’heure aujourd’hui, « hier », sinon le jour', () => {
-    expect(momentDuFait(Date.parse('2026-10-27T09:42:00Z'), MAINTENANT)).toBe('10:42');
+    expect(momentDuFait(Date.parse('2026-10-27T09:42:00Z'), MAINTENANT)).toBe('10 h 42');
     expect(momentDuFait(Date.parse('2026-10-26T09:00:00Z'), MAINTENANT)).toBe('hier');
     expect(momentDuFait(Date.parse('2026-10-20T09:00:00Z'), MAINTENANT)).toBe('20 oct.');
   });

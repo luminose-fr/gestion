@@ -138,7 +138,11 @@ export function resumerLeFait(fait: FaitDuFil, sorte: Sorte): { role: RoleDuFil;
 export function momentDuFait(le: number, maintenant: number = Date.now()): string {
     const jour = (ms: number) => new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date(ms));
     if (jour(le) === jour(maintenant)) {
-        return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(le));
+        // « 10 h 42 » : l'écriture unique d'une heure (Florent, 19/12/2026), refaite ici parce que
+        // ce paquet n'importe rien (règle 2) ; fil.test.ts la vérifie, et ecriture-unique la tolère.
+        const [h, m] = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' })
+            .format(new Date(le)).split(':');
+        return `${Number(h)} h ${m}`;
     }
     if (jour(le) === jour(maintenant - 86_400_000)) return 'hier';
     return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }).format(new Date(le));
