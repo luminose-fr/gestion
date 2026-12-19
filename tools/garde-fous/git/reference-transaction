@@ -1,0 +1,17 @@
+#!/bin/bash
+# Toute écriture qui avance master du site — fusion en avance rapide, update-ref, reset,
+# rebase — passe par ici, quelle que soit la commande (pre-merge-commit ne voit pas l'avance
+# rapide). Seule exception : master suit origin/master, c'est-à-dire la production telle
+# qu'elle est déjà publiée (un git pull --ff-only de Florent).
+. "$(dirname "$(readlink -f "$0" 2>/dev/null || python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$0")")/commun.sh"
+[ "$1" = "prepared" ] || exit 0
+bascule && exit 0
+est_site || exit 0
+production="$(git rev-parse -q --verify refs/remotes/origin/master 2>/dev/null || true)"
+while read -r ancien nouveau ref; do
+  [ "$ref" = "refs/heads/master" ] || continue
+  case "$nouveau" in 0000000000000000000000000000000000000000) continue ;; esac
+  [ -n "$production" ] && [ "$nouveau" = "$production" ] && continue
+  refuse "master du site avancé vers $nouveau, qui n'est pas la production publiée."
+done
+exit 0

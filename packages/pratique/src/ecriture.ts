@@ -17,6 +17,8 @@ const deux = (n: number) => String(n).padStart(2, '0');
 /** « 9 h 30 », à l'heure de Paris. Accepte un instant ou un texte ISO avec décalage. */
 export const heureLue = (instant: number | string): string => {
     const t = typeof instant === 'number' ? instant : Date.parse(instant);
+    // Un instant illisible est une faute de l'appelant, pas une heure : on ne l'écrit pas.
+    if (!Number.isFinite(t)) throw new RangeError(`Instant invalide : ${JSON.stringify(instant)}`);
     const c = champsDeParis(t);
     return `${c.heure} h ${deux(c.minute)}`;
 };
@@ -24,11 +26,6 @@ export const heureLue = (instant: number | string): string => {
 /** « 8 h 00 » : une heure pleine, réglée en nombre (l'heure des rappels, d'une alerte). */
 export const heurePleine = (heure: number): string => `${heure} h 00`;
 
-/** « 9 h 30 » depuis la valeur d'un champ d'heure, « 09:30 ». */
-export const heureDuChamp = (hhmm: string): string => {
-    const [h, m] = hhmm.split(':');
-    return `${Number(h)} h ${m}`;
-};
 
 export type Adresse = {
     adresse?: string | null;

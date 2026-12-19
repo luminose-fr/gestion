@@ -34,12 +34,16 @@ const CONNEXION_ABSENTE = projet === 'gestion';
 const BLOQUES_EXPRES = /(googletagmanager|google-analytics|googleadservices|doubleclick|fonts\.net|make\.com|calendly|stripe|brevo|sendinblue|mixpanel|cloudflareinsights)\b/;
 const tolere = (texte) => /static\.cloudflareinsights\.com/.test(texte)
   || (/violates the following Content Security Policy/.test(texte) && BLOQUES_EXPRES.test(texte))
-  || (CONNEXION_ABSENTE && /status of 401/.test(texte));
+  // le 401 : seulement celui de la session (console sans URL, ou réponse d'/auth/ ou d'/api/).
+  || (CONNEXION_ABSENTE && /status of 401/.test(texte) && (!/https?:\/\//.test(texte) || /status of 401 \S+\/(auth|api)\//.test(texte)));
 
 const nav = await chromium.launch();
 const opts = { viewport: { width: 1280, height: 900 }, locale: 'fr-FR' };
 if (projet === 'site') {
-  opts.httpCredentials = { username: 'recette', password: fs.readFileSync(path.join(os.homedir(), '.recette-mdp'), 'utf8').trim() };
+  // Le mot de passe : passé par l'environnement par mettre-en-recette.sh (jamais en argument),
+  // sinon lu dans ~/.recette-mdp.
+  const mdp = process.env.RECETTE_MOT_DE_PASSE || fs.readFileSync(path.join(os.homedir(), '.recette-mdp'), 'utf8').trim();
+  opts.httpCredentials = { username: 'recette', password: mdp };
 }
 const ctx = await nav.newContext(opts);
 let echec = 0;
@@ -48,6 +52,7 @@ for (const { chemin, attendu } of PAGES) {
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(`erreur JS : ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !tolere(m.text()) && !/^Failed to load resource/.test(m.text())) erreurs.push(`console : ${m.text()}`); });
+  page.on('requestfailed', (r) => { if (!tolere(r.url()) && !BLOQUES_EXPRES.test(r.url())) erreurs.push(`échec réseau : ${r.url()} (${r.failure()?.errorText ?? '?'})`); });
   page.on('response', (r) => { if (r.status() >= 400 && !tolere(`status of ${r.status()} ${r.url()}`)) erreurs.push(`${r.status()} ${r.url()}`); });
   const rep = await page.goto(base + chemin, { waitUntil: 'load', timeout: 45000 }).catch((e) => { erreurs.push(`chargement : ${e.message}`); return null; });
   if (rep && rep.status() >= 400) erreurs.push(`statut ${rep.status()}`);

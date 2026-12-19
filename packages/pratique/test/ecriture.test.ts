@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { heureLue, heurePleine, heureDuChamp, lignesAdresse } from '../src/index.ts';
+import { heureLue, heurePleine, lignesAdresse } from '../src/index.ts';
 
 describe('une heure s’écrit « 11 h 00 »', () => {
   it('l’heure de Paris, sans zéro devant, les minutes sur deux chiffres', () => {
@@ -7,10 +7,11 @@ describe('une heure s’écrit « 11 h 00 »', () => {
     expect(heureLue('2026-12-17T11:00:00+01:00')).toBe('11 h 00');
     expect(heureLue(Date.UTC(2026, 6, 1, 22, 30))).toBe('0 h 30'); // minuit et demi l'été, à Paris
   });
-  it('une heure pleine, et la valeur d’un champ', () => {
+  it('une heure pleine', () => {
     expect(heurePleine(8)).toBe('8 h 00');
-    expect(heureDuChamp('09:30')).toBe('9 h 30');
-    expect(heureDuChamp('14:00')).toBe('14 h 00');
+  });
+  it('refuse ce qui n’est pas une heure', () => {
+    expect(() => heureLue('pas une date')).toThrow(RangeError);
   });
 });
 

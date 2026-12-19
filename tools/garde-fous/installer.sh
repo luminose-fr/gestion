@@ -7,7 +7,7 @@ sites="$(cd "$ici/../../.." && pwd)"
 for depot in gestion.luminose.fr luminose.fr; do
   crochets="$sites/$depot/.git/hooks"
   [ -d "$crochets" ] || { echo "absent : $sites/$depot"; continue; }
-  for h in pre-commit pre-merge-commit pre-push post-checkout; do
+  for h in pre-commit pre-merge-commit pre-push post-checkout reference-transaction; do
     ln -sfn "../../../gestion.luminose.fr/tools/garde-fous/git/$h" "$crochets/$h"
   done
   echo "crochets reliés : $depot"

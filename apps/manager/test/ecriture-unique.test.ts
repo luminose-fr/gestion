@@ -3,7 +3,7 @@
  * ligne), dans tout gestion (Florent, 19/12/2026, règle 6 de CLAUDE.md).
  *
  * Les deux écritures vivent dans `packages/pratique/src/ecriture.ts` : `heureLue`,
- * `heurePleine`, `heureDuChamp`, `lignesAdresse`. Ce test lit les SOURCES — console,
+ * `heurePleine`, `lignesAdresse`. Ce test lit les SOURCES — console,
  * Workers, paquets — et refuse toute autre façon de fabriquer une heure ou une adresse,
  * parce qu'un essai d'écran ne verrait que les écrans qu'il ouvre.
  *
@@ -78,7 +78,7 @@ const HEURES: Regle[] = [
   { nom: 'une heure fabriquée dans un gabarit', motif: /\}\s?h(\s\$\{|\s?00\b|\$\{)/, sauf: DUREE },
   { nom: 'une heure mise en forme par Intl', motif: /\bhour\s*:\s*['"](2-digit|numeric)['"]|toLocaleTimeString\s*\(/ },
   { nom: 'une heure écrite « 9h30 »', motif: /['"`>][^'"`<]*\b\d{1,2}h\d{2}\b/, sauf: (l) => /['"`]M[\d.]/.test(l) /* un tracé SVG */ },
-  { nom: 'une heure écrite « à 9 h », sans minutes', motif: /['"`>][^'"`<]*\bà \d{1,2} h\b(?! \d{2})/, sauf: DUREE },
+  { nom: 'une heure écrite « à 9 h », sans minutes', motif: /['"`>][^'"`<]*(?<![\p{L}\d])à \d{1,2} h(?![\p{L}\d])(?! \d{2})/u, sauf: DUREE },
 ];
 
 const ADRESSES: Regle[] = [
@@ -95,12 +95,24 @@ describe('une seule écriture, partout dans gestion', () => {
     expect(SOURCES).toContain('workers/api/src/clients/messages-seances.ts');
   });
 
-  it('une heure s’écrit « 11 h 00 », par heureLue, heurePleine ou heureDuChamp — nulle part ailleurs', () => {
+  it('une heure s’écrit « 11 h 00 », par heureLue ou heurePleine — nulle part ailleurs', () => {
     expect(fautes(HEURES)).toEqual([]);
   });
 
   it('une adresse met le code postal et la ville sur une ligne, par lignesAdresse — nulle part ailleurs', () => {
     expect(fautes(ADRESSES)).toEqual([]);
+  });
+
+  it('les motifs attrapent bien ce qu’ils refusent (le test ne passe pas à vide)', () => {
+    const attrape = (regles: Regle[], l: string) => regles.some((r) => r.motif.test(l) && !r.sauf?.(l));
+    for (const l of ["x.replace(':', ' h ')", 'return `${h} h ${m}`;', "{ hour: '2-digit' }", "<p>à 9h30</p>", "'Rendez-vous à 9 h'"]) {
+      expect(attrape(HEURES, l), l).toBe(true);
+    }
+    for (const l of ['heureLue(t)', "'9 h 30'", 'return `dans ${h} h`; // une durée, pas une heure du jour']) {
+      expect(attrape(HEURES, l), l).toBe(false);
+    }
+    expect(attrape(ADRESSES, '`${c.code_postal} ${c.ville}`')).toBe(true);
+    expect(attrape(ADRESSES, '[f.codePostal, f.ville].filter(Boolean)')).toBe(true);
   });
 
   it('les écarts nommés existent encore (un écart sans fichier s’enlève)', () => {

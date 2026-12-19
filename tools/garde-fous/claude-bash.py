@@ -48,7 +48,8 @@ def main():
         return
     cmd = (donnees.get("tool_input") or {}).get("command") or ""
     cwd = donnees.get("cwd") or os.getcwd()
-    dans_site = any(os.path.realpath(cwd).startswith(os.path.realpath(r)) for r in SITE_RACINES if os.path.exists(r))
+    dans_site = any(os.path.realpath(cwd) == os.path.realpath(r) or os.path.realpath(cwd).startswith(os.path.realpath(r) + os.sep)
+                    for r in SITE_RACINES if os.path.exists(r))
     dans_depot = dans_site or "gestion.luminose.fr" in cwd
     vise_site = dans_site or bool(SITE_RE.search(cmd))
     vise_depot = dans_depot or bool(DEPOT_RE.search(cmd))
