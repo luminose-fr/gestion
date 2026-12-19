@@ -386,7 +386,9 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 
 ## Comment on saura que c'est fini
 
-Ces commandes, lancées à la racine, doivent rendre **zéro ligne**. Un écran refait (lot 3 et suivants)
+Ces commandes, lancées à la racine, doivent rendre **zéro ligne**. Depuis le 19/12/2026, elles sont
+aussi un test, `apps/manager/test/design-fin.test.ts`, qui tourne avec `npm test` : une exclusion
+se change ici ET dans ce test. Un écran refait (lot 3 et suivants)
 en sort par son dossier, au moment où il entre dans les commandes de la charte, plus haut. Les exclusions
 correspondent exactement au tableau ci-dessus — en ajouter une sans l'y écrire, c'est
 tricher avec le garde-fou.
@@ -411,7 +413,8 @@ La dernière attrape un sur-titre écrit à la main : les capitales n'existent q
 parce qu'une partie des sur-titres dérivés étaient en `text-xs`. `first-letter:uppercase`
 (une majuscule initiale, pas un sur-titre) n'est pas pris.
 
-Et celles-ci doivent rendre une liste **courte et fermée** :
+Et celles-ci doivent rendre une liste **courte et fermée** (fermée par le même test : une valeur
+nouvelle y est refusée tant qu'elle n'est pas ajoutée à sa liste) :
 
 ```
 grep -rhoE "\bpx-[0-9.]+ py-[0-9.]+" apps/manager --include=*.tsx | sort | uniq -c | sort -rn

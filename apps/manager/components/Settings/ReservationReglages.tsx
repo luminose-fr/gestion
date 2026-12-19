@@ -14,6 +14,7 @@
  * qui est déjà posé.
  */
 import React, { useEffect, useState } from 'react';
+import { heurePleine } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Etiquette, Pastille, Secondaire, TitreCarte, FOCUS, CLASSES_LIBELLE, GRAISSE_MOYENNE } from '../charte';
 import { BarreEnregistrer, ChampSuffixe, Compteur, ListeValeurs, Phrase, Positions, type OptionValeur } from '../charte/reglage';
 import * as Clients from '../../services/clientsService';
@@ -30,7 +31,7 @@ const O = (...o: OptionValeur[]) => o;
 export const OPTIONS = {
   // Le rappel part à heure fixe, J-n (§14.6.3) : un délai en jours entiers.
   rappel: O([0, 'pas de rappel'], [24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [168, '1 semaine']),
-  heure: O(...Array.from({ length: 14 }, (_, i): OptionValeur => [i + 7, `${i + 7} h 00`])),
+  heure: O(...Array.from({ length: 14 }, (_, i): OptionValeur => [i + 7, heurePleine(i + 7)])),
   carte: O([1, '1 heure'], [2, '2 heures'], [6, '6 heures'], [12, '12 heures'], [24, '1 jour']),
   virement: O([24, '1 jour'], [48, '2 jours'], [72, '3 jours'], [120, '5 jours'], [168, '7 jours'], [336, '14 jours']),
   // Une inscription non payée (03/12/2026) : le rappel et « À contacter », en jours.
@@ -89,7 +90,7 @@ export const exempleRappel = (heures: number, heure: number, lundi: Date) => {
   if (heures === 0) return null;
   const d = new Date(lundi);
   d.setDate(d.getDate() - Math.max(1, Math.round(heures / 24)));
-  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${heure} h 00`;
+  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${heurePleine(heure)}`;
 };
 export const lundiProchain = () => {
   const d = new Date();

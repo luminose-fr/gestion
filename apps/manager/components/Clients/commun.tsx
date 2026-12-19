@@ -9,7 +9,7 @@
  * dossier et échoue sur le moindre de ces noms.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
+import { heureLue, instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
 import { Etiquette, type TonEtiquette } from '../ui';
 import { Patience } from '../Feedback';
 import { ErreurClients } from '../../services/clientsService';
@@ -94,10 +94,7 @@ export const dateCourte = (iso: string | null) => (iso ? DATE_COURTE.format(Date
 /** `09:30` : la valeur d'un champ d'heure, ou un calcul. Pour l'afficher : `heureTexte`. */
 export const heure = (iso: string) => HEURE.format(Date.parse(iso));
 /** `9 h 30` : l'heure telle qu'on la lit, comme sur le site et dans les messages (19/12/2026). */
-export const heureTexte = (iso: string) => {
-  const [h, m] = heure(iso).split(':');
-  return `${Number(h)} h ${m}`;
-};
+export const heureTexte = (iso: string) => heureLue(iso);
 /** `AAAA-MM-JJ` du jour de Paris où tombe cet instant. */
 export const jourDe = (iso: string) => jourDeParis(Date.parse(iso));
 export const aujourdhui = () => jourDeParis(Date.now());

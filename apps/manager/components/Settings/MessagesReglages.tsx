@@ -18,7 +18,7 @@
  * une version, et une version périmée (enregistrée ailleurs) est refusée.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { composerCourriel, composerSms, coordonneesBancaires, familleDuMessage, segmentsSms, signesHorsSms, COULEURS_ACCENT, type MiseEnPage } from '@luminose/pratique';
+import { composerCourriel, composerSms, coordonneesBancaires, familleDuMessage, heurePleine, segmentsSms, signesHorsSms, COULEURS_ACCENT, type MiseEnPage } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Choix, Etiquette, Fenetre, Secondaire, TitreCarte, FOCUS, CLASSES_TITRE_ZONE, CLASSES_LIBELLE, GRAISSE_MOYENNE } from '../charte';
 import { BarreEnregistrer, Positions } from '../charte/reglage';
 import { Tag } from '../charte/tags';
@@ -97,11 +97,11 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
   const phrases: Record<string, React.ReactNode> = {
     seance_confirmation: <>Un e-mail et un SMS partent {g('dès qu’un rendez-vous est réservé')}, sur le site ou dans Gestion, une fois l’agenda écrit.</>,
     seance_paiement_rappel: (r.rappel_paiement_avant_h ?? 0) > 0
-      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}{(r.rappel_virement_avant_h ?? 0) > 0 ? <> ({g(`${enJours(r.rappel_virement_avant_h)} avant`)} pour un virement)</> : null}, à {r.rappel_heure ?? 8} h 00, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
+      ? <>Un e-mail part {g(`${enJours(r.rappel_paiement_avant_h)} avant la séance`)}{(r.rappel_virement_avant_h ?? 0) > 0 ? <> ({g(`${enJours(r.rappel_virement_avant_h)} avant`)} pour un virement)</> : null}, à {heurePleine(r.rappel_heure ?? 8)}, seulement si elle n’est {g('ni payée, ni en attente d’un règlement en espèces')}. {regles}</>
       : <>Le rappel de paiement est coupé dans le Flux. {regles}</>,
-    seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {r.rappel_heure ?? 8} h 00. {regles}</>,
+    seance_rappel: <>Un e-mail part {(r.rappel_email_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_email_avant_h)} avant la séance`) : 'jamais'}, un SMS {(r.rappel_sms_avant_h ?? 0) > 0 ? g(`${enJours(r.rappel_sms_avant_h)} avant`) : 'jamais'}, à {heurePleine(r.rappel_heure ?? 8)}. {regles}</>,
     questionnaire_rappel: (r.rappel_questionnaire_avant_h ?? 0) > 0
-      ? <>Un e-mail part {g(`${enJours(r.rappel_questionnaire_avant_h)} avant la séance`)}, à {r.rappel_heure ?? 8} h 00, seulement si {g('le questionnaire de santé demandé n’est pas arrivé')}, et une seule fois. La veille, s’il manque encore, vous êtes prévenu. {regles}</>
+      ? <>Un e-mail part {g(`${enJours(r.rappel_questionnaire_avant_h)} avant la séance`)}, à {heurePleine(r.rappel_heure ?? 8)}, seulement si {g('le questionnaire de santé demandé n’est pas arrivé')}, et une seule fois. La veille, s’il manque encore, vous êtes prévenu. {regles}</>
       : <>Le rappel du questionnaire est coupé dans le Flux. {regles}</>,
     questionnaire_accuse: <>Un e-mail part {g('dès que le questionnaire de santé arrive')}. Il ne reprend aucune réponse.</>,
     seance_deplacement: <>Un e-mail et un SMS partent {g('quand vous changez le jour ou l’heure')} d’un rendez-vous, si « Prévenir la personne » est cochée.</>,

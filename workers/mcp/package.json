@@ -21,6 +21,7 @@
     "@cloudflare/workers-oauth-provider": "^1.2.1",
     "@luminose/corpus": "*",
     "@luminose/editorial": "^2.0.0",
+    "@luminose/pratique": "*",
     "zod": "^4.6.7"
   }
 }

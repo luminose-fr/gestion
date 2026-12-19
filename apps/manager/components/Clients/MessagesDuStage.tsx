@@ -13,6 +13,7 @@ import * as Clients from '../../services/clientsService';
 import { EtatLecture, messageDe, useLecture } from './commun';
 import { EditeurATags, type EditeurATagsPoignee } from '../Settings/EditeurATags';
 import { adresseMessage } from '../Settings/MessagesReglages';
+import { heureLue } from '@luminose/pratique';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -41,7 +42,7 @@ const etatEnvoi = (e: Clients.MessagesEvenement['envois'][number]): { ton: TonPa
 const quandCourt = (instant: number) => {
   const d = new Date(instant);
   const aujourdhui = new Date();
-  if (d.toDateString() === aujourdhui.toDateString()) return `auj., ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  if (d.toDateString() === aujourdhui.toDateString()) return `auj., ${heureLue(instant)}`;
   return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 };
 

@@ -32,7 +32,7 @@ import {
   refuser, invalide, valider, champPiegeRempli, commandeOracle as schemaCommande, etatCommandeOracle as schemaEtat,
   type Reponse,
 } from '@luminose/contrat';
-import { isoDeParis } from '@luminose/pratique';
+import { isoDeParis, lignesAdresse } from '@luminose/pratique';
 import type { Env } from '../env';
 import { Refus } from '../refus';
 import { resolveApiKey } from '../keys';
@@ -96,8 +96,7 @@ const net = (t: string) => t.replace(/["\\]/g, '').replace(/\s+/g, ' ').trim();
 
 /** L'adresse de livraison, sur trois lignes au plus : celle que la confirmation et l'écran affichent. */
 export const adresseDeLivraison = (c: Pick<CommandeLue, 'adresse' | 'complement' | 'code_postal' | 'ville' | 'pays'>) =>
-  [c.adresse, c.complement, `${c.code_postal} ${c.ville}${c.pays && c.pays !== 'FR' ? ` (${c.pays})` : ''}`]
-    .map((l) => (l ?? '').trim()).filter(Boolean).join('\n');
+  lignesAdresse({ adresse: c.adresse, complement: c.complement, codePostal: c.code_postal, ville: c.ville, pays: c.pays }).join('\n');
 
 /**
  * Où Stancer renvoie la personne : la page de l'Oracle (`PAGE_ORACLE`), la

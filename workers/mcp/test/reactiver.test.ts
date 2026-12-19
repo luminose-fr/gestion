@@ -213,7 +213,7 @@ describe('ads_reactiver — annuler une pause du serveur', () => {
     const t = texteDe(apercu);
     expect(t).toMatch(/^APERÇU/);
     expect(t).toMatch(/ANNULER UNE PAUSE — le mot-clé « anxiété » \[PHRASE\] du groupe « Anxiété » \(444~666\) repasse en ENABLED \(« Activé »\)\. Ce n'est pas une activation/);
-    expect(t).toMatch(/- Mis en pause par ce serveur le 20\/10\/2026 à 12:00 — écriture n° 1 du journal\. L'élément était alors actif \(ENABLED\), d'après le journal\./);
+    expect(t).toMatch(/- Mis en pause par ce serveur le 20\/10\/2026 à 12 h 00 — écriture n° 1 du journal\. L'élément était alors actif \(ENABLED\), d'après le journal\./);
     expect(t).toMatch(/- Groupe « Anxiété » : active\. Campagne « Troubles anxieux » : active\. La campagne est active : l'élément diffusera dès l'exécution, et dépensera\./);
     expect(t).toMatch(/- Sur les 30 jours précédant la pause \(du 20\/09\/2026 au 19\/10\/2026\) : 858 impressions, 36 clics, 31,30 €, 2 conversions\./);
     // En pause, Google ne donne plus de niveau de qualité : celui des 30 jours d'avant.
@@ -336,7 +336,7 @@ describe('ads_reactiver — annuler une pause du serveur', () => {
     );
     pauseAuJournal(env, 'adGroupCriteria', '444~667', { quand: Date.parse('2026-10-18T09:06:38Z') });
     const { apercu, execution } = await apercuPuisExecution(env, 'ads_reactiver', { type: 'mot_cle', identifiant: '444~667' });
-    expect(texteDe(apercu)).toMatch(/- Mis en pause par ce serveur le 18\/10\/2026 à 11:06 — écriture n° 1 du journal\. L'élément était alors actif \(ENABLED\), d'après l'historique de Google\./);
+    expect(texteDe(apercu)).toMatch(/- Mis en pause par ce serveur le 18\/10\/2026 à 11 h 06 — écriture n° 1 du journal\. L'élément était alors actif \(ENABLED\), d'après l'historique de Google\./);
     expect(requetes(appels).some((q) => /FROM change_event WHERE .* AND change_event\.ad_group = 'customers\/\d+\/adGroups\/444' /.test(q))).toBe(true);
     expect(texteDe(execution)).toMatch(/^FAIT/);
     expect(etat.motsCles['444~667'].status).toBe('ENABLED');

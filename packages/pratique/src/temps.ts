@@ -27,7 +27,7 @@ const PARIS = new Intl.DateTimeFormat('en-US', {
 
 type Champs = { annee: number; mois: number; jour: number; heure: number; minute: number; seconde: number };
 
-const champsDeParis = (instant: number): Champs => {
+export const champsDeParis = (instant: number): Champs => {
     const p: Record<string, number> = {};
     for (const { type, value } of PARIS.formatToParts(instant)) {
         if (type !== 'literal') p[type] = Number(value);

@@ -11,6 +11,7 @@
  *   `720` → `30 jours`, `12` → `12 heures`, `4392` → `6 mois` ;
  * - montant nul : `offert`, jamais `0 €`.
  */
+import { heureLue } from '@luminose/pratique';
 
 export const duree = (minutes: number): string => {
   if (!Number.isFinite(minutes)) return '—';
@@ -18,24 +19,17 @@ export const duree = (minutes: number): string => {
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   const reste = m % 60;
-  return reste ? `${h} h ${String(reste).padStart(2, '0')}` : `${h} h`;
+  return reste ? `${h} h ${String(reste).padStart(2, '0')}` : `${h} h`; // une durée, pas une heure du jour
 };
 
 const PARIS = 'Europe/Paris';
-const HEURE_LISTE = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, hour: '2-digit', minute: '2-digit' });
-
-const heureChiffres = (iso: string | number): string => HEURE_LISTE.format(typeof iso === 'number' ? iso : Date.parse(iso));
-
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, weekday: 'short', day: 'numeric', month: 'short' });
 
 /** `lun. 7 déc.` : le jour d'une séance dans une liste. */
 export const jourCourt = (iso: string | number): string => JOUR_COURT.format(typeof iso === 'number' ? iso : Date.parse(iso));
 
 /** `9 h 30`, `13 h 00` : l'heure d'un créneau à choisir, comme sur le site — les minutes toujours écrites (Florent, 17/12/2026). */
-export const heureCreneau = (iso: string | number): string => {
-  const [h, m] = heureChiffres(iso).split(':');
-  return `${Number(h)} h ${m}`;
-};
+export const heureCreneau = (iso: string | number): string => heureLue(iso);
 
 /** `9 h 30`, l'heure d'une liste ou de l'agenda : la même écriture que le site et les messages (19/12/2026). */
 export const heureListe = heureCreneau;

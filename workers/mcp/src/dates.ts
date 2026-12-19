@@ -1,7 +1,9 @@
 /**
- * Les dates d'une campagne — DG1 (cadrage du 07/10/2026). Sans dépendance :
- * l'outil s'en sert pour préparer, la table fermée pour revérifier.
+ * Les dates d'une campagne — DG1 (cadrage du 07/10/2026). Sans autre dépendance que
+ * l'écriture d'une heure de `@luminose/pratique`, pure elle aussi : l'outil s'en sert pour
+ * préparer, la table fermée pour revérifier.
  */
+import { heureLue } from '@luminose/pratique';
 
 /** Le fuseau du compte Luminose : c'est lui qui borne les dates d'une campagne. */
 const FUSEAU = 'Europe/Paris';
@@ -10,9 +12,8 @@ const FUSEAU = 'Europe/Paris';
 export const jourDe = (ms: number): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: FUSEAU, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 
-/** L'heure d'un instant dans le fuseau du compte, « 14:05 ». */
-export const heureDe = (ms: number): string =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU, hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+/** L'heure d'un instant à Paris, « 14 h 05 » : l'écriture unique (Florent, 19/12/2026). */
+export const heureDe = (ms: number): string => heureLue(ms);
 
 /** La date du jour dans le fuseau du compte, « AAAA-MM-JJ ». */
 export const aujourdhui = (): string => jourDe(Date.now());

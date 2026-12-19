@@ -55,6 +55,7 @@ import { recuDuQuestionnaire, lotDuQuestionnaire, lireAccordConnu, envoiNeuf } f
 import { inscrireAlerteInscription, notifierInscription } from '../notifications';
 import { ATTENTE_CONFIRMATION_CARTE_MS } from '../messages-seances';
 import { inscrireMessageInscription, dates } from '../messages-inscriptions';
+import { isoDeParis } from '@luminose/pratique';
 
 const HEURE = 3_600_000;
 const JOUR = 24 * HEURE;
@@ -511,10 +512,8 @@ export const payerInscription = async (env: Env, envoi: unknown, maintenant: num
 
 // ─── Suivre les inscriptions non payées ─────────────────────────────────────
 
-/** L'heure de Paris, de 0 à 23. */
-const heureDeParis = (instant: number) =>
-  // En anglais : le français écrit « 11 h », que `Number` ne lit pas.
-  Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(instant));
+/** L'heure de Paris, de 0 à 23 : un nombre pour un calcul, pas une heure à lire. */
+const heureDeParis = (instant: number) => Number(isoDeParis(instant).slice(11, 13));
 
 /** Un réglage lu dans l'instruction : sa valeur, ou celle par défaut. */
 const reglageSql = (cle: string, defaut: number) => `COALESCE((SELECT valeur FROM reglages WHERE cle = '${cle}'), ${defaut})`;

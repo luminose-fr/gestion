@@ -11,6 +11,7 @@
 import { Bandeau } from '../charte/bandeau';
 import { duree as dureeEnClair, heureListe, jourCourt, montant as montantEnClair } from '../../lib/format';
 import React, { useEffect, useState } from 'react';
+import { lignesAdresse } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Etiquette, FOCUS, Pastille as PastilleCharte, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
 import * as Clients from '../../services/clientsService';
 import type { Confiance, Fiche, GesteListeNoire, Professionnel } from '../../types-clients';
@@ -302,7 +303,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
                 <Ligne libelle="Âge" valeur={ageEnClair(fiche)} />
                 <Ligne libelle="Civilité" valeur={fiche.civilite} />
                 <Ligne libelle="Profession" valeur={fiche.profession} />
-                <Ligne libelle="Adresse" valeur={[fiche.adresse, [fiche.codePostal, fiche.ville].filter(Boolean).join(' '), fiche.pays].filter(Boolean).join(', ')} />
+                <Ligne libelle="Adresse" valeur={lignesAdresse(fiche).join(', ')} />
                 <Completer onCompleter={() => setEdition('identite')} manque={[
                   !fiche.civilite && 'civilité', fiche.age === null && 'naissance', !fiche.profession && 'profession',
                   !(fiche.adresse || fiche.ville) && 'adresse',

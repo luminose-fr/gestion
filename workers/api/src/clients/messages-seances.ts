@@ -19,7 +19,7 @@
 import { CHEMINS_DU_SITE, pageDuSite } from '../reglages';
 import { lienDePaiement, seancePayable } from './paiements';
 import type { Env } from '../env';
-import { instantDuRappel, REGLAGES_DES_RAPPELS } from '@luminose/pratique';
+import { heureLue, instantDuRappel, REGLAGES_DES_RAPPELS } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
 import { secretDesPortes, signerJeton } from './jetons';
 
@@ -287,9 +287,7 @@ export const jour = (instant: number) =>
 /** « lundi 4 janvier à 9 h 30 », à Paris. */
 export const quand = (instant: number) => {
   const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
-  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .formatToParts(instant).map((x) => [x.type, x.value]));
-  return `${jour} à ${Number(p.hour)} h ${p.minute}`;
+  return `${jour} à ${heureLue(instant)}`;
 };
 
 /** « 14 décembre », à Paris : la date de l'objet d'un virement. */
@@ -299,9 +297,7 @@ export const jourEtMois = (instant: number) =>
 /** « mar. 15 déc. à 14 h 00 », à Paris : l'objet d'une alerte, qui se lit dans une liste. */
 export const quandCourt = (instant: number) => {
   const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(instant);
-  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .formatToParts(instant).map((x) => [x.type, x.value]));
-  return `${jour} à ${Number(p.hour)} h ${p.minute}`;
+  return `${jour} à ${heureLue(instant)}`;
 };
 
 /** Ce que la personne écrit en objet de son virement : son nom, et la date. */

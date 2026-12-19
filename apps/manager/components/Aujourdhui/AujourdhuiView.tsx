@@ -13,7 +13,7 @@
 import { Bandeau } from '../charte/bandeau';
 import { duree as dureeEnClair, montant as montantEnClair } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
-import { causesDeBlocage, type CauseBlocage } from '@luminose/pratique';
+import { causesDeBlocage, heureLue, type CauseBlocage } from '@luminose/pratique';
 import { Bouton, Carte, Etiquette, Fenetre, FOCUS, Pastille, Secondaire } from '../charte';
 import { ADRESSE_RECEPTION, type Reception } from '../charte/cadre';
 import * as Clients from '../../services/clientsService';
@@ -39,7 +39,7 @@ const dansCombien = (s: SeanceDuJour, maintenant: number): string | null => {
   if (min < 60) return `dans ${min} min`;
   const h = Math.floor(min / 60);
   const reste = min % 60;
-  return `dans ${h} h${reste ? ` ${String(reste).padStart(2, '0')}` : ''}`;
+  return `dans ${h} h${reste ? ` ${String(reste).padStart(2, '0')}` : ''}`; // une durée, pas une heure du jour
 };
 
 /** Les pastilles d'une séance : son état, et ce qu'elle attend — jamais la couleur seule. */
@@ -319,7 +319,7 @@ const EnvoisBloques: React.FC = () => {
 
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
-const DATE_HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+const DATE_DU_JOUR = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });
 
 export const AujourdhuiView: React.FC<{ reception: Reception }> = ({ reception }) => {
   const lecture = useLecture(Clients.lireAujourdhui, [], 'aujourdhui');
@@ -328,7 +328,7 @@ export const AujourdhuiView: React.FC<{ reception: Reception }> = ({ reception }
   return (
     <div className="mx-auto flex max-w-[880px] flex-col gap-6 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-8">
       {/* La date, sous le titre : la ligne d'infos de l'écran (§1.4, 17/12/2026). */}
-      <Bandeau sousTitre={<span className="inline-block first-letter:uppercase">{DATE_HEURE.format(maintenant).replace(':', ' h ')}</span>} />
+      <Bandeau sousTitre={<span className="inline-block first-letter:uppercase">{`${DATE_DU_JOUR.format(maintenant)} à ${heureLue(maintenant)}`}</span>} />
       <LigneReception reception={reception} enTete />
       <EnvoisBloques />
 

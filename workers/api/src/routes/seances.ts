@@ -10,7 +10,7 @@
  */
 import { CHEMINS_DU_SITE, pageDuSite } from '../reglages';
 import { z } from 'zod';
-import { instantDeParis, isoDeParis, jourDeParis, jourSuivant } from '@luminose/pratique';
+import { heureLue, instantDeParis, isoDeParis, jourDeParis, jourSuivant } from '@luminose/pratique';
 import { baseClients } from '../clients/base';
 import { newId } from '../db';
 import { Refus } from '../refus';
@@ -36,8 +36,8 @@ export const seances = famille();
 
 export const MESSAGE_CHEVAUCHEMENT = 'Ce créneau chevauche un autre rendez-vous.';
 
-/** « 9 h », « 10 h 15 », à l'heure de Paris. */
-const heureDeParis = (instant: number) => isoDeParis(instant).slice(11, 16).replace(/^0/, '').replace(':', ' h ');
+/** « 9 h 00 », « 10 h 15 », à l'heure de Paris. */
+const heureDeParis = (instant: number) => heureLue(instant);
 
 /**
  * Le refus d'un chevauchement dit avec qui (refonte, lot 4 ; 04, §5) : « …

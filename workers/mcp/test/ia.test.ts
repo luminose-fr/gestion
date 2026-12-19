@@ -127,7 +127,7 @@ describe('NORMATIF — ia_demander, en différé', () => {
     vi.unstubAllGlobals();
     simulerConsole({ etats: [enCours, FINIE] });
     const env = envRapide();
-    expect(texteDe((await appelerOutil(env, 'ia_resultat', { numero: 7 })).corps)).toMatch(/^Demande n° 7 .* en cours, lancée à 20:00, prise à 20:00\. La relire avec ia_resultat/);
+    expect(texteDe((await appelerOutil(env, 'ia_resultat', { numero: 7 })).corps)).toMatch(/^Demande n° 7 .* en cours, lancée à 20 h 00, prise à 20 h 00\. La relire avec ia_resultat/);
     expect(texteDe((await appelerOutil(env, 'ia_resultat', { numero: 7 })).corps)).toMatch(/Trois remarques\.$/);
   });
 
@@ -194,8 +194,8 @@ describe('NORMATIF — le journal et les pièces', () => {
     const t = texteDe((await appelerOutil(envRapide(), 'ia_journal', { heures: 48 })).corps);
     expect(new URL(versConsole()[0].url).searchParams.get('depuis')).toMatch(/^\d+$/);
     expect(t).toMatch(/^2 demandes sur les 48 dernières heures/);
-    expect(t).toContain('- n° 7 — 02/12 20:00 — google/gemini-4-neon (openrouter) — finie — 45 000 jetons en entrée, 9 000 en sortie dont 8 200 de raisonnement, 0,042 $, 100 s · génération gen-1');
-    expect(t).toContain('- n° 6 — 02/12 20:00 — google/gemini-4-neon (openrouter) — échouée — 1,2 s · erreur : GPT Essai (openrouter) : Insufficient credits');
+    expect(t).toContain('- n° 7 — 02/12 à 20 h 00 — google/gemini-4-neon (openrouter) — finie — 45 000 jetons en entrée, 9 000 en sortie dont 8 200 de raisonnement, 0,042 $, 100 s · génération gen-1');
+    expect(t).toContain('- n° 6 — 02/12 à 20 h 00 — google/gemini-4-neon (openrouter) — échouée — 1,2 s · erreur : GPT Essai (openrouter) : Insufficient credits');
     expect(t).not.toContain('Trois remarques');
   });
 
@@ -203,8 +203,8 @@ describe('NORMATIF — le journal et les pièces', () => {
     const { versConsole } = simulerConsole();
     const env = envRapide();
     expect(texteDe((await appelerOutil(env, 'ia_piece_deposer', { titre: 'Plan directeur', texte: 'x'.repeat(60_000) }, IA)).corps))
-      .toBe('Pièce déposée : p-1a2b3c4d — « Plan directeur », 60 000 caractères, jusqu’au 03/12 20:00.');
-    expect(texteDe((await appelerOutil(env, 'ia_pieces_lister', {})).corps)).toBe('- p-1a2b3c4d — « Plan directeur », 60 000 caractères, jusqu’au 03/12 20:00');
+      .toBe('Pièce déposée : p-1a2b3c4d — « Plan directeur », 60 000 caractères, jusqu’au 03/12 à 20 h 00.');
+    expect(texteDe((await appelerOutil(env, 'ia_pieces_lister', {})).corps)).toBe('- p-1a2b3c4d — « Plan directeur », 60 000 caractères, jusqu’au 03/12 à 20 h 00');
     expect(texteDe((await appelerOutil(env, 'ia_piece_supprimer', { id: 'p-1a2b3c4d' }, IA)).corps)).toBe('Pièce p-1a2b3c4d supprimée.');
     expect(versConsole().map((a) => `${a.methode} ${new URL(a.url).pathname}`)).toEqual([
       'POST /api/ai/mcp/pieces', 'GET /api/ai/mcp/pieces', 'DELETE /api/ai/mcp/pieces/p-1a2b3c4d',

@@ -36,6 +36,7 @@ import { exigerAppelIa } from './ecriture';
 import { DESTRUCTIF, ECRITURE, LECTURE, idempotent, outil, texte } from './outil';
 import { Refus } from './refus';
 import type { Env } from './env';
+import { heureLue } from '@luminose/pratique';
 
 /**
  * Les bornes des champs. La taille totale, pièces comprises, est un réglage de
@@ -106,8 +107,8 @@ const lister = outil({
 // ── Dire une demande ─────────────────────────────────────────────────────
 
 const STATUTS = { en_attente: 'en attente', en_cours: 'en cours', finie: 'finie', echouee: 'échouée', expiree: 'expirée' } as const;
-const heure = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
-const jourHeure = (ms: number) => new Date(ms).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const heure = (ms: number) => heureLue(ms);
+const jourHeure = (ms: number) => `${new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit' })} à ${heureLue(ms)}`;
 const secondes = (ms: number) => `${fr(ms / 1000, { maximumFractionDigits: 1 })} s`;
 
 const decompte = (d: Demande) => [
