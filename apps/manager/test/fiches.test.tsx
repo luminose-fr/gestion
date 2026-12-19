@@ -35,7 +35,7 @@ describe('la fiche', () => {
     const avenir = { ...FICHE.seances[0], id: 'avenir', numero: 7, statut: 'prevue' as const, debut: '2099-12-07T08:30:00.000Z' };
     vi.spyOn(Clients, 'lireFiche').mockResolvedValue({ ...FICHE, profession: null, seances: [passee, avenir] });
     const { container } = render(<FicheView id="fiche-1" />);
-    await waitFor(() => expect(container.textContent).toContain('lun. 23 nov. · 09:30'));
+    await waitFor(() => expect(container.textContent).toContain('lun. 23 nov. · 9 h 30'));
     const texte = container.textContent ?? '';
     expect(texte.indexOf('À venir')).toBeLessThan(texte.indexOf('Passées'));
     expect(texte.indexOf('Passées')).toBeLessThan(texte.indexOf('lun. 23 nov.'));

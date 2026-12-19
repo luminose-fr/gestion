@@ -18,7 +18,7 @@ import { Bouton, Carte, Champ, Etiquette, Fenetre, FOCUS, Pastille, Secondaire }
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import * as Clients from '../../services/clientsService';
 import type { JourAgenda, Seance } from '../../types-clients';
-import { aller, aujourdhui, EtatLecture, heure, jourDe, lireDAvance, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
+import { aller, aujourdhui, EtatLecture, heureTexte, jourDe, lireDAvance, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
 import { PoserRendezVous } from './PoserRendezVous';
 
 
@@ -71,7 +71,7 @@ const CarteSeance: React.FC<{ s: Seance }> = ({ s }) => (
   <a href={`#agenda/${encodeURIComponent(s.id)}`} className={`block rounded-carte border border-bord bg-surface px-3 py-2 shadow-carte hover:bg-survole ${FOCUS}`}>
     {/* L'heure, puis la personne en entier : dans une colonne de jour, un nom coupé ne se lit plus. */}
     <span className={`block ${s.statut === 'annulee' ? 'text-second line-through' : ''}`}>
-      <span className="font-semibold tabular-nums">{heure(s.debut)}</span> {nomComplet(s.personne)}
+      <span className="font-semibold tabular-nums">{heureTexte(s.debut)}</span> {nomComplet(s.personne)}
     </span>
     <span className="block text-secondaire text-second">{s.type?.libelle ?? s.libelleImporte ?? 'Type inconnu'}</span>
     <span className="mt-1.5 flex flex-wrap gap-1"><PastilleStatut s={s} /><PastillePaiement s={s} /></span>
@@ -154,7 +154,7 @@ const Mois: React.FC<{ premier: string; debut: string; fin: string; seances: Sea
                   <li key={s.id}>
                     <a href={`#agenda/${encodeURIComponent(s.id)}`} title={`${nomComplet(s.personne)} — ${s.type?.libelle ?? ''}`}
                       className={`block truncate rounded-controle px-1 text-secondaire hover:bg-survole ${s.statut === 'annulee' ? 'text-second line-through' : ''} ${FOCUS}`}>
-                      <span className="tabular-nums">{heure(s.debut)}</span> {s.personne.prenom ?? '—'}
+                      <span className="tabular-nums">{heureTexte(s.debut)}</span> {s.personne.prenom ?? '—'}
                     </a>
                   </li>
                 ))}
@@ -221,7 +221,7 @@ export const FermerJours: React.FC<{ onFermer: () => void; onFait: () => void }>
             </p>
             {prevues.map((s) => (
               <div key={s.id} className="flex items-center gap-3">
-                <span className="w-32 flex-none text-secondaire tabular-nums">{enLettres(jourDe(s.debut), JOUR_COURT)}, {heure(s.debut)}</span>
+                <span className="w-32 flex-none text-secondaire tabular-nums">{enLettres(jourDe(s.debut), JOUR_COURT)}, {heureTexte(s.debut)}</span>
                 <span className="min-w-0 flex-1 truncate">{nomComplet(s.personne)}</span>
                 <a href={`#agenda/${encodeURIComponent(s.id)}`} className={`text-secondaire font-semibold text-marque underline-offset-[3px] hover:underline ${FOCUS}`}>Ouvrir</a>
               </div>

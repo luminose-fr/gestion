@@ -24,8 +24,7 @@ export const duree = (minutes: number): string => {
 const PARIS = 'Europe/Paris';
 const HEURE_LISTE = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, hour: '2-digit', minute: '2-digit' });
 
-/** `09:30`, l'heure d'une liste ou de l'agenda. */
-export const heureListe = (iso: string | number): string => HEURE_LISTE.format(typeof iso === 'number' ? iso : Date.parse(iso));
+const heureChiffres = (iso: string | number): string => HEURE_LISTE.format(typeof iso === 'number' ? iso : Date.parse(iso));
 
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -34,9 +33,12 @@ export const jourCourt = (iso: string | number): string => JOUR_COURT.format(typ
 
 /** `9 h 30`, `13 h 00` : l'heure d'un créneau à choisir, comme sur le site — les minutes toujours écrites (Florent, 17/12/2026). */
 export const heureCreneau = (iso: string | number): string => {
-  const [h, m] = heureListe(iso).split(':');
+  const [h, m] = heureChiffres(iso).split(':');
   return `${Number(h)} h ${m}`;
 };
+
+/** `9 h 30`, l'heure d'une liste ou de l'agenda : la même écriture que le site et les messages (19/12/2026). */
+export const heureListe = heureCreneau;
 
 /**
  * Un délai stocké en heures, dit dans l'unité qui se lit. `retenue` : une

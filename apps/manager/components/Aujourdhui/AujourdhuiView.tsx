@@ -18,7 +18,7 @@ import { Bouton, Carte, Etiquette, Fenetre, FOCUS, Pastille, Secondaire } from '
 import { ADRESSE_RECEPTION, type Reception } from '../charte/cadre';
 import * as Clients from '../../services/clientsService';
 import type { ATraiter, Aujourdhui, SeanceDuJour } from '../../types-clients';
-import { heure, jourEnLettres, MODES, nomComplet, useLecture } from '../Clients/commun';
+import { heureTexte, jourEnLettres, MODES, nomComplet, useLecture } from '../Clients/commun';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const FOCUS_DEDANS = 'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque';
@@ -79,7 +79,7 @@ const Prochaine: React.FC<{ s: SeanceDuJour; maintenant: number }> = ({ s, maint
       <Carte as="div">
         <a href={adresseSeance(s)} className={cx('flex items-start gap-4 rounded-carte px-4 py-3 hover:bg-survole md:items-center', FOCUS)}>
           <span className="flex w-16 flex-none flex-col md:w-24">
-            <span className="text-courant font-semibold tabular-nums">{heure(s.debut)}</span>
+            <span className="text-courant font-semibold tabular-nums">{heureTexte(s.debut)}</span>
             {quand
               ? <span className="text-secondaire text-second">{quand}</span>
               : <span className="text-secondaire text-second first-letter:uppercase">{jourEnLettres(s.debut)}</span>}
@@ -103,7 +103,7 @@ const LigneSeance: React.FC<{ s: SeanceDuJour; maintenant: number; premiere: boo
   <a href={adresseSeance(s)} className={cx(
     'flex items-start gap-4 px-4 py-2.5 hover:bg-survole md:items-center', !premiere && 'border-t border-bord', FOCUS_DEDANS,
   )}>
-    <span className="w-12 flex-none text-courant font-semibold tabular-nums">{heure(s.debut)}</span>
+    <span className="w-16 flex-none whitespace-nowrap text-courant font-semibold tabular-nums">{heureTexte(s.debut)}</span>
     <span className="min-w-0 flex-1">
       <span className="block truncate font-medium">{nomComplet(s.personne)}</span>
       <Detail s={s} />
@@ -124,7 +124,7 @@ const Journee: React.FC<{ a: Aujourdhui; maintenant: number }> = ({ a, maintenan
           <p>Pas de séance aujourd’hui.</p>
           {a.prochaine && (
             <Secondaire>
-              Prochaine séance : <span className="first-letter:uppercase">{jourEnLettres(a.prochaine.debut)}</span>, {heure(a.prochaine.debut)}, {nomComplet(a.prochaine.personne)}.
+              Prochaine séance : <span className="first-letter:uppercase">{jourEnLettres(a.prochaine.debut)}</span>, {heureTexte(a.prochaine.debut)}, {nomComplet(a.prochaine.personne)}.
             </Secondaire>
           )}
           <a href="#agenda" className={cx('mt-1 inline-flex h-8 items-center rounded-controle border border-marque px-3 text-secondaire font-semibold text-marque hover:bg-actif', FOCUS)}>
@@ -153,7 +153,7 @@ const Journee: React.FC<{ a: Aujourdhui; maintenant: number }> = ({ a, maintenan
 /** « séance d'hier, 15 h 30 », « mardi 24 novembre, 10 h 00 ». */
 const echeance = (t: ATraiter, jour: string): string => {
   const date = t.seance.debut.slice(0, 10);
-  const h = heure(t.seance.debut).replace(/^0/, '').replace(':', ' h ');
+  const h = heureTexte(t.seance.debut);
   const veille = new Date(`${jour}T12:00:00Z`);
   veille.setUTCDate(veille.getUTCDate() - 1);
   if (date === jour) return `aujourd’hui, ${h}`;

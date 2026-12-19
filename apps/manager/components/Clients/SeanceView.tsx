@@ -20,7 +20,7 @@ import { MarkdownToolbar } from '../MarkdownToolbar';
 import { PoserRendezVous } from './PoserRendezVous';
 import { CarteEnregistrement } from './Enregistrement';
 import {
-  aller, centimesDepuis, euros, EtatLecture, heure, jourDe, jourEnLettres, messageDe,
+  aller, centimesDepuis, euros, EtatLecture, heure, heureTexte, jourDe, jourEnLettres, messageDe,
   MODES, nomComplet, PAIEMENTS, REGLEMENTS, STATUTS, useGardeSaisie, useLecture,
 } from './commun';
 
@@ -453,7 +453,7 @@ const Terminer: React.FC<{
         <Numero fait={false} n={3} />
         <span className="min-w-0 flex-1">
           <span className="block">Poser le suivant</span>
-          <span className="block text-secondaire text-second">{jourEnLettres(`${septJoursApres(s.debut)}T12:00:00+01:00`)}, {heure(s.debut)} · même type</span>
+          <span className="block text-secondaire text-second">{jourEnLettres(`${septJoursApres(s.debut)}T12:00:00+01:00`)}, {heureTexte(s.debut)} · même type</span>
         </span>
         <Bouton taille="petit" intention={etape2 ? 'plein' : 'borde'} disabled={!etape2 || !s.personne.clientId} onClick={onSuivant}>Poser le suivant</Bouton>
       </div>
@@ -538,7 +538,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
       <Bandeau
         fil={{ libelle: 'Agenda', href: '#agenda' }}
         nomDansLeFil={`${nomComplet(s.personne)} · ${typeLibelle}`}
-        sousTitre={<><span className="first-letter:uppercase inline-block">{jourEnLettres(s.debut)}</span>, {heure(s.debut)} – {heure(s.fin)}{s.mode ? ` · ${LIEUX[s.mode] ?? MODES[s.mode]}` : ''}</>}
+        sousTitre={<><span className="first-letter:uppercase inline-block">{jourEnLettres(s.debut)}</span>, {heureTexte(s.debut)} – {heureTexte(s.fin)}{s.mode ? ` · ${LIEUX[s.mode] ?? MODES[s.mode]}` : ''}</>}
         titre={<>
           {s.personne.clientId
             ? <a href={`#clients/${encodeURIComponent(s.personne.clientId)}`} className="underline-offset-4 hover:underline">{nomComplet(s.personne)}</a>
@@ -600,7 +600,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
                 {s.mouvements.map((m) => (
                   <li key={m.id} className="text-secondaire">
                     <span className="font-semibold">{NATURES[m.nature] ?? m.nature}</span> <span className="text-second">{PAR[m.par] ?? ''}, le {jourEnLettres(m.le)}</span>
-                    {m.nature === 'deplacee' && m.ancienDebut && m.nouveauDebut && <span className="text-second"> : {jourEnLettres(m.ancienDebut)} {heure(m.ancienDebut)} → {jourEnLettres(m.nouveauDebut)} {heure(m.nouveauDebut)}</span>}
+                    {m.nature === 'deplacee' && m.ancienDebut && m.nouveauDebut && <span className="text-second"> : {jourEnLettres(m.ancienDebut)} {heureTexte(m.ancienDebut)} → {jourEnLettres(m.nouveauDebut)} {heureTexte(m.nouveauDebut)}</span>}
                   </li>
                 ))}
               </ul>

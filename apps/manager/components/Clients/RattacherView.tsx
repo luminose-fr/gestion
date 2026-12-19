@@ -14,7 +14,7 @@ import { Bouton, Carte, FOCUS, Secondaire, TitreCarte } from '../charte';
 import * as Clients from '../../services/clientsService';
 import type { FicheSemblable } from '../../types-clients';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
-import { aller, dateCourte, EtatLecture, heure, jourEnLettres, messageDe, useLecture } from './commun';
+import { aller, dateCourte, EtatLecture, heureTexte, jourEnLettres, messageDe, useLecture } from './commun';
 import { proposerSaisie } from './NouvelleFicheView';
 
 type Recu = { cle: string; titre: string; detail: string; prenom: string; nom: string; email: string; rattacher: (clientId: string) => Promise<unknown> };
@@ -76,7 +76,7 @@ export const RattacherView: React.FC = () => {
     { titre: 'Réservations reçues sans fiche', items: seances.map((s) => ({
       cle: `s-${s.id}`, prenom: s.personne.prenom ?? '', nom: s.personne.nom ?? '', email: s.email ?? '',
       titre: `Reçue au nom de ${[s.personne.prenom, s.personne.nom].filter(Boolean).join(' ') || 'quelqu’un sans nom'}`,
-      detail: [`${s.type?.libelle ?? 'Rendez-vous'}, ${jourEnLettres(s.debut)} à ${heure(s.debut)}`, s.email, s.telephone].filter(Boolean).join(' · '),
+      detail: [`${s.type?.libelle ?? 'Rendez-vous'}, ${jourEnLettres(s.debut)} à ${heureTexte(s.debut)}`, s.email, s.telephone].filter(Boolean).join(' · '),
       rattacher: (clientId: string) => Clients.rattacherSeance(s.id, clientId),
     })) },
     { titre: 'Questionnaires de santé reçus sans fiche', items: sante.map((q) => ({
