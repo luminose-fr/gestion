@@ -51,6 +51,12 @@ const REFUS_FACTURE = [
 ];
 
 const MINUTE = 60_000;
+/**
+ * Une tentative lue « manquée » se relit encore tant d'heures (revue du 19/12/2026) : si
+ * Stancer laisse réessayer une autre carte sur la même page, le paiement finit par aboutir,
+ * et rien d'autre ne le verrait.
+ */
+export const RELECTURE_ECHOUE_H = 24;
 const ADRESSE_UNIQUE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
 
 /** La connexion à Stancer de cet environnement. Sans clé, une panne pour la page — qui affiche le téléphone. */
@@ -161,7 +167,11 @@ export const verifierPaiement = async (
       try { await notifierApresPaiement(env, t.id, maintenant); } catch { console.error('incident: notification_paiement'); }
     }
     // Un écart (montant, devise, environnement) n'est pas un paiement : Florent regarde.
-    return { etat: issue === 'confirme' || issue === 'deja' ? 'reussi' : 'en_cours', seancePayee: issue === 'confirme' ? t.seance_id : null };
+    // Reçu mais sans solder la séance (son prix a changé) : pas de facture automatique.
+    const soldee = issue === 'confirme' && t.seance_id
+      ? (await db.prepare("SELECT 1 AS un FROM seances WHERE id = ?1 AND etat_paiement = 'payee'").bind(t.seance_id).first()) !== null
+      : false;
+    return { etat: issue === 'confirme' || issue === 'deja' ? 'reussi' : 'en_cours', seancePayee: soldee ? t.seance_id : null };
   }
   if (etat === 'echoue') await marquerEchoue(db, 'stancer', pi.id, maintenant).run();
   return { etat, seancePayee: null };
@@ -279,11 +289,15 @@ export const relancerLesVerifications = async (env: Env, maintenant: number, lim
   const db = baseClients(env);
   const { results } = await db.prepare(`
     SELECT id, reference, seance_id FROM paiements
-    WHERE prestataire = 'stancer' AND statut = 'cree'
+    WHERE prestataire = 'stancer' AND ((statut = 'cree'
       AND created_at < ?1 - ${2 * MINUTE} AND created_at > ?1 - ${7 * 24 * 60 * MINUTE}
       AND (verifie_le IS NULL
         OR (created_at > ?1 - ${60 * MINUTE} AND verifie_le < ?1 - ${4 * MINUTE})
-        OR verifie_le < ?1 - ${30 * MINUTE})
+        OR verifie_le < ?1 - ${30 * MINUTE}))
+      -- Une tentative lue « manquée » (carte refusée) peut encore aboutir si la personne
+      -- réessaie sur la même page Stancer : relue toutes les demi-heures, pendant ${RELECTURE_ECHOUE_H} heures.
+      OR (statut = 'echoue' AND created_at > ?1 - ${RELECTURE_ECHOUE_H * 60 * MINUTE}
+        AND (verifie_le IS NULL OR verifie_le < ?1 - ${30 * MINUTE})))
     ORDER BY COALESCE(verifie_le, 0) LIMIT ?2`).bind(maintenant, limite).all();
   const payees: string[] = [];
   let relues = 0;

@@ -154,7 +154,17 @@ describe('les clés d’accès (SPEC §14.11, S4)', () => {
     const seconde = await authentificateur();
     expect((await appeler('POST', '/auth/cles', deux, { reponse: await seconde.creer(await (await appeler('POST', '/auth/cles/options', deux)).json() as any), appareil: 'iPhone' })).status).toBe(201);
     const apres = jetonDe(await appeler('POST', '/auth/cle/connexion', null, await seconde.signer((await (await motDePasse()).json() as any).options, 1)))!;
-    expect((await appeler('DELETE', `/auth/cles/${cle.id}`, apres)).status).toBe(200);
+    // Revue du 19/12/2026 : une clé retirée ferme les sessions déjà ouvertes — l'iPhone perdu
+    // aussi — ; celle de l'écran qui retire se rouvre aussitôt, par un nouveau cookie.
+    const autre = jetonDe(await appeler('POST', '/auth/cle/connexion', null, await seconde.signer((await (await motDePasse()).json() as any).options, 2)))!;
+    await new Promise((r) => setTimeout(r, 5));
+    const retrait = await appeler('DELETE', `/auth/cles/${cle.id}`, apres);
+    expect(retrait.status).toBe(200);
+    expect((await appeler('GET', '/auth/session', autre)).status).toBe(401);
+    expect((await appeler('GET', '/auth/session', apres)).status).toBe(401);
+    const rouverte = jetonDe(retrait)!;
+    expect(rouverte).not.toBe(apres);
+    expect((await appeler('GET', '/auth/session', rouverte)).status).toBe(200);
   });
 
   describe('la clé seule, sans identifiant (Florent, 13/12/2026)', () => {

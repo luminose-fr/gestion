@@ -106,6 +106,9 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
     .bind(a.prestataire, a.reference).first<Tentative>();
   if (!t) return 'inconnu';
   if (t.statut === 'reussi') return 'deja';
+  // Un remboursement ne se défait pas par une relecture : Florent seul y revient.
+  if (t.statut === 'rembourse') return 'ecart';
+  const recu = Math.trunc(a.montantCentimes);
 
   // La condition qui lie chaque écriture au passage de CETTE tentative, à CET instant.
   // L'identifiant est le nôtre (un UUID tiré par gestion) : il s'écrit tel quel.
@@ -113,15 +116,18 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
   const instructions: D1PreparedStatement[] = [
     db.prepare(`
       UPDATE paiements SET statut = 'reussi', reussi_le = ?2, updated_at = ?2
-      WHERE id = ?1 AND statut = 'cree' AND montant_centimes = ?3 AND devise = ?4 AND test = ?5`)
+      WHERE id = ?1 AND statut IN ('cree', 'echoue') AND montant_centimes = ?3 AND devise = ?4 AND test = ?5`)
       .bind(t.id, maintenant, a.montantCentimes, a.devise.toUpperCase(), a.test ? 1 : 0),
   ];
   if (t.seance_id) {
     // Une séance que Florent a entre-temps offerte ou annulée garde son état : le
     // paiement est là, la console le montre, Florent tranche.
+    // Le montant reçu doit être celui que la séance demande AUJOURD'HUI : une tentative créée
+    // avant que Florent change le prix reste payable chez Stancer, et ne solde pas la séance.
     instructions.push(db.prepare(`
       UPDATE seances SET etat_paiement = 'payee', updated_at = ?2
-      WHERE id = ?1 AND etat_paiement IN ('a_payer', 'attente_especes') AND ${passe}`).bind(t.seance_id, maintenant));
+      WHERE id = ?1 AND etat_paiement IN ('a_payer', 'attente_especes') AND montant_centimes = ?3 AND ${passe}`)
+      .bind(t.seance_id, maintenant, recu));
     // Par carte, depuis le site (16/12/2026) : la confirmation attendait de savoir si le
     // paiement aboutirait. Il a abouti : elle part au passage suivant, et le dit.
     instructions.push(db.prepare(`
@@ -133,13 +139,16 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
     instructions.push(
       // Une retenue ne s'échoit plus (03/12/2026) : tant que Florent ne l'a pas
       // désinscrite, l'inscription retenue passe payée.
+      // Au montant qu'elle demande aujourd'hui, comme une séance.
       db.prepare(`
         UPDATE inscriptions SET statut = 'payee', updated_at = ?2
-        WHERE id = ?1 AND statut = 'retenue' AND ${passe}`).bind(t.inscription_id, maintenant),
+        WHERE id = ?1 AND statut = 'retenue' AND ${passe}
+          AND COALESCE(montant_centimes, (SELECT e.prix_centimes FROM evenements e WHERE e.id = inscriptions.evenement_id), 0) = ?3`)
+        .bind(t.inscription_id, maintenant, recu),
       inscrireMessageInscription(db, 'inscription_confirmation', t.inscription_id, maintenant,
         `${passe} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut IN ('payee', 'confirmee'))`),
       ouvrirAlerte(db, { sorte: 'paiement_tardif', objetType: 'paiement', objetId: t.id }, maintenant,
-        `${passe} AND NOT EXISTS (SELECT 1 FROM inscriptions WHERE id = '${t.inscription_id}' AND statut IN ('payee', 'confirmee'))`),
+        `${passe} AND NOT EXISTS (SELECT 1 FROM inscriptions WHERE id = '${t.inscription_id}' AND statut IN ('retenue', 'payee', 'confirmee'))`),
       // La facture brouillon du stage, une fois le stage passé (passage planifié, §14.6.6).
       ordreFactureInscription(db, t.inscription_id, maintenant, passe),
     );
@@ -148,6 +157,17 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
   // attendait ce paiement part maintenant, et le dit ; le paiement n'a alors pas la sienne.
   instructions.push(avancerAlerteDuGeste(db, t.id, maintenant, passe));
   instructions.push(inscrireAlertePaiement(db, t.id, maintenant, passe));
+  // L'argent est reçu, mais il ne solde pas ce qu'il devait solder (revue du 19/12/2026) :
+  // le montant a changé depuis la création du paiement, ou un autre paiement l'avait déjà
+  // réglé (deux pages de paiement payées). Le paiement reste enregistré ; Florent regarde.
+  const objet = t.seance_id
+    ? `EXISTS (SELECT 1 FROM seances WHERE id = '${t.seance_id}' AND etat_paiement IN ('a_payer', 'attente_especes'))
+       OR EXISTS (SELECT 1 FROM paiements q WHERE q.seance_id = '${t.seance_id}' AND q.id <> '${t.id}' AND q.statut = 'reussi')`
+    : t.inscription_id
+      ? `EXISTS (SELECT 1 FROM inscriptions WHERE id = '${t.inscription_id}' AND statut = 'retenue')
+       OR EXISTS (SELECT 1 FROM paiements q WHERE q.inscription_id = '${t.inscription_id}' AND q.id <> '${t.id}' AND q.statut = 'reussi')`
+      : '0';
+  instructions.push(ouvrirAlerte(db, { sorte: 'paiement_ecart', objetType: 'paiement', objetId: t.id }, maintenant, `${passe} AND (${objet})`));
 
   const [passage] = await db.batch(instructions);
   if (passage.meta.changes === 1) return 'confirme';
@@ -157,7 +177,10 @@ export const confirmerPaiement = async (db: D1Database, a: Annonce, maintenant: 
   return 'ecart';
 };
 
-/** Une tentative manquée : `cree` → `echoue`. Une tentative réussie ne recule jamais. */
+/**
+ * Une tentative manquée : `cree` → `echoue`. Une tentative réussie ne recule jamais ; une
+ * tentative manquée peut encore aboutir (`confirmerPaiement`), si Stancer la dit payée ensuite.
+ */
 export const marquerEchoue = (db: D1Database, prestataire: 'stripe' | 'stancer', reference: string, maintenant: number) =>
   db.prepare(`UPDATE paiements SET statut = 'echoue', updated_at = ?3 WHERE prestataire = ?1 AND reference = ?2 AND statut = 'cree'`)
     .bind(prestataire, reference, maintenant);

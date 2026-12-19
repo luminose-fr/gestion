@@ -105,3 +105,35 @@ export const cookieSession = (url: string, jeton: string, age = SESSION_TTL_MS /
   `${nomCookie(url)}=${encodeURIComponent(jeton)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${new URL(url).protocol === 'https:' ? '; Secure' : ''}`;
 
 export const expirationSession = (jeton: string): number => JSON.parse(atob(jeton.slice(0, jeton.lastIndexOf('.')))).expiresAt;
+
+/**
+ * La clé de `app_settings` qui porte l'instant avant lequel toute session est close
+ * (revue du 19/12/2026) : retirer une clé d'accès — un appareil perdu — ferme aussi
+ * les sessions déjà ouvertes, celles de l'app Mac comprises. Le jeton ne dit pas par
+ * quelle clé il a été ouvert : toutes se ferment, sauf celle qu'on rouvre aussitôt.
+ */
+export const CLE_SESSIONS_DEPUIS = 'auth_sessions_depuis';
+
+/** L'instant où un jeton a été émis : son échéance, moins sa durée. */
+const emisLe = (jeton: string): number => {
+  try { return expirationSession(jeton) - SESSION_TTL_MS; } catch { return 0; }
+};
+
+/**
+ * Le jeton est-il révoqué ? Par la déconnexion (`auth_revocations`), ou parce qu'il a été
+ * émis avant la dernière fermeture de toutes les sessions. Une seule lecture.
+ */
+export const sessionRevoquee = async (db: D1Database, jeton: string, maintenant: number): Promise<boolean> => {
+  const r = await db.prepare(`SELECT
+      EXISTS (SELECT 1 FROM auth_revocations WHERE token_hash = ?1 AND expires_at > ?2) AS revoquee,
+      (SELECT value FROM app_settings WHERE key = ?3) AS depuis`)
+    .bind(await empreinteSession(jeton), maintenant, CLE_SESSIONS_DEPUIS).first<{ revoquee: number; depuis: string | null }>();
+  if (Number(r?.revoquee ?? 0) === 1) return true;
+  const depuis = Number(r?.depuis ?? 0);
+  return Number.isFinite(depuis) && depuis > 0 && emisLe(jeton) < depuis;
+};
+
+/** Fermer toutes les sessions ouvertes jusqu'ici. */
+export const fermerToutesLesSessions = (db: D1Database, maintenant: number) =>
+  db.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, ?2)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(CLE_SESSIONS_DEPUIS, String(maintenant));

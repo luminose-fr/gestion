@@ -29,7 +29,7 @@ import type { Env } from '../../env';
 import { baseClients, clientsReliee } from '../base';
 import { verifierJeton } from '../jetons';
 import { seancePayable, lienDePaiement } from '../paiements';
-import { preparerPaiement, verifierPaiement, facturerApresPaiement } from '../stancer';
+import { preparerPaiement, verifierPaiement, facturerApresPaiement, RELECTURE_ECHOUE_H } from '../stancer';
 import { libelleDePaiement, dateLongue } from '../../stancer-libelle';
 import { StancerRefuse } from '../../stancer-api';
 
@@ -50,7 +50,7 @@ type Lue = {
   /** Le mode de la séance, sinon le lieu de son type : `sur_place`, `visio`, `appel`, `visio_ou_appel`. */
   lieu: string | null;
 };
-type Tentative = { id: string; reference: string; statut: string; montant_centimes: number; url_paiement: string | null; n: number };
+type Tentative = { id: string; reference: string; statut: string; montant_centimes: number; url_paiement: string | null; created_at: number; n: number };
 
 /**
  * UNE lecture groupée : l'interrupteur, la séance et sa fiche, sa dernière
@@ -73,7 +73,7 @@ const lire = async (env: Env, jeton: string, maintenant: number) => {
       FROM seances s LEFT JOIN types_seance t ON t.id = s.type_seance_id LEFT JOIN clients c ON c.id = s.client_id
       WHERE s.id = ?1`).bind(seanceId),
     db.prepare(`
-      SELECT id, reference, statut, montant_centimes, url_paiement,
+      SELECT id, reference, statut, montant_centimes, url_paiement, created_at,
         (SELECT COUNT(*) FROM paiements q WHERE q.seance_id = ?1 AND q.prestataire = 'stancer') AS n
       FROM paiements WHERE seance_id = ?1 AND prestataire = 'stancer'
       ORDER BY (statut = 'reussi') DESC, created_at DESC LIMIT 1`).bind(seanceId),
@@ -165,7 +165,10 @@ export const etatPaiementSeance = async (env: Env, envoi: unknown, maintenant: n
   if (t?.statut === 'reussi' || s.etat_paiement === 'payee') {
     return { reponse: { ok: true, paiement: 'recu', montant_centimes: Number(t?.montant_centimes ?? s.montant_centimes) }, suite: RIEN };
   }
-  if (!t || t.statut === 'echoue' || t.statut === 'rembourse') {
+  // Une carte refusée peut être suivie d'une autre, sur la même page Stancer : une tentative
+  // manquée récente se relit encore (revue du 19/12/2026).
+  const relire = t?.statut === 'echoue' && Number(t.created_at) > maintenant - RELECTURE_ECHOUE_H * 3_600_000;
+  if (!t || (t.statut === 'echoue' && !relire) || t.statut === 'rembourse') {
     return { reponse: { ok: true, paiement: t ? 'echoue' : 'en_cours', montant_centimes: Number(s.montant_centimes) }, suite: RIEN };
   }
   // Pas encore tranché : gestion relit Stancer, maintenant.

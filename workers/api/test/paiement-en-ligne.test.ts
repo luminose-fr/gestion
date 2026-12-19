@@ -259,6 +259,53 @@ describe('au retour de Stancer — POST /v1/paiement-seance/etat', () => {
     expect(base.query('SELECT statut FROM paiements')[0].statut).toBe('echoue');
   });
 
+  it('revue du 19/12 — refusée puis payée sur la même page Stancer : la page relit, la séance passe payée', async () => {
+    stancer.get(pi)!.status = 'refused';
+    expect((await envoyer('/v1/paiement-seance/etat', { jeton })).corps.paiement).toBe('echoue');
+    payer(pi);
+    expect((await envoyer('/v1/paiement-seance/etat', { jeton })).corps.paiement).toBe('recu');
+    expect(base.query('SELECT statut FROM paiements')[0].statut).toBe('reussi');
+    expect(base.query("SELECT etat_paiement FROM seances WHERE id = 's1'")[0].etat_paiement).toBe('payee');
+    expect(compter(base, 'alertes', "sorte = 'paiement_ecart'")).toBe(0);
+  });
+
+  it('revue du 19/12 — refusée puis payée, page fermée : le passage relit la tentative manquée, 24 heures au plus', async () => {
+    stancer.get(pi)!.status = 'refused';
+    await envoyer('/v1/paiement-seance/etat', { jeton });
+    payer(pi);
+    vi.setSystemTime(MAINTENANT + 31 * MINUTE);
+    expect(await relancerLesVerifications(env, Date.now())).toEqual({ relues: 1, payees: ['s1'] });
+    expect(base.query("SELECT etat_paiement FROM seances WHERE id = 's1'")[0].etat_paiement).toBe('payee');
+    // Au-delà de 24 heures, une tentative manquée ne se relit plus.
+    base.query("UPDATE paiements SET statut = 'echoue', verifie_le = NULL");
+    vi.setSystemTime(MAINTENANT + 25 * HEURE);
+    expect((await relancerLesVerifications(env, Date.now())).relues).toBe(0);
+  });
+
+  it('revue du 19/12 — le prix a changé après la création du paiement : reçu, mais la séance reste à payer, et un écart', async () => {
+    base.query("UPDATE seances SET montant_centimes = 9000 WHERE id = 's1'");
+    payer(pi);
+    expect((await envoyer('/v1/paiement-seance/etat', { jeton })).corps.paiement).toBe('recu');
+    expect(base.query('SELECT statut FROM paiements')[0].statut).toBe('reussi');
+    expect(base.query("SELECT etat_paiement FROM seances WHERE id = 's1'")[0].etat_paiement).toBe('a_payer');
+    expect(compter(base, 'alertes', "sorte = 'paiement_ecart'")).toBe(1);
+    // Pas de facture automatique d'une séance qui n'est pas soldée.
+    expect(compter(base, 'ordres', "sorte = 'facture.qonto.creer'")).toBe(0);
+  });
+
+  it('revue du 19/12 — deux paiements de la même séance : le second est enregistré et signalé', async () => {
+    payer(pi);
+    await envoyer('/v1/paiement-seance/etat', { jeton });
+    expect(compter(base, 'alertes', "sorte = 'paiement_ecart'")).toBe(0);
+    base.query(`INSERT INTO paiements (id, seance_id, prestataire, reference, montant_centimes, devise, statut, test, created_at, updated_at)
+      VALUES ('p2', 's1', 'stancer', 'pi_second', 8000, 'EUR', 'cree', 1, ${MAINTENANT}, ${MAINTENANT})`);
+    stancer.set('pi_second', { id: 'pi_second', status: 'captured', amount: 8000, currency: 'eur', url: 'https://payment.stancer.com/x', return_url: PAGE });
+    vi.setSystemTime(MAINTENANT + 3 * MINUTE);
+    await relancerLesVerifications(env, Date.now());
+    expect(base.query("SELECT statut FROM paiements WHERE id = 'p2'")[0].statut).toBe('reussi');
+    expect(compter(base, 'alertes', "sorte = 'paiement_ecart'")).toBe(1);
+  });
+
   it('une séance payée à l’avance se facture une fois passée : l’ordre attend la fin de la séance', async () => {
     payer(pi);
     await envoyer('/v1/paiement-seance/etat', { jeton });
@@ -394,6 +441,23 @@ describe('le paiement d’un stage — POST /v1/inscriptions/etat, et les places
     expect(base.query('SELECT statut FROM inscriptions')[0].statut).toBe('payee');
     expect(compter(base, 'alertes', "sorte = 'paiement_tardif'")).toBe(0);
     expect(compter(base, 'ordres', "modele_cle = 'inscription_confirmation'")).toBe(1);
+  });
+
+  it('revue du 19/12 — carte refusée puis acceptée sur la même page : l’inscription passe payée', async () => {
+    stancer.get(pi)!.status = 'refused';
+    expect((await envoyer('/v1/inscriptions/etat', { inscription: reference })).corps.paiement).toBe('echoue');
+    payer(pi);
+    expect((await envoyer('/v1/inscriptions/etat', { inscription: reference })).corps.paiement).toBe('recu');
+    expect(base.query('SELECT statut FROM inscriptions')[0].statut).toBe('payee');
+  });
+
+  it('revue du 19/12 — le prix de l’inscription a changé : reçu, l’inscription reste retenue, un écart et pas de « tardif »', async () => {
+    base.query('UPDATE inscriptions SET montant_centimes = 12000');
+    payer(pi);
+    expect((await envoyer('/v1/inscriptions/etat', { inscription: reference })).corps.paiement).toBe('en_cours');
+    expect(base.query('SELECT statut FROM inscriptions')[0].statut).toBe('retenue');
+    expect(compter(base, 'alertes', "sorte = 'paiement_ecart'")).toBe(1);
+    expect(compter(base, 'alertes', "sorte = 'paiement_tardif'")).toBe(0);
   });
 
   it('une inscription désinscrite par Florent puis payée : enregistré et signalé, sans la place', async () => {

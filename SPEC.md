@@ -3687,11 +3687,14 @@ WHERE NOT EXISTS (
   personne est toujours prévue et n'a pas bougé depuis l'envoi, que tout l'intervalle visé est
   libre, marge comprise ; puis prend le créneau (`… WHERE pris_par IS NULL`), déplace la séance,
   écrit le mouvement et libère l'ancien intervalle. Tout, ou rien.
-- **Un paiement confirmé.** C'est le passage d'une tentative attendue de `cree` à `reussi`, et
+- **Un paiement confirmé.** C'est le passage d'une tentative attendue de `cree` — ou `echoue`,
+  si le prestataire la dit payée ensuite (revue du 19/12/2026) — à `reussi`, et
   non une insertion : il ne se fait que si le prestataire, la référence, le montant, la devise et
   l'environnement (réel ou test) sont ceux de la tentative. La seconde confirmation n'écrit rien.
   Un paiement arrivé après que la place a été rendue est enregistré et signalé ; il ne reprend
-  pas la place.
+  pas la place. Un paiement qui ne solde pas son objet — le montant demandé a changé depuis la
+  tentative, ou un autre paiement l'avait déjà réglé — est enregistré et signalé
+  (`paiement_ecart`) : l'objet ne passe pas payé, et ne se facture pas de lui-même.
 
 L'agenda Google, lui, est hors de la base. Il est relu juste avant d'écrire ; si cette lecture
 échoue, rien n'est réservé. La séance garde l'état de son écriture dans l'agenda (`a_ecrire`,
@@ -4124,7 +4127,9 @@ celle du détournement, et le client Stancer de test ne se range pas sur la fich
 il s'y range (`stancer_customer_id`). **C'est gestion qui lit le statut** :
 `captured`, `authorized`, `to_capture`, `capture_sent` → abouti ; `canceled`, `refused`,
 `failed`, `expired`, `unpaid` → manqué ; le reste, en cours. Un montant qui n'est pas celui de
-la tentative n'est pas un paiement : `paiement_ecart`.
+la tentative n'est pas un paiement : `paiement_ecart`. **Une tentative manquée se relit encore
+24 heures** (revue du 19/12/2026) — la page d'état et le passage planifié, toutes les
+demi-heures : une carte refusée peut être suivie d'une autre sur la même page de Stancer.
 
 **Une séance.**
 
@@ -4212,11 +4217,14 @@ prévient la page par `postMessage` (`init`, `pending`, `secure-auth-start`, `se
 la page garde le lien vers la page de Stancer en repli. La page d'essai de la recette montre les
 deux.
 
-**Un paiement confirmé** (§14.4, règle 6) est commun aux deux : `cree → reussi` sous prestataire,
+**Un paiement confirmé** (§14.4, règle 6) est commun aux deux : `cree → reussi` (ou
+`echoue → reussi`) sous prestataire,
 référence, montant, devise et environnement ; dans le même lot et sous la condition de ce
-passage : la séance payée (sauf offerte ou annulée entre-temps), l'inscription payée (si sa
-retenue tient), sa confirmation, l'ordre de facture d'un stage, l'alerte de Florent. Une seconde
-annonce n'écrit rien ; un écart ouvre `paiement_ecart`.
+passage : la séance payée (sauf offerte ou annulée entre-temps, et seulement au montant qu'elle
+demande alors), l'inscription payée (si sa retenue tient, au montant qu'elle demande alors), sa
+confirmation, l'ordre de facture d'un stage, l'alerte de Florent. Une seconde
+annonce n'écrit rien ; un écart ouvre `paiement_ecart`, comme un paiement qui ne solde pas son
+objet (montant changé, ou objet déjà réglé par un autre paiement).
 
 **Porte.** La route `/service/v1/stripe` disparaît avec Stripe. Deux limiteurs : `LIMITE_INSCRIPTIONS` (10/min) et `LIMITE_PAIEMENTS` (60/min, pour
 ouvrir un paiement et en demander l'état — la page redemande toutes les trois secondes).
@@ -5411,7 +5419,10 @@ la vérification est celle de `@simplewebauthn/server`.
    `agenda`, `sante`, et `/v1/`. L'éditorial reste ouvert au mot de passe.
 3. **Les clés se gèrent dans Réglages › Sécurité.** La première s'ajoute au mot de passe seul (il
    n'y a pas d'autre moyen de commencer) ; les suivantes, et tout retrait, demandent une session
-   `af` : un mot de passe volé n'ajoute pas sa clé. La dernière clé ne se retire pas.
+   `af` : un mot de passe volé n'ajoute pas sa clé. La dernière clé ne se retire pas. **Retirer
+   une clé ferme toutes les sessions ouvertes** (revue du 19/12/2026 : une clé retirée, c'est
+   souvent un appareil perdu) — `app_settings.auth_sessions_depuis`, l'app Mac comprise ; la
+   réponse du retrait rouvre aussitôt une session `af` pour l'écran qui l'a demandé.
 4. **Ajouter une clé prouve la clé** : la session est remplacée par une session `af`, l'ancienne
    révoquée.
 5. **Plus aucune clé** (appareil perdu) : `DELETE FROM cles_acces` depuis la VM, sur la base

@@ -24,7 +24,7 @@ import { Hono } from 'hono';
 import { z, ZodError } from 'zod';
 import { Refus } from './refus';
 import type { Contexte, Env } from './env';
-import { createSessionToken, verifySessionToken, getSessionSecret, sessionDe, cookieSession, empreinteSession, expirationSession } from './auth';
+import { createSessionToken, verifySessionToken, getSessionSecret, sessionDe, cookieSession, empreinteSession, expirationSession, sessionRevoquee, fermerToutesLesSessions } from './auth';
 import { routeOuverteAuMcp, verifierJetonMcp } from './acces-mcp';
 import { clesEnSortie, inscrire, nombreDeCles, optionsConnexion, optionsConnexionSeule, optionsInscription, retirerCle, siteAttendu, verifierConnexion } from './cles-acces';
 import { contents } from './routes/contents';
@@ -192,9 +192,7 @@ const requireSession = async (c: any, next: () => Promise<void>) => {
   const jeton = sessionDe(c.req.raw);
   const check = await verifySessionToken(jeton, c.env);
   if (!check.valid) return c.json({ error: `Non authentifié - ${check.error}` }, 401);
-  const revoquee = await c.env.DB.prepare('SELECT 1 FROM auth_revocations WHERE token_hash = ? AND expires_at > ?')
-    .bind(await empreinteSession(jeton!), Date.now()).first();
-  if (revoquee) return c.json({ error: 'Session révoquée' }, 401);
+  if (await sessionRevoquee(c.env.DB, jeton!, Date.now())) return c.json({ error: 'Session révoquée' }, 401);
   if (!check.deuxFacteurs && ouvreLesClients(new URL(c.req.url).pathname)) {
     return c.json({ error: 'Les données des clients s’ouvrent avec une clé d’accès. Créez-en une dans Réglages › Sécurité.', code: 'cle_acces' }, 403);
   }
@@ -245,6 +243,11 @@ app.delete('/auth/cles/:id', async (c) => {
   if (c.get('deuxFacteurs') !== true) return c.json({ error: 'Reconnectez-vous avec une clé d’accès pour en retirer une.' }, 403);
   if ((await nombreDeCles(c.env.DB)) <= 1) return c.json({ error: 'C’est la seule clé : ajoutez-en une autre avant de la retirer.' }, 409);
   if (!(await retirerCle(c.env.DB, c.req.param('id')))) return c.json({ error: 'Clé introuvable.' }, 404);
+  // Une clé retirée, c'est souvent un appareil perdu : ses sessions se ferment avec elle
+  // (revue du 19/12/2026). Toutes se ferment ; celle de cet écran se rouvre aussitôt.
+  const maintenant = Date.now();
+  await fermerToutesLesSessions(c.env.DB, maintenant).run();
+  c.header('Set-Cookie', cookieSession(c.req.url, await createSessionToken(c.env, true)));
   return c.json({ success: true });
 });
 app.post('/auth/logout', async (c) => {
@@ -376,9 +379,7 @@ const abonnement = async (requete: Request, env: Env): Promise<Response> => {
   const jeton = sessionDe(requete);
   const check = await verifySessionToken(jeton, env);
   if (!check.valid) return Response.json({ error: `Non authentifié - ${check.error}` }, { status: 401 });
-  const revoquee = await env.DB.prepare('SELECT 1 FROM auth_revocations WHERE token_hash = ? AND expires_at > ?')
-    .bind(await empreinteSession(jeton!), Date.now()).first();
-  if (revoquee) return Response.json({ error: 'Session révoquée' }, { status: 401 });
+  if (await sessionRevoquee(env.DB, jeton!, Date.now())) return Response.json({ error: 'Session révoquée' }, { status: 401 });
   if (!env.CHANGEMENTS) return Response.json({ error: 'Les changements ne sont pas reliés à cet environnement.' }, { status: 409 });
   return env.CHANGEMENTS.get(env.CHANGEMENTS.idFromName('gestion')).fetch(requete);
 };

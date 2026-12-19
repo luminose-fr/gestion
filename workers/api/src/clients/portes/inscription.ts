@@ -43,7 +43,7 @@ import { completerCivilite, identite as identiteDeFiche } from '../fiches';
 import { inscrireContactBrevo } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
-import { preparerPaiement, verifierPaiement } from '../stancer';
+import { preparerPaiement, verifierPaiement, RELECTURE_ECHOUE_H } from '../stancer';
 import { StancerRefuse } from '../../stancer-api';
 import { libelleDePaiement } from '../../stancer-libelle';
 import { conditionCode, lireCodeApplicable, montantApresCode, laisseAPayer, normaliserCode, CODE_VALIDE, type CodeLu } from '../codes-promo';
@@ -386,16 +386,19 @@ export const etatInscription = async (env: Env, envoi: unknown, maintenant: numb
   if (!v.valide) return v.refus;
   const db = exigerLaBase(env);
   const l = await db.prepare(`
-    SELECT i.statut, p.id AS paiement_id, p.statut AS paiement, p.reference
+    SELECT i.statut, p.id AS paiement_id, p.statut AS paiement, p.reference, p.created_at
     FROM inscriptions i LEFT JOIN paiements p ON p.id = (
       SELECT q.id FROM paiements q WHERE q.inscription_id = i.id ORDER BY (q.statut = 'reussi') DESC, q.created_at DESC LIMIT 1)
     WHERE i.reference = ?1`).bind(v.donnees.inscription)
-    .first<{ statut: string; paiement_id: string | null; paiement: string | null; reference: string | null }>();
+    .first<{ statut: string; paiement_id: string | null; paiement: string | null; reference: string | null; created_at: number | null }>();
   if (!l) return refuser('lien_invalide');
   const vivante = (statut: string) => statut === 'payee' || statut === 'confirmee';
   if (l.paiement === 'reussi') return { ok: true, paiement: vivante(l.statut) ? 'recu' : 'en_cours' };
   if (l.paiement === null) return { ok: true, paiement: vivante(l.statut) ? 'recu' : 'echoue' };
-  if (l.paiement !== 'cree' || !l.reference || !l.paiement_id) return { ok: true, paiement: 'echoue' };
+  // Une carte refusée peut être suivie d'une autre, sur la même page Stancer : une tentative
+  // manquée récente se relit encore (revue du 19/12/2026).
+  const relire = l.paiement === 'echoue' && Number(l.created_at) > maintenant - RELECTURE_ECHOUE_H * HEURE;
+  if ((l.paiement !== 'cree' && !relire) || !l.reference || !l.paiement_id) return { ok: true, paiement: 'echoue' };
 
   // Encore attendu : Stancer le sait peut-être déjà.
   const r = await verifierPaiement(env, db, { id: l.paiement_id, reference: l.reference, seance_id: null }, maintenant);
