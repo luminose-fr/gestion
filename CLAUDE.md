@@ -189,6 +189,12 @@ Le Worker `porte`, sans base ni console, garde sa configuration dans son propre 
 - **Les charges JSON restent du TEXT.** `body`, `slides`, `script_video`,
   `coach_session` ne sont ni indexés ni validés par la base : leur schéma appartient à
   `packages/editorial` et bouge avec les prompts.
+- **La typographie française se pose à l'envoi** (Florent, 20/12/2026). Espace fine
+  insécable avant `?`, `!`, `;` ; insécable avant `:`, dans `« … »`, entre un nombre et
+  `€`, `%`, ses milliers, et dans `11 h 00`. Les textes s'écrivent avec des espaces
+  ordinaires : `workers/api/src/typographie.ts` les remplace dans tout e-mail, au départ
+  (`gmail.ts`). Pas dans les SMS : l'insécable n'existe pas dans leur alphabet et
+  doublerait leur coût. Le site applique les mêmes règles (`_plugins/typographie.rb`).
 - **Commentaires en français, sur le *pourquoi*.** Le *quoi* se lit dans le code. Un
   commentaire qui paraphrase la ligne suivante est du bruit ; un commentaire qui explique
   une contrainte non évidente vaut de l'or.

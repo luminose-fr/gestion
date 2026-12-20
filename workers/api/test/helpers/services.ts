@@ -66,11 +66,15 @@ export const lireMime = (raw: string): EmailRemis => {
     const [e, ...c] = p.replace(/^\r\n/, '').split('\r\n\r\n');
     return { type: /text\/(plain|html)/.exec(e)![1], contenu: deBase64(c.join('\r\n\r\n')) };
   });
+  // Les espaces insécables de la typographie française (posées à l'envoi, typographie.ts,
+  // vérifiées par typographie.test.ts) sont relues en espaces ordinaires : les essais
+  // des messages portent sur leurs mots, pas sur leurs espaces. `mime` reste tel quel.
+  const espaces = (t: string) => t.replace(/[\u00A0\u202F]/g, ' ');
   return {
     destinataire: lireBoite(decoderEnTete(String(entetes.to).replace(/ (?==\?UTF)/g, ''))),
-    objet: decoderEnTete(String(entetes.subject).replace(/ (?==\?UTF)/g, '')),
-    texte: parties.find((p) => p.type === 'plain')!.contenu,
-    html: parties.find((p) => p.type === 'html')!.contenu,
+    objet: espaces(decoderEnTete(String(entetes.subject).replace(/ (?==\?UTF)/g, ''))),
+    texte: espaces(parties.find((p) => p.type === 'plain')!.contenu),
+    html: espaces(parties.find((p) => p.type === 'html')!.contenu),
     de: entetes.from ? decoderEnTete(entetes.from) : null,
     repondreA: entetes['reply-to'] ?? null,
     mime,

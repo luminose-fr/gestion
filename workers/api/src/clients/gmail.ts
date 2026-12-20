@@ -15,6 +15,7 @@
  * n'est pas une panne. Le destinataire et le texte ne sont jamais journalisés.
  */
 import type { Env } from '../env';
+import { typographier, typographierHtml } from '../typographie';
 import { lireConfiguration, estRelie, jetonDAcces, PORTEE_GMAIL } from './agenda';
 import { appeler, type Issue } from './remise';
 
@@ -81,7 +82,9 @@ const boite = (nom: string | undefined, email: string) => {
  * sans nom d'expéditeur : Gmail met alors le compte et son nom. Pur, sans
  * réseau : il se teste.
  */
-export const composerMime = (c: Courriel, compte: string | null, frontiere = `luminose-${crypto.randomUUID()}`): string => {
+export const composerMime = (courriel: Courriel, compte: string | null, frontiere = `luminose-${crypto.randomUUID()}`): string => {
+  // La typographie française à l'envoi, et non dans les modèles (typographie.ts).
+  const c = { ...courriel, objet: typographier(courriel.objet), texte: typographier(courriel.texte), html: typographierHtml(courriel.html) };
   const lignes = [
     ...(c.expediteurNom?.trim() && compte ? [`From: ${boite(c.expediteurNom, compte)}`] : []),
     `To: ${boite(c.a.nom, c.a.email)}`,
