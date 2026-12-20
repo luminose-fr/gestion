@@ -252,6 +252,25 @@ describe('ce qui suit le paiement', () => {
     expect(base.query("SELECT COUNT(*) AS n FROM ordres WHERE sorte = 'contact.brevo'")[0].n).toBe(1);
   });
 
+  it('la civilité de la commande va à la fiche créée, et complète une fiche connue qui n’en a pas (20/12/2026)', async () => {
+    await envoyer('/v1/oracle/commande', commande({ civilite: 'Mme' }));
+    expect(lue().civilite).toBe('Mme');
+    payer(lue().stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: lue().reference });
+    expect(base.query('SELECT civilite FROM clients')[0].civilite).toBe('Mme');
+    // Une fiche connue sans civilité : la commande suivante la complète ; une civilité posée ne change pas.
+    base.query("UPDATE clients SET civilite = NULL");
+    await envoyer('/v1/oracle/commande', commande({ civilite: 'M.' }));
+    const deux: any = base.query("SELECT * FROM achats WHERE statut = 'en_attente'")[0];
+    payer(deux.stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: deux.reference });
+    expect(base.query('SELECT civilite FROM clients')[0].civilite).toBe('M.');
+    // « Autre » n'est pas une civilité envoyée : la page ne l'envoie pas, gestion la refuse.
+    const avant = base.query('SELECT COUNT(*) AS n FROM achats')[0].n;
+    expect((await envoyer('/v1/oracle/commande', commande({ civilite: 'Autre' }))).corps?.ok).toBe(false);
+    expect(base.query('SELECT COUNT(*) AS n FROM achats')[0].n).toBe(avant);
+  });
+
   it('une adresse de facturation différente : la facture la porte, au nom donné', async () => {
     await envoyer('/v1/oracle/commande', commande({
       facturation: { nom: 'Atelier Exemple', adresse: '8 avenue des Tilleuls', code_postal: '75011', ville: 'Paris', pays: 'FR' },

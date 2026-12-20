@@ -46,7 +46,7 @@ import { inscrireOrdre } from './ordres';
 import { ouvrirAlerte } from './alertes';
 import { stancerDe } from './stancer';
 import { newId } from '../db';
-import { identite as identiteDeFiche } from './fiches';
+import { completerCivilite, identite as identiteDeFiche } from './fiches';
 import { inscrireContactBrevo } from './contacts';
 import { ibanDesCoordonnees, MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE } from './factures';
 
@@ -78,6 +78,7 @@ export type CommandeLue = {
   facture_qonto_id: string | null; facture_qonto_numero: string | null; created_at: number;
   client_id: string | null; facturation_nom: string | null; facturation_adresse: string | null; facturation_complement: string | null;
   facturation_code_postal: string | null; facturation_ville: string | null; facturation_pays: string | null;
+  civilite: string | null;
 };
 
 /** L'adresse de facturation : la sienne si elle est donnée, sinon celle de la livraison. */
@@ -197,14 +198,14 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
     await db.prepare(`
       INSERT INTO achats (id, cle, reference, statut, prenom, nom, email, telephone, adresse, complement, code_postal, ville, pays,
         quantite, prix_centimes, port_centimes, montant_centimes, created_at, updated_at,
-        facturation_nom, facturation_adresse, facturation_complement, facturation_code_postal, facturation_ville, facturation_pays)
-      VALUES (?1, ?2, ?3, 'en_attente', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
+        facturation_nom, facturation_adresse, facturation_complement, facturation_code_postal, facturation_ville, facturation_pays, civilite)
+      VALUES (?1, ?2, ?3, 'en_attente', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
       ON CONFLICT (cle) DO NOTHING`)
       .bind(id, d.cle, reference, d.prenom.trim(), d.nom.trim(), d.email.trim().toLowerCase(), d.telephone?.trim() || null,
         d.adresse.trim(), d.complement?.trim() || null, d.code_postal.trim(), d.ville.trim(), d.pays,
         d.quantite, prix, port, prix * d.quantite, maintenant,
         f?.nom?.trim() || null, f?.adresse.trim() ?? null, f?.complement?.trim() || null, f?.code_postal.trim() ?? null,
-        f?.ville.trim() ?? null, f?.pays ?? null).run();
+        f?.ville.trim() ?? null, f?.pays ?? null, d.civilite ?? null).run();
     // Deux envois simultanés de la même clé : la commande écrite est celle de l'autre.
     c = (await db.prepare('SELECT * FROM achats WHERE cle = ?1').bind(d.cle).first<CommandeLue>()) ?? undefined;
     if (!c) throw new Error('incident: commande_absente');
@@ -263,11 +264,14 @@ export const verifierCommande = async (
     // La fiche de l'acheteur, si aucune n'a sa clé — comme une réservation du site.
     db.prepare(`
       INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, adresse, code_postal, ville, pays,
-        origine, created_at, updated_at)
-      SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'oracle', ?13, ?13
+        origine, created_at, updated_at, civilite)
+      SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'oracle', ?13, ?13, ?14
       WHERE ${passee} AND ?6 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.cle_client = ?6)`)
       .bind(c.id, newId(), fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, a.telephone,
-        [fact.adresse, fact.complement].filter(Boolean).join(', '), fact.code_postal, fact.ville, fact.pays, maintenant),
+        [fact.adresse, fact.complement].filter(Boolean).join(', '), fact.code_postal, fact.ville, fact.pays, maintenant,
+        a.civilite ?? null),
+    // Une fiche déjà connue sans civilité reçoit celle de la commande, comme à une réservation.
+    completerCivilite(db, fiche.cleClient, a.civilite ?? null, passee.replace(/\?1/g, `'${c.id}'`), maintenant),
     // Rattachée si elle est seule de sa clé ; sinon l'achat attend que Florent rapproche.
     db.prepare(`
       UPDATE achats SET client_id = (SELECT c.id FROM clients c WHERE c.cle_client = ?2), updated_at = ?3

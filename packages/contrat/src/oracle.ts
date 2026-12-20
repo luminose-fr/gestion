@@ -8,7 +8,7 @@
  * l'adresse du paiement chez Stancer.
  */
 import { z } from 'zod';
-import { cle, email, telephone, LONGUEURS } from './briques.ts';
+import { cle, civilite, email, telephone, LONGUEURS } from './briques.ts';
 import { refus } from './reponses.ts';
 import { ETATS_PAIEMENT } from './paiement.ts';
 
@@ -27,6 +27,8 @@ export const QUANTITE_MAX_ORACLE = 5;
  */
 export const commandeOracle = z.strictObject({
   cle,
+  /** Comme toutes les coordonnées du site (20/12/2026) ; « Autre » n'est pas envoyé. */
+  civilite: civilite.nullable().optional(),
   prenom: rempli(LONGUEURS.prenom),
   nom: rempli(LONGUEURS.nom),
   email,
