@@ -141,7 +141,7 @@ export const lireEncaissements = async (db: D1Database, maintenant: number): Pro
   });
   // L'Oracle ne se paie que par carte, en ligne.
   const achat = (r: Brut, etat: LigneEncaissement['etat']): LigneEncaissement => ({
-    nature: 'oracle', id: String(r.id), ancre: 'oracle',
+    nature: 'oracle', id: String(r.id), ancre: `oracle/${encodeURIComponent(String(r.id))}`,
     personne: { clientId: (r.client_id as string | null) ?? null, prenom: (r.facturation_nom as string | null) ?? (r.prenom as string | null) ?? null, nom: r.facturation_nom ? null : (r.nom as string | null) ?? null },
     libelle: `Oracle${Number(r.quantite) > 1 ? ` × ${Number(r.quantite)}` : ''}`,
     date: iso(etat === 'recu' ? r.payee_le : r.created_at), montantCentimes: Number(r.montant_centimes),

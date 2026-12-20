@@ -3345,6 +3345,27 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
     expect(valeurs).toEqual(expect.arrayContaining(['username', 'current-password']));
   });
 
+  // Lot 10 (20/12/2026) : la fiche d'une personne venue par l'Oracle.
+  it('une fiche venue par l’Oracle : ses commandes en tête, « Accompagnement », l’origine en lien, deux adresses', async () => {
+    routesChargees();
+    const fiche = await ClientsService.lireFiche('fiche-1');
+    vi.spyOn(ClientsService, 'lireFiche').mockResolvedValue({
+      ...fiche, origine: 'oracle', seances: [], inscriptions: [], listeQuestionnaires: [],
+      adresse: '16 rue des Jardiniers', codePostal: '75012', ville: 'Paris',
+      commandesOracle: [{ id: 'o1', statut: 'expediee', quantite: 1, ville: 'Lyon', montantCentimes: 3500, creeeLe: '2026-12-11T10:00:00+01:00',
+        livraison: { adresse: '4 rue Mercière', complement: null, codePostal: '69002', ville: 'Lyon', pays: 'FR' } }],
+    });
+    const { container } = render(<FicheView id="fiche-1" />);
+    await waitFor(() => expect(container.textContent).toContain('Commandes de l’Oracle'));
+    expect(container.textContent).toMatch(/1 commande · 35\s€/);
+    expect(container.textContent).toContain('Pas encore de séance, de stage ni de questionnaire de santé.');
+    expect(container.textContent).not.toContain('Aucune séance.');
+    expect(container.textContent).toContain('Adresse de livraison');
+    expect(container.textContent).toContain('reprise de la commande');
+    const origine = [...container.querySelectorAll('a')].find((a) => a.textContent === 'L’Oracle · commande du 11 décembre');
+    expect(origine?.getAttribute('href')).toBe('#oracle/o1');
+  });
+
   it('un refus de la route s’affiche tel qu’elle l’écrit', async () => {
     routesChargees();
     vi.spyOn(ClientsService, 'lireFiche').mockRejectedValue(new ClientsService.ErreurClients('Cette fiche n’existe pas.', 404));
@@ -3504,34 +3525,86 @@ describe('Un stage › Messages (lot 07)', () => {
   });
 });
 
-/* L'Oracle (lot 7) : la lecture en cours, la page de commande en attente, une commande à expédier. */
+/* L'Oracle (lot 10, 20/12/2026) : la liste, la page d'une commande dans ses deux états, la fiche. */
 describe('L’Oracle', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
-  const COMMANDE = {
-    id: 'o1', statut: 'payee', prenom: 'Camille', nom: 'Exemple', email: 'camille@example.org', telephone: null,
-    adresse: '1 rue des Lilas\n33000 Bordeaux', quantite: 2, montantCentimes: 7000, test: true, facturee: false, factureNumero: null,
-    creeeLe: Date.UTC(2027, 0, 4), payeeLe: Date.UTC(2027, 0, 4), expedieeLe: null,
-    facturation: '8 avenue des Tilleuls\n75011 Paris', facturationNom: 'Atelier Exemple', clientId: 'f1',
+  beforeEach(() => { window.location.hash = '#oracle'; });
+  afterEach(() => { vi.unstubAllGlobals(); window.location.hash = ''; });
+  const LISTE = {
+    page: 'pret', onglet: 'a_expedier', tri: 'date', sens: 'desc',
+    comptes: { aExpedier: 1, expediees: 49, toutes: 58 },
+    chiffres: { exemplairesDuMois: 6, montantDuMoisCentimes: 21000, commandesPayees: 58 },
+    total: 58, suite: true,
+    commandes: [{ id: 'o1', statut: 'payee', prenom: 'Camille', nom: 'Exemple', ville: 'Bordeaux', quantite: 1, montantCentimes: 3500,
+      test: true, creeeLe: Date.UTC(2027, 0, 4), clientId: 'f1', ficheCreee: true }],
   };
+  const COMMANDE = {
+    id: 'o1', statut: 'payee', test: true, prenom: 'Camille', nom: 'Exemple', email: 'camille@example.org', telephone: null,
+    quantite: 1, prixCentimes: 3500, portCentimes: 800, montantCentimes: 3500,
+    livraison: ['Camille Exemple', '1 rue des Lilas', '33000 Bordeaux'], facturation: ['Atelier Exemple', '8 avenue des Tilleuls', '75011 Paris'],
+    creeeLe: Date.UTC(2027, 0, 4, 17, 2), payeeLe: Date.UTC(2027, 0, 4, 17, 3), expedieeLe: null, annuleeLe: null,
+    numeroSuivi: null, stancerPaiementId: 'paym_abcdef8f2a', confirmationEnvoyee: true,
+    facture: { id: 'qi', numero: 'F-1', creeeLe: Date.UTC(2027, 0, 4, 17, 4), qonto: { etat: 'brouillon', url: null } },
+    fiche: { id: 'f1', prenom: 'Camille', nom: 'Exemple', civilite: 'Mme', email: 'camille@example.org', telephone: null,
+      creeeLe: Date.UTC(2027, 0, 4, 17, 3), creeeParLaCommande: true, seances: 0 },
+    journal: [],
+  };
+  const repondre = (corps: unknown) => vi.stubGlobal('fetch', async () => new Response(JSON.stringify(corps), { status: 200 }));
 
   it('la lecture en cours', () => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     expect(() => render(<OracleView />)).not.toThrow();
   });
 
+  it('la liste : onglets comptés, chiffres du mois, « nouvelle fiche », la suite', async () => {
+    repondre(LISTE);
+    const vue = render(<OracleView />);
+    await vue.findByText('Camille Exemple');
+    expect(vue.container.textContent).toContain('· nouvelle fiche');
+    expect(vue.container.textContent).toContain('6 exemplaires');
+    expect(vue.container.textContent).toContain('depuis le lancement : 58 commandes');
+    expect(vue.getByRole('tab', { name: /Expédiées/ }).textContent).toContain('49');
+    expect(vue.getByText('Afficher les 50 suivantes')).toBeTruthy();
+    expect(vue.container.textContent).toContain('Essai');
+  });
+
   it('sans page de commande : en attente, dit sans erreur', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'sans_page', commandes: [] }), { status: 200 }));
+    repondre({ ...LISTE, page: 'sans_page', comptes: { aExpedier: 0, expediees: 0, toutes: 0 }, total: 0, suite: false, commandes: [] });
     const vue = render(<OracleView />);
     await vue.findByText('La commande sur le site est en attente.');
     expect(vue.container.textContent).toContain('Aucune commande pour l’instant.');
   });
 
-  it('une commande payée : à expédier', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'pret', commandes: [COMMANDE] }), { status: 200 }));
+  it('une commande à expédier : les deux adresses, le suivi, « Marquer expédiée »', async () => {
+    window.location.hash = '#oracle/o1';
+    repondre(COMMANDE);
     const vue = render(<OracleView />);
     await vue.findByText('Marquer expédiée');
-    expect(vue.container.textContent).toContain('Camille Exemple · 2 exemplaires');
-    expect(vue.container.textContent).toContain('À expédier');
-    expect(vue.container.textContent).toContain('Facturation : Atelier Exemple');
+    expect(vue.container.textContent).toContain('Commande du 4 janvier');
+    expect(vue.container.textContent).toContain('8 avenue des Tilleuls');
+    expect(vue.container.textContent).toContain('Fiche cliente créée');
+    expect(vue.container.textContent).toContain('Fiche créée par cette commande. Aucune séance.');
+    expect(vue.container.textContent).toContain('Brouillon');
+    expect(vue.container.textContent).toContain('Payée par carte');
+    expect(vue.queryByText('Remettre « à expédier »')).toBeNull();
+  });
+
+  it('une commande expédiée : « Remettre à expédier », le bandeau, la facturation identique', async () => {
+    window.location.hash = '#oracle/o1';
+    repondre({ ...COMMANDE, statut: 'expediee', expedieeLe: COMMANDE.payeeLe + 3_600_000, facturation: null, numeroSuivi: '6A1',
+      journal: [{ geste: 'expediee', numeroSuivi: '6A1', le: COMMANDE.payeeLe + 3_600_000 }] });
+    const vue = render(<OracleView />);
+    await vue.findByText('Remettre « à expédier »');
+    expect(vue.container.textContent).toContain('Rien n’a été envoyé à la personne.');
+    expect(vue.container.textContent).toContain('Identique à la livraison.');
+    expect(vue.queryByText('Marquer expédiée')).toBeNull();
+  });
+
+  it('« Prix et livraison » : la fenêtre, fermée puis ouverte, avec le prix du livre seul', async () => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(String(url).includes('/oracle/liste') ? LISTE
+      : { reglages: { oracle_prix_centimes: 3500, oracle_port_centimes: 800 } }), { status: 200 }));
+    const vue = render(<OracleView />);
+    await vue.findByText('Camille Exemple');
+    fireEvent.click(vue.getByText('Prix et livraison'));
+    await waitFor(() => expect(document.body.textContent).toMatch(/Le livre seul : 27\s€\./));
   });
 });

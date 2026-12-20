@@ -43,10 +43,12 @@ const envoyer = async (chemin: string, envoi: unknown) => {
   return { statut: r.status, corps };
 };
 
-const console_ = async (methode: string, chemin: string) =>
+const console_ = async (methode: string, chemin: string, envoi?: unknown) =>
   app.fetch(new Request(`https://api.test${chemin}`, {
     method: methode, headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) },
+    body: envoi === undefined ? undefined : JSON.stringify(envoi),
   }), env);
+const liste = async (filtre: Record<string, unknown> = {}) => (await console_('POST', '/api/oracle/liste', filtre)).json() as Promise<any>;
 
 const json = (corps: unknown, status = 200) => Response.json(corps, { status });
 
@@ -218,7 +220,7 @@ describe('ce qui suit le paiement', () => {
     const a = await composerCommande(base as unknown as D1Database, c.id, { recette: true, origine: 'https://gestion.test' });
     expect(a!.titre).toContain('Commande de l’Oracle');
     expect(a!.texte).toBe('Camille Exemple a commandé 2 exemplaires de l’Oracle et payé 70 €.');
-    expect(a!.lien).toBe('https://gestion.test/#oracle');
+    expect(a!.lien).toBe(`https://gestion.test/#oracle/${c.id}`);
   });
 
   it('la facture brouillon : deux lignes, TVA 5,5 %, comme avant', async () => {
@@ -261,8 +263,9 @@ describe('ce qui suit le paiement', () => {
     // Lot 4 : un particulier — Qonto refuse la facture d'une entreprise sans SIREN (refus_10).
     expect(client).toMatchObject({ kind: 'individual', first_name: 'Atelier', last_name: 'EXEMPLE',
       billing_address: { street_address: '8 avenue des Tilleuls', zip_code: '75011', city: 'Paris', country_code: 'FR' } });
-    const r = await (await console_('GET', '/api/oracle')).json() as any;
-    expect(r.commandes[0]).toMatchObject({ facturation: '8 avenue des Tilleuls\n75011 Paris', facturationNom: 'Atelier Exemple' });
+    const r = await (await console_('GET', `/api/oracle/${lue().id}`)).json() as any;
+    expect(r.facturation).toEqual(['Atelier Exemple', '8 avenue des Tilleuls', '75011 Paris']);
+    expect(r.livraison).toEqual(['Camille Exemple', '1 rue de l’Exemple', 'Bâtiment B', '33000 Bordeaux']);
   });
 
   it('une facture d’une seule ligne reste celle d’une séance', () => {
@@ -271,12 +274,22 @@ describe('ce qui suit le paiement', () => {
 });
 
 describe('l’écran — /api/oracle', () => {
+  const payerUne = async (champs: Record<string, unknown> = {}) => {
+    await envoyer('/v1/oracle/commande', commande(champs));
+    const c: any = base.query("SELECT id, reference, stancer_paiement_id FROM achats WHERE statut = 'en_attente' ORDER BY created_at DESC")[0];
+    payer(c.stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: c.reference });
+    return c.id as string;
+  };
+
   it('la liste, « Marquer expédiée », annuler une commande jamais payée', async () => {
     await envoyer('/v1/oracle/commande', commande());
     const id = lue().id;
-    let r = await (await console_('GET', '/api/oracle')).json() as any;
+    let r = await liste();
     expect(r.page).toBe('pret');
-    expect(r.commandes).toMatchObject([{ id, statut: 'en_attente', montantCentimes: 3500, quantite: 1, test: true }]);
+    // Rien à expédier : l'onglet par défaut est « Toutes ».
+    expect(r.onglet).toBe('toutes');
+    expect(r.commandes).toMatchObject([{ id, statut: 'en_attente', montantCentimes: 3500, quantite: 1, test: true, ville: 'Bordeaux' }]);
     expect((await console_('POST', `/api/oracle/${id}/expediee`)).status).toBe(409);
     expect((await console_('POST', `/api/oracle/${id}/annuler`)).status).toBe(200);
     expect(lue().statut).toBe('annulee');
@@ -285,10 +298,77 @@ describe('l’écran — /api/oracle', () => {
     const autre: any = base.query("SELECT id, stancer_paiement_id FROM achats WHERE statut = 'en_attente'")[0];
     payer(autre.stancer_paiement_id);
     await relancerLesCommandes(env, MAINTENANT + 3 * MINUTE);
+    r = await liste();
+    expect(r.onglet).toBe('a_expedier');
+    expect(r.comptes).toEqual({ aExpedier: 1, expediees: 0, toutes: 2 });
+    expect(r.commandes.map((c: any) => c.id)).toEqual([autre.id]);
+    expect(r.commandes[0].ficheCreee).toBe(true);
+    expect((await (await console_('GET', '/api/oracle')).json() as any).comptes.aExpedier).toBe(1);
     expect((await console_('POST', `/api/oracle/${autre.id}/expediee`)).status).toBe(200);
     expect((await console_('POST', `/api/oracle/${autre.id}/expediee`)).status).toBe(200);
     expect(base.query('SELECT statut, expediee_le FROM achats WHERE id = ?', autre.id)[0]).toMatchObject({ statut: 'expediee' });
-    r = await (await console_('GET', '/api/oracle')).json() as any;
+    r = await liste({ onglet: 'toutes' });
     expect(r.commandes.map((c: any) => c.statut).sort()).toEqual(['annulee', 'expediee']);
+  });
+
+  it('expédiée par erreur : remise « à expédier », sans e-mail, le numéro de suivi gardé, le journal note les deux gestes', async () => {
+    const id = await payerUne();
+    const ordres = () => base.query("SELECT COUNT(*) AS n FROM ordres WHERE sorte IN ('message.email', 'message.sms')")[0].n;
+    const avant = ordres();
+    vi.setSystemTime(MAINTENANT + 10 * MINUTE);
+    expect((await console_('POST', `/api/oracle/${id}/expediee`, { numeroSuivi: '6A123456789' })).status).toBe(200);
+    expect((await liste({ onglet: 'expediees' })).commandes.map((c: any) => c.id)).toEqual([id]);
+    vi.setSystemTime(MAINTENANT + 20 * MINUTE);
+    expect((await console_('POST', `/api/oracle/${id}/a-expedier`)).status).toBe(200);
+    expect((await console_('POST', `/api/oracle/${id}/a-expedier`)).status).toBe(409);
+    const r = await liste();
+    expect(r.onglet).toBe('a_expedier');
+    expect(r.commandes.map((c: any) => c.id)).toEqual([id]);
+    expect(ordres()).toBe(avant);
+    const d = await (await console_('GET', `/api/oracle/${id}`)).json() as any;
+    expect(d).toMatchObject({ statut: 'payee', numeroSuivi: '6A123456789', expedieeLe: null });
+    expect(d.journal).toEqual([
+      { geste: 'expediee', numeroSuivi: '6A123456789', le: MAINTENANT + 10 * MINUTE },
+      { geste: 'remise_a_expedier', numeroSuivi: null, le: MAINTENANT + 20 * MINUTE },
+    ]);
+    expect(d.fiche).toMatchObject({ creeeParLaCommande: true, seances: 0 });
+    expect(d.facture).toBeNull();
+    expect((await console_('GET', '/api/oracle/inconnue')).status).toBe(404);
+  });
+
+  it('plus de cinquante commandes : par lots de cinquante ; la recherche trouve la ville ; le tri', async () => {
+    const t = MAINTENANT - 30 * 24 * 60 * MINUTE;
+    base.query(`INSERT INTO achats (id, cle, reference, statut, prenom, nom, email, adresse, code_postal, ville, pays,
+      quantite, prix_centimes, port_centimes, montant_centimes, payee_le, expediee_le, created_at, updated_at) VALUES ${
+  Array.from({ length: 60 }, (_, i) => `('a${i}', 'k${i}', 'r${i}', 'expediee', 'P${i}', 'N', 'p${i}@example.org', '1 rue', '69002',
+      '${i % 10 === 0 ? 'Lyon' : 'Toulouse'}', 'FR', ${1 + (i % 3)}, 3500, 800, ${3500 * (1 + (i % 3))}, ${t + i}, ${t + i}, ${t + i}, ${t + i})`).join(', ')}`);
+    let r = await liste();
+    expect(r.onglet).toBe('toutes');
+    expect(r.total).toBe(60);
+    expect(r.commandes).toHaveLength(50);
+    expect(r.suite).toBe(true);
+    expect(r.commandes[0].id).toBe('a59');
+    const suite = await liste({ onglet: 'toutes', page: 1 });
+    expect(suite.commandes).toHaveLength(10);
+    expect(suite.suite).toBe(false);
+    r = await liste({ q: 'lyon' });
+    expect(r.total).toBe(6);
+    expect(r.commandes.every((c: any) => c.ville === 'Lyon')).toBe(true);
+    // Un « % » se cherche tel quel.
+    expect((await liste({ q: '%' })).total).toBe(0);
+    r = await liste({ tri: 'montant', sens: 'asc' });
+    expect(r.commandes[0].montantCentimes).toBe(3500);
+    expect(r.chiffres.commandesPayees).toBe(60);
+  });
+
+  it('la fiche montre ses commandes payées ; le prix changé ne touche pas une commande passée', async () => {
+    const id = await payerUne({ quantite: 2 });
+    base.query("UPDATE reglages SET valeur = 4000 WHERE cle = 'oracle_prix_centimes'");
+    const d = await (await console_('GET', `/api/oracle/${id}`)).json() as any;
+    expect(d).toMatchObject({ prixCentimes: 3500, montantCentimes: 7000, quantite: 2 });
+    const fiche = await (await console_('GET', `/api/clients/${d.fiche.id}`)).json() as any;
+    expect(fiche.origine).toBe('oracle');
+    expect(fiche.commandesOracle).toMatchObject([{ id, statut: 'payee', quantite: 2, ville: 'Bordeaux', montantCentimes: 7000,
+      livraison: { adresse: '1 rue de l’Exemple', complement: 'Bâtiment B', codePostal: '33000', ville: 'Bordeaux', pays: 'FR' } }]);
   });
 });

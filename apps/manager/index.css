@@ -107,7 +107,7 @@
     de liste, à peine plus clair que brand-light. En sombre, l'un et l'autre
     reprennent dark-bg et dark-sec-bg.
   */
-  --color-fil: #F5F1F9;              /* --fil de la charte, clair */
+  --color-fil: var(--fil);           /* --fil de la charte : suit le thème (lot 10, 20/12/2026 — figé en clair, il éclairait les lignes en sombre) */
   --color-survol: #F6F2FA;           /* --survol, clair */
 
   /*

@@ -204,6 +204,12 @@ clients.get('/:id', async (c) => {
     })),
     // Le pluriel du mot est réservé à sensible.ts (§14.2, règle 3) : d'où ce nom composé.
     listeQuestionnaires: lue.listeQuestionnaires.map((q) => ({ id: q.id, date: iso(q.date), version: q.version, relu: q.relu, aRevoir: q.aRevoir })),
+    // Les commandes de l'Oracle (lot 10) : la carte de la fiche, et l'adresse de livraison quand elle diffère.
+    commandesOracle: lue.commandesOracle.map((a) => ({
+      id: a.id, statut: a.statut, quantite: Number(a.quantite), ville: a.ville, montantCentimes: Number(a.montant_centimes),
+      creeeLe: iso(a.created_at as number),
+      livraison: { adresse: a.adresse, complement: a.complement ?? null, codePostal: a.code_postal, ville: a.ville, pays: a.pays },
+    })),
   });
 });
 

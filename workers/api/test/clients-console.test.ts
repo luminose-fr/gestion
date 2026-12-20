@@ -392,8 +392,9 @@ describe('NORMATIF — un écran, un nombre fixe d’instructions', () => {
     base = env.CLIENTS as unknown as TestD1;
     await peupler(300);
     expect(await mesurer()).toEqual(petit);
-    // La liste, une instruction ; la fiche, cinq dans un lot ; la semaine, une ; les évènements, une.
-    expect(petit.slice(0, 4)).toEqual([1, 5, 1, 1]);
+    // La liste, une instruction ; la fiche, six dans un lot (ses commandes de l'Oracle depuis le
+    // 20/12/2026) ; la semaine, une ; les évènements, une.
+    expect(petit.slice(0, 4)).toEqual([1, 6, 1, 1]);
   });
 });
 

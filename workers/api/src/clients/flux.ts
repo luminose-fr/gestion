@@ -102,7 +102,7 @@ export const etatDuFlux = async (env: Env, db: D1Database, maintenant: number): 
       return {
         id: String(a.id), sorte: a.sorte as SorteSignalement, le: Number(a.created_at),
         typologie: oracle ? 'ventes' : stage ? 'stages' : seance ? 'rdv' : null,
-        voir: seance ? { espace: 'seance', id: seance } : stage ? { espace: 'stage', id: stage } : oracle ? { espace: 'oracle', id: null } : null,
+        voir: seance ? { espace: 'seance', id: seance } : stage ? { espace: 'stage', id: stage } : oracle ? { espace: 'oracle', id: String(a.objet_id) } : null,
         quoi: a.objet_type === 'canal' || a.objet_type === 'reglage' || a.objet_type === 'modele' ? String(a.objet_id) : null,
       } satisfies Signalement;
     }),

@@ -24,7 +24,7 @@ import {
 } from './components/Settings/sections';
 import { SERVICES } from './components/Settings/services';
 import { comptesDeNavigation, lireDonnees as lireDonneesServices } from './components/Settings/ServicesReglages';
-import { lireFlux, lireAujourdhui, seancesDuJour, lireCommandesOracle } from './services/clientsService';
+import { lireFlux, lireAujourdhui, seancesDuJour, lireComptesOracle } from './services/clientsService';
 import { modulesBloques } from '@luminose/pratique';
 import AnalysisModal from './components/AnalysisModal';
 import { LoginPage } from './components/LoginPage';
@@ -564,10 +564,13 @@ function App() {
   useEffect(() => {
     if (!authenticated || baseReliee !== true) return;
     let vivant = true;
-    lireCommandesOracle()
-      .then((o) => { if (vivant) setOracleAExpedier(o.commandes.filter((c) => c.statut === 'payee').length); })
+    // L'écran de l'Oracle annonce ses gestes (« oracle:geste ») : la pastille suit sans attendre qu'on le quitte.
+    const relire = () => lireComptesOracle()
+      .then((o) => { if (vivant) setOracleAExpedier(o.comptes.aExpedier); })
       .catch(() => {});
-    return () => { vivant = false; };
+    void relire();
+    window.addEventListener('oracle:geste', relire);
+    return () => { vivant = false; window.removeEventListener('oracle:geste', relire); };
   }, [authenticated, baseReliee, currentSpace === 'oracle']);
 
   // Les pastilles du panneau Corpus. Rechargées à chaque changement de section :

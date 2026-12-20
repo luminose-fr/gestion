@@ -4522,6 +4522,23 @@ Ce qui a été construit (lot 7, 09/12/2026) :
   montant ouvre `paiement_ecart`. Le passage relit les commandes restées en attente.
 - **L'écran** : `#oracle`, entrée « Oracle » de la Pratique — les payées d'abord (« À
   expédier »), « Marquer expédiée », « Annuler » pour un paiement jamais venu.
+- **L'écran, refait (lot 10, 20/12/2026, docs/refonte/10-oracle-et-fiche.md)** :
+  - `#oracle` : une ligne par commande (Date · Personne · Ville · Qté · Montant · État), triable
+    par colonne ; onglets À expédier · Expédiées · Toutes, chacun compté — « À expédier » par
+    défaut s'il n'est pas vide, sinon « Toutes » ; recherche sur le nom, l'e-mail et la ville ;
+    cinquante lignes, puis « Afficher les N suivantes ». L'onglet et le tri vivent dans
+    l'adresse ; la recherche jamais (§15.2, règle 3), d'où `POST /api/oracle/liste`, deux allers
+    à la base quel que soit le volume. « Prix et livraison » est une fenêtre de la liste.
+  - `#oracle/<id>` : livraison (« Copier l'adresse ») et facturation, la commande à ses prix
+    d'alors, le suivi, la fiche (lien), le paiement Stancer et l'état de la facture, relu chez
+    Qonto (brouillon ou finalisée ; illisible, la page s'affiche quand même). C'est le seul
+    endroit où l'on marque l'expédition (numéro de suivi facultatif) et où on la défait :
+    « Remettre « à expédier » », sans confirmation, sans rien envoyer, le numéro de suivi gardé.
+    Les deux gestes s'écrivent dans `achats_mouvements` (migration 0034).
+  - Les alertes, l'écran Paiements et la vue Flux ouvrent la commande elle-même.
+  - La fiche montre ses commandes payées (carte « Commandes de l'Oracle »), l'origine
+    « L'Oracle · commande du … » en lien, l'adresse de livraison quand elle diffère de celle de
+    la fiche ; sans séance, stage ni questionnaire, une seule carte « Accompagnement ».
 - Pas d'e-mail « expédiée » à la personne : Make n'en envoyait pas ; à décider.
 
 **Ce qui disparaît** : la porte de service et sa confirmation, `SERVICE_JETON_EMPREINTE`,

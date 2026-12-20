@@ -80,6 +80,12 @@ export type Fiche = {
    * non réglées d'avant ne comptent plus ; `motif`, ce qu'il en dit.
    */
   listeNoire?: ListeNoire;
+  /** Ses commandes de l'Oracle payées ou expédiées, les plus récentes d'abord (lot 10, 20/12/2026). */
+  commandesOracle?: CommandeDeFiche[];
+};
+export type CommandeDeFiche = {
+  id: string; statut: 'payee' | 'expediee'; quantite: number; ville: string; montantCentimes: number; creeeLe: string;
+  livraison: { adresse: string; complement: string | null; codePostal: string; ville: string; pays: string };
 };
 export type ListeNoire = { active: boolean; forcee: boolean; leveeLe: string | null; motif: string | null };
 export type GesteListeNoire = 'forcer' | 'lever' | 'regle';

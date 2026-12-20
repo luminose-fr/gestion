@@ -18,6 +18,7 @@
  */
 import type { Env } from './env';
 import { Refus } from './refus';
+import { resolveApiKey } from './keys';
 
 export const QONTO_PRODUCTION = 'https://thirdparty.qonto.com';
 export const QONTO_BAC_A_SABLE = 'https://thirdparty-sandbox.staging.qonto.co';
@@ -60,7 +61,7 @@ export const connexionQonto = (env: Env, cle: string | null): Connexion => {
   return { base: QONTO_BAC_A_SABLE, entetes: { ...entetes, 'X-Qonto-Staging-Token': jeton }, bacASable: true };
 };
 
-type Etape = 'organisation' | 'client_lu' | 'client_cherche' | 'client_cree' | 'client_adresse' | 'facture';
+type Etape = 'organisation' | 'client_lu' | 'client_cherche' | 'client_cree' | 'client_adresse' | 'facture' | 'facture_lue';
 
 /**
  * Un appel. 401 et 403 : la clé, que Florent peut corriger. 422 : ce que Qonto
@@ -288,4 +289,26 @@ export const creerFactureBrouillon = async (cx: Connexion, f: Facture): Promise<
     });
   if (!r?.client_invoice?.id) throw new Error('qonto_facture_sans_id');
   return { id: r.client_invoice.id, numero: r.client_invoice.number ?? null };
+};
+
+/**
+ * Où en est une facture dans Qonto (lot 10 de l'Oracle, 20/12/2026) : `brouillon` tant que
+ * Florent ne l'a pas finalisée, `finalisee` ensuite (à payer, payée), `annulee`. Une
+ * lecture pour l'écran, jamais bloquante : sans clé, ou Qonto injoignable, `illisible`.
+ * `url` : le lien que Qonto donne à la facture, quand il en donne un.
+ */
+export type EtatFactureQonto = { etat: 'brouillon' | 'finalisee' | 'annulee' | 'illisible'; url: string | null };
+export const lireFactureQonto = async (env: Env, id: string): Promise<EtatFactureQonto> => {
+  try {
+    const cx = connexionQonto(env, await resolveApiKey(env, 'qonto'));
+    const r = await appeler<{ client_invoice?: { status?: string; invoice_url?: string | null } }>(cx, 'facture_lue', 'GET', `/v2/client_invoices/${encodeURIComponent(id)}`);
+    const statut = r?.client_invoice?.status;
+    const url = r?.client_invoice?.invoice_url && /^https:\/\//.test(r.client_invoice.invoice_url) ? r.client_invoice.invoice_url : null;
+    if (statut === 'draft') return { etat: 'brouillon', url };
+    if (statut === 'unpaid' || statut === 'paid') return { etat: 'finalisee', url };
+    if (statut === 'canceled') return { etat: 'annulee', url };
+    return { etat: 'illisible', url: null };
+  } catch {
+    return { etat: 'illisible', url: null };
+  }
 };

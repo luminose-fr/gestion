@@ -197,15 +197,17 @@ export type FicheComplete = {
   seances: Brut[];
   inscriptions: Brut[];
   listeQuestionnaires: { id: string; date: number; version: string | null; relu: boolean; aRevoir: boolean }[];
+  /** Ses commandes de l'Oracle payées ou expédiées (lot 10) : une commande jamais payée n'est pas un achat. */
+  commandesOracle: Brut[];
 };
 
 /**
- * Une fiche et tout ce qu'elle montre, en UNE lecture groupée de cinq
+ * Une fiche et tout ce qu'elle montre, en UNE lecture groupée de six
  * instructions. Le numéro d'une séance est son rang parmi les séances non
  * annulées de la personne, par date — calculé ici, jamais rangé.
  */
 export const lireFiche = async (db: D1Database, id: string): Promise<FicheComplete | null> => {
-  const [fiche, recommandees, seances, inscriptions, formulaires] = await db.batch([
+  const [fiche, recommandees, seances, inscriptions, formulaires, achats] = await db.batch([
     db.prepare(`
       SELECT c.id, c.civilite, c.prenom, c.nom, c.email, c.telephone, c.date_naissance, c.annee_naissance_estimee, c.naissance_approx, c.profession, c.adresse,
         c.code_postal, c.ville, c.pays, c.origine, c.mot_cle_google_ads, c.created_at, c.updated_at,
@@ -234,6 +236,9 @@ export const lireFiche = async (db: D1Database, id: string): Promise<FicheComple
       WHERE i.client_id = ?1
       ORDER BY e.debut DESC, i.id`).bind(id),
     questionnairesDeLaFiche(db, id),
+    db.prepare(`
+      SELECT id, statut, quantite, ville, adresse, complement, code_postal, pays, montant_centimes, created_at
+      FROM achats WHERE client_id = ?1 AND statut IN ('payee', 'expediee') ORDER BY created_at DESC, id`).bind(id),
   ]);
   const f = fiche.results[0] as Brut | undefined;
   if (!f) return null;
@@ -249,6 +254,7 @@ export const lireFiche = async (db: D1Database, id: string): Promise<FicheComple
       id: String(q.id), date: Number(q.date), version: (q.version as string) ?? null,
       relu: Number(q.relu) === 1, aRevoir: Number(q.a_revoir) === 1,
     })),
+    commandesOracle: achats.results as Brut[],
   };
 };
 

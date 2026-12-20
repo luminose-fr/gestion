@@ -356,7 +356,7 @@ export const composerCommande = async (db: D1Database, commandeId: string, ou: L
       { nom: 'Montant', valeur: montant },
       { nom: 'À faire', etiquette: 'À expédier', valeur: 'finaliser la facture dans Qonto, puis l’envoyer' },
     ],
-    bouton: { libelle: 'Ouvrir les commandes', adresse: lien(ou, 'oracle') },
+    bouton: { libelle: 'Ouvrir la commande', adresse: lien(ou, `oracle/${encodeURIComponent(commandeId)}`) },
   }, ou);
 };
 
@@ -365,7 +365,7 @@ const decrireObjet = async (db: D1Database, objetType: string, objetId: string, 
   if (objetType === 'commande_oracle') {
     const c = await db.prepare('SELECT prenom, nom, quantite FROM achats WHERE id = ?1').bind(objetId).first<Record<string, string | number | null>>();
     if (!c) return null;
-    return { nom: qui(c.prenom, c.nom), pour: `L’Oracle de mes ressources × ${c.quantite}`, bouton: { libelle: 'Ouvrir les commandes', adresse: lien(ou, 'oracle') } };
+    return { nom: qui(c.prenom, c.nom), pour: `L’Oracle de mes ressources × ${c.quantite}`, bouton: { libelle: 'Ouvrir la commande', adresse: lien(ou, `oracle/${encodeURIComponent(objetId)}`) } };
   }
   if (objetType === 'inscription') {
     const i = await db.prepare(`
@@ -561,7 +561,7 @@ export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) =
       : null;
     const nomF = commande ? (commande.facturation_nom?.trim() || qui(commande.prenom, commande.nom)) : qui(o.prenom, o.nom);
     const quoi = o.objet_type === 'commande_oracle' ? 'Commande de l’Oracle' : o.objet_type === 'inscription' ? 'Inscription à un stage' : 'Séance';
-    const ancre = o.objet_type === 'commande_oracle' ? 'oracle'
+    const ancre = o.objet_type === 'commande_oracle' ? `oracle/${encodeURIComponent(String(o.objet_id))}`
       : o.objet_type === 'seance' ? `agenda/${encodeURIComponent(String(o.objet_id))}`
         : o.evenement_id ? `stages/${encodeURIComponent(o.evenement_id)}` : 'aujourdhui';
     return habiller({
@@ -574,7 +574,7 @@ export const composerEchec = async (db: D1Database, ordreId: string, ou: Lieu) =
         { nom: 'Raison', valeur: raison },
         { nom: 'À faire', etiquette: 'À vérifier', valeur: 'corriger ce que Qonto demande, puis « Créer la facture » à la main' },
       ],
-      bouton: { libelle: o.objet_type === 'commande_oracle' ? 'Ouvrir les commandes' : o.objet_type === 'seance' ? 'Ouvrir la séance' : 'Ouvrir le stage', adresse: lien(ou, ancre) },
+      bouton: { libelle: o.objet_type === 'commande_oracle' ? 'Ouvrir la commande' : o.objet_type === 'seance' ? 'Ouvrir la séance' : 'Ouvrir le stage', adresse: lien(ou, ancre) },
     }, ou);
   }
   const canal = o.sorte === 'message.sms' ? 'SMS' : 'E-mail';

@@ -14,7 +14,7 @@ import React, { useEffect, useState } from 'react';
 import { lignesAdresse } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Etiquette, FOCUS, Pastille as PastilleCharte, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
 import * as Clients from '../../services/clientsService';
-import type { Confiance, Fiche, GesteListeNoire, Professionnel } from '../../types-clients';
+import type { CommandeDeFiche, Confiance, Fiche, GesteListeNoire, Professionnel } from '../../types-clients';
 import {
   aller, dateCourte, euros, EtatLecture, heure, INSCRIPTIONS, jourEnLettres, messageDe, MODES, nomComplet,
   PAIEMENTS, useGardeSaisie, useLecture,
@@ -134,6 +134,41 @@ const ageEnClair = (f: Fiche) => {
 };
 
 const LIEN = `rounded-controle font-semibold text-marque ${FOCUS}`;
+
+const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' });
+const JOUR_MOIS_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
+/** Deux adresses se comparent sans la casse ni les espaces. */
+const plie = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Les commandes de l'Oracle d'une fiche (lot 10, 20/12/2026) : une ligne par commande, qui
+ * ouvre la commande. La carte n'existe que si la personne a commandé.
+ */
+const CarteCommandesOracle: React.FC<{ commandes: CommandeDeFiche[] }> = ({ commandes }) => {
+  const total = commandes.reduce((t, c) => t + c.montantCentimes, 0);
+  return (
+    <Carte as="section" className="overflow-hidden">
+      <div className="flex items-baseline justify-between gap-3 px-5 pb-1.5 pt-3.5">
+        <Etiquette as="h2">Commandes de l’Oracle</Etiquette>
+        <Secondaire>{commandes.length} commande{commandes.length > 1 ? 's' : ''} · {montantEnClair(total)}</Secondaire>
+      </div>
+      <ul className="pb-1.5">
+        {commandes.map((c) => (
+          <li key={c.id}>
+            <a href={`#oracle/${encodeURIComponent(c.id)}`} className="flex items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold tabular-nums">{JOUR_MOIS_COURT.format(Date.parse(c.creeeLe))}</span>
+                <Secondaire className="truncate">{c.quantite} exemplaire{c.quantite > 1 ? 's' : ''} · livré à {c.ville}</Secondaire>
+              </span>
+              {c.statut === 'expediee' ? <PastilleCharte ton="succes">Expédiée</PastilleCharte> : <PastilleCharte ton="alerte">À expédier</PastilleCharte>}
+              <Secondaire className="w-14 flex-none text-right tabular-nums">{montantEnClair(c.montantCentimes)}</Secondaire>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Carte>
+  );
+};
 
 
 // ─── La liste noire (16/12/2026) ────────────────────────────────────────────
@@ -264,7 +299,18 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const leveeLe = fiche.listeNoire?.leveeLe ? Date.parse(fiche.listeNoire.leveeLe) : null;
   const dettes = fiche.seances.filter((x) => x.statut === 'absent' && (x.etatPaiement === 'a_payer' || x.etatPaiement === 'attente_especes')
     && (leveeLe === null || Date.parse(x.debut) > leveeLe));
-  const provenance = [fiche.origine, fiche.motCleGoogleAds ? `mot-clé : ${fiche.motCleGoogleAds}` : null].filter(Boolean).join(' · ');
+  // L'Oracle (lot 10) : l'origine « oracle » se dit « L’Oracle · commande du 11 décembre », en lien vers
+  // la première commande ; l'adresse de livraison de la dernière commande, quand elle n'est pas celle de la fiche.
+  const commandes = fiche.commandesOracle ?? [];
+  const premiereCommande = commandes.length ? commandes[commandes.length - 1] : null;
+  const parLOracle = fiche.origine === 'oracle';
+  const origineOracle = parLOracle && premiereCommande ? `L’Oracle · commande du ${JOUR_MOIS.format(Date.parse(premiereCommande.creeeLe))}` : null;
+  const adresseFiche = lignesAdresse(fiche).join(', ');
+  const livraison = commandes.length ? lignesAdresse(commandes[0].livraison).join(', ') : null;
+  const autreLivraison = livraison && plie(livraison) !== plie(adresseFiche) ? livraison : null;
+  const provenance = [origineOracle ?? (parLOracle ? 'L’Oracle' : fiche.origine), fiche.motCleGoogleAds ? `mot-clé : ${fiche.motCleGoogleAds}` : null].filter(Boolean).join(' · ');
+  // Ni séance, ni stage, ni questionnaire : une seule carte « Accompagnement » à la place des trois vides.
+  const accompagnementVide = fiche.seances.length === 0 && fiche.inscriptions.length === 0 && fiche.listeQuestionnaires.length === 0;
   const realisees = fiche.seances.filter((x) => x.statut === 'realisee').length;
   const aVenir = fiche.seances.filter((x) => x.statut === 'prevue' && Date.parse(x.debut) > Date.now()).length;
   // « À venir » puis « Passées » (§3), chacune de la plus tardive à la plus ancienne, comme la maquette.
@@ -303,7 +349,12 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
                 <Ligne libelle="Âge" valeur={ageEnClair(fiche)} />
                 <Ligne libelle="Civilité" valeur={fiche.civilite} />
                 <Ligne libelle="Profession" valeur={fiche.profession} />
-                <Ligne libelle="Adresse" valeur={lignesAdresse(fiche).join(', ')} />
+                {autreLivraison && adresseFiche ? (
+                  <>
+                    <Ligne libelle="Adresse de facturation" valeur={adresseFiche} />
+                    <Ligne libelle="Adresse de livraison" valeur={<>{autreLivraison} <span className="text-second">· reprise de la commande</span></>} />
+                  </>
+                ) : <Ligne libelle="Adresse" valeur={adresseFiche || autreLivraison} />}
                 <Completer onCompleter={() => setEdition('identite')} manque={[
                   !fiche.civilite && 'civilité', fiche.age === null && 'naissance', !fiche.profession && 'profession',
                   !(fiche.adresse || fiche.ville) && 'adresse',
@@ -337,7 +388,9 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             )}
             lecture={(
               <div className="flex flex-col gap-2.5">
-                <Ligne libelle="Origine" valeur={fiche.origine} />
+                <Ligne libelle="Origine" valeur={origineOracle && premiereCommande
+                  ? <a className={LIEN} href={`#oracle/${encodeURIComponent(premiereCommande.id)}`}>{origineOracle}</a>
+                  : parLOracle ? 'L’Oracle' : fiche.origine} />
                 <Ligne libelle="Mot-clé" valeur={fiche.motCleGoogleAds} />
                 <Ligne libelle={`${accord(fiche.civilite, 'Adressée', 'Adressé', 'Adressé·e')} par`} valeur={fiche.viaProfessionnel && (
                   // En lecture, un lien vers la fenêtre du professionnel (lot 06, §1.3).
@@ -401,6 +454,17 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
+          {/* Venue par l'Oracle : ses commandes en tête (lot 10). */}
+          {parLOracle && commandes.length > 0 && <CarteCommandesOracle commandes={commandes} />}
+
+          {accompagnementVide ? (
+            <Carte as="section" className="flex flex-col gap-2 px-5 py-4">
+              <Etiquette as="h2">Accompagnement</Etiquette>
+              <p>Pas encore de séance, de stage ni de questionnaire de santé.</p>
+              <button type="button" className={`self-start ${LIEN}`} onClick={() => setRdvOuvert(true)}>Poser une rencontre</button>
+            </Carte>
+          ) : (
+            <>
           <Carte as="section" className="overflow-hidden">
             <div className="flex items-baseline justify-between gap-3 px-5 pb-1.5 pt-3.5">
               <Etiquette as="h2">Séances</Etiquette>
@@ -444,8 +508,13 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             )}
           </Carte>
 
+            </>
+          )}
+
           <ResumesDeLaFiche clientId={fiche.id} />
 
+          {!accompagnementVide && (
+            <>
           <Carte as="section" className="overflow-hidden">
             <div className="px-5 pb-1.5 pt-3.5"><Etiquette as="h2">Stages</Etiquette></div>
             {fiche.inscriptions.length === 0 ? <Secondaire className="px-5 pb-3">Aucune inscription.</Secondaire> : (
@@ -462,6 +531,13 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             )}
           </Carte>
 
+            </>
+          )}
+
+          {!parLOracle && commandes.length > 0 && <CarteCommandesOracle commandes={commandes} />}
+
+          {!accompagnementVide && (
+            <>
           <Carte as="section" className="overflow-hidden">
             <div className="px-5 pb-1.5 pt-3.5"><Etiquette as="h2">Questionnaires de santé</Etiquette></div>
             {fiche.listeQuestionnaires.length === 0 ? <Secondaire className="px-5 pb-3">Aucun questionnaire.</Secondaire> : (
@@ -483,6 +559,9 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
               </ul>
             )}
           </Carte>
+
+            </>
+          )}
 
           {!(fiche.listeNoire?.active ?? dettes.length > 0) && <CarteListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
 

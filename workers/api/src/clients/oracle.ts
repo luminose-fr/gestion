@@ -16,7 +16,8 @@
  *   - `creerFactureDeCommande` — la facture brouillon, deux lignes comme celle
  *     d'avant : le livre, la livraison Colissimo, TVA à 5,5 % ;
  *   - `messageDeCommande` — de quoi composer la confirmation à la personne ;
- *   - `lireCommandes`, `marquerExpediee`, `annulerCommande` — l'écran.
+ *   - `lireCommandes`, `lireCommande`, `marquerExpediee`, `remettreAExpedier`,
+ *     `annulerCommande` — l'écran.
  *
  * **Une commande ne passe à « payée » que lorsque gestion a vérifié, chez
  * Stancer, ce paiement-là et son montant** — comme une séance (contrat §3.4).
@@ -32,7 +33,7 @@ import {
   refuser, invalide, valider, champPiegeRempli, commandeOracle as schemaCommande, etatCommandeOracle as schemaEtat,
   type Reponse,
 } from '@luminose/contrat';
-import { isoDeParis, lignesAdresse } from '@luminose/pratique';
+import { instantDeParis, isoDeParis, jourDeParis, lignesAdresse } from '@luminose/pratique';
 import type { Env } from '../env';
 import { Refus } from '../refus';
 import { resolveApiKey } from '../keys';
@@ -439,32 +440,194 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
 
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
-/** Les commandes, les plus récentes d'abord : cent au plus. Une instruction. */
-export const lireCommandes = async (db: D1Database) => {
-  const { results } = await db.prepare(`
-    SELECT * FROM achats ORDER BY (statut = 'payee') DESC, created_at DESC LIMIT 100`).all<CommandeLue>();
-  return results.map((c) => ({
-    id: c.id, statut: c.statut, prenom: c.prenom, nom: c.nom, email: c.email, telephone: c.telephone,
-    adresse: adresseDeLivraison(c), quantite: Number(c.quantite), montantCentimes: Number(c.montant_centimes),
-    facturation: c.facturation_adresse ? adresseDeLivraison(adresseDeFacturation(c)) : null,
-    facturationNom: c.facturation_nom, clientId: c.client_id,
-    test: Number(c.test) === 1, factureNumero: c.facture_qonto_numero,
-    facturee: !!c.facture_qonto_id && !c.facture_qonto_id.startsWith('en_cours:'),
-    creeeLe: Number(c.created_at), payeeLe: c.payee_le === null ? null : Number(c.payee_le),
-    expedieeLe: c.expediee_le === null ? null : Number(c.expediee_le),
+/**
+ * La liste (lot 10, 20/12/2026) : une ligne par commande, par lots de cinquante, avec ses
+ * onglets — « À expédier », « Expédiées », « Toutes » — sa recherche et son tri. Avec cent
+ * ventes, l'écran d'avant devenait un long mur de cartes : le détail est sur la page de la
+ * commande.
+ */
+export const PAR_PAGE = 50;
+export type OngletCommandes = 'a_expedier' | 'expediees' | 'toutes';
+export type TriCommandes = 'date' | 'personne' | 'ville' | 'qte' | 'montant' | 'etat';
+export type FiltreCommandes = { onglet?: OngletCommandes; q?: string; tri?: TriCommandes; sens?: 'asc' | 'desc'; page?: number };
+
+const ONGLETS: Record<OngletCommandes, string> = {
+  a_expedier: "a.statut = 'payee'",
+  expediees: "a.statut = 'expediee'",
+  toutes: '1 = 1',
+};
+const TRIS: Record<TriCommandes, string> = {
+  date: 'a.created_at',
+  personne: "lower(a.prenom || ' ' || a.nom)",
+  ville: 'lower(a.ville)',
+  qte: 'a.quantite',
+  montant: 'a.montant_centimes',
+  // L'ordre de ce qu'il reste à faire : à expédier, puis non payée, expédiée, annulée.
+  etat: "CASE a.statut WHEN 'payee' THEN 0 WHEN 'en_attente' THEN 1 WHEN 'expediee' THEN 2 ELSE 3 END",
+};
+
+/** Ce qui compte : à expédier, expédiées, toutes, et les commandes payées depuis le lancement. */
+const COMPTES = `
+  SELECT COALESCE(SUM(statut = 'payee'), 0) AS a_expedier, COALESCE(SUM(statut = 'expediee'), 0) AS expediees,
+    COUNT(*) AS toutes, COALESCE(SUM(statut IN ('payee', 'expediee')), 0) AS payees FROM achats`;
+
+/** `GET /api/oracle` : l'état de la page de commande et les nombres — la pastille de la navigation. Une requête. */
+export const lireComptes = async (db: D1Database) => {
+  const r = await db.prepare(COMPTES).first<Record<string, number>>();
+  return { aExpedier: Number(r?.a_expedier ?? 0), expediees: Number(r?.expediees ?? 0), toutes: Number(r?.toutes ?? 0) };
+};
+
+/** Un « % » ou un « _ » tapé se cherche tel quel. */
+const motif = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+
+/**
+ * `POST /api/oracle/liste`. Deux allers à la base, quel que soit le volume : les nombres
+ * (qui choisissent l'onglet par défaut), puis la page et son total. Sans onglet demandé,
+ * « À expédier » s'il y a quelque chose à expédier, sinon « Toutes ».
+ */
+export const lireCommandes = async (db: D1Database, f: FiltreCommandes, maintenant: number) => {
+  const jour = jourDeParis(maintenant);
+  const debutMois = instantDeParis(`${jour.slice(0, 8)}01`, '00:00');
+  const [comptes, mois] = await db.batch([
+    db.prepare(COMPTES),
+    db.prepare(`SELECT COALESCE(SUM(quantite), 0) AS exemplaires, COALESCE(SUM(montant_centimes), 0) AS montant
+      FROM achats WHERE statut IN ('payee', 'expediee') AND payee_le >= ?1`).bind(debutMois),
+  ]);
+  const n = comptes.results[0] as Record<string, number>;
+  const m = mois.results[0] as Record<string, number>;
+  const onglet: OngletCommandes = f.onglet ?? (Number(n.a_expedier) > 0 ? 'a_expedier' : 'toutes');
+  const tri = f.tri ?? 'date';
+  const sens = f.sens ?? (tri === 'date' || tri === 'montant' || tri === 'qte' ? 'desc' : 'asc');
+  const page = Math.max(0, Math.trunc(f.page ?? 0));
+  const q = f.q?.trim() ?? '';
+  const ou = `${ONGLETS[onglet]}${q ? ` AND (lower(a.prenom || ' ' || a.nom) LIKE ?1 ESCAPE '\\' OR lower(a.email) LIKE ?1 ESCAPE '\\' OR lower(a.ville) LIKE ?1 ESCAPE '\\')` : ''}`;
+  const lies = q ? [motif(q)] : [];
+  const [lignes, total] = await db.batch([
+    db.prepare(`
+      SELECT a.id, a.statut, a.prenom, a.nom, a.ville, a.quantite, a.montant_centimes, a.test, a.created_at, a.client_id,
+        (c.origine = 'oracle' AND c.created_at = a.payee_le) AS fiche_creee
+      FROM achats a LEFT JOIN clients c ON c.id = a.client_id
+      WHERE ${ou}
+      ORDER BY ${TRIS[tri]} ${sens === 'asc' ? 'ASC' : 'DESC'}, a.created_at DESC, a.id
+      LIMIT ${PAR_PAGE + 1} OFFSET ${page * PAR_PAGE}`).bind(...lies),
+    db.prepare(`SELECT COUNT(*) AS n FROM achats a WHERE ${ou}`).bind(...lies),
+  ]);
+  const rangs = lignes.results as Record<string, unknown>[];
+  return {
+    onglet, tri, sens,
+    comptes: { aExpedier: Number(n.a_expedier), expediees: Number(n.expediees), toutes: Number(n.toutes) },
+    chiffres: { exemplairesDuMois: Number(m.exemplaires), montantDuMoisCentimes: Number(m.montant), commandesPayees: Number(n.payees) },
+    total: Number((total.results[0] as { n: number }).n),
+    suite: rangs.length > PAR_PAGE,
+    commandes: rangs.slice(0, PAR_PAGE).map((c) => ({
+      id: String(c.id), statut: c.statut as CommandeLue['statut'], prenom: String(c.prenom), nom: String(c.nom), ville: String(c.ville),
+      quantite: Number(c.quantite), montantCentimes: Number(c.montant_centimes), test: Number(c.test) === 1,
+      creeeLe: Number(c.created_at), clientId: (c.client_id as string | null) ?? null, ficheCreee: Number(c.fiche_creee) === 1,
+    })),
+  };
+};
+
+/** Les lignes d'une adresse sur une étiquette : le nom, puis l'adresse — le code postal et la ville sur une ligne. */
+const etiquette = (nom: string, a: { adresse: string; complement: string | null; code_postal: string; ville: string; pays: string }) =>
+  [nom, ...lignesAdresse({ adresse: a.adresse, complement: a.complement, codePostal: a.code_postal, ville: a.ville, pays: a.pays })];
+
+export type Mouvement = { geste: 'expediee' | 'remise_a_expedier'; numeroSuivi: string | null; le: number };
+
+/**
+ * `GET /api/oracle/:id` : la page d'une commande. Une lecture groupée de quatre
+ * instructions — la commande et sa fiche, les séances de la fiche, le journal, la
+ * confirmation. Les montants sont ceux de la commande, jamais les prix d'aujourd'hui.
+ */
+export const lireCommande = async (db: D1Database, id: string) => {
+  const [achat, seances, mouvements, confirmation] = await db.batch([
+    db.prepare(`
+      SELECT a.*, c.id AS fiche_id, c.prenom AS fiche_prenom, c.nom AS fiche_nom, c.civilite AS fiche_civilite,
+        c.email AS fiche_email, c.telephone AS fiche_telephone, c.created_at AS fiche_creee_le,
+        (c.origine = 'oracle' AND c.created_at = a.payee_le) AS fiche_creee
+      FROM achats a LEFT JOIN clients c ON c.id = a.client_id WHERE a.id = ?1`).bind(id),
+    db.prepare(`SELECT COUNT(*) AS n FROM seances WHERE client_id = (SELECT client_id FROM achats WHERE id = ?1) AND statut <> 'annulee'`).bind(id),
+    db.prepare('SELECT geste, numero_suivi, created_at FROM achats_mouvements WHERE achat_id = ?1 ORDER BY created_at, rowid').bind(id),
+    db.prepare(`SELECT etat FROM ordres WHERE objet_type = 'commande_oracle' AND objet_id = ?1 AND modele_cle = 'oracle_confirmation'
+      ORDER BY created_at DESC LIMIT 1`).bind(id),
+  ]);
+  const a = achat.results[0] as (CommandeLue & Record<string, unknown>) | undefined;
+  if (!a) return null;
+  const nom = `${a.prenom} ${a.nom}`.trim();
+  const facturation = a.facturation_adresse
+    ? etiquette(a.facturation_nom?.trim() || nom, adresseDeFacturation(a))
+    : null;
+  const journal: Mouvement[] = (mouvements.results as Record<string, unknown>[]).map((x) => ({
+    geste: x.geste as Mouvement['geste'], numeroSuivi: (x.numero_suivi as string | null) ?? null, le: Number(x.created_at),
   }));
+  // Une commande expédiée avant le journal (lot 10) : son expédition s'en déduit.
+  if (journal.length === 0 && a.expediee_le !== null) journal.push({ geste: 'expediee', numeroSuivi: null, le: Number(a.expediee_le) });
+  const etatConfirmation = (confirmation.results[0] as { etat?: string } | undefined)?.etat ?? null;
+  return {
+    id: a.id, statut: a.statut, test: Number(a.test) === 1, prenom: a.prenom, nom: a.nom, email: a.email, telephone: a.telephone,
+    quantite: Number(a.quantite), prixCentimes: Number(a.prix_centimes), portCentimes: Number(a.port_centimes),
+    montantCentimes: Number(a.montant_centimes),
+    livraison: etiquette(nom, a), facturation,
+    creeeLe: Number(a.created_at), payeeLe: a.payee_le === null ? null : Number(a.payee_le),
+    expedieeLe: a.expediee_le === null ? null : Number(a.expediee_le), annuleeLe: a.annulee_le === null ? null : Number(a.annulee_le),
+    numeroSuivi: (a.numero_suivi as string | null) ?? null,
+    stancerPaiementId: a.stancer_paiement_id,
+    confirmationEnvoyee: etatConfirmation === 'fait',
+    facture: a.facture_qonto_id && !a.facture_qonto_id.startsWith('en_cours:')
+      ? { id: a.facture_qonto_id, numero: a.facture_qonto_numero, creeeLe: a.facture_creee_le === null ? null : Number(a.facture_creee_le) }
+      : null,
+    fiche: a.fiche_id ? {
+      id: String(a.fiche_id), prenom: String(a.fiche_prenom), nom: String(a.fiche_nom), civilite: (a.fiche_civilite as string | null) ?? null,
+      email: (a.fiche_email as string | null) ?? null, telephone: (a.fiche_telephone as string | null) ?? null,
+      creeeLe: Number(a.fiche_creee_le), creeeParLaCommande: Number(a.fiche_creee) === 1,
+      seances: Number((seances.results[0] as { n: number }).n),
+    } : null,
+    journal,
+  };
 };
 
 export const MESSAGE_EXPEDITION_IMPOSSIBLE = 'Seule une commande payée peut être marquée expédiée.';
 export const MESSAGE_ANNULATION_IMPOSSIBLE = 'Seule une commande en attente de paiement peut être annulée.';
 
-/** « Marquer expédiée » : une commande payée. Rejouée, rien ne change. */
-export const marquerExpediee = async (db: D1Database, id: string, maintenant: number) => {
-  const r = await db.prepare(`
-    UPDATE achats SET statut = 'expediee', expediee_le = COALESCE(expediee_le, ?2), updated_at = ?2
-    WHERE id = ?1 AND statut IN ('payee', 'expediee')`)
-    .bind(id, maintenant).run();
-  if (r.meta.changes !== 1) throw new Refus(MESSAGE_EXPEDITION_IMPOSSIBLE, 409);
+/** Le dernier geste du journal : un geste rejoué dans la même milliseconde ne s'y écrit pas deux fois. */
+const dernierGeste = '(SELECT geste FROM achats_mouvements WHERE achat_id = ?2 ORDER BY created_at DESC, rowid DESC LIMIT 1)';
+
+export const MESSAGE_REMISE_IMPOSSIBLE = 'Seule une commande expédiée peut être remise « à expédier ».';
+
+/**
+ * « Marquer expédiée » : une commande payée, avec son numéro de suivi s'il est donné.
+ * Rejouée, rien ne change. Rien ne part vers la personne (lot 10) ; le journal note le geste.
+ */
+export const marquerExpediee = async (db: D1Database, id: string, maintenant: number, numeroSuivi: string | null = null) => {
+  const [r] = await db.batch([
+    db.prepare(`
+      UPDATE achats SET statut = 'expediee', expediee_le = ?2, numero_suivi = COALESCE(?3, numero_suivi), updated_at = ?2
+      WHERE id = ?1 AND statut = 'payee'`).bind(id, maintenant, numeroSuivi),
+    db.prepare(`
+      INSERT INTO achats_mouvements (id, achat_id, geste, numero_suivi, created_at, updated_at)
+      SELECT ?1, ?2, 'expediee', ?3, ?4, ?4 WHERE EXISTS (SELECT 1 FROM achats WHERE id = ?2 AND statut = 'expediee' AND expediee_le = ?4)
+        AND ${dernierGeste} IS NOT 'expediee'`)
+      .bind(newId(), id, numeroSuivi, maintenant),
+  ]);
+  if (r.meta.changes === 1) return;
+  const deja = await db.prepare("SELECT 1 AS un FROM achats WHERE id = ?1 AND statut = 'expediee'").bind(id).first();
+  if (!deja) throw new Refus(MESSAGE_EXPEDITION_IMPOSSIBLE, 409);
+};
+
+/**
+ * « Remettre “à expédier” » (lot 10) : une erreur de clic se répare. Sans confirmation, et
+ * rien ne part vers la personne. Le numéro de suivi reste ; le journal note le geste.
+ */
+export const remettreAExpedier = async (db: D1Database, id: string, maintenant: number) => {
+  const [r] = await db.batch([
+    db.prepare(`
+      UPDATE achats SET statut = 'payee', expediee_le = NULL, updated_at = ?2 WHERE id = ?1 AND statut = 'expediee'`).bind(id, maintenant),
+    db.prepare(`
+      INSERT INTO achats_mouvements (id, achat_id, geste, numero_suivi, created_at, updated_at)
+      SELECT ?1, ?2, 'remise_a_expedier', NULL, ?3, ?3 WHERE EXISTS (SELECT 1 FROM achats WHERE id = ?2 AND statut = 'payee' AND updated_at = ?3)
+        AND ${dernierGeste} IS NOT 'remise_a_expedier'`)
+      .bind(newId(), id, maintenant),
+  ]);
+  if (r.meta.changes !== 1) throw new Refus(MESSAGE_REMISE_IMPOSSIBLE, 409);
 };
 
 /** Annuler une commande dont le paiement n'est jamais venu : elle quitte la liste des attentes. */

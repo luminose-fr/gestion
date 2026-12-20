@@ -31,9 +31,11 @@ const TABLES_17 = ['creneaux_liberes'];
 /** Les appareils qui reçoivent les alertes de Florent (0021_appareils.sql, §14.6.9). */
 const TABLES_21 = ['appareils'];
 const TABLES_24 = ['achats'];
+/** Le journal d'une commande de l'Oracle : expédiée, remise « à expédier » (0034_oracle_suivi.sql, 20/12/2026). */
+const TABLES_34 = ['achats_mouvements'];
 /** Les créneaux et places gardés quinze minutes (0030_blocages.sql, 15/12/2026). */
 const TABLES_30 = ['blocages'];
-const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21, ...TABLES_24, ...TABLES_30];
+const TABLES = [...TABLES_S1, ...TABLES_S2A, ...TABLES_16, ...TABLES_S4, ...TABLES_07, ...TABLES_15, ...TABLES_17, ...TABLES_21, ...TABLES_24, ...TABLES_30, ...TABLES_34];
 
 let base: TestD1;
 beforeEach(() => { base = baseClients(); });

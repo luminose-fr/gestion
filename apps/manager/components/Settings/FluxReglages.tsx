@@ -308,7 +308,7 @@ const dateCourte = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day:
 
 const adresseVoir = (v: Clients.SignalementFlux['voir']) => !v ? null
   : v.espace === 'seance' ? `#agenda/${encodeURIComponent(v.id ?? '')}`
-  : v.espace === 'stage' ? `#stages/${encodeURIComponent(v.id ?? '')}` : '#oracle';
+  : v.espace === 'stage' ? `#stages/${encodeURIComponent(v.id ?? '')}` : v.id ? `#oracle/${encodeURIComponent(v.id)}` : '#oracle';
 
 /** Le pied d'une étape : ses signalements, sans nom de personne. « Voir » ouvre l'objet ; « Marquer comme vu » les résout. */
 const Signalements: React.FC<{ liste: Clients.SignalementFlux[]; onVu: (id: string) => Promise<void> }> = ({ liste, onVu }) => {

@@ -35,7 +35,7 @@ export class ErreurClients extends Error {
   get nonReliee(): boolean { return this.statut === 409 && /n'est pas reliée/.test(this.message); }
 }
 
-const LECTURES_EN_POST = /^\/clients\/(recherche|toutes|semblables)\b/;
+const LECTURES_EN_POST = /^\/(clients\/(recherche|toutes|semblables)|oracle\/liste)\b/;
 
 const appel = async <T>(chemin: string, methode = 'GET', corps?: unknown): Promise<T> => {
   const res = await fetch(`${WORKER_URL}/api${chemin}`, {
@@ -225,20 +225,48 @@ export const abonnerAppareil = (a: { adresse: string; p256dh: string; auth: stri
 export const retirerAppareil = (id: string) => appel<{ ok: true }>(`/appareils/${encodeURIComponent(id)}`, 'DELETE');
 export const essayerAppareil = (id: string) => appel<{ deposee: boolean; perime: boolean }>(`/appareils/${encodeURIComponent(id)}/essai`, 'POST');
 
-/** Une commande de l'Oracle (lot 7) : qui, où livrer, combien, où elle en est. */
-export type CommandeOracle = {
-  id: string; statut: 'en_attente' | 'payee' | 'expediee' | 'annulee';
-  prenom: string; nom: string; email: string; telephone: string | null; adresse: string;
-  quantite: number; montantCentimes: number; test: boolean; facturee: boolean; factureNumero: string | null;
-  creeeLe: number; payeeLe: number | null; expedieeLe: number | null;
-  /** L'adresse de facturation, quand elle n'est pas celle de la livraison. */
-  facturation: string | null; facturationNom: string | null;
-  /** La fiche de l'acheteur ; vide tant que la commande n'est pas payée, ou s'il faut rapprocher. */
-  clientId: string | null;
+/** L'Oracle (lot 10, 20/12/2026) : une ligne de la liste des commandes. */
+export type StatutCommande = 'en_attente' | 'payee' | 'expediee' | 'annulee';
+export type OngletCommandes = 'a_expedier' | 'expediees' | 'toutes';
+export type TriCommandes = 'date' | 'personne' | 'ville' | 'qte' | 'montant' | 'etat';
+export type FiltreCommandes = { onglet?: OngletCommandes; q?: string; tri?: TriCommandes; sens?: 'asc' | 'desc'; page?: number };
+export type LigneCommande = {
+  id: string; statut: StatutCommande; prenom: string; nom: string; ville: string; quantite: number; montantCentimes: number;
+  test: boolean; creeeLe: number; clientId: string | null;
+  /** La commande a créé la fiche : « · nouvelle fiche » suit le nom. */
+  ficheCreee: boolean;
 };
-/** `sans_page` : la page de commande n'est pas réglée (`PAGE_ORACLE`), le site ne peut rien commander. */
-export const lireCommandesOracle = () => appel<{ page: 'pret' | 'sans_page'; commandes: CommandeOracle[] }>('/oracle');
-export const marquerCommandeExpediee = (id: string) => appel<{ ok: true }>(`/oracle/${encodeURIComponent(id)}/expediee`, 'POST');
+export type ListeCommandes = {
+  /** `sans_page` : la page de commande n'est pas réglée (`PAGE_ORACLE`), le site ne peut rien commander. */
+  page: 'pret' | 'sans_page';
+  onglet: OngletCommandes; tri: TriCommandes; sens: 'asc' | 'desc';
+  comptes: { aExpedier: number; expediees: number; toutes: number };
+  chiffres: { exemplairesDuMois: number; montantDuMoisCentimes: number; commandesPayees: number };
+  total: number; suite: boolean; commandes: LigneCommande[];
+};
+/** La page d'une commande. Les montants sont ceux de la commande, jamais les prix d'aujourd'hui. */
+export type Commande = {
+  id: string; statut: StatutCommande; test: boolean; prenom: string; nom: string; email: string; telephone: string | null;
+  quantite: number; prixCentimes: number; portCentimes: number; montantCentimes: number;
+  /** Les lignes de l'étiquette : le nom, l'adresse, le code postal et la ville. */
+  livraison: string[];
+  /** `null` : identique à la livraison. */
+  facturation: string[] | null;
+  creeeLe: number; payeeLe: number | null; expedieeLe: number | null; annuleeLe: number | null;
+  numeroSuivi: string | null; stancerPaiementId: string | null; confirmationEnvoyee: boolean;
+  facture: { id: string; numero: string | null; creeeLe: number | null; qonto: { etat: 'brouillon' | 'finalisee' | 'annulee' | 'illisible'; url: string | null } } | null;
+  fiche: {
+    id: string; prenom: string; nom: string; civilite: string | null; email: string | null; telephone: string | null;
+    creeeLe: number; creeeParLaCommande: boolean; seances: number;
+  } | null;
+  journal: { geste: 'expediee' | 'remise_a_expedier'; numeroSuivi: string | null; le: number }[];
+};
+export const lireComptesOracle = () => appel<{ page: 'pret' | 'sans_page'; comptes: ListeCommandes['comptes'] }>('/oracle');
+export const lireCommandesOracle = (f: FiltreCommandes) => appel<ListeCommandes>('/oracle/liste', 'POST', f);
+export const lireCommandeOracle = (id: string) => appel<Commande>(`/oracle/${encodeURIComponent(id)}`);
+export const marquerCommandeExpediee = (id: string, numeroSuivi: string | null) =>
+  appel<{ ok: true }>(`/oracle/${encodeURIComponent(id)}/expediee`, 'POST', { numeroSuivi });
+export const remettreCommandeAExpedier = (id: string) => appel<{ ok: true }>(`/oracle/${encodeURIComponent(id)}/a-expedier`, 'POST');
 export const annulerCommandeOracle = (id: string) => appel<{ ok: true }>(`/oracle/${encodeURIComponent(id)}/annuler`, 'POST');
 export const poserClientAgenda = (clientId: string, clientSecret: string) => appel<EtatAgenda>('/agenda/client', 'PUT', { clientId, clientSecret });
 export type AgendaGoogle = { id: string; nom: string; principal: boolean; ecriture: boolean };
