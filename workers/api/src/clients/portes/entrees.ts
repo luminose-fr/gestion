@@ -23,6 +23,7 @@ import { inscrire, etatInscription, verifierCodePromo, payerInscription } from '
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
 import { adresseADemander } from './adresse';
+import { changerReglementSeance, changerReglementInscription } from './reglement';
 import { bloquerCreneau, bloquerPlace } from './blocage';
 import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
@@ -184,6 +185,28 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async adresseConnue(envoi: unknown): Promise<Reponse> {
     try {
       return await adresseADemander(await avecReglages(this.env), envoi);
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** 21/12/2026 : une séance réservée par carte passe au virement ou aux espèces ; ce qui attendait la carte part après la réponse. */
+  async reglementSeance(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await changerReglementSeance(await avecReglages(this.env), envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
+      return reponse;
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** 21/12/2026 : une inscription par carte, non payée, passe au virement. */
+  async reglementInscription(envoi: unknown): Promise<Reponse> {
+    try {
+      const { reponse, suite } = await changerReglementInscription(await avecReglages(this.env), envoi, Date.now());
+      this.ctx.waitUntil(suite().catch(() => { console.error('porte.suite' satisfies CodePanne); }).then(() => signaler(this.env, this.ctx, FAMILLES_DU_SITE)));
+      return reponse;
     } catch (erreur) {
       return panne(erreur);
     }

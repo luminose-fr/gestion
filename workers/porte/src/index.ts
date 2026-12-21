@@ -19,6 +19,8 @@
  *   POST    /v1/paiement-seance/etat     → PortePublique.etatPaiementSeance
  *   POST    /v1/paiement-seance/adresse  → PortePublique.adressePaiementSeance
  *   POST    /v1/adresse/connue           → PortePublique.adresseConnue          (21/12/2026)
+ *   POST    /v1/paiement-seance/reglement → PortePublique.reglementSeance       (21/12/2026)
+ *   POST    /v1/inscriptions/reglement   → PortePublique.reglementInscription  (21/12/2026)
  *   POST    /v1/creneau-libere           → PortePublique.creneauLibere          (§14.6.8)
  *   POST    /v1/creneau-libere/confirmer → PortePublique.confirmerCreneauLibere
  *   POST    /v1/oracle/commande          → PortePublique.commanderOracle        (§14.6.9, lot 7)
@@ -43,7 +45,7 @@ import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
 import {
   porterPublique, QUESTIONNAIRE, LIEN, ETAT_LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
   PAIEMENT_INSCRIPTION,
-  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, ADRESSE_CONNUE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
+  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, ADRESSE_CONNUE, REGLEMENT_SEANCE, REGLEMENT_INSCRIPTION, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
   BLOCAGE_CRENEAU, BLOCAGE_PLACE,
 } from './publique.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
@@ -56,6 +58,7 @@ const PUBLIQUES = {
   '/v1/inscriptions/code-promo': CODE_PROMO, '/v1/inscriptions/paiement': PAIEMENT_INSCRIPTION,
   '/v1/paiement-seance': PAIEMENT_SEANCE, '/v1/paiement-seance/etat': ETAT_PAIEMENT_SEANCE,
   '/v1/paiement-seance/adresse': ADRESSE_PAIEMENT_SEANCE, '/v1/adresse/connue': ADRESSE_CONNUE,
+  '/v1/paiement-seance/reglement': REGLEMENT_SEANCE, '/v1/inscriptions/reglement': REGLEMENT_INSCRIPTION,
   '/v1/creneau-libere': CRENEAU_LIBERE, '/v1/creneau-libere/confirmer': CONFIRMER_CRENEAU,
   '/v1/oracle/commande': COMMANDE_ORACLE, '/v1/oracle/etat': ETAT_COMMANDE_ORACLE,
   '/v1/reservation/blocage': BLOCAGE_CRENEAU, '/v1/inscriptions/blocage': BLOCAGE_PLACE,

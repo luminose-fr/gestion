@@ -14,6 +14,7 @@ export * from './reservation.ts';
 export * from './adresse.ts';
 export * from './newsletter.ts';
 export * from './paiement.ts';
+export * from './reglement.ts';
 export * from './blocage.ts';
 export * from './creneau.ts';
 export * from './oracle.ts';

@@ -4977,6 +4977,16 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    paiement : réglé, il dit « règlement reçu » ; sinon, que la carte n'a pas abouti, avec le
    lien. Un paiement confirmé avant avance la confirmation au passage suivant. Le SMS part tout
    de suite. Le rappel de paiement suit, comme pour toute séance à payer.
+   4 bis. **Changer de règlement après la carte** (Florent, 21/12/2026) : la page de paiement a un
+   retour vers « Vérifiez et confirmez » et le lien « Régler plutôt par virement » ; sur téléphone,
+   un écran du site précède la page de Stancer pour les porter. La réservation n'est pas refaite :
+   `POST /v1/paiement-seance/reglement` `{ jeton, paiement: 'virement' | 'especes' }` (le jeton de
+   la page de paiement) change le règlement d'une séance `prevue`, `carte`, `a_payer`, sans
+   paiement abouti ; `POST /v1/inscriptions/reglement` `{ inscription, paiement: 'virement' }`, celui
+   d'une inscription `retenue` par carte. Les espèces suivent la règle 2. L'e-mail de confirmation et
+   l'alerte de Florent, qui attendaient la carte, partent aussitôt avec le nouveau règlement ; le
+   rappel de paiement est recalculé (règle 5). Redemandé, le même changement rend la même réponse ;
+   tout autre cas : `lien_invalide`, rien ne change.
 5. **Le virement** : la confirmation donne les coordonnées bancaires et l'objet du virement, à
    faire dès que possible. Le rappel de paiement part à `rappel_virement_avant_h` (96 h, J-4)
    au lieu de `rappel_paiement_avant_h`, avec la carte en recours. À J-2, à l'heure des

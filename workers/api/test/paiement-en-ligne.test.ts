@@ -502,6 +502,34 @@ describe('s’inscrire en payant par virement', () => {
   });
 });
 
+describe('passer au virement après l’inscription par carte — POST /v1/inscriptions/reglement (21/12/2026)', () => {
+  beforeEach(async () => { await ajouterEvenement(base, 'ev1', 20, 16000); });
+
+  it('l’inscription par carte, non payée, passe au virement : le RIB part, l’alerte de Florent aussi', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription());
+    expect(r.corps.paiement.mode).toBe('carte');
+    const id = base.query('SELECT id FROM inscriptions')[0].id;
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: true, paiement: 'virement' });
+    expect(base.query('SELECT statut, mode_paiement FROM inscriptions')[0]).toEqual({ statut: 'retenue', mode_paiement: 'virement' });
+    expect(ordresDe('inscription_paiement_attente')).toBe(1);
+    expect(base.query('SELECT prevu_le FROM ordres WHERE cle_unicite = ?', `inscription:${id}`)[0].prevu_le).toBeLessThanOrEqual(Date.now());
+    // Redemandé : la même réponse, un seul e-mail.
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: true, paiement: 'virement' });
+    expect(ordresDe('inscription_paiement_attente')).toBe(1);
+  });
+
+  it('payée, ou une référence inconnue : refusé', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription());
+    base.query("UPDATE inscriptions SET statut = 'payee'");
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: false, motif: 'lien_invalide' });
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: 'inconnueinconnue00', paiement: 'virement' })).corps)
+      .toEqual({ ok: false, motif: 'lien_invalide' });
+  });
+});
+
 describe('payer par le lien — POST /v1/inscriptions/paiement', () => {
   let id: string;
   let reference: string;
