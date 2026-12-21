@@ -23,7 +23,7 @@ métaphores concrètes. Les règles de voix transverses s'appliquent intégralem
 Champs requis : `layout` (`colonne` ou `default`) · `title` · `image_name` · `image` ·
 `section: blog` · `category` · `tag` · `description` · `summary`.
 
-`image` vaut `/images/blog/<slug>.jpg` — la même image que `image_name`, sous le nom que lit
+`image` vaut `/images/blog/<slug>@2x.jpg` — la même image que `image_name`, sous le nom que lit
 `jekyll-seo-tag` : c'est elle qui donne l'aperçu du lien sur Facebook et LinkedIn, et
 l'image de l'article pour les moteurs. `image_name` ne sert qu'aux gabarits du site.
 Depuis le 16/11/2026 ; les articles d'avant ne l'ont pas.
@@ -72,10 +72,12 @@ structurées reprennent le texte visible, et rien d'autre.
 
 Image principale au format **carré (1:1)** dans le corps de l'article, recadrée en **~16:9**
 pour le listing : le sujet doit tenir au centre. Elle porte le nom du slug (`image_name`) et
-sert aussi de visuel au post qui annonce l'article. Déclinaisons HD systématiques :
+sert aussi de visuel au post qui annonce l'article. **On ne dépose que la version @2x**,
+`/images/blog/nom-image@2x.jpg` (depuis le 21/12/2026) ; le site en tire les tailles réduites
+et le WebP. Toute image s'écrit avec la balise du site :
 
-```html
-srcset="/images/blog/nom-image.jpg, /images/blog/nom-image@2x.jpg 2x"
+```liquid
+{% img_optimized "blog/nom-image.jpg" alt="…" class="banner" %}
 ```
 
 Style libre, le plus souvent réaliste — `../voix/direction-artistique.md`, §3. Le style des

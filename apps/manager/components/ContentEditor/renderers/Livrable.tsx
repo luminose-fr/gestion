@@ -97,9 +97,9 @@ export const Livrable: React.FC<{ livrable: LivrableArticle }> = ({ livrable }) 
                             <p className="text-sm leading-relaxed text-second whitespace-pre-wrap select-text">
                                 {illustration.prompt}
                             </p>
-                            {/* Le site lit le .jpg et sa variante @2x : les deux noms, pour ne pas avoir à les deviner. */}
+                            {/* Le site ne lit que la version @2x : il en tire lui-même les tailles réduites. */}
                             <p className="text-xs font-mono text-second break-all">
-                                /images/blog/{illustration.fichier}.jpg · {illustration.fichier}@2x.jpg
+                                /images/blog/{illustration.fichier}@2x.jpg
                             </p>
                         </div>
                     ))}

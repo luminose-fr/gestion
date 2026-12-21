@@ -217,12 +217,12 @@ export const enBlocsHtml = (source: string, indentation = '      '): string[] =>
 const yamlCite = (s: string): string => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\s*\n\s*/g, ' ')}"`;
 
 /**
- * L'image, au balisage de l'article de référence : le JPEG et sa variante @2x.
- * Le site sait aussi `{% img_optimized %}` ; l'article désigné comme modèle ne
- * l'emploie pas, on le suit.
+ * L'image, au balisage de l'article de référence : `{% img_optimized %}`, qui part
+ * de la seule version @2x déposée et sert ses variantes réduites et WebP. Le site
+ * ne garde plus de version simple : un `<img>` qui la viserait serait cassé.
  */
 const balisageImage = (fichier: string, alt: string): string =>
-    `<img class="banner" src="/images/blog/${fichier}.jpg" srcset="/images/blog/${fichier}.jpg, /images/blog/${fichier}@2x.jpg 2x" alt="${echapper(alt).replace(/"/g, '&quot;')}">`;
+    `{% img_optimized "blog/${fichier}.jpg" alt="${echapper(alt).replace(/"/g, '&quot;')}" class="banner" %}`;
 
 // ── Lecture du JSON du Rédacteur ─────────────────────────────────────
 
@@ -429,7 +429,7 @@ export function composerArticleJekyll(data: any, options: { date: string }): Liv
     const url = `${SITE_URL}/blog/${categorie}/${slug}.html`;
     const illustrations = lireIllustrations(data, slug, titre);
     if (!illustrations.some(i => i.apresSection === null)) {
-        avertissements.push('Pas de prompt pour l’image principale — il faudra quand même déposer /images/blog/' + slug + '.jpg.');
+        avertissements.push('Pas de prompt pour l’image principale — il faudra quand même déposer /images/blog/' + slug + '@2x.jpg.');
     }
 
     const faq = lireFaq(data);
@@ -444,8 +444,8 @@ export function composerArticleJekyll(data: any, options: { date: string }): Liv
         // `image_name` ne sert qu'aux gabarits du site. `image` est le champ que
         // lit jekyll-seo-tag : og:image pour l'aperçu du lien sur Facebook et
         // LinkedIn, et l'image du BlogPosting que lisent les moteurs. Sans lui,
-        // aucun article n'en avait.
-        `image: /images/blog/${slug}.jpg`,
+        // aucun article n'en avait. La version @2x : c'est la seule déposée.
+        `image: /images/blog/${slug}@2x.jpg`,
         'section: blog',
         `category: ${categorie}`,
         `tag: ${tag}`,
@@ -463,7 +463,7 @@ export function composerArticleJekyll(data: any, options: { date: string }): Liv
     corps.push([
         `${I}<div class="columns summary-container">`,
         `${I}  <div class="column is-5">`,
-        `${I}    <span class="banner-image-container"><img class="banner" src="/images/blog/{{ page.image_name }}.jpg" srcset="/images/blog/{{ page.image_name }}.jpg, /images/blog/{{ page.image_name }}@2x.jpg 2x" alt="{{ page.title }}"></span>`,
+        `${I}    <span class="banner-image-container">{% img_optimized "blog/{{ page.image_name }}.jpg" alt="{{ page.title }}" class="banner" %}</span>`,
         `${I}  </div>`,
         `${I}  <div class="column is-7 purple-border">`,
         `${I}      <h3>En résumé</h3>`,

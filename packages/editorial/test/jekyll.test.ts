@@ -75,7 +75,7 @@ describe('le fichier', () => {
       'layout: colonne',
       'title: "Le stress : visite guidée de votre installation électrique intérieure"',
       'image_name: stress-installation-electrique',
-      'image: /images/blog/stress-installation-electrique.jpg',
+      'image: /images/blog/stress-installation-electrique@2x.jpg',
       'section: blog',
       'category: stress',
       'tag: exclusif',
@@ -102,7 +102,7 @@ describe('le fichier', () => {
       '      <h1>Le stress : visite guidée de votre installation électrique intérieure</h1>',
       '      {% include liens-partage.html %}',
       '      <div class="columns summary-container">',
-      '          <span class="banner-image-container"><img class="banner" src="/images/blog/{{ page.image_name }}.jpg" srcset="/images/blog/{{ page.image_name }}.jpg, /images/blog/{{ page.image_name }}@2x.jpg 2x" alt="{{ page.title }}"></span>',
+      '          <span class="banner-image-container">{% img_optimized "blog/{{ page.image_name }}.jpg" alt="{{ page.title }}" class="banner" %}</span>',
       '        <div class="column is-7 purple-border">',
       '            <h3>En résumé</h3>',
       '            {{ page.summary }}',
@@ -148,7 +148,7 @@ describe('le fichier', () => {
 
   it('insère une illustration de corps après la section désignée', () => {
     const { contenu } = livrer().fichier;
-    const image = contenu.indexOf('<p><img class="banner" src="/images/blog/trois-circuits.jpg"');
+    const image = contenu.indexOf('<p>{% img_optimized "blog/trois-circuits.jpg"');
     expect(image).toBeGreaterThan(contenu.indexOf('La théorie polyvagale'));
     expect(image).toBeLessThan(contenu.indexOf('On répare comment'));
   });
@@ -282,7 +282,7 @@ describe('les illustrations', () => {
 
   it('signale une bannière sans prompt', () => {
     const { avertissements } = livrer({ ...ARTICLE, illustrations: [] });
-    expect(avertissements.join(' ')).toContain('/images/blog/stress-installation-electrique.jpg');
+    expect(avertissements.join(' ')).toContain('/images/blog/stress-installation-electrique@2x.jpg');
   });
 });
 
