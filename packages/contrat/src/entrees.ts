@@ -50,6 +50,8 @@ export interface PortePublique {
   paiementSeance(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/adresse` : l'adresse de facturation d'une fiche qui n'en a pas, puis le paiement se prépare. */
   adressePaiementSeance(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/adresse/connue` (21/12/2026) : faut-il demander l'adresse de facturation. Rien n'est écrit. */
+  adresseConnue(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/etat` : `recu`, `en_cours` ou `echoue`. */
   etatPaiementSeance(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/creneau-libere` : ce que le lien d'un créneau libéré propose. Rien n'est écrit. */

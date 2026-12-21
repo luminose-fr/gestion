@@ -46,6 +46,7 @@ const reservation = (champs: Record<string, unknown> = {}) => ({
   type: 'seance',
   debut: LUNDI_ISO,
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' },
+  adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
   conditions: { acceptees: true, version: 1 },
   ...champs,
 });

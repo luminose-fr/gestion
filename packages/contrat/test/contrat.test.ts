@@ -10,14 +10,14 @@ import {
   lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter,
   dateAvecDecalage, dateSansHeure, cle,
   inscription, adressePaiementSeance, paiementSeance, reponseInscription, reponsePaiementSeance,
-  lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere, commandeOracle,
+  lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere, commandeOracle, adresseConnue,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
 const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'utf8'));
 const SCHEMAS = { questionnaire, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter,
   inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance,
-  'creneau-libere': lectureCreneauLibere, 'confirmer-creneau-libere': confirmationCreneauLibere, 'commande-oracle': commandeOracle } as const;
+  'creneau-libere': lectureCreneauLibere, 'confirmer-creneau-libere': confirmationCreneauLibere, 'commande-oracle': commandeOracle, 'adresse-connue': adresseConnue } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));

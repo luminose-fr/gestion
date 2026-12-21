@@ -33,7 +33,7 @@ import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, signerJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { lotCreation } from '../decisions';
-import { completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
+import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
 import { inscrireContactBrevo } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
@@ -219,8 +219,11 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
   const payante = lu.ligne.etat_paiement_defaut === 'a_payer' && Number(lu.ligne.montant_centimes) > 0;
   const modePaiement = payante ? r.paiement ?? null : null;
   if (modePaiement === 'especes' && mode !== 'sur_place') return { reponse: invalide(['paiement']), suite: rien };
-  // Le virement vient avec l'adresse de facturation (Florent, 18/12/2026) : la facture Qonto l'exige.
-  if (modePaiement === 'virement' && !r.adresse) return { reponse: invalide(['adresse']), suite: rien };
+  // L'adresse de facturation (Florent, 21/12/2026) : une séance payante la porte, quel que soit
+  // le règlement, sauf si gestion la connaît déjà (le même calcul que `POST /v1/adresse/connue`,
+  // qui a décidé de l'écran du site). La facture Qonto l'exige.
+  const adresseRecue = r.adresse ?? adresseDuQuestionnaire(r.questionnaire?.coordonnees);
+  if (payante && !adresseRecue && !(await adresseConnue(db, r.identite))) return { reponse: invalide(['adresse']), suite: rien };
 
   // L'intervalle occupé, marge comprise : c'est lui que la décision protège.
   const occupeJusqua = debut + (lu.type.dureeMin + lu.type.margeApresMin) * MINUTE;
@@ -305,8 +308,8 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
     ...creation.instructions,
     // 4. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, commandeExiste(`'${commandeId}'`), maintenant),
-    // 4 bis. L'adresse du virement complète la fiche qui n'en a pas (18/12/2026).
-    completerAdresse(db, fiche.cleClient, modePaiement === 'virement' ? r.adresse ?? null : null, commandeExiste(`'${commandeId}'`), maintenant),
+    // 4 bis. L'adresse reçue complète la fiche qui n'en a pas (21/12/2026), quel que soit le règlement.
+    completerAdresse(db, fiche.cleClient, adresseRecue, commandeExiste(`'${commandeId}'`), maintenant),
     // 5. La conversion Google Ads d'un premier rendez-vous venu d'une annonce (§14.6.9) : sans séance, rien.
     inscrireImportConversion(db, seanceId, maintenant),
     // 6. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).

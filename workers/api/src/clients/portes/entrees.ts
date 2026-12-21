@@ -22,6 +22,7 @@ import { questionnaire, verifierLienQuestionnaire, etatLienQuestionnaire } from 
 import { inscrire, etatInscription, verifierCodePromo, payerInscription } from './inscription';
 import { ouvrirPaiementSeance, etatPaiementSeance, adressePaiementSeance } from './paiement-seance';
 import { creneaux, reserver } from './reservation';
+import { adresseADemander } from './adresse';
 import { bloquerCreneau, bloquerPlace } from './blocage';
 import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
@@ -179,6 +180,15 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   }
 
   /** L'adresse de facturation, puis le paiement se prépare : l'ordre de Stancer part après la réponse. */
+  /** 21/12/2026 : faut-il demander l'adresse de facturation. Une lecture, rien n'est écrit. */
+  async adresseConnue(envoi: unknown): Promise<Reponse> {
+    try {
+      return await adresseADemander(await avecReglages(this.env), envoi);
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
   async adressePaiementSeance(envoi: unknown): Promise<Reponse> {
     try {
       const { reponse, suite } = await adressePaiementSeance(await avecReglages(this.env), envoi, Date.now());

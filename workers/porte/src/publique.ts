@@ -19,6 +19,7 @@ import {
   etatPaiementSeance as schemaEtatPaiementSeance, reponseInscription, reponseEtatInscription, reponsePaiementSeance,
   paiementInscription as schemaPaiementInscription, reponsePaiementInscription,
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
+  adresseConnue as schemaAdresseConnue, reponseAdresseConnue,
   verificationCodePromo, reponseCodePromo,
   lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
   blocageCreneau, blocagePlace, reponseBlocage,
@@ -35,7 +36,7 @@ export const DELAI_MS = 10_000;
 
 export type RoutePublique = {
   /** La clé de la limite de fréquence ; jamais le nom d'une table. */
-  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau' | 'blocage';
+  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau' | 'blocage' | 'adresse';
   limiteur: (env: Env) => Limiteur | undefined;
   piege: boolean;
   schema: Parameters<typeof valider>[0];
@@ -198,6 +199,19 @@ export const ADRESSE_PAIEMENT_SEANCE: RoutePublique = {
   schema: schemaAdressePaiementSeance,
   appeler: (g, envoi) => g.adressePaiementSeance(envoi),
   reponse: reponseAdressePaiementSeance,
+};
+
+/**
+ * `POST /v1/adresse/connue` (21/12/2026) : faut-il demander l'adresse de facturation.
+ * Une lecture, à la limite des liens : le site l'appelle une fois par parcours.
+ */
+export const ADRESSE_CONNUE: RoutePublique = {
+  nom: 'adresse',
+  limiteur: (env) => env.LIMITE_LIENS,
+  piege: true,
+  schema: schemaAdresseConnue,
+  appeler: (g, envoi) => g.adresseConnue(envoi),
+  reponse: reponseAdresseConnue,
 };
 
 /** `POST /v1/paiement-seance/etat`. */

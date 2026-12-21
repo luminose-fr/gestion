@@ -292,3 +292,48 @@ export const completerAdresse = (
     AND COALESCE(TRIM(adresse), '') = '' AND COALESCE(TRIM(code_postal), '') = '' AND COALESCE(TRIM(ville), '') = ''
     AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?1) = 1
     AND ${condition}`).bind(cleClient, a?.adresse.trim() ?? null, a?.code_postal.trim() ?? null, a?.ville.trim() ?? null, a?.pays ?? null, maintenant);
+
+/**
+ * Les chiffres d'un numéro de téléphone, la France ramenée à son 0 : « +33 6 12… »,
+ * « 0033 6 12… » et « 06 12… » se valent. Rien d'autre n'est interprété.
+ */
+export const chiffresDuTelephone = (t: string | null | undefined): string => {
+  const c = String(t ?? '').replace(/\D/g, '');
+  if (c.startsWith('0033') && c.length === 13) return '0' + c.slice(4);
+  if (c.startsWith('33') && c.length === 11) return '0' + c.slice(2);
+  return c;
+};
+
+/**
+ * Gestion connaît-il déjà l'adresse de facturation de cette personne (Florent, 21/12/2026) ?
+ * Oui seulement si le prénom, le nom et l'e-mail désignent une fiche seule de sa clé, que
+ * son téléphone est celui saisi, et qu'elle a une rue, un code postal et une ville. Le
+ * téléphone est le garde-fou : connaître le nom et l'e-mail de quelqu'un ne suffit pas à
+ * apprendre qu'il consulte. Sans téléphone saisi, l'adresse se demande. Une requête.
+ */
+export const adresseConnue = async (
+  db: D1Database, i: { prenom: string; nom: string; email: string | null; telephone?: string | null },
+): Promise<boolean> => {
+  const saisi = chiffresDuTelephone(i.telephone);
+  if (saisi.length < 6) return false;
+  const { cleClient: cle } = identite(i.prenom, i.nom, i.email);
+  if (!cle) return false;
+  const { results } = await db.prepare(`
+    SELECT telephone, adresse, code_postal, ville FROM clients WHERE cle_client = ?1 LIMIT 2`).bind(cle).all();
+  if (results.length !== 1) return false;
+  const f = results[0] as Record<string, string | null>;
+  const rempli = (v: string | null) => String(v ?? '').trim() !== '';
+  return chiffresDuTelephone(f.telephone) === saisi && rempli(f.adresse) && rempli(f.code_postal) && rempli(f.ville);
+};
+
+/**
+ * L'adresse que donne un questionnaire de santé joint (rue, code postal et ville, tous
+ * remplis) vaut adresse de facturation : le site ne la redemande pas (21/12/2026). La
+ * France d'office, comme sur l'écran du site pour une séance en présence.
+ */
+export const adresseDuQuestionnaire = (
+  c: { adresse?: string | null; code_postal?: string | null; ville?: string | null } | null | undefined,
+): { adresse: string; code_postal: string; ville: string; pays: string } | null => {
+  const a = String(c?.adresse ?? '').trim(), cp = String(c?.code_postal ?? '').trim(), v = String(c?.ville ?? '').trim();
+  return a && cp && v ? { adresse: a, code_postal: cp, ville: v, pays: 'FR' } : null;
+};

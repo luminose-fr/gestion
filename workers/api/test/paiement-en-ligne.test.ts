@@ -332,6 +332,7 @@ describe('au retour de Stancer — POST /v1/paiement-seance/etat', () => {
 const inscription = (champs: Record<string, unknown> = {}) => ({
   cle: nouvelleCle(), evenement: 'ev1',
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' },
+  adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
   paiement: 'carte', ...champs,
 });
 
@@ -697,7 +698,7 @@ describe('le questionnaire de l’étape 1 rejoint l’inscription', () => {
     const cleQ = nouvelleCle();
     expect((await envoyer('/v1/questionnaires', questionnaire(cleQ))).corps).toEqual({ ok: true });
     expect(base.query('SELECT client_id, inscription_id FROM questionnaires')[0]).toEqual({ client_id: null, inscription_id: null });
-    const r = await envoyer('/v1/inscriptions', inscription({ questionnaire_envoi: cleQ }));
+    const r = await envoyer('/v1/inscriptions', inscription({ questionnaire_envoi: cleQ, adresse: { adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' } }));
     expect(r.corps.ok).toBe(true);
     const i = base.query('SELECT id, client_id, questionnaire_id FROM inscriptions')[0];
     const q = base.query('SELECT id, client_id, inscription_id, fiche_completee_le FROM questionnaires')[0];

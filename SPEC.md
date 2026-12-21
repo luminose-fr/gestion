@@ -4958,12 +4958,18 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    `especes` : `invalide` (`champs: ['paiement']`) à la porte, 400 dans Gestion ; rien n'est écrit.
 3. **Les espèces** mettent la séance « en attente d'espèces » (`etat_paiement`) : ni lien, ni
    coordonnées, ni rappel de paiement. La confirmation dit « en espèces, le jour de la séance ».
-   2 bis. **Le virement vient avec l'adresse de facturation** (Florent, 18/12/2026) : Qonto ne
-   facture pas sans elle. `POST /v1/reservation` avec `paiement: 'virement'` exige `adresse`
-   (`adresse`, `code_postal`, `ville`, `pays`) ; sans elle, `invalide` (`champs: ['adresse']`), rien
-   n'est écrit. Elle complète la fiche de cette clé qui n'a ni adresse, ni code postal, ni ville
-   — jamais ne remplace une adresse posée. La carte la demande sur sa page de paiement ; les
-   espèces s'en passent.
+   2 bis. **L'adresse de facturation, une fois, dans le parcours** (Florent, 21/12/2026 ; remplace
+   la règle du virement du 18/12) : Qonto ne facture pas sans elle. `POST /v1/reservation` d'une
+   séance payante, quel que soit le règlement, et `POST /v1/inscriptions`, exigent `adresse`
+   (`adresse`, `code_postal`, `ville`, `pays`) — ou un questionnaire joint dont les coordonnées
+   portent rue, code postal et ville —, sauf si Gestion la connaît déjà ; sinon `invalide`
+   (`champs: ['adresse']`), rien n'est écrit. « Connue » : le prénom, le nom et l'e-mail désignent
+   une fiche seule de sa clé, son téléphone est celui saisi (chiffres comparés, +33 ramené à 0), et
+   elle a rue, code postal et ville. Le site le demande avant d'afficher l'écran « Votre adresse »,
+   par `POST /v1/adresse/connue` `{ identite }` → `{ ok: true, a_demander }` — rien d'autre, ni
+   l'adresse, ni l'existence d'une fiche : connaître le nom et l'e-mail de quelqu'un ne dit pas
+   qu'il consulte. L'adresse reçue complète la fiche qui n'a ni adresse, ni code postal, ni ville —
+   jamais ne remplace une adresse posée. Les rencontres offertes ne la demandent pas.
 4. **La carte, depuis le site** : la réponse porte `paiement: { mode: 'carte', url_paiement }` —
    la page de paiement de la séance (§14.6.6, le lien de sa confirmation) — où le site mène la
    personne aussitôt. Une carte qui n'aboutit pas ne défait rien : le rendez-vous reste.

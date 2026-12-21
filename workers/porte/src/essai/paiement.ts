@@ -195,7 +195,9 @@ export const SCRIPT_PAIEMENT = String.raw`
     const evenement = $('stage-evenement').value.trim();
     const identite = { prenom: $('stage-prenom').value, nom: $('stage-nom').value, email: $('stage-email').value };
     // Comme le site (15/12/2026) : le questionnaire du stage est joint à l'inscription — ils naissent ensemble.
-    const envoi = { cle: nouvelleCle(), evenement, identite, paiement: 'carte', site_web: $('stage-site_web').value };
+    // L'adresse de facturation, exigée depuis le 21/12/2026 : une adresse d'essai, comme le questionnaire.
+    const envoi = { cle: nouvelleCle(), evenement, identite, paiement: 'carte', site_web: $('stage-site_web').value,
+      adresse: { adresse: '1 rue de l’Essai', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' } };
     if ($('stage-questionnaire').checked) {
       envoi.questionnaire = {
         cle: nouvelleCle(), contexte: 'groupe', version: 'complet', version_formulaire: 'essai-1',

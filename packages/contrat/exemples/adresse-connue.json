@@ -1,0 +1,10 @@
+{
+  "identite": {
+    "civilite": "Mme",
+    "prenom": "Camille",
+    "nom": "Martin",
+    "email": "camille.martin@example.org",
+    "telephone": "06 12 34 56 78"
+  },
+  "site_web": ""
+}

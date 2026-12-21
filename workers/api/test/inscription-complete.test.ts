@@ -49,12 +49,14 @@ const joint = () => {
 const reservation = (champs: Record<string, unknown> = {}) => ({
   cle: nouvelleCle(), type: 'seance', debut: LUNDI_ISO,
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' },
+  adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
   conditions: { acceptees: true, version: 1 },
   ...champs,
 });
 const inscription = (champs: Record<string, unknown> = {}) => ({
   cle: nouvelleCle(), evenement: 'ev1',
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' },
+  adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
   paiement: 'virement', ...champs,
 });
 
@@ -78,7 +80,7 @@ describe('un rendez-vous qui demande le questionnaire : la séance et lui, ou ri
   });
 
   it('avec lui : la séance et son questionnaire, rattaché ; l’accusé et l’alerte ; pas de rappel du questionnaire', async () => {
-    const r = await envoyer('/v1/reservation', reservation({ questionnaire: joint() }));
+    const r = await envoyer('/v1/reservation', reservation({ questionnaire: joint(), adresse: undefined }));
     expect(r).toMatchObject({ ok: true, debut: LUNDI_ISO });
     const s = base.query("SELECT id, client_id, questionnaire_id FROM seances WHERE origine = 'site'")[0];
     expect(s.questionnaire_id).not.toBeNull();

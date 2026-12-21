@@ -22,6 +22,7 @@ const LUNDI_ISO = '2027-01-11T09:30:00+01:00';
 const reservation = () => ({
   cle: nouvelleCle(), type: 'seance', debut: LUNDI_ISO,
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '06 39 98 00 01' },
+  adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
   conditions: { acceptees: true, version: 1 },
 });
 const contacts = () => base.query("SELECT * FROM ordres WHERE sorte = 'contact.brevo'") as any[];

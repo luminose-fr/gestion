@@ -29,6 +29,7 @@ const LUNDI_ISO = '2027-01-11T09:30:00+01:00';
 const reservation = (clic?: { type: string; id: string }) => ({
   cle: nouvelleCle(), type: 'seance', debut: LUNDI_ISO,
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' },
+  adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
   conditions: { acceptees: true, version: 1 },
   ...(clic ? { provenance: { clic: { ...clic, date: '2026-12-01' } } } : {}),
 });

@@ -11,6 +11,7 @@ export * from './reponses.ts';
 export * from './briques.ts';
 export * from './questionnaire.ts';
 export * from './reservation.ts';
+export * from './adresse.ts';
 export * from './newsletter.ts';
 export * from './paiement.ts';
 export * from './blocage.ts';

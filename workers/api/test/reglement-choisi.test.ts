@@ -39,6 +39,7 @@ const reserver = async (champs: Record<string, unknown> = {}) => {
     body: JSON.stringify({
       cle: nouvelleCle(), type: 'seance', debut: LUNDI_ISO,
       identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' },
+      adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
       conditions: { acceptees: true, version: 1 }, ...champs,
     }),
   }), envPorte());
@@ -167,21 +168,53 @@ describe('à la réservation sur le site', () => {
     });
   });
 
-  it('par virement sans adresse : refusé, rien n’est écrit ; avec, elle complète la fiche neuve', async () => {
-    expect(await reserver({ paiement: 'virement' })).toEqual({ ok: false, motif: 'invalide', champs: ['adresse'] });
+  it('une séance payante sans adresse que gestion ignore : refusée quel que soit le règlement ; avec, elle complète la fiche neuve', async () => {
+    for (const paiement of ['carte', 'virement', 'especes']) {
+      expect(await reserver({ paiement, adresse: undefined })).toEqual({ ok: false, motif: 'invalide', champs: ['adresse'] });
+    }
     expect(compter(base, 'seances')).toBe(0);
-    expect((await reserver({ paiement: 'virement', adresse: ADRESSE })).ok).toBe(true);
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
     expect(base.query("SELECT adresse, code_postal, ville, pays FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([
       { adresse: '1 rue des Lilas', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
     ]);
   });
 
-  it('une adresse reçue ne remplace jamais celle de la fiche ; en espèces, elle est ignorée', async () => {
-    expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
-    expect(base.query("SELECT adresse FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([{ adresse: null }]);
+  it('une adresse reçue ne remplace jamais celle de la fiche ; une fiche qui l’a s’en passe, si le téléphone est le sien', async () => {
+    expect((await reserver({ paiement: 'carte', adresse: undefined })).ok).toBe(false);
+    expect((await reserver({ paiement: 'virement', adresse: ADRESSE })).ok).toBe(true);
     base.query("UPDATE clients SET adresse = '9 rue Autre', code_postal = '31000', ville = 'Toulouse' WHERE email = 'emilie.martin@example.org'");
     expect((await reserver({ paiement: 'virement', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00' })).ok).toBe(true);
     expect(base.query("SELECT adresse, ville FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([{ adresse: '9 rue Autre', ville: 'Toulouse' }]);
+    // Le même téléphone, écrit autrement : la fiche est reconnue, l'adresse n'est pas redemandée.
+    expect((await reserver({ paiement: 'carte', adresse: undefined, debut: '2027-01-25T09:30:00+01:00',
+      identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '06 39 98 00 01' } })).ok).toBe(true);
+    // Un autre téléphone, ou aucun : l'adresse se redemande.
+    expect(await reserver({ paiement: 'carte', adresse: undefined, debut: '2027-02-01T09:30:00+01:00',
+      identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '06 00 00 00 00' } })).toEqual({ ok: false, motif: 'invalide', champs: ['adresse'] });
+    expect(await reserver({ paiement: 'carte', adresse: undefined, debut: '2027-02-01T09:30:00+01:00',
+      identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } })).toEqual({ ok: false, motif: 'invalide', champs: ['adresse'] });
+  });
+
+  it('POST /v1/adresse/connue : oui ou non, jamais l’adresse ; le téléphone est exigé', async () => {
+    const connue = async (identite: Record<string, unknown>) => {
+      const r = await porte.fetch(new Request('https://api-recette.luminose.fr/v1/adresse/connue', {
+        method: 'POST', headers: { Origin: SITE, 'Content-Type': 'application/json' }, body: JSON.stringify({ identite }),
+      }), envPorte());
+      return r.json();
+    };
+    const emilie = { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' };
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true });
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false });
+    expect(await connue({ ...emilie, telephone: '0639980001' })).toEqual({ ok: true, a_demander: false });
+    expect(await connue({ ...emilie, telephone: '06 11 11 11 11' })).toEqual({ ok: true, a_demander: true });
+    expect(await connue({ ...emilie, telephone: undefined })).toEqual({ ok: true, a_demander: true });
+    expect(await connue({ ...emilie, prenom: 'Lucie' })).toEqual({ ok: true, a_demander: true });
+  });
+
+  it('une séance offerte : ni adresse, ni règlement', async () => {
+    const r = await reserver({ type: 'rencontre', debut: '2026-12-07T14:00:00+01:00', paiement: 'carte', adresse: undefined });
+    expect(r.ok).toBe(true);
   });
 
   it('en espèces, à distance : refusé, rien n’est écrit', async () => {

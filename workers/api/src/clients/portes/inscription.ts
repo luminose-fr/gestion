@@ -39,7 +39,7 @@ import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, verifierJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { placesOccupees } from '../decisions';
-import { completerCivilite, identite as identiteDeFiche } from '../fiches';
+import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
 import { inscrireContactBrevo } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
@@ -172,6 +172,10 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   if (Number(e.questionnaire_requis) === 1 && !r.questionnaire) return { reponse: invalide(['questionnaire']), suite: rien };
   if (r.questionnaire && !accord.results?.length) return { reponse: invalide(['questionnaire.accord.version']), suite: rien };
   if (Number(e.occupees) >= Number(e.places_totales)) return { reponse: refuser('journee_complete'), suite: rien };
+  // L'adresse de facturation (Florent, 21/12/2026) : toute inscription la porte, quel que soit
+  // le règlement, sauf si gestion la connaît déjà (le calcul de `POST /v1/adresse/connue`).
+  const adresseRecue = r.adresse ?? adresseDuQuestionnaire(r.questionnaire?.coordonnees);
+  if (!adresseRecue && !(await adresseConnue(db, r.identite))) return { reponse: invalide(['adresse']), suite: rien };
 
   const codeLu = (codes.results?.[0] as CodeLu | undefined) ?? null;
   // Pas de code à 100 % : un code qui ne laisserait rien à payer ne vaut pas.
@@ -251,6 +255,8 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       : []),
     // 6. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, lie, maintenant),
+    // 6 bis. L'adresse reçue complète la fiche qui n'en a pas (21/12/2026).
+    completerAdresse(db, fiche.cleClient, adresseRecue, lie, maintenant),
     // 7. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
     inscrireContactBrevo(db, 'inscriptions', inscriptionId, maintenant),
     // 8. La place gardée ne garde plus rien : l'inscription l'occupe.
