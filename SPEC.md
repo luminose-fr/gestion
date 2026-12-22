@@ -4923,8 +4923,10 @@ Mixpanel (le site), pas dans la base.
    suivent comme pour un questionnaire seul. Il n'a pas de borne à lui : celle de l'envoi décide.
 4. **Le créneau ou la place gardés quinze minutes** (table `blocages`, migration 0030). Dès le
    choix, le site demande `POST /v1/reservation/blocage` (`type`, `debut`) ou
-   `POST /v1/inscriptions/blocage` (`evenement`), avec `remplace` pour rendre le choix d'avant.
-   Gestion rend `{ blocage, jusqua }` ; le site affiche l'heure limite. Un blocage ne porte rien
+   `POST /v1/inscriptions/blocage` (`evenement`), avec un `jeton` qu'il tire lui-même et garde pour
+   tout le parcours : un autre choix, sous le même jeton, rend celui d'avant. Le site connaît ainsi
+   son jeton même si la réponse tarde ou se perd (22/12/2026 : sinon, l'envoi partait sans lui et
+   gestion refusait le créneau à qui le tenait). Gestion rend `{ blocage, jusqua }` ; le site affiche l'heure limite. Un blocage ne porte rien
    de la personne et **ne déclenche rien** : ni agenda, ni alerte, ni message. Il retire le
    créneau des créneaux libres et compte la place comme prise, pour les autres seulement —
    jamais pour qui tient son jeton, que l'envoi final rend (`blocage`) et qui s'efface alors.

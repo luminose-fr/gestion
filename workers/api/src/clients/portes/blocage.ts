@@ -11,7 +11,7 @@
  * l'agenda ; la porte, elle, limite chaque adresse.
  *
  * Deux allers-retours : la lecture (groupée), puis un lot — qui efface les
- * blocages échus, libère celui que la personne remplace, et décide.
+ * blocages échus, libère le choix d'avant de la même personne (son jeton), et décide.
  */
 import { invalide, refuser, valider, blocageCreneau, blocagePlace, type Reponse } from '@luminose/contrat';
 import { verifierCreneau, instantDepuisIso, isoDeParis, jourDeParis } from '@luminose/pratique';
@@ -21,7 +21,7 @@ import { baseClients, clientsReliee } from '../base';
 import { alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { placesOccupees } from '../decisions';
-import { DUREE_DE_BLOCAGE_MS, tirerJetonDeBlocage, sansCreneauBloque, placesBloquees } from '../blocages';
+import { DUREE_DE_BLOCAGE_MS, sansCreneauBloque, placesBloquees } from '../blocages';
 import { lirePourCalculer } from './reservation';
 
 const MINUTE = 60_000;
@@ -39,9 +39,9 @@ const sousLaBorne = (maintenant: number) => `(SELECT COUNT(*) FROM blocages WHER
   < COALESCE((SELECT valeur FROM reglages WHERE cle = '${BORNE}'), 20)`;
 
 /** Les deux premières instructions de chaque lot : le ménage, et le choix d'avant rendu. */
-const menage = (db: D1Database, maintenant: number, remplace: string | null) => [
+const menage = (db: D1Database, maintenant: number, jeton: string) => [
   db.prepare('DELETE FROM blocages WHERE expire_le <= ?1').bind(maintenant),
-  db.prepare('DELETE FROM blocages WHERE jeton = ?1').bind(remplace),
+  db.prepare('DELETE FROM blocages WHERE jeton = ?1').bind(jeton),
 ];
 
 /** Pourquoi rien n'a été écrit : la borne, sinon ce que la personne a choisi. */
@@ -62,11 +62,10 @@ export const bloquerCreneau = async (env: Env, envoi: unknown, maintenant: numbe
   const debut = instantDepuisIso(r.debut);
   if (debut === null) return invalide(['debut']);
   const db = exigerLaBase(env);
-  const remplace = r.remplace ?? null;
 
   // Le choix d'avant ne gêne pas celui-ci : la lecture l'ignore, le lot le rend.
   const jour = jourDeParis(debut);
-  const lu = await lirePourCalculer(db, r.type, jour, jour, maintenant, remplace);
+  const lu = await lirePourCalculer(db, r.type, jour, jour, maintenant, r.jeton);
   if (!lu.ouverte) return refuser('ferme');
   if (!lu.type || !lu.ligne) return refuser('hors_fenetre');
   const fin = debut + (lu.type.dureeMin + lu.type.margeApresMin) * MINUTE;
@@ -75,20 +74,19 @@ export const bloquerCreneau = async (env: Env, envoi: unknown, maintenant: numbe
   const verdict = verifierCreneau({ type: lu.type, horaires: lu.horaires, occupations, maintenant, debut, toleranceMin: TOLERANCE_MIN });
   if (verdict !== 'libre') return refuser(verdict);
 
-  const jeton = tirerJetonDeBlocage();
   const jusqua = maintenant + DUREE_DE_BLOCAGE_MS;
   const [, , pose] = await db.batch([
-    ...menage(db, maintenant, remplace),
+    ...menage(db, maintenant, r.jeton),
     db.prepare(`
       INSERT INTO blocages (id, jeton, type_seance_id, debut, occupe_jusqua, evenement_id, expire_le, created_at, updated_at)
       SELECT ?1, ?2, ?3, ?4, ?5, NULL, ?6, ?7, ?7
       WHERE ${sousLaBorne(maintenant)}
         AND NOT EXISTS (SELECT 1 FROM seances s WHERE s.statut = 'prevue' AND s.debut < ?5 AND s.occupe_jusqua > ?4)
         AND ${sansCreneauBloque(debut, fin, maintenant, "''")}`)
-      .bind(newId(), jeton, lu.ligne.id, debut, fin, jusqua, maintenant),
+      .bind(newId(), r.jeton, lu.ligne.id, debut, fin, jusqua, maintenant),
   ]);
   if (pose.meta.changes !== 1) return refusApres(db, maintenant, 'creneau_pris');
-  return { ok: true, blocage: jeton, jusqua: isoDeParis(jusqua) };
+  return { ok: true, blocage: r.jeton, jusqua: isoDeParis(jusqua) };
 };
 
 /** `POST /v1/inscriptions/blocage` : garder une place d'un stage ouvert à l'inscription sur le site. */
@@ -97,22 +95,20 @@ export const bloquerPlace = async (env: Env, envoi: unknown, maintenant: number)
   if (!v.valide) return v.refus;
   const r = v.donnees;
   const db = exigerLaBase(env);
-  const remplace = r.remplace ?? null;
 
   const [reglage] = await db.batch([db.prepare(INTERRUPTEUR)]);
   if (Number((reglage.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return refuser('ferme');
 
-  const jeton = tirerJetonDeBlocage();
   const jusqua = maintenant + DUREE_DE_BLOCAGE_MS;
   const [, , pose, existe] = await db.batch([
-    ...menage(db, maintenant, remplace),
+    ...menage(db, maintenant, r.jeton),
     db.prepare(`
       INSERT INTO blocages (id, jeton, type_seance_id, debut, occupe_jusqua, evenement_id, expire_le, created_at, updated_at)
       SELECT ?1, ?2, NULL, NULL, NULL, e.id, ?4, ?5, ?5 FROM evenements e
       WHERE e.id = ?3 AND e.deleted_at IS NULL AND e.places_totales IS NOT NULL AND e.url_inscription IS NULL AND e.debut > ?5
         AND ${sousLaBorne(maintenant)}
         AND ${placesOccupees('e', '?5')} + ${placesBloquees('e', '?5')} < e.places_totales`)
-      .bind(newId(), jeton, r.evenement, jusqua, maintenant),
+      .bind(newId(), r.jeton, r.evenement, jusqua, maintenant),
     db.prepare(`SELECT 1 AS la FROM evenements e WHERE e.id = ?1 AND e.deleted_at IS NULL AND e.places_totales IS NOT NULL
       AND e.url_inscription IS NULL AND e.debut > ?2`).bind(r.evenement, maintenant),
   ]);
@@ -120,5 +116,5 @@ export const bloquerPlace = async (env: Env, envoi: unknown, maintenant: number)
     if (!existe.results?.length) return invalide(['evenement']);
     return refusApres(db, maintenant, 'journee_complete');
   }
-  return { ok: true, blocage: jeton, jusqua: isoDeParis(jusqua) };
+  return { ok: true, blocage: r.jeton, jusqua: isoDeParis(jusqua) };
 };

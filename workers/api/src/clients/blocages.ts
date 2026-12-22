@@ -11,12 +11,6 @@ import { MINUTES_DE_BLOCAGE } from '@luminose/contrat';
 
 export const DUREE_DE_BLOCAGE_MS = MINUTES_DE_BLOCAGE * 60_000;
 
-/** Un jeton de blocage : 24 caractères tirés au hasard, sans signification. */
-export const tirerJetonDeBlocage = () => {
-  const octets = crypto.getRandomValues(new Uint8Array(18));
-  return btoa(String.fromCharCode(...octets)).replace(/\+/g, '-').replace(/\//g, '_');
-};
-
 /**
  * Les créneaux gardés par d'autres qui chevauchent [`debut`, `fin`[, vivants à
  * `maintenant` : une instruction, de la forme des séances prévues (`debut`,

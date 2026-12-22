@@ -119,9 +119,12 @@ describe('un rendez-vous qui demande le questionnaire : la séance et lui, ou ri
   });
 });
 
+/** Le site tire le jeton lui-même (js/blocage.js) : 24 caractères au hasard. */
+const jeton = () => crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+
 describe('le créneau gardé quinze minutes', () => {
   it('gardé : le jeton et l’heure limite ; les autres ne le voient plus et ne peuvent ni le garder ni le réserver', async () => {
-    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO });
+    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() });
     expect(b).toMatchObject({ ok: true, jusqua: '2026-12-01T11:15:00+01:00' });
     expect(b.blocage).toMatch(/^[A-Za-z0-9_-]{24}$/);
     // Rien d'autre n'est né : ni séance, ni fiche, ni ordre, ni alerte.
@@ -130,39 +133,52 @@ describe('le créneau gardé quinze minutes', () => {
     // Qui le garde le voit encore, page rechargée : la lecture porte son jeton.
     const siens = (await lire(`/v1/reservation/creneaux?type=seance&du=2027-01-11&au=2027-01-11&blocage=${b.blocage}`)).creneaux as string[];
     expect(siens).toContain(LUNDI_ISO);
-    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO })).toEqual({ ok: false, motif: 'creneau_pris' });
+    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() })).toEqual({ ok: false, motif: 'creneau_pris' });
     expect(await envoyer('/v1/reservation', reservation())).toEqual({ ok: false, motif: 'creneau_pris' });
     expect(compter(base, 'seances')).toBe(0);
   });
 
   it('qui le tient réserve ; le blocage s’efface', async () => {
-    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO });
+    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() });
     expect((await envoyer('/v1/reservation', reservation({ blocage: b.blocage }))).ok).toBe(true);
     expect(compter(base, 'blocages')).toBe(0);
   });
 
+  it('réponse perdue : le jeton tiré par le site suffit, la personne ne se heurte pas à son propre créneau (22/12/2026)', async () => {
+    const mien = jeton();
+    // La garde est posée, mais le site n'en reçoit jamais la réponse.
+    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: mien });
+    expect(b.blocage).toBe(mien);
+    expect((await envoyer('/v1/reservation', reservation({ blocage: mien }))).ok).toBe(true);
+    expect(compter(base, 'blocages')).toBe(0);
+  });
+
+  it('sans jeton, la demande de garde est invalide', async () => {
+    expect((await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO })).motif).toBe('invalide');
+  });
+
   it('échu : le créneau revient, et la réservation passe encore s’il est libre', async () => {
-    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO });
+    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() });
     vi.setSystemTime(MAINTENANT + 15 * MINUTE);
     expect(await creneauxDuLundi()).toContain(LUNDI_ISO);
     expect((await envoyer('/v1/reservation', reservation({ blocage: b.blocage }))).ok).toBe(true);
   });
 
   it('changer d’heure rend l’ancien créneau ; au-delà de la borne des blocages vivants : trop_de_demandes', async () => {
-    const a = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO });
-    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_13H_ISO, remplace: a.blocage });
+    const a = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() });
+    const b = await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_13H_ISO, jeton: a.blocage });
     expect(b.ok).toBe(true);
     expect(await creneauxDuLundi()).toContain(LUNDI_ISO);
     expect(compter(base, 'blocages')).toBe(1);
     executer(base, "UPDATE reglages SET valeur = 1 WHERE cle = 'blocages_max_simultanes'");
-    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO })).toEqual({ ok: false, motif: 'trop_de_demandes' });
+    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() })).toEqual({ ok: false, motif: 'trop_de_demandes' });
     expect(compter(base, 'alertes', "sorte = 'borne_atteinte'")).toBe(1);
   });
 
   it('un créneau hors de la grille : hors_fenetre ; la porte coupée : ferme', async () => {
-    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: '2027-01-11T09:45:00+01:00' })).toEqual({ ok: false, motif: 'hors_fenetre' });
+    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: '2027-01-11T09:45:00+01:00', jeton: jeton() })).toEqual({ ok: false, motif: 'hors_fenetre' });
     executer(base, "UPDATE reglages SET valeur = 0 WHERE cle = 'porte_publique_ouverte'");
-    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO })).toEqual({ ok: false, motif: 'ferme' });
+    expect(await envoyer('/v1/reservation/blocage', { type: 'seance', debut: LUNDI_ISO, jeton: jeton() })).toEqual({ ok: false, motif: 'ferme' });
   });
 });
 
@@ -194,12 +210,12 @@ describe('un stage qui demande le questionnaire : l’inscription et lui, ou rie
 
   it('la place gardée : un autre ne peut ni la garder ni s’inscrire ; qui la tient s’inscrit', async () => {
     base.query('UPDATE evenements SET prix_centimes = 0');
-    const b = await envoyer('/v1/inscriptions/blocage', { evenement: 'ev1' });
+    const b = await envoyer('/v1/inscriptions/blocage', { evenement: 'ev1', jeton: jeton() });
     expect(b.ok).toBe(true);
-    expect(await envoyer('/v1/inscriptions/blocage', { evenement: 'ev1' })).toEqual({ ok: false, motif: 'journee_complete' });
+    expect(await envoyer('/v1/inscriptions/blocage', { evenement: 'ev1', jeton: jeton() })).toEqual({ ok: false, motif: 'journee_complete' });
     expect(await envoyer('/v1/inscriptions', inscription({ questionnaire: joint() }))).toEqual({ ok: false, motif: 'journee_complete' });
     expect((await envoyer('/v1/inscriptions', inscription({ questionnaire: joint(), blocage: b.blocage }))).ok).toBe(true);
     expect(compter(base, 'blocages')).toBe(0);
-    expect(await envoyer('/v1/inscriptions/blocage', { evenement: 'inconnu' })).toEqual({ ok: false, motif: 'invalide', champs: ['evenement'] });
+    expect(await envoyer('/v1/inscriptions/blocage', { evenement: 'inconnu', jeton: jeton() })).toEqual({ ok: false, motif: 'invalide', champs: ['evenement'] });
   });
 });
