@@ -8,7 +8,7 @@
  * mémoire de la page ; un rechargement relit les routes. Un test parcourt ce
  * dossier et échoue sur le moindre de ces noms.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { heureLue, instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
 import { Etiquette, type TonEtiquette } from '../ui';
 import { Patience } from '../Feedback';
@@ -126,17 +126,20 @@ export const nomComplet = (p: { prenom: string | null; nom: string | null }) =>
 
 // ─── L'adresse ──────────────────────────────────────────────────────────────
 
-/** Les segments de l'adresse, après l'espace : `#clients/<id>` → `['<id>']`. Suit `hashchange`. */
-export const useAdresse = (): string[] => {
-  const lire = () => window.location.hash.replace(/^#/, '').split('?')[0].split('/').slice(1).filter(Boolean);
-  const [segments, setSegments] = useState<string[]>(lire);
-  useEffect(() => {
-    const suivre = () => setSegments(lire());
-    window.addEventListener('hashchange', suivre);
-    return () => window.removeEventListener('hashchange', suivre);
-  }, []);
-  return segments;
+const suivreAdresse = (prevenir: () => void) => {
+  window.addEventListener('hashchange', prevenir);
+  return () => window.removeEventListener('hashchange', prevenir);
 };
+const adresseCourante = () => window.location.hash;
+
+/**
+ * Les segments de l'adresse, après l'espace : `#clients/<id>` → `['<id>']`. Suit `hashchange`,
+ * et relit l'adresse à chaque rendu : gardée dans un état, elle avait un temps de retard quand
+ * la coque se rendait avant que l'écran n'ait reçu `hashchange`.
+ */
+export const useAdresse = (): string[] =>
+  useSyncExternalStore(suivreAdresse, adresseCourante)
+    .replace(/^#/, '').split('?')[0].split('/').slice(1).filter(Boolean);
 
 export const aller = (adresse: string) => {
   if (window.location.hash !== `#${adresse}`) window.location.hash = adresse;

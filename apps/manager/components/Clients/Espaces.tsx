@@ -20,7 +20,7 @@
  * Chaque espace lit lui-même la suite de son adresse : App ne connaît que
  * l'espace. Des identifiants et des dates, jamais un nom (§15.2, règle 3).
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { FichesView } from './FichesView';
 import { NouvelleFicheView } from './NouvelleFicheView';
 import { FicheView } from './FicheView';
@@ -44,19 +44,20 @@ const VUES = ['semaine', 'mois'] as const;
 
 export const EspaceSeances: React.FC = () => {
   const [premier, second] = useAdresse();
+  // `#agenda` tout court — le fil d'une séance, la barre latérale — rend la
+  // semaine que Florent regardait, pas la semaine en cours (Florent, 01/12).
+  const retenu = premier ? null : agendaRetenu();
+  const adresseRetenue = retenu && `#agenda/${retenu.vue}/${retenu.date}`;
+  // L'adresse dit la semaine affichée, sans entrée d'historique en plus. Après le rendu, et
+  // seulement si elle est encore nue : écrite pendant le rendu, elle effaçait celle que le
+  // premier clic sur « semaine suivante » venait de poser, et ce clic se perdait (22/12/2026).
+  useEffect(() => {
+    if (adresseRetenue && /^#(agenda|seances)$/.test(window.location.hash)) window.history.replaceState(null, '', adresseRetenue);
+  }, [adresseRetenue]);
   if (premier === 'poser') return <PlanningView vue="semaine" poser />;
   // L'écran Calendly, retiré le 28/11/2026 : son ancienne adresse mène à la semaine.
   if (premier === 'calendly') return <PlanningView vue="semaine" />;
-  if (!premier) {
-    // `#agenda` tout court — le fil d'une séance, la barre latérale — rend la
-    // semaine que Florent regardait, pas la semaine en cours (Florent, 01/12).
-    const retenu = agendaRetenu();
-    if (retenu) {
-      // L'adresse dit la semaine affichée, sans entrée d'historique en plus.
-      window.history.replaceState(null, '', `#agenda/${retenu.vue}/${retenu.date}`);
-      return <PlanningView vue={retenu.vue} date={retenu.date} />;
-    }
-  }
+  if (retenu) return <PlanningView vue={retenu.vue} date={retenu.date} />;
   if (!premier || (VUES as readonly string[]).includes(premier)) {
     return <PlanningView vue={(premier as (typeof VUES)[number]) ?? 'semaine'} date={second} />;
   }

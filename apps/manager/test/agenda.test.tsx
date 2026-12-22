@@ -86,6 +86,22 @@ describe('l’Agenda — revenir d’une séance', () => {
     expect(container.textContent).toContain('Du 8 mars au 14 mars');
   });
 
+  it('le premier clic sur « Semaine suivante » compte, même si la coque se rend avant l’écran', async () => {
+    routesChargees();
+    retenirAgenda('semaine', '2027-03-08');
+    window.location.hash = '#agenda';
+    const { container, getByRole, rerender } = render(<EspaceSeances />);
+    // Comme App : inscrite avant l'écran, elle se rend dès le changement d'adresse.
+    const coque = () => rerender(<EspaceSeances />);
+    window.addEventListener('hashchange', coque, { capture: true });
+    try {
+      fireEvent.click(getByRole('button', { name: 'Semaine suivante' }));
+      coque();
+      await waitFor(() => expect(container.textContent).toContain('Du 15 mars au 21 mars'));
+      expect(window.location.hash).toBe('#agenda/semaine/2027-03-15');
+    } finally { window.removeEventListener('hashchange', coque, { capture: true }); }
+  });
+
   it('au bout de trois heures, « Agenda » redevient la semaine en cours', () => {
     routesChargees();
     vi.useFakeTimers({ toFake: ['Date'] });
