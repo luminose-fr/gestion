@@ -5,7 +5,7 @@
  * (e-mails, rappel, « À contacter »), relire les paiements en attente (§14.6.6) — chacun dans une limite,
  * le reste au passage suivant.
  *
- * Sans `CLIENTS` — la production jusqu'à la phase S4 —, il ne fait rien et ne
+ * Sans `CLIENTS`, il ne fait rien et ne
  * lève rien. Une étape qui échoue n'empêche pas les suivantes ; elle se
  * journalise par un code fixe, jamais par son exception (règle 7).
  */

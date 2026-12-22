@@ -1,4 +1,4 @@
-# SPEC v3.27 — gestion.luminose.fr
+# SPEC v3.28 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -315,6 +315,9 @@
 > **v3.27 (22/12/2026)** : un règlement par carte ne donne plus jamais l'IBAN (décision de
 > Florent) : ni le rappel de paiement d'une séance, ni « Paiement par carte non abouti », ni le
 > rappel d'une inscription. L'IBAN reste pour un virement, et quand le règlement n'est pas dit.
+> **v3.28 (22/12/2026)** : la production reçoit la base des clients, vide, et la porte
+> `api.luminose.fr` (accord de Florent), avant la bascule : réception du site coupée, messages
+> retenus (§14.2 règle 2, §14.7, §14.8). `deploy.sh` publie la porte avec le reste.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -3479,7 +3482,8 @@ données de santé, envoyées par des gens qu'elle ne peut pas authentifier.
    `Refus` (409, « La base des clients n'est pas reliée à cet environnement. ») et le reste de
    l'application fonctionne à l'identique. C'est ce qui tient la règle du chantier — aucune donnée
    réelle en ligne avant les protections de la phase S4 : en production, la liaison n'est posée
-   qu'à ce moment-là.
+   qu'à ce moment-là — le 22/12/2026, base vide. Une base neuve naît avec la réception du site
+   OUVERTE (`porte_publique_ouverte`, migration 0003) : la couper avant de relier le Worker.
 3. **Les données sensibles ont leurs tables, et un seul module les nomme.** Sont sensibles :
    `questionnaires`, `seances_notes`, `seances_reponses`, `clients_confiance`, `clients_notes`,
    `seances_resumes` (§16).
@@ -5205,8 +5209,8 @@ longtemps** (`reserveeLe` croissant ; à égalité, par identifiant, pour un ord
   (étiquette de version de ses Workers, commit de son front) et la redéploie en entier s'il
   diffère. Après la production, jamais avant : un échec de la recette se signale, il n'empêche
   rien. `SANS_RECETTE=1` l'en dispense.
-- Le poste de développement a lui aussi sa déclaration explicite de `CLIENTS` : la racine de la
-  configuration n'en porte pas.
+- Le poste de développement a lui aussi sa déclaration explicite de `CLIENTS` : la racine est la
+  production, dont il n'atteint jamais les bases.
 - La recette a ses propres secrets et ses propres identifiants de connexion.
 - **La console dit où l'on est** : un liseré permanent de 3 px, couleur d'alerte, tout en haut
   de la fenêtre — au-dessus de la barre latérale, de l'en-tête et d'un contenu ouvert —, et une

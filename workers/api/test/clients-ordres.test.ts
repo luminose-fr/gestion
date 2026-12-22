@@ -382,13 +382,13 @@ describe('le passage planifié', () => {
     expect(services.emails().map((m) => m.objet).sort()).toEqual(["[Recette] Accusé d'essai pour Émilie", '[Recette] Questionnaire de santé reçu : Émilie Martin']);
   });
 
-  it('wrangler.toml ne déclare que des déclencheurs nommés ; la production garde la seule veille', () => {
+  it('wrangler.toml ne déclare que des déclencheurs nommés ; la production a la veille et le passage (22/12/2026)', () => {
     const source = readFileSync(join(import.meta.dirname, '..', 'wrangler.toml'), 'utf8');
     const connus = Object.values(DECLENCHEURS) as string[];
     for (const nom of [null, 'recette', 'local']) {
       for (const cron of resoudre(source, nom).crons) expect(connus, `${nom} : ${cron}`).toContain(cron);
     }
-    expect(resoudre(source, null).crons).toEqual([DECLENCHEURS.veille]);
+    expect(resoudre(source, null).crons).toEqual([DECLENCHEURS.veille, DECLENCHEURS.passage]);
     expect(resoudre(source, 'recette').crons).toEqual([DECLENCHEURS.passage]);
   });
 });

@@ -4,6 +4,7 @@
  *
  *   node workers/api/scripts/cible.ts recette          # l'api (workers/api/wrangler.toml)
  *   node workers/api/scripts/cible.ts recette porte    # la porte (workers/porte/wrangler.toml)
+ *   node workers/api/scripts/cible.ts production porte # la porte de production, api.luminose.fr
  *
  * Écrit sur la sortie des affectations shell (`CLE='valeur'`) que deploy.sh
  * évalue ; écrit les écarts sur la sortie d'erreur, et sort en 2 s'il y en a.
@@ -12,11 +13,18 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resoudre, ecartsRecette, ecartsPorteRecette, RECETTE, PORTE_RECETTE } from './configuration.ts';
+import { resoudre, ecartsRecette, ecartsPorteRecette, ecartsPorteProduction, RECETTE, PORTE_RECETTE } from './configuration.ts';
 
 const [environnement, worker = 'api'] = process.argv.slice(2);
+// La porte de production : deploy.sh n'en attend que les écarts.
+if (environnement === 'production' && worker === 'porte') {
+  const { ecarts, aPoser } = ecartsPorteProduction(readFileSync(join(import.meta.dirname, '..', '..', 'porte', 'wrangler.toml'), 'utf8'));
+  const tous = [...ecarts, ...aPoser.map((x) => `à poser : ${x}`)];
+  for (const e of tous) console.error(e);
+  process.exit(tous.length > 0 ? 2 : 0);
+}
 if (environnement !== 'recette') {
-  console.error(`cible.ts : seule la recette se résout ici (reçu « ${environnement ?? ''} »).`);
+  console.error(`cible.ts : seules la recette et la porte de production se résolvent ici (reçu « ${environnement ?? ''} »).`);
   process.exit(1);
 }
 const citer = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;

@@ -144,7 +144,7 @@ Aucune CI n'exécute les tests. `npm test` et `npm run typecheck` **avant chaque
 ## La base des clients
 
 Depuis la v3.0 de la SPEC, gestion porte aussi les personnes accompagnées : une seconde base,
-`luminose-clients` (liaison `CLIENTS`, **facultative** — absente en production jusqu'à la
+`luminose-clients` (liaison `CLIENTS`, **facultative** — reliée en production depuis le 22/12/2026, après la
 phase S4). Ses dix règles sont au [§14.2](SPEC.md) ; elles font foi. Trois gestes sont
 interdits à toute session :
 

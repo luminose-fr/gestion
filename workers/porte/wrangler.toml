@@ -16,11 +16,9 @@ name = "luminose-porte"
 main = "src/index.ts"
 compatibility_date = "2026-01-31"
 
-# LA RACINE N'EST DÉPLOYÉE PAR RIEN dans cette phase : sans la base des clients
-# en production, toute commande y serait une panne, et api.luminose.fr n'existe
-# pas encore. Elle n'a ni adresse, ni déclencheur, ni liaison ; elle existe pour
-# que la recette ait de quoi hériter EXPLICITEMENT. scripts/deploy.sh refuse la
-# cible « porte » sans --env recette.
+# LA RACINE N'EST DÉPLOYÉE PAR RIEN : la production est la section
+# [env.production], plus bas. La racine n'a ni adresse, ni déclencheur, ni liaison ;
+# elle existe pour que les deux sections aient de quoi hériter EXPLICITEMENT.
 #
 # ATTENTION TOML : ces clés restent AVANT tout en-tête de table — placées après
 # [vars] ou [observability], elles appartiendraient à cette table.
@@ -152,15 +150,15 @@ name = "LIMITE_BLOCAGES"
 namespace_id = "2618"
 simple = { limit = 6, period = 60 }
 
-# ─── Production : api.luminose.fr (lot 7 du 13/12/2026, proposition à relire) ─
-# Déclarée à l'identique de la recette, sans la page d'essai. RIEN NE LA DÉPLOIE
-# ENCORE : scripts/deploy.sh refuse la porte hors recette. Elle se publiera au
-# jour J, par Florent, une fois les valeurs ci-dessous posées :
+# ─── Production : api.luminose.fr (lot 7 du 13/12/2026) ──────────────────────
+# Déclarée à l'identique de la recette, sans la page d'essai. Ouverte le 22/12/2026
+# (accord de Florent), avant le nouveau site ; publiée avec le reste de la production
+# par scripts/deploy.sh, qui vérifie d'abord cette section.
 #
-#   Les sept `namespace_id` plus bas (2621 à 2627, posés le 14/12/2026) :
+#   Les huit `namespace_id` plus bas (2621 à 2628) :
 #   un entier positif, écrit entre guillemets, propre à cette liaison sur le
 #   compte Cloudflare : deux liaisons au même numéro partagent leurs compteurs,
-#   même d'un Worker à l'autre. Ceux de la recette (2611 à 2617) sont donc
+#   même d'un Worker à l'autre. Ceux de la recette (2611 à 2618) sont donc
 #   exclus. `ecartsPorteProduction` (workers/api/scripts/configuration.ts)
 #   refuse un numéro manquant, repris de la recette ou en double.
 #

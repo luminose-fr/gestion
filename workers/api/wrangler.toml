@@ -54,8 +54,8 @@ enabled = false
 
 # Où l'on est (SPEC §14.8) : l'origine acceptée pour une écriture n'est que
 # celle de cet environnement, et la console n'affiche aucun bandeau.
-# La racine EST la production. Elle ne déclare pas la base des clients
-# (`CLIENTS`) : la liaison n'y sera posée qu'après la phase S4 (§14.2, règle 2).
+# La racine EST la production. La base des clients y est reliée depuis le
+# 22/12/2026, vide, réception du site coupée et messages retenus (accord de Florent).
 [vars]
 ENVIRONNEMENT = "production"
 
@@ -79,12 +79,22 @@ binding = "DB"
 database_name = "luminose-gestion"
 database_id = "e9327701-3b46-4f85-9e3f-513df1488118"
 
+# La base des clients (SPEC §14.4), créée le 22/12/2026 :
+#   npx wrangler d1 create luminose-clients --jurisdiction=eu
+# TOUJOURS APRÈS `DB` : deploy.sh prend le premier database_id comme témoin du compte.
+[[d1_databases]]
+binding = "CLIENTS"
+database_name = "luminose-clients"
+database_id = "8c2373b1-5602-4059-a34e-5b797225a25b"
+migrations_dir = "migrations-clients"
+
 # La veille des modèles (SPEC §5.7) : une fois par jour, 05:17 UTC — avant la
 # journée de travail, et hors de l'heure ronde où les déclencheurs s'empilent.
 # Le passage lit OpenRouter, Anthropic et 1min.ai pour les seuls adaptateurs
 # qui portent un modèle du catalogue ; ce qu'il trouve s'affiche dans Réglages.
+# Et le passage de la pratique, toutes les cinq minutes (§14.7), avec la base des clients.
 [triggers]
-crons = ["17 5 * * *"]
+crons = ["17 5 * * *", "*/5 * * * *"]
 
 # Les changements poussés à l'app Mac (SPEC §17.5), en production depuis le
 # 02/12/2026 (Florent : « l'app reliée à la production »). Un Durable Object sur
@@ -169,8 +179,8 @@ database_id = "2c197564-b3f5-422c-81d9-1cc82040cb44"
 migrations_dir = "migrations-clients"
 
 # ─── Local : le poste de développement (npm run dev:api) ─────────────────────
-# La racine ne déclare pas `CLIENTS` : le développement passe donc par cet
-# environnement, qui la déclare (§14.8). Il ne se déploie jamais — deploy.sh le
+# La racine est la production : le développement passe donc par cet
+# environnement, qui a ses propres bases (§14.8). Il ne se déploie jamais — deploy.sh le
 # refuse — et n'a ni route, ni workers.dev, ni déclencheur.
 #
 # Les identifiants sont FICTIFS, et c'est voulu : une commande lancée par erreur

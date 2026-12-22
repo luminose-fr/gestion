@@ -5,8 +5,7 @@
  * Ce que ces tests protègent : une recette qui viserait la production. Les
  * routes, le déclencheur et workers.dev s'héritent de la racine ; une section
  * qui oublie de les déclarer déploie la recette sur `gestion.luminose.fr`. Les
- * liaisons, elles, ne s'héritent pas : la production reste sans `CLIENTS`
- * tant qu'on ne l'y écrit pas.
+ * liaisons, elles, ne s'héritent pas.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -36,15 +35,19 @@ describe('la production — la racine', () => {
   it('est inchangée : son Worker, ses routes, son déclencheur, ses liaisons', () => {
     expect(prod.name).toBe('gestion-luminose-worker');
     expect(prod.routes).toEqual(['gestion.luminose.fr/api/*', 'gestion.luminose.fr/auth/*']);
-    expect(prod.crons).toEqual(['17 5 * * *']);
+    expect(prod.crons).toEqual([DECLENCHEURS.veille, DECLENCHEURS.passage]);
     expect(prod.workersDev).toBe(true);
     expect(prod.ai).toBe(true);
     expect(prod.r2).toEqual(['luminose-montage']);
-    expect(prod.d1).toEqual([{ binding: 'DB', databaseName: 'luminose-gestion', databaseId: 'e9327701-3b46-4f85-9e3f-513df1488118', migrationsDir: 'migrations' }]);
+    expect(prod.d1[0]).toEqual({ binding: 'DB', databaseName: 'luminose-gestion', databaseId: 'e9327701-3b46-4f85-9e3f-513df1488118', migrationsDir: 'migrations' });
   });
 
-  it('ne déclare pas la base des clients, et dit qu’elle est la production', () => {
-    expect(prod.d1.map((b) => b.binding)).not.toContain('CLIENTS');
+  it('déclare la base des clients (22/12/2026), à elle seule, et dit qu’elle est la production', () => {
+    expect(prod.d1).toHaveLength(2);
+    expect(prod.d1[1]).toMatchObject({ binding: 'CLIENTS', databaseName: 'luminose-clients', migrationsDir: 'migrations-clients' });
+    expect(prod.d1[1].databaseId).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    const ailleurs = ['recette', 'local'].flatMap((e) => resoudre(SOURCE, e).d1.map((b) => b.databaseId));
+    expect(ailleurs).not.toContain(prod.d1[1].databaseId);
     expect(prod.vars).toEqual({ ENVIRONNEMENT: 'production' });
   });
 });
@@ -105,7 +108,7 @@ describe('NORMATIF — la recette', () => {
       .replace('[env.recette]\nname = "gestion-luminose-worker-recette"\nworkers_dev = false\n', '[env.recette]\nname = "gestion-luminose-worker-recette"\n');
     const r = resoudre(oublieuse, 'recette');
     expect(r.routes).toEqual(['gestion.luminose.fr/api/*', 'gestion.luminose.fr/auth/*']);
-    expect(r.crons).toEqual(['17 5 * * *']);
+    expect(r.crons).toEqual([DECLENCHEURS.veille, DECLENCHEURS.passage]);
     expect(r.workersDev).toBe(true);
     const ecarts = ecartsRecette(oublieuse).join('\n');
     expect(ecarts).toMatch(/workers_dev/);
@@ -128,7 +131,7 @@ describe('NORMATIF — la recette', () => {
 describe('le poste local', () => {
   const local = resoudre(SOURCE, 'local');
 
-  it('déclare la base des clients, que la racine ne porte pas', () => {
+  it('déclare sa propre base des clients', () => {
     expect(local.d1.map((b) => [b.binding, b.migrationsDir])).toEqual([['DB', 'migrations'], ['CLIENTS', 'migrations-clients']]);
     expect(local.vars).toEqual({ ENVIRONNEMENT: 'local' });
   });
@@ -267,7 +270,7 @@ c = []
 describe('la porte de production (workers/porte/wrangler.toml, lot 7 du 13/12/2026)', () => {
   const NUMEROS = (source: string) => source;
 
-  it('déclarée, sans écart, ses sept namespace_id posés', () => {
+  it('déclarée, sans écart, ses huit namespace_id posés', () => {
     const { ecarts, aPoser } = ecartsPorteProduction(PORTE);
     expect(ecarts).toEqual([]);
     expect(aPoser).toEqual([]);

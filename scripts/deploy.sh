@@ -10,9 +10,10 @@ if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 # Déploiement Cloudflare — Worker API (+ migrations D1) et front Pages.
 #
 #   npm run deploy                   # LE chemin normal
-#   ./scripts/deploy.sh              # tout : tests → migrations → api → app → mcp → recette
+#   ./scripts/deploy.sh              # tout : tests → migrations → api → app → porte → mcp → recette
 #   ./scripts/deploy.sh api          # seulement le Worker (et ses migrations)
 #   ./scripts/deploy.sh app          # seulement le front
+#   ./scripts/deploy.sh porte        # seulement la porte (api.luminose.fr)
 #   ./scripts/deploy.sh mcp          # seulement le Worker MCP (mcp.luminose.fr)
 #   SKIP_TESTS=1 ./scripts/deploy.sh # sans la suite de tests (à éviter)
 #   DRY_RUN=1 npm run deploy         # joue les tests, affiche le reste sans l'exécuter
@@ -46,9 +47,9 @@ if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 #
 # Le Worker MCP a ses propres prérequis : workers/mcp/README.md.
 #
-# `porte` (workers/porte, SPEC §14.3) n'existe qu'en recette dans la phase S2b :
-# elle est dans la cible par défaut de la recette, après gestion, et HORS de
-# celle de la production. Sans `--env recette`, elle est refusée avant tout effet.
+# `porte` (workers/porte, SPEC §14.3) est dans la cible par défaut des deux
+# environnements, après gestion, qu'elle appelle. En production depuis le 22/12/2026 :
+# api.luminose.fr, vérifiée avant tout effet comme celle de la recette.
 #
 # `mcp` EST dans la cible par défaut de la production depuis le 02/12/2026 :
 # Florent a lancé `npm run deploy` en croyant tout publier, et l'outil « Interroger
@@ -94,7 +95,7 @@ case "$ENVIRONNEMENT" in
   *) printf '\033[1;33m⚠ Environnement « %s » inconnu : production (par défaut) ou recette.\033[0m\n' "$ENVIRONNEMENT"; exit 1 ;;
 esac
 CIBLE_PAR_DEFAUT=0
-[ ${#TARGETS[@]} -eq 0 ] && CIBLE_PAR_DEFAUT=1 && TARGETS=(api app mcp)
+[ ${#TARGETS[@]} -eq 0 ] && CIBLE_PAR_DEFAUT=1 && TARGETS=(api app porte mcp)
 has() { printf '%s\n' "${TARGETS[@]}" | grep -qx "$1"; }
 
 # Le commit déployé, posé comme étiquette sur chaque version de Worker : c'est ce
@@ -327,12 +328,16 @@ if [ "$ENVIRONNEMENT" = "recette" ]; then
   exit 0
 fi
 
-# ─── La porte n'a pas de production dans cette phase ─────────────────────────
-# Sans la base des clients en production, toute commande y serait une panne, et
-# api.luminose.fr n'existe pas (SPEC §14.11, S2b). Refusée avant tout effet.
+# ─── La porte de production (SPEC §14.3, §14.5) ──────────────────────────────
+# Sa section [env.production], vérifiée avant tout effet : ni base, ni recette,
+# ni compteurs partagés. Ouverte le 22/12/2026, avec l'accord de Florent.
 if has porte; then
-  warn "La cible « porte » ne se déploie qu'en recette dans cette phase : ./scripts/deploy.sh --env recette porte"
-  exit 1
+  step "Cible de la porte (workers/porte/wrangler.toml, section [env.production])"
+  if ! node workers/api/scripts/cible.ts production porte; then
+    warn "Corriger workers/porte/wrangler.toml, section [env.production]. Rien n'a été lancé."
+    exit 1
+  fi
+  ok "Cible conforme"
 fi
 
 # ─── Le Worker MCP est-il prêt à partir ? ────────────────────────────────────
@@ -483,6 +488,14 @@ if has app && need_dir apps/manager app; then
     run npx wrangler pages deploy dist --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH"
   )
   ok "Front en ligne : ${APP_URL}"
+fi
+
+# ─── Porte ───────────────────────────────────────────────────────────────────
+# APRÈS gestion, dont elle lie une entrée nommée. Ni base, ni secret, ni migration.
+if has porte; then
+  step "Porte luminose-porte-production (https://api.luminose.fr)"
+  ( cd workers/porte && run npx wrangler deploy --env production --tag "$COMMIT_ETIQUETTE" )
+  ok "Porte déployée"
 fi
 
 # ─── Worker MCP ──────────────────────────────────────────────────────────────

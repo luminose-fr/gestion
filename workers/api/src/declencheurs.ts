@@ -8,8 +8,7 @@
  *
  *   - la veille des modèles (§5.7), une fois par jour, en production ;
  *   - le passage des portes (§14.6) — relever les ordres, compléter les fiches,
- *     purger les reçus —, toutes les cinq minutes, en recette seulement tant
- *     que la liaison `CLIENTS` n'existe pas en production.
+ *     purger les reçus —, toutes les cinq minutes, en production comme en recette.
  */
 export const DECLENCHEURS = {
   veille: '17 5 * * *',
