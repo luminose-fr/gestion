@@ -244,7 +244,7 @@ export type ModeDeReglement = 'carte' | 'virement' | 'especes';
  * Ce que dit un message du règlement d'une séance (Florent, 16/12/2026) : la phrase
  * `{{reglement}}`, et ce qu'il donne pour payer — le lien de paiement, les coordonnées
  * bancaires, la phrase des espèces. **Le choix de la personne décide** : par carte, le
- * lien ; par virement, les coordonnées (et le lien en recours dans le rappel) ; en
+ * lien seul, rappel compris (Florent, 22/12/2026) ; par virement, les coordonnées (et le lien en recours dans le rappel) ; en
  * espèces, ni l'un ni l'autre. Sans choix (les séances d'avant, un rendez-vous posé sans
  * le dire), tout ce qui était donné avant. Réglée ou sans montant : rien à payer.
  */
@@ -259,7 +259,7 @@ export const reglementDeLaSeance = (x: {
   switch (x.modePaiement) {
     case 'carte':
       return {
-        ...rien, lien: true, virement: rappel,
+        ...rien, lien: true,
         phrase: x.origine === 'site'
           ? `Votre paiement par carte de ${x.montant} n’a pas abouti : votre rendez-vous est bien gardé, et vous pouvez le régler ici, au moins 3 jours avant la séance.`
           : `Le règlement de ${x.montant} se fait par carte, en ligne, au moins 3 jours avant la séance :`,

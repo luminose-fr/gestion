@@ -125,6 +125,9 @@ export const messageDInscription = async (
       montant: montant > 0 ? euros(montant) : '',
       reste_a_payer: reste > 0 ? euros(reste) : '',
       lien_paiement: lien,
+      // Par carte, jamais l'IBAN (Florent, 22/12/2026) : vide, sa ligne disparaît. Il reste pour
+      // un virement, et pour une inscription faite dans Gestion sans dire le règlement.
+      ...(i.mode_paiement === 'carte' ? { coordonnees_bancaires: '' } : {}),
       objet_virement: objetVirement(prenom, destinataire.nom, Number(i.debut)),
     },
     ...(texte ? { texteInfos: texte } : {}),

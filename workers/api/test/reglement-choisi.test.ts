@@ -88,6 +88,14 @@ describe('à la réservation sur le site', () => {
     expect(ordre(`seance_paiement_rappel:${s.id}:${s.revision}`).prevu_le).toBe(instantDuRappel(LUNDI, 7, 8));
   });
 
+  it('par carte, le rappel de paiement donne le lien, jamais l’IBAN (22/12/2026)', async () => {
+    await reserver({ paiement: 'carte' });
+    const s = laSeance();
+    const m = await messageDeSeance(env, env.CLIENTS, `seance_paiement_rappel:${s.id}:${s.revision}`, MAINTENANT) as any;
+    expect(m.valeurs.lien_paiement).toMatch(/^https:/);
+    expect(m.valeurs.coordonnees_bancaires).toBe('');
+  });
+
   it('par carte, payée avant le quart d’heure : la confirmation part au passage suivant', async () => {
     await reserver({ paiement: 'carte' });
     const s = laSeance();
@@ -302,7 +310,8 @@ describe('ce que le message dit du règlement', () => {
     expect(x({ modePaiement: 'carte', origine: 'site' })).toMatchObject({ lien: true, virement: false, surPlace: false });
     expect(x({ modePaiement: 'carte', origine: 'site' }).phrase).toContain('n’a pas abouti');
     expect(x({ modePaiement: 'carte' }).phrase).toBe('Le règlement de 80 € se fait par carte, en ligne, au moins 3 jours avant la séance :');
-    expect(x({ modePaiement: 'carte', modele: 'seance_paiement_rappel' }).virement).toBe(true);
+    // Le rappel aussi : le lien seul (Florent, 22/12/2026).
+    expect(x({ modePaiement: 'carte', modele: 'seance_paiement_rappel' })).toMatchObject({ lien: true, virement: false });
   });
   it('offerte, sans montant : rien', () => {
     expect(x({ etatPaiement: 'offerte' }).phrase).toBe('');

@@ -80,6 +80,22 @@ Par virement : {{coordonnees_bancaires}}
     expect(remis()[0].texte).toContain('Évènement : Stage de printemps\nDate : Du samedi 5 au dimanche 6 juin\nLieu : Toulouse\nReste à payer : 240 €');
   });
 
+  it.each(['inscription_paiement_carte', 'inscription_relance'] as const)('par carte, %s ne donne pas l’IBAN ; par virement, le rappel le garde (22/12/2026)', async (cle) => {
+    executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+      VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"iban":"FR76 3000 6000 0112 3456 7890 189","bic":"AGRIFRPP"}', 0, 0)`);
+    executer(base, "UPDATE inscriptions SET statut = 'retenue', mode_paiement = 'carte' WHERE id = 'i1'");
+    await inscrireMessageInscription(base, cle, 'i1', MAINTENANT).run();
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].texte).not.toMatch(/virement|IBAN/i);
+    expect(remis()[0].html).not.toMatch(/virement|FR76/i);
+    if (cle !== 'inscription_relance') return;
+    executer(base, `UPDATE inscriptions SET statut = 'retenue', mode_paiement = 'virement', retenue_jusqua = ${MAINTENANT + 168 * HEURE} WHERE id = 'i2'`);
+    await inscrireMessageInscription(base, cle, 'i2', MAINTENANT).run();
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis()[1].texte).toContain('IBAN : FR76 3000 6000 0112 3456 7890 189');
+  });
+
   it('recette 4 — par virement : « Paiement en attente » avec les coordonnées ; puis la confirmation au rapprochement du paiement', async () => {
     executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
       VALUES ('mp', 'mise_en_page', 'email', 'commun', 1, NULL, '{"iban":"FR76 3000 6000 0112 3456 7890 189","bic":"AGRIFRPP"}', 0, 0)`);

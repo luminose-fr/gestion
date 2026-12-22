@@ -1,4 +1,4 @@
-# SPEC v3.26 — gestion.luminose.fr
+# SPEC v3.27 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -312,6 +312,9 @@
 > **v3.26 (22/12/2026)** : le virement ne se choisit plus sur le site, ni pour une séance ni
 > pour un stage (décision de Florent) ; il reste dans Gestion, quand Florent pose un rendez-vous
 > ou inscrit quelqu'un (§14.6.13, §14.6.6). Le paiement par carte se fait sur le récapitulatif.
+> **v3.27 (22/12/2026)** : un règlement par carte ne donne plus jamais l'IBAN (décision de
+> Florent) : ni le rappel de paiement d'une séance, ni « Paiement par carte non abouti », ni le
+> rappel d'une inscription. L'IBAN reste pour un virement, et quand le règlement n'est pas dit.
 > Les sections marquées **NORMATIF** font foi : toute divergence du code est un bug du
 > code, pas de la spec. Les modifier exige un bump de version de ce document.
 >
@@ -4067,7 +4070,7 @@ du dépôt). Ce qui s'en déduit pour la base et l'envoi :
   `inscription_paiement_attente` quand Florent inscrit une personne « par virement » dans
   Gestion — plus depuis le site (v3.26) — (le RIB, et le lien pour payer par carte) ; `inscription_paiement_carte` quand un
   paiement par carte commencé sur le site n'a pas abouti au bout de `retenue_carte_h` (le lien de
-  paiement, et le RIB) ; `inscription_relance`, le rappel d'une inscription toujours pas payée
+  paiement seul, v3.27) ; `inscription_relance`, le rappel d'une inscription toujours pas payée
   (v3.16, §14.6.6) ; `inscription_annulation` quand une inscription passe à annulée. Clé :
   `<message>:<inscription>`, une fois chacun. Au départ, l'inscription doit être dans l'état
   attendu — retenue et sans paiement réussi pour les trois messages d'attente —, et le stage à
@@ -4982,7 +4985,7 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    L'e-mail de confirmation attend `ATTENTE_CONFIRMATION_CARTE_MS` (un quart d'heure) l'issue du
    paiement : réglé, il dit « règlement reçu » ; sinon, que la carte n'a pas abouti, avec le
    lien. Un paiement confirmé avant avance la confirmation au passage suivant. Le SMS part tout
-   de suite. Le rappel de paiement suit, comme pour toute séance à payer.
+   de suite. Le rappel de paiement suit, avec le lien et sans l'IBAN (v3.27).
    4 bis. **Changer de règlement après la carte** (Florent, 21 et 22/12/2026) : le paiement s'ouvre
    sur le récapitulatif — le formulaire de Stancer sous la synthèse sur ordinateur, sa page en
    plein écran sur téléphone —, qui garde un retour vers « Votre règlement ». La réservation

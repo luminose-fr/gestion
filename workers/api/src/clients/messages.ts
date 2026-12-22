@@ -122,7 +122,7 @@ export const MESSAGES = [
   },
   {
     cle: 'inscription_paiement_carte', groupe: 'stage', libelle: 'Paiement par carte non abouti', canaux: ['email'],
-    quand: 'paiement par carte commencé sur le site et non abouti : le lien de paiement, et les coordonnées bancaires',
+    quand: 'paiement par carte commencé sur le site et non abouti : le lien de paiement',
     variables: STAGE,
   },
   {
