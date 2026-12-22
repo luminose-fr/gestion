@@ -27,7 +27,7 @@ import { changerReglementSeance } from './reglement';
 import { bloquerCreneau, bloquerPlace } from './blocage';
 import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
-import { commanderOracle, etatCommandeOracle } from '../oracle';
+import { commanderOracle, etatCommandeOracle, prixOracle } from '../oracle';
 import { signaler, FAMILLES_DU_SITE } from '../../changements';
 
 /** Les codes qu'une entrée lève. Le texte d'une erreur levée par S2a n'en sort pas. */
@@ -225,6 +225,15 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   async creneauLibere(envoi: unknown): Promise<Reponse> {
     try {
       return await lireCreneauLibere(await avecReglages(this.env), envoi, Date.now());
+    } catch (erreur) {
+      return panne(erreur);
+    }
+  }
+
+  /** Le prix de l'Oracle, tel que réglé (§14.6.9) : ce que le site affiche. Une lecture. */
+  async prixOracle(lecture: unknown): Promise<Reponse> {
+    try {
+      return await prixOracle(this.env, lecture);
     } catch (erreur) {
       return panne(erreur);
     }

@@ -60,6 +60,8 @@ export interface PortePublique {
   creneauLibere(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/creneau-libere/confirmer` : avancer le rendez-vous, si le créneau est encore libre. */
   confirmerCreneauLibere(envoi: unknown): Promise<Reponse>;
+  /** `GET /v1/oracle/prix` (22/12/2026) : le prix réglé dans Gestion, port compris. Rien n'est écrit. */
+  prixOracle(lecture: unknown): Promise<Reponse>;
   /** `POST /v1/oracle/commande` : la commande enregistrée, son montant, l'adresse de Stancer. */
   commanderOracle(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/oracle/etat` : `recu`, `en_cours` ou `echoue`. */

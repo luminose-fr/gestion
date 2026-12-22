@@ -22,6 +22,7 @@
  *   POST    /v1/paiement-seance/reglement → PortePublique.reglementSeance       (21/12/2026)
  *   POST    /v1/creneau-libere           → PortePublique.creneauLibere          (§14.6.8)
  *   POST    /v1/creneau-libere/confirmer → PortePublique.confirmerCreneauLibere
+ *   GET     /v1/oracle/prix              → PortePublique.prixOracle             (§14.6.9, 22/12/2026)
  *   POST    /v1/oracle/commande          → PortePublique.commanderOracle        (§14.6.9, lot 7)
  *   POST    /v1/oracle/etat              → PortePublique.etatCommandeOracle
  *   OPTIONS sur les deux                 → la réponse de CORS, sans gestion
@@ -44,7 +45,7 @@ import { preliminaire, origineARendre, originesAdmises } from './cors.ts';
 import {
   porterPublique, QUESTIONNAIRE, LIEN, ETAT_LIEN, RESERVATION, CRENEAUX, NEWSLETTER, INSCRIPTION, ETAT_INSCRIPTION, CODE_PROMO, PAIEMENT_SEANCE,
   PAIEMENT_INSCRIPTION,
-  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, ADRESSE_CONNUE, REGLEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
+  ETAT_PAIEMENT_SEANCE, ADRESSE_PAIEMENT_SEANCE, ADRESSE_CONNUE, REGLEMENT_SEANCE, CRENEAU_LIBERE, CONFIRMER_CRENEAU, PRIX_ORACLE, COMMANDE_ORACLE, ETAT_COMMANDE_ORACLE,
   BLOCAGE_CRENEAU, BLOCAGE_PLACE,
 } from './publique.ts';
 import { pageDEssai, entetesDeLaPage } from './essai/page.ts';
@@ -77,8 +78,9 @@ export default {
     const publique = Object.hasOwn(PUBLIQUES, pathname) ? PUBLIQUES[pathname as keyof typeof PUBLIQUES] : null;
 
     if (publique && requete.method === 'POST') return porterPublique(requete, env, publique);
-    // Une lecture : GET, sans corps ni préliminaire (une requête simple au sens de CORS).
+    // Les lectures : GET, sans corps ni préliminaire (des requêtes simples au sens de CORS).
     if (pathname === '/v1/reservation/creneaux' && requete.method === 'GET') return porterPublique(requete, env, CRENEAUX);
+    if (pathname === '/v1/oracle/prix' && requete.method === 'GET') return porterPublique(requete, env, PRIX_ORACLE);
     if (publique && requete.method === 'OPTIONS') {
       if (!env.ORIGINE_SITE) { journaliser('porte.non_configuree'); return panne(); }
       return preliminaire(origineARendre(requete, originesAdmises(env)));

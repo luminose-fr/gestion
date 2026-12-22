@@ -69,6 +69,18 @@ export const reponseCommandeOracle = z.union([
   refus,
 ]);
 
+/**
+ * `GET /v1/oracle/prix` (22/12/2026) : le prix à afficher, tel que réglé dans
+ * Gestion. Le site n'en écrit aucun lui-même. Sans paramètre : tout autre est refusé.
+ */
+export const lecturePrixOracle = z.strictObject({});
+
+/** Le prix d'un exemplaire, port compris, et la part du port dans ce prix. */
+export const reponsePrixOracle = z.union([
+  z.strictObject({ ok: z.literal(true), prix_centimes: z.number().int().min(1), port_centimes: z.number().int().min(0) }),
+  refus,
+]);
+
 /** `POST /v1/oracle/etat` : au retour de Stancer, la page demande où en est le paiement. */
 export const etatCommandeOracle = z.strictObject({ commande: referenceCommande });
 

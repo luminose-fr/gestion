@@ -6,6 +6,7 @@
  * facture brouillon dans Qonto et écrivait à Florent. Désormais tout passe par
  * gestion, avec les modules qui servent déjà aux séances et aux stages :
  *
+ *   - `prixOracle` — `GET /v1/oracle/prix` : le prix réglé, que le site affiche ;
  *   - `commanderOracle` — `POST /v1/oracle/commande` : la commande s'enregistre,
  *     son montant est fixé par les réglages (jamais par la page), et le
  *     paiement se crée chez Stancer ;
@@ -30,7 +31,7 @@
  * d'information (`contacts.ts`).
  */
 import {
-  refuser, invalide, valider, champPiegeRempli, commandeOracle as schemaCommande, etatCommandeOracle as schemaEtat,
+  refuser, invalide, valider, champPiegeRempli, commandeOracle as schemaCommande, etatCommandeOracle as schemaEtat, lecturePrixOracle,
   type Reponse,
 } from '@luminose/contrat';
 import { instantDeParis, isoDeParis, jourDeParis, lignesAdresse } from '@luminose/pratique';
@@ -52,6 +53,7 @@ import { ibanDesCoordonnees, MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_
 
 const MINUTE = 60_000;
 const JOUR = 24 * 60 * MINUTE;
+const REGLAGES_PRIX = "SELECT cle, valeur FROM reglages WHERE cle IN ('oracle_prix_centimes', 'oracle_port_centimes')";
 const INTERRUPTEUR = "SELECT valeur FROM reglages WHERE cle = 'porte_publique_ouverte'";
 /** Au-delà, on cesse de créer des paiements pour une même commande : Florent regarde. */
 export const CREATIONS_MAX = 5;
@@ -164,6 +166,24 @@ const exigerLaBase = (env: Env) => {
   return baseClients(env);
 };
 
+/** Le prix réglé dans Gestion (port compris), et le port, qui ne le dépasse jamais. Le prix affiché et le prix débité se lisent ici tous les deux. */
+const prixRegle = (lignes: unknown[] | undefined): { prix: number; port: number } => {
+  const r = Object.fromEntries(((lignes ?? []) as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
+  const prix = r.oracle_prix_centimes ?? 0;
+  return { prix, port: Math.min(r.oracle_port_centimes ?? 0, prix) };
+};
+
+/** `GET /v1/oracle/prix`. Deux requêtes, en un lot. `ferme` dans les cas où la commande le serait aussi : porte coupée, prix non réglé. */
+export const prixOracle = async (env: Env, lecture: unknown): Promise<Reponse> => {
+  const v = valider(lecturePrixOracle, lecture);
+  if (!v.valide) return v.refus;
+  const db = exigerLaBase(env);
+  const [interrupteur, reglages] = await db.batch([db.prepare(INTERRUPTEUR), db.prepare(REGLAGES_PRIX)]);
+  const { prix, port } = prixRegle(reglages.results);
+  if (Number((interrupteur.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1 || !(prix > 0)) return refuser('ferme');
+  return { ok: true, prix_centimes: prix, port_centimes: port };
+};
+
 /** `POST /v1/oracle/commande`. */
 export const commanderOracle = async (env: Env, envoi: unknown, maintenant: number): Promise<Reception> => {
   if (champPiegeRempli(envoi)) return { reponse: invalide(), suite: RIEN };
@@ -174,13 +194,11 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
   const [interrupteur, existante, reglages, jour] = await db.batch([
     db.prepare(INTERRUPTEUR),
     db.prepare('SELECT * FROM achats WHERE cle = ?1').bind(d.cle),
-    db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('oracle_prix_centimes', 'oracle_port_centimes')"),
+    db.prepare(REGLAGES_PRIX),
     db.prepare('SELECT COUNT(*) AS n FROM achats WHERE created_at > ?1').bind(maintenant - JOUR),
   ]);
   if (Number((interrupteur.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 0) !== 1) return { reponse: refuser('ferme'), suite: RIEN };
-  const r = Object.fromEntries((reglages.results as { cle: string; valeur: number }[]).map((x) => [x.cle, Number(x.valeur)]));
-  const prix = r.oracle_prix_centimes ?? 0;
-  const port = Math.min(r.oracle_port_centimes ?? 0, prix);
+  const { prix, port } = prixRegle(reglages.results);
 
   let c = existante.results?.[0] as CommandeLue | undefined;
   if (c) {

@@ -4520,6 +4520,11 @@ Ce qui a été construit (lot 7, 09/12/2026) :
   chez Stancer ; `POST /v1/oracle/etat` relit le paiement au retour. La limite des paiements,
   et vingt commandes par jour au plus (`trop_de_demandes`). Sans `PAGE_ORACLE`, sans clé
   Stancer, ou la porte fermée : `ferme` — la page dit d'écrire à Florent, rien ne casse.
+- **Le prix affiché** (22/12/2026, Florent : « à un seul endroit ») : `GET /v1/oracle/prix` rend le
+  prix réglé, port compris, et la part du port. La page de l'Oracle et la page de commande
+  l'affichent ; le site n'écrit aucun prix. Sans prix réglé ou la porte coupée : `ferme`. La page
+  de l'Oracle se passe alors de prix, la page de commande dit qu'elle est indisponible — jamais
+  un prix de secours, qui pourrait différer du montant débité.
 - **Une commande n'est pas une fiche** : rien ne s'écrit dans `clients`, et le paiement vit sur
   la commande (`stancer_paiement_id`), pas dans `paiements` — qui reste celui des séances et des
   stages. La facture garde le client Qonto retrouvé par l'adresse e-mail, comme Make.

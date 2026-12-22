@@ -24,6 +24,7 @@ import {
   verificationCodePromo, reponseCodePromo,
   lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
   blocageCreneau, blocagePlace, reponseBlocage,
+  lecturePrixOracle, reponsePrixOracle,
   commandeOracle as schemaCommandeOracle, reponseCommandeOracle, etatCommandeOracle as schemaEtatCommandeOracle, reponseEtatCommandeOracle,
 } from '@luminose/contrat';
 import type { Env, Limiteur } from './env.ts';
@@ -37,7 +38,7 @@ export const DELAI_MS = 10_000;
 
 export type RoutePublique = {
   /** La clé de la limite de fréquence ; jamais le nom d'une table. */
-  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau' | 'blocage' | 'adresse';
+  nom: 'questionnaire' | 'lien' | 'creneaux' | 'reservation' | 'newsletter' | 'inscription' | 'paiement' | 'creneau' | 'blocage' | 'adresse' | 'prix';
   limiteur: (env: Env) => Limiteur | undefined;
   piege: boolean;
   schema: Parameters<typeof valider>[0];
@@ -256,6 +257,16 @@ export const CONFIRMER_CRENEAU: RoutePublique = {
   schema: confirmationCreneauLibere,
   appeler: (g, envoi) => g.confirmerCreneauLibere(envoi),
   reponse: reponseCreneauLibere,
+};
+
+/** `GET /v1/oracle/prix` (22/12/2026) : le prix que le site affiche. Une lecture, sous la limite de celle des créneaux. */
+export const PRIX_ORACLE: RoutePublique = {
+  nom: 'prix',
+  limiteur: (env) => env.LIMITE_CRENEAUX,
+  piege: false,
+  schema: lecturePrixOracle,
+  appeler: (g, lecture) => g.prixOracle(lecture),
+  reponse: reponsePrixOracle,
 };
 
 /** `POST /v1/oracle/commande` (lot 7) : commander l'Oracle. La limite des paiements, et le champ piège. */

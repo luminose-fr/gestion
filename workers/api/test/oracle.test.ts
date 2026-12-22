@@ -30,7 +30,7 @@ const libre = { limit: async () => ({ success: true }) };
 const envPorte = () => ({
   ENVIRONNEMENT: 'recette', ORIGINE_SITE: SITE,
   GESTION_PUBLIQUE: new PortePublique(ctx(), env),
-  LIMITE_INSCRIPTIONS: libre, LIMITE_PAIEMENTS: libre, LIMITE_QUESTIONNAIRES: libre,
+  LIMITE_INSCRIPTIONS: libre, LIMITE_PAIEMENTS: libre, LIMITE_QUESTIONNAIRES: libre, LIMITE_CRENEAUX: libre,
 });
 
 const envoyer = async (chemin: string, envoi: unknown) => {
@@ -101,6 +101,33 @@ beforeEach(() => {
   vi.setSystemTime(MAINTENANT);
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('le prix affiché — GET /v1/oracle/prix', () => {
+  const lirePrix = async () => (await porte.fetch(new Request('https://api-recette.luminose.fr/v1/oracle/prix', { headers: { Origin: SITE } }), envPorte() as any)).json() as Promise<any>;
+  const regler = (cle: string, valeur: number) => base.query(`UPDATE reglages SET valeur = ${valeur} WHERE cle = '${cle}'`);
+
+  it('celui des réglages, et le même que la commande débite', async () => {
+    expect(await lirePrix()).toEqual({ ok: true, prix_centimes: 3500, port_centimes: 800 });
+    regler('oracle_prix_centimes', 3950);
+    regler('oracle_port_centimes', 910);
+    expect(await lirePrix()).toEqual({ ok: true, prix_centimes: 3950, port_centimes: 910 });
+    expect((await envoyer('/v1/oracle/commande', commande())).corps).toMatchObject({ montant_centimes: 3950, port_centimes: 910 });
+  });
+
+  it('le port ne dépasse jamais le prix', async () => {
+    regler('oracle_prix_centimes', 500);
+    expect(await lirePrix()).toEqual({ ok: true, prix_centimes: 500, port_centimes: 500 });
+  });
+
+  it('sans prix réglé, ou la porte coupée : ferme, jamais un prix de secours', async () => {
+    regler('porte_publique_ouverte', 0);
+    expect(await lirePrix()).toMatchObject({ ok: false, motif: 'ferme' });
+    regler('porte_publique_ouverte', 1);
+    expect(await lirePrix()).toMatchObject({ ok: true });
+    base.query("DELETE FROM reglages WHERE cle = 'oracle_prix_centimes'");
+    expect(await lirePrix()).toMatchObject({ ok: false, motif: 'ferme' });
+  });
+});
 
 describe('commander — POST /v1/oracle/commande', () => {
   it('le montant vient des réglages ; le paiement se crée chez Stancer, l’adresse e-mail détournée', async () => {

@@ -361,7 +361,7 @@ describe('la limite de fréquence, comptée pour de vrai (lot 7)', () => {
 });
 
 describe('aucune identité dans l’adresse d’une requête (lot 8)', () => {
-  it('la seule lecture par l’adresse, les créneaux, refuse tout paramètre de plus : une identité n’y passe pas', async () => {
+  it('la lecture des créneaux par l’adresse refuse tout paramètre de plus : une identité n’y passe pas', async () => {
     const creneaux = vi.fn(async () => ({ ok: true, creneaux: [] }));
     const e = env({ LIMITE_CRENEAUX: { limit: limiteurs.l as never }, GESTION_PUBLIQUE: { ...gestion, creneaux } as never });
     const r = await porte.fetch(new Request('https://api-recette.luminose.fr/v1/reservation/creneaux?type=seance&du=2027-01-04&au=2027-01-10&email=repere%40example.org', {
@@ -369,6 +369,22 @@ describe('aucune identité dans l’adresse d’une requête (lot 8)', () => {
     }), e);
     expect(await r.json()).toMatchObject({ ok: false, motif: 'invalide' });
     expect(creneaux).not.toHaveBeenCalled();
+  });
+
+  it('la lecture du prix de l’Oracle refuse tout paramètre, et ne relaie que ses deux montants', async () => {
+    let rendu: unknown = { ok: true, prix_centimes: 3500, port_centimes: 800 };
+    const prixOracle = vi.fn(async () => rendu);
+    const e = env({ LIMITE_CRENEAUX: { limit: limiteurs.l as never }, GESTION_PUBLIQUE: { ...gestion, prixOracle } as never });
+    const lirePrix = (suite = '') => porte.fetch(new Request(`https://api-recette.luminose.fr/v1/oracle/prix${suite}`, {
+      method: 'GET', headers: { Origin: SITE, 'CF-Connecting-IP': IP },
+    }), e);
+    expect(await (await lirePrix('?email=repere%40example.org')).json()).toMatchObject({ ok: false, motif: 'invalide' });
+    expect(prixOracle).not.toHaveBeenCalled();
+    const r = await lirePrix();
+    expect(entetes(r)).toEqual(ENTETES_PUBLICS);
+    expect(await r.json()).toEqual({ ok: true, prix_centimes: 3500, port_centimes: 800 });
+    rendu = { ok: true, prix_centimes: 3500, port_centimes: 800, commandes: 12 };
+    expect((await lirePrix()).status).toBe(503);
   });
 
   it('toute autre adresse lue en GET : 404, sans appel', async () => {
