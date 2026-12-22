@@ -41,8 +41,11 @@ export const reponseReservation = z.strictObject({
   reponse: z.string().max(2000),
 });
 
-/** Les règlements qu'une séance payante propose (16/12/2026). */
-export const MODES_DE_REGLEMENT = ['carte', 'virement', 'especes'] as const;
+/**
+ * Les règlements que le site propose pour une séance payante (16/12/2026). Le virement n'y
+ * est plus (Florent, 22/12/2026) : il ne se choisit que dans Gestion, par Florent.
+ */
+export const MODES_DE_REGLEMENT = ['carte', 'especes'] as const;
 export type ModeDeReglement = (typeof MODES_DE_REGLEMENT)[number];
 
 /** `POST /v1/reservation` (contrat §3.1). */
@@ -61,8 +64,7 @@ export const reservation = z.strictObject({
   // Le jeton du créneau gardé (blocage.ts), qu'il libère.
   blocage: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   // Le règlement choisi, pour une séance payante (Florent, 16/12/2026) : par carte, tout
-  // de suite ; par virement, dès que possible ; en espèces, le jour de la séance — jamais
-  // pour une séance à distance. Absent : rien n'est choisi, la séance attend un paiement.
+  // de suite ; en espèces, le jour de la séance — jamais pour une séance à distance. Absent : rien n'est choisi, la séance attend un paiement.
   paiement: z.enum(MODES_DE_REGLEMENT).optional(),
   // L'adresse de facturation (Florent, 21/12/2026) : exigée pour une séance payante, quel
   // que soit le règlement, quand gestion ne la connaît pas déjà (adresse.ts). Elle complète

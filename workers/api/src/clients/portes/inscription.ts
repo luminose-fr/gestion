@@ -4,14 +4,14 @@
  * séance : un seul prestataire (demande de Florent).
  *
  * **Une inscription vaut sans paiement** (Florent, 03/12/2026) : la place est
- * gardée, par carte comme par virement, et ne s'échoit plus. Gestion relance
+ * gardée et ne s'échoit plus. Gestion relance
  * la personne, puis signale à Florent qui contacter.
  *
  *   - `inscrire` — `POST /v1/inscriptions` : la place gardée (la dernière
- *     place se décide dans un lot, §14.4) ; par carte, le paiement créé chez
- *     Stancer, du prix de l'évènement — FIXÉ PAR GESTION —, et son adresse
- *     rendue ; par virement, le RIB part par e-mail, avec un lien pour payer
- *     par carte ;
+ *     place se décide dans un lot, §14.4), le paiement créé chez Stancer, du
+ *     prix de l'évènement — FIXÉ PAR GESTION —, et son adresse rendue. Le site
+ *     ne propose que la carte (22/12/2026) : le virement se choisit dans
+ *     Gestion, en inscrivant la personne ;
  *   - `etatInscription` — `POST /v1/inscriptions/etat` : la page de retour
  *     demande où en est le paiement ; s'il est encore attendu, gestion relit
  *     Stancer ;
@@ -90,7 +90,7 @@ const ouvert = (maintenant: number) =>
 
 type Recu = {
   ok: true; inscription: string; montant_centimes: number;
-  paiement: { mode: 'carte' } | { mode: 'virement' } | { mode: 'aucun' };
+  paiement: { mode: 'carte' } | { mode: 'aucun' };
 };
 
 /**
@@ -127,10 +127,9 @@ const retourDe = (env: Env, reference: string): string => {
  *    l'étape d'avant qui la rejoint. Un stage gratuit confirme l'inscription,
  *    et sa confirmation part. Un code qui laisserait moins de 1 € à payer ne
  *    s'applique pas (Florent, 02/12/2026 : pas de code à 100 %).
- *    Par virement, l'e-mail « Paiement en attente » (RIB et lien pour payer par
- *    carte) est inscrit dans le même lot. Sous la borne des inscriptions non
- *    payées venues du site, elle aussi dans la décision.
- * 4. Par carte : le paiement chez Stancer, du prix de l'évènement ; sa tentative rangée.
+ *    La borne des inscriptions non payées venues du site est elle aussi dans la
+ *    décision.
+ * 4. Le paiement chez Stancer, du prix de l'évènement ; sa tentative rangée.
  * 5. Après la réponse : une inscription sans fiche (deux fiches de cette clé,
  *    ou une inscription vivante déjà là) reste « à rapprocher », avec son alerte.
  */
@@ -184,17 +183,16 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const inscriptionId = newId();
   const reference = tirerReference();
   const fiche = identiteDeFiche(r.identite.prenom, r.identite.nom, r.identite.email);
-  // `retenue_jusqua` ne rend plus la place (03/12/2026) : par carte, c'est l'instant où un
-  // paiement non abouti reçoit son e-mail ; par virement, celui de l'inscription.
+  // `retenue_jusqua` ne rend plus la place (03/12/2026) : c'est l'instant où un paiement
+  // non abouti reçoit son e-mail.
   const retenueH = Number((retenue.results?.[0] as { valeur?: number } | undefined)?.valeur ?? 1);
-  const virement = r.paiement === 'virement';
-  const retenueJusqua = virement ? maintenant : maintenant + Math.max(0.25, retenueH) * HEURE;
+  const retenueJusqua = maintenant + Math.max(0.25, retenueH) * HEURE;
   // Avant toute écriture : une page de retour absente est une panne, et rien n'est gardé.
-  const retour = montant > 0 && !virement ? retourDe(env, reference) : null;
+  const retour = montant > 0 ? retourDe(env, reference) : null;
 
   const recu: Recu = montant === 0
     ? { ok: true, inscription: reference, montant_centimes: 0, paiement: { mode: 'aucun' } }
-    : { ok: true, inscription: reference, montant_centimes: montant, paiement: { mode: virement ? 'virement' : 'carte' } };
+    : { ok: true, inscription: reference, montant_centimes: montant, paiement: { mode: 'carte' } };
   const commandeId = newId();
   const clientNeuf = newId();
   const lie = commandeExiste(`'${commandeId}'`);
@@ -237,7 +235,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
         ?4, ?5, ?6, ?7, ?12, ?8, ?9, 1, ?10, 'site', ?11, ?11
       WHERE ${lie}`)
       .bind(inscriptionId, e.id, fiche.cleClient, montant > 0 ? 'retenue' : 'confirmee', montant > 0 ? retenueJusqua : null,
-        montant > 0 ? (virement ? 'virement' : 'carte') : null, montant, reference, JSON.stringify(r.identite),
+        montant > 0 ? 'carte' : null, montant, reference, JSON.stringify(r.identite),
         r.provenance ? JSON.stringify(r.provenance) : null, maintenant, codeLu?.code ?? null),
     // 3. Le questionnaire de l'étape d'avant, par la clé de son envoi.
     ...(r.questionnaire_envoi
@@ -248,23 +246,18 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       ? [inscrireMessageInscription(db, 'inscription_confirmation', inscriptionId, maintenant,
         `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'confirmee')`)]
       : []),
-    // 5. Par virement : le RIB, et un lien pour payer par carte.
-    ...(montant > 0 && virement
-      ? [inscrireMessageInscription(db, 'inscription_paiement_attente', inscriptionId, maintenant,
-        `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'retenue')`)]
-      : []),
-    // 6. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
+    // 5. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, lie, maintenant),
-    // 6 bis. L'adresse reçue complète la fiche qui n'en a pas (21/12/2026).
+    // 5 bis. L'adresse reçue complète la fiche qui n'en a pas (21/12/2026).
     completerAdresse(db, fiche.cleClient, adresseRecue, lie, maintenant),
-    // 7. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
+    // 6. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).
     inscrireContactBrevo(db, 'inscriptions', inscriptionId, maintenant),
-    // 8. La place gardée ne garde plus rien : l'inscription l'occupe.
+    // 7. La place gardée ne garde plus rien : l'inscription l'occupe.
     libererBlocage(db, sauf, lie),
-    // 9. L’alerte de Florent, une seule (16/12/2026) : par carte, elle attend l'issue du paiement.
+    // 8. L’alerte de Florent, une seule (16/12/2026) : par carte, elle attend l'issue du paiement.
     inscrireAlerteInscription(db, inscriptionId, maintenant,
-      montant > 0 && !virement ? maintenant + ATTENTE_CONFIRMATION_CARTE_MS : maintenant, lie),
-    // 10. Le questionnaire joint, avec son accusé, puis son rattachement.
+      montant > 0 ? maintenant + ATTENTE_CONFIRMATION_CARTE_MS : maintenant, lie),
+    // 9. Le questionnaire joint, avec son accusé, puis son rattachement.
     ...(questionnaire && r.questionnaire
       ? [
         ...lotDuQuestionnaire(db, questionnaire, r.questionnaire.cle, questionnaire.envoiEmpreinte, maintenant,
@@ -306,7 +299,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       if (q) await db.batch(lotCompletionFiche(db, q.id, Date.now()));
     }
   };
-  if (montant === 0 || virement) {
+  if (montant === 0) {
     return {
       reponse: recu,
       suite: async () => {

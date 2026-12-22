@@ -1,6 +1,7 @@
 /**
  * Le règlement choisi d'une séance payante (Florent, 16/12/2026) : par carte tout de
- * suite, par virement dès que possible, en espèces le jour même — jamais à distance.
+ * suite, ou en espèces le jour même — jamais à distance. Le virement, dès que possible, se
+ * choisit dans Gestion seulement (22/12/2026).
  * À travers la porte, comme le site l'appelle. Identités fictives seulement.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -10,7 +11,7 @@ import { MAINTENANT, MINUTE, TYPES, compter } from './helpers/clients';
 import { envPortes, nouvelleCle } from './helpers/portes';
 import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
-import { ATTENTE_CONFIRMATION_CARTE_MS, cleAlerteVirement, messageDeSeance, reglementDeLaSeance } from '../src/clients/messages-seances';
+import { ATTENTE_CONFIRMATION_CARTE_MS, cleAlerteVirement, inscrireMessagesSeance, messageDeSeance, reglementDeLaSeance } from '../src/clients/messages-seances';
 import { confirmerPaiement } from '../src/clients/paiements';
 import { composerVirementAttendu, composerReservation } from '../src/clients/notifications';
 
@@ -47,6 +48,14 @@ const reserver = async (champs: Record<string, unknown> = {}) => {
   await Promise.all(attentes);
   attentes = [];
   return corps;
+};
+/** Le virement, choisi dans Gestion par Florent : le site ne le propose plus (22/12/2026). */
+const parVirement = async () => {
+  await reserver({ paiement: 'carte', adresse: ADRESSE });
+  const { id } = laSeance();
+  base.query("DELETE FROM ordres WHERE sorte = 'message.email'");
+  base.query("UPDATE seances SET mode_paiement = 'virement' WHERE id = ?", id);
+  await inscrireMessagesSeance(env.CLIENTS, String(id), MAINTENANT);
 };
 const laSeance = () => base.query("SELECT id, revision, mode_paiement, etat_paiement, created_at FROM seances WHERE origine = 'site'")[0];
 const ordre = (cle: string) => base.query('SELECT prevu_le, etat FROM ordres WHERE cle_unicite = ?', cle)[0];
@@ -121,15 +130,21 @@ describe('à la réservation sur le site', () => {
     expect(ordre('paiement:p1')).toMatchObject({ etat: 'prevu' });
   });
 
-  it('par virement ou en espèces, l’alerte part tout de suite et dit le règlement', async () => {
-    await reserver({ paiement: 'virement', adresse: ADRESSE });
+  it('le virement ne vient plus du site : refusé, rien n’est écrit (22/12/2026)', async () => {
+    expect(await reserver({ paiement: 'virement', adresse: ADRESSE })).toEqual({ ok: false, motif: 'invalide', champs: ['paiement'] });
+    expect(compter(base, 'seances')).toBe(0);
+  });
+
+  it('en espèces, l’alerte part tout de suite ; un virement choisi dans Gestion, elle le dit', async () => {
+    await reserver({ paiement: 'especes', adresse: ADRESSE });
     const s = laSeance();
     expect(ordre(`reservation:${s.id}`).prevu_le).toBe(MAINTENANT);
+    base.query("UPDATE seances SET mode_paiement = 'virement', etat_paiement = 'a_payer'");
     expect((await composerReservation(env.CLIENTS, String(s.id), OU))?.texteComplet).toContain('Règlement : 80 € par virement, attendu');
   });
 
   it('par virement : rappel à J-4 et non J-7, alerte de Florent à J-2', async () => {
-    await reserver({ paiement: 'virement', adresse: ADRESSE });
+    await parVirement();
     const s = laSeance();
     expect(s).toMatchObject({ mode_paiement: 'virement', etat_paiement: 'a_payer' });
     expect(ordre(`seance_paiement_rappel:${s.id}:${s.revision}`).prevu_le).toBe(instantDuRappel(LUNDI, 4, 8));
@@ -145,7 +160,7 @@ describe('à la réservation sur le site', () => {
   });
 
   it('l’alerte du virement : composée tant qu’il manque ; rien si la séance est payée', async () => {
-    await reserver({ paiement: 'virement', adresse: ADRESSE });
+    await parVirement();
     const s = laSeance();
     const j2 = instantDuRappel(LUNDI, 2, 8);
     const a = await composerVirementAttendu(env.CLIENTS, String(s.id), Number(s.revision), OU, j2);
@@ -169,7 +184,7 @@ describe('à la réservation sur le site', () => {
   });
 
   it('une séance payante sans adresse que gestion ignore : refusée quel que soit le règlement ; avec, elle complète la fiche neuve', async () => {
-    for (const paiement of ['carte', 'virement', 'especes']) {
+    for (const paiement of ['carte', 'especes']) {
       expect(await reserver({ paiement, adresse: undefined })).toEqual({ ok: false, motif: 'invalide', champs: ['adresse'] });
     }
     expect(compter(base, 'seances')).toBe(0);
@@ -181,9 +196,9 @@ describe('à la réservation sur le site', () => {
 
   it('une adresse reçue ne remplace jamais celle de la fiche ; une fiche qui l’a s’en passe, si le téléphone est le sien', async () => {
     expect((await reserver({ paiement: 'carte', adresse: undefined })).ok).toBe(false);
-    expect((await reserver({ paiement: 'virement', adresse: ADRESSE })).ok).toBe(true);
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
     base.query("UPDATE clients SET adresse = '9 rue Autre', code_postal = '31000', ville = 'Toulouse' WHERE email = 'emilie.martin@example.org'");
-    expect((await reserver({ paiement: 'virement', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00' })).ok).toBe(true);
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00' })).ok).toBe(true);
     expect(base.query("SELECT adresse, ville FROM clients WHERE email = 'emilie.martin@example.org'")).toEqual([{ adresse: '9 rue Autre', ville: 'Toulouse' }]);
     // Le même téléphone, écrit autrement : la fiche est reconnue, l'adresse n'est pas redemandée.
     expect((await reserver({ paiement: 'carte', adresse: undefined, debut: '2027-01-25T09:30:00+01:00',
@@ -243,33 +258,22 @@ describe('changer de règlement après la réservation (21/12/2026)', () => {
   };
   const jetonDe = (url: string) => /#paiement=(.+)$/.exec(url)![1];
 
-  it('une séance par carte passe au virement : la confirmation et l’alerte partent tout de suite, le rappel prend le délai du virement', async () => {
+  it('aux espèces, sur place : la confirmation et l’alerte partent tout de suite, le rappel de paiement disparaît', async () => {
     const r = await reserver({ paiement: 'carte' });
     const s = laSeance();
     const plusTard = MAINTENANT + 2 * MINUTE;
     vi.setSystemTime(plusTard);
-    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'virement' }))
-      .toEqual({ ok: true, paiement: 'virement' });
-    expect(laSeance()).toMatchObject({ mode_paiement: 'virement', etat_paiement: 'a_payer' });
-    expect(ordre(`seance_confirmation:${s.id}:${s.revision}`).prevu_le).toBe(plusTard);
-    expect(ordre(`reservation:${s.id}`).prevu_le).toBe(plusTard);
-    expect(ordre(`seance_paiement_rappel:${s.id}:${s.revision}`).prevu_le).toBe(instantDuRappel(LUNDI, 4, 8));
-    expect(ordre(cleAlerteVirement(String(s.id), Number(s.revision))).prevu_le).toBe(instantDuRappel(LUNDI, 2, 8));
-    const m = await messageDeSeance(env, env.CLIENTS, `seance_confirmation:${s.id}:${s.revision}`, plusTard) as any;
-    expect(m.valeurs.reglement).toBe('Le règlement de 80 € se fait par virement, dès que possible :');
-    // Redemandé (double clic) : la même réponse ; vers la carte ou ailleurs : refusé.
-    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'virement' }))
-      .toEqual({ ok: true, paiement: 'virement' });
-    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'especes' }))
-      .toEqual({ ok: false, motif: 'lien_invalide' });
-  });
-
-  it('en espèces, sur place : en attente d’espèces, sans rappel de paiement', async () => {
-    const r = await reserver({ paiement: 'carte' });
     expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'especes' }))
       .toEqual({ ok: true, paiement: 'especes' });
     expect(laSeance()).toMatchObject({ mode_paiement: 'especes', etat_paiement: 'attente_especes' });
     expect(compter(base, 'ordres', "modele_cle = 'seance_paiement_rappel'")).toBe(0);
+    expect(ordre(`seance_confirmation:${s.id}:${s.revision}`).prevu_le).toBe(plusTard);
+    expect(ordre(`reservation:${s.id}`).prevu_le).toBe(plusTard);
+    // Redemandé (double clic) : la même réponse. Vers le virement : refusé, il ne se choisit plus sur le site.
+    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'especes' }))
+      .toEqual({ ok: true, paiement: 'especes' });
+    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'virement' }))
+      .toMatchObject({ ok: false, motif: 'invalide' });
   });
 
   it('une séance déjà payée par carte, ou un jeton faux : refusé, rien ne change', async () => {
@@ -277,10 +281,10 @@ describe('changer de règlement après la réservation (21/12/2026)', () => {
     const s = laSeance();
     base.query(`INSERT INTO paiements (id, seance_id, prestataire, reference, statut, montant_centimes, devise, test, created_at, updated_at)
       VALUES ('p1', ?, 'stancer', 'pi_essai', 'reussi', 8000, 'EUR', 1, 0, 0)`, s.id);
-    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'virement' }))
+    expect(await appeler('/v1/paiement-seance/reglement', { jeton: jetonDe(r.paiement.url_paiement), paiement: 'especes' }))
       .toEqual({ ok: false, motif: 'lien_invalide' });
     expect(laSeance()).toMatchObject({ mode_paiement: 'carte' });
-    expect(await appeler('/v1/paiement-seance/reglement', { jeton: 'abc.def', paiement: 'virement' }))
+    expect(await appeler('/v1/paiement-seance/reglement', { jeton: 'abc.def', paiement: 'especes' }))
       .toEqual({ ok: false, motif: 'lien_invalide' });
   });
 });

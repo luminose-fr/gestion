@@ -28,10 +28,10 @@ export const ETATS_PAIEMENT = ['recu', 'en_cours', 'echoue'] as const;
 export const codePromo = z.string().trim().regex(/^[A-Za-z0-9_-]{2,40}$/);
 
 /**
- * `POST /v1/inscriptions`. `paiement` : `carte` — la page de Stancer suit —
- * ou `virement` (03/12/2026) — l'inscription est enregistrée, la personne
- * reçoit le RIB et un lien pour payer par carte. Dans les deux cas la place est
- * gardée, sans échéance : une inscription vaut sans paiement. Le questionnaire
+ * `POST /v1/inscriptions`. `paiement` : `carte`, la page de Stancer
+ * suit — le seul règlement que le site propose (Florent, 22/12/2026 : le virement ne se
+ * choisit plus que dans Gestion). La place est gardée, sans échéance : une inscription
+ * vaut sans paiement. Le questionnaire
  * d'un stage passe par `POST /v1/questionnaires` avec `evenement`, à l'étape
  * d'avant ; `questionnaire_envoi` est la clé de cet envoi : elle rattache le
  * questionnaire à l'inscription (SPEC §14.6.6) — elle ne prouve que d'avoir
@@ -52,7 +52,7 @@ export const inscription = z.strictObject({
   // Le jeton de la place gardée (blocage.ts), qu'il libère.
   blocage: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   code_promo: codePromo.optional(),
-  paiement: z.enum(['carte', 'virement']),
+  paiement: z.literal('carte'),
   // L'adresse de facturation (Florent, 21/12/2026) : exigée quand gestion ne la connaît pas
   // déjà (adresse.ts), quel que soit le règlement. Elle complète une fiche qui n'en a pas.
   adresse: adresseFacturation.optional(),
@@ -64,8 +64,8 @@ export const inscription = z.strictObject({
 export type Inscription = z.infer<typeof inscription>;
 
 /**
- * La réussite : la référence de l'inscription, le montant fixé par gestion et,
- * par carte, l'adresse du paiement chez Stancer ; par virement, rien de plus.
+ * La réussite : la référence de l'inscription, le montant fixé par gestion et
+ * l'adresse du paiement chez Stancer.
  * Un stage gratuit n'a rien à payer : `paiement.mode` vaut `aucun`, et
  * l'inscription est confirmée d'emblée. `retenue_jusqua` n'est plus rendu
  * (03/12/2026 : la place ne s'échoit plus) ; il reste lu, pour un rejeu.
@@ -77,12 +77,6 @@ export const reponseInscription = z.union([
     montant_centimes: z.number().int().min(1),
     retenue_jusqua: dateAvecDecalage.optional(),
     paiement: z.strictObject({ mode: z.literal('carte'), url_paiement: z.url({ protocol: /^https$/ }).max(500) }),
-  }),
-  z.strictObject({
-    ok: z.literal(true),
-    inscription: referenceInscription,
-    montant_centimes: z.number().int().min(1),
-    paiement: z.strictObject({ mode: z.literal('virement') }),
   }),
   z.strictObject({
     ok: z.literal(true),

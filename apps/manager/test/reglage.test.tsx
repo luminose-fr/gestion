@@ -251,9 +251,9 @@ describe('Réglages › Flux : la frise, ce qui attend, les délais, les signale
     expect(getByText('La saisir, dans Services › Brevo').getAttribute('href')).toBe('#reglages/services/brevo');
     expect(getByText('Les saisir, dans Coordonnées et habillage').getAttribute('href')).toBe('#reglages/coordonnees');
     expect(getAllByRole('button', { name: /Rappel par SMS.*en attente/ }).length).toBe(1);
-    // Rendez-vous : les SMS de confirmation, rappel, déplacement, annulation, avancé ; Stages : le virement, deux fois.
+    // Rendez-vous : les SMS de confirmation, rappel, déplacement, annulation, avancé ; Stages : le virement, choisi dans Gestion seulement (22/12/2026).
     const onglets = [...container.querySelectorAll('[role="tab"]')].map((o) => o.textContent);
-    expect(onglets[1]).toContain('2');
+    expect(onglets[1]).toBe('StagesStages!1');
   });
 
   it('un délai changé sur un module : la phrase, l’exemple, la barre ; enregistré, les rappels suivent', async () => {
