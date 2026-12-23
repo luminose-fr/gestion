@@ -47,7 +47,10 @@ export const wranglerLocal: Executer = (args) => {
   const r = spawnSync('npx', ['wrangler', ...args], {
     cwd: DOSSIER_API, encoding: 'utf8', env: environnementSansReseau(), maxBuffer: 512 * 1024 * 1024,
   });
-  return { ok: r.status === 0, sortie: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  // Réussie, la commande ne rend que sa sortie : depuis npm 12, npx écrit ses propres avis sur
+  // stderr, et collés au JSON ils en cassaient la lecture (23/12/2026).
+  const ok = r.status === 0;
+  return { ok, sortie: ok ? r.stdout ?? '' : `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 
 /** La base visée est la base locale de wrangler.toml, avec ses identifiants fictifs — vérifié avant d'écrire. */

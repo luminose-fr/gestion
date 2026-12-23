@@ -56,7 +56,9 @@ export const wrangler = (args: string[]) => {
   // Un gros fichier (le jeu de volume) fait répondre wrangler longuement : sans tampon assez
   // grand, spawnSync coupe la sortie et rend un échec alors que tout est écrit.
   const r = spawnSync('npx', ['wrangler', ...args], { cwd: DOSSIER_API, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  return { ok: r.status === 0, sortie: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  // Réussie, sa seule sortie : les avis de npx sur stderr cassaient le JSON (voir import/appliquer.ts).
+  const ok = r.status === 0;
+  return { ok, sortie: ok ? r.stdout ?? '' : `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 
 /**
