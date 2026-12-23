@@ -26,8 +26,6 @@ import * as Clients from '../../services/clientsService';
 import type { FiltresFiches, LigneRecente, Recents, StatutFiche, TriFiches, ValeurComptee } from '../../types-clients';
 import { heureListe, jourCourt } from '../../lib/format';
 import { aller, EtatLecture, lectureEchouee, type Lecture } from './commun';
-import { PoserRendezVous } from './PoserRendezVous';
-import type { FicheChoisie } from './ChoixFiche';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -63,34 +61,30 @@ const quandRecent = (l: LigneRecente) => (l.prochaine ? quandProche(l.prochaine)
   : l.derniere ? jourCourt(l.derniere)
     : `fiche le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`);
 
-/** Sur l'iPhone, les pastilles passent sous le nom : à côté, elles ne lui laissaient plus de place (Florent, 23/12/2026). */
-const PastillesLigne: React.FC<{ l: LigneRecente; reprogrammer?: boolean }> = ({ l, reprogrammer }) => {
-  const aReprogrammer = reprogrammer && l.aReprogrammer;
-  if (!l.premiereFois && !aReprogrammer) return null;
-  return (
-    <span className="order-last flex basis-full flex-wrap gap-1 md:order-none md:basis-auto md:gap-3">
-      {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
-      {aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
-    </span>
-  );
-};
+const LIGNE = 'outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque';
 
-const LigneSection: React.FC<{ l: LigneRecente; detail: string; quand: string; premiere: boolean; reprogrammer?: boolean }> = ({ l, detail, quand, premiere, reprogrammer }) => (
+/** Sur l'iPhone, les pastilles passent sous le nom : à côté, elles ne lui laissaient plus de place (Florent, 23/12/2026). */
+const LigneRecents: React.FC<{ l: LigneRecente }> = ({ l }) => (
   <a href={`#clients/${encodeURIComponent(l.id)}`}
-    className={cx('flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2 outline-none md:flex-nowrap hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque', !premiere && 'border-t border-bord')}>
+    className={cx('flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-bord px-5 py-2 md:flex-nowrap', LIGNE)}>
     <span className="flex min-w-0 flex-1 flex-col">
       {/* Un nom long passe à la ligne sur l'iPhone : c'est lui qu'on cherche, il ne se coupe pas. */}
       <span className="break-words font-semibold md:truncate">{l.prenom} {l.nom}</span>
-      <Secondaire className="truncate">{detail}</Secondaire>
+      <Secondaire className="truncate">{detailRecent(l)}</Secondaire>
     </span>
-    <PastillesLigne l={l} reprogrammer={reprogrammer} />
-    <span className={`flex-none whitespace-nowrap text-right text-secondaire ${GRAISSE_MOYENNE} text-texte md:w-28`}>{quand}</span>
+    {(l.premiereFois || l.aReprogrammer) && (
+      <span className="order-last flex basis-full flex-wrap gap-1 md:order-none md:basis-auto md:gap-3">
+        {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
+        {l.aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
+      </span>
+    )}
+    <span className={`flex-none whitespace-nowrap text-right text-secondaire ${GRAISSE_MOYENNE} text-texte md:w-28`}>{quandRecent(l)}</span>
   </a>
 );
 
 // ─── Récents ────────────────────────────────────────────────────────────────
 
-const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => void }> = ({ recents, onPoser }) => {
+const VueRecents: React.FC<{ recents: Recents }> = ({ recents }) => {
   const [q, setQ] = useState('');
   const [resultats, setResultats] = useState<Lecture<{ fiches: LigneRecente[]; total: number }> | null>(null);
   const champ = useRef<HTMLInputElement>(null);
@@ -140,16 +134,11 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
             {resultats.donnees.fiches.length === 0 ? <p className="px-5 py-4">Aucune fiche ne répond à cette recherche.</p> : (
               <ul>
                 {resultats.donnees.fiches.slice(0, 20).map((l, i) => (
-                  <li key={l.id} className={cx('group relative flex flex-col md:flex-row md:items-center', i > 0 && 'border-t border-bord')}>
-                    <div className="min-w-0 md:flex-1">
-                      <LigneSection l={l} premiere detail={[l.ville, pluriel(l.nbSeances, 'séance')].filter(Boolean).join(' · ')}
-                        quand={l.prochaine ? `Prochaine : ${jourCourt(l.prochaine)}` : l.derniere ? `Dernière : ${jourCourt(l.derniere)}` : ''} />
-                    </div>
-                    {/* Visible au survol et au focus sur le Mac ; toujours là au doigt, sous la ligne. */}
-                    <Bouton taille="petit" intention="borde" className="mx-5 mb-3 self-start md:mx-0 md:mb-0 md:mr-3 md:self-auto md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100"
-                      onClick={() => onPoser({ id: l.id, prenom: l.prenom, nom: l.nom })} aria-label={`Poser un rendez-vous pour ${l.prenom} ${l.nom}`}>
-                      Poser un rendez-vous
-                    </Bouton>
+                  <li key={l.id} className={cx(i > 0 && 'border-t border-bord')}>
+                    {/* Le prénom et le nom, rien d'autre (Florent, 23/12/2026) : le reste est sur la fiche. */}
+                    <a href={`#clients/${encodeURIComponent(l.id)}`} className={cx('flex min-h-[52px] items-center px-5 py-2 font-semibold', LIGNE)}>
+                      <span className="min-w-0 break-words">{l.prenom} {l.nom}</span>
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -172,7 +161,7 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
             </div>
             {recents.recents.length === 0 ? <Secondaire className="border-t border-bord px-5 py-3">Personne pour l’instant.</Secondaire> : (
               recents.recents.map((l) => (
-                <LigneSection key={l.id} l={l} premiere={false} detail={detailRecent(l)} quand={quandRecent(l)} reprogrammer />
+                <LigneRecents key={l.id} l={l} />
               ))
             )}
           </Carte>
@@ -396,7 +385,6 @@ const VueToutes: React.FC<{ total: number | null }> = ({ total }) => {
 
 export const FichesView: React.FC<{ vue?: 'recents' | 'toutes' }> = ({ vue = 'recents' }) => {
   const [recents, setRecents] = useState<Lecture<Recents>>({ phase: 'chargement' });
-  const [rdv, setRdv] = useState<FicheChoisie | null>(null);
   useEffect(() => {
     Clients.lireRecents().then((r) => setRecents({ phase: 'prete', donnees: r })).catch((e) => setRecents(lectureEchouee(e)));
   }, []);
@@ -410,12 +398,7 @@ export const FichesView: React.FC<{ vue?: 'recents' | 'toutes' }> = ({ vue = 're
         actions={<Bouton onClick={() => aller('clients/nouvelle')}>Nouvelle fiche</Bouton>} />
 
       {vue === 'toutes' ? <VueToutes total={total} />
-        : recents.phase !== 'prete' ? <EtatLecture lecture={recents} /> : <VueRecents recents={recents.donnees} onPoser={setRdv} />}
-
-      {rdv && (
-        <PoserRendezVous fiche={rdv} onFermer={() => setRdv(null)}
-          onPose={(id) => { setRdv(null); aller(`agenda/${encodeURIComponent(id)}`); }} />
-      )}
+        : recents.phase !== 'prete' ? <EtatLecture lecture={recents} /> : <VueRecents recents={recents.donnees} />}
     </div>
   );
 };

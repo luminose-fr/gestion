@@ -2,8 +2,7 @@
  * @vitest-environment jsdom
  *
  * Clients (refonte, lot 6) : la provenance en tête de la fiche, l'absence non
- * réglée en rouge, la liste et son raccourci « / », « Poser un rendez-vous »
- * depuis une ligne.
+ * réglée en rouge, la liste, son raccourci « / » et ses résultats.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, waitFor, fireEvent } from '@testing-library/react';
@@ -93,7 +92,7 @@ describe('Toutes les fiches (lot 06, §2.3)', () => {
 });
 
 describe('la liste des fiches', () => {
-  it('le focus dans la recherche ; « / » y ramène ; « Poser un rendez-vous » depuis une ligne', async () => {
+  it('le focus dans la recherche ; « / » y ramène ; un résultat ne dit que le prénom et le nom', async () => {
     routesChargees();
     const { container, getByLabelText, getByRole } = render(<FichesView />);
     // Récents : une liste, la recherche a le focus (lot 06, §2.2 ; une seule liste depuis le 29/11).
@@ -106,11 +105,13 @@ describe('la liste des fiches', () => {
     lien.focus();
     fireEvent.keyDown(lien, { key: '/' });
     expect(document.activeElement).toBe(champ);
-    // Pendant la frappe, la liste cède la place aux résultats, avec « Poser un rendez-vous ».
+    // Pendant la frappe, la liste cède la place aux résultats : le nom seul, qui mène à la fiche (Florent, 23/12/2026).
     fireEvent.change(champ, { target: { value: 'Émi' } });
-    await waitFor(() => expect(getByRole('button', { name: 'Poser un rendez-vous pour Émilie Martin' })).toBeTruthy());
-    fireEvent.click(getByRole('button', { name: 'Poser un rendez-vous pour Émilie Martin' }));
-    await waitFor(() => expect(container.textContent).toContain('PersonneÉmilie Martin'));
+    await waitFor(() => expect(getByRole('region', { name: 'Résultats' })).toBeTruthy());
+    const resultats = getByRole('region', { name: 'Résultats' });
+    expect(resultats.textContent).toBe('Émilie Martin');
+    expect(resultats.querySelector('a')?.getAttribute('href')).toBe('#clients/fiche-1');
+    expect(resultats.querySelector('button')).toBeNull();
   });
 });
 
