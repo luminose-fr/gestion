@@ -1477,8 +1477,11 @@ function App() {
         {/* La barre fine (§1.4, 17/12/2026) : le fil d'Ariane à gauche — le nom de la section au premier
             niveau, « Stages › Nom du stage » sur une page de détail, que l'écran y écrit par <Bandeau> —,
             les outils à droite. Le titre, les onglets et les actions vivent dans le contenu.
-            Un contenu ouvert a son propre bandeau (SPEC §13.9) : celle-ci s'efface. */}
-        {!isEditorTakeover && <header className="relative z-20 flex h-12 shrink-0 items-center gap-4 border-b border-bord bg-surface px-4 md:px-8">
+            Un contenu ouvert a son propre bandeau (SPEC §13.9) : celle-ci s'efface.
+            `sticky`, alors qu'elle ne défile pas : posée sur l'écran d'accueil, iOS 26 et suivants floutent le haut
+            de la page, sauf si un en-tête fixe ou collant, opaque et pleine largeur, y touche — ils prolongent
+            alors sa couleur derrière l'heure (Florent, 23/12/2026). */}
+        {!isEditorTakeover && <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-4 border-b border-bord bg-surface px-4 md:px-8">
             <div ref={setSlotFil} className="group flex min-w-0 flex-1 items-center gap-2">
               <span className="truncate font-charte text-secondaire font-semibold text-texte group-has-[[data-fil-ariane]]:hidden">{nomDeSection}</span>
               {/* L'iPhone n'a pas de barre latérale : la pastille Recette suit le fil (`order-last` la range après). */}

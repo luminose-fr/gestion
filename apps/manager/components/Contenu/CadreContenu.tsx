@@ -158,8 +158,9 @@ export const CadreContenu: React.FC<CadreContenuProps> = ({
     retour, titre, onTitre, pastilles, selecteur, actionDroite, panneauSerie, bandeau, pied, children,
 }) => (
     <div className="w-full h-full flex flex-col bg-fond">
-        {/* Sur téléphone, le bandeau passe sur deux lignes : le titre, puis le sélecteur en pleine largeur. */}
-        <div className="md:h-20 shrink-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 px-4 md:px-8 py-3 md:py-0 border-b border-bord bg-surface">
+        {/* Sur téléphone, le bandeau passe sur deux lignes : le titre, puis le sélecteur en pleine largeur.
+            `sticky` : le flou d'iOS en haut de la web app, voir l'en-tête d'App. */}
+        <div className="sticky top-0 z-30 md:h-20 shrink-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 px-4 md:px-8 py-3 md:py-0 border-b border-bord bg-surface">
             <button type="button" onClick={retour.onClick}
                 className="h-10 shrink-0 inline-flex items-center gap-1.5 px-2 rounded-lg text-sm font-semibold text-second hover:text-texte hover:bg-survole transition-colors">
                 <ChevronLeft className="w-4 h-4" /> {retour.libelle}

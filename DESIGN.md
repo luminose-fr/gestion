@@ -50,7 +50,8 @@ partout par `bg-actif`, `text-marque` et la graisse forte ; dans la barre du bas
 prend aussi un trait plus épais (1,9 au lieu de 1,4). Posée sur l'écran d'accueil de l'iPhone
 (variante `installee`, index.css), la console descend sous le trait d'accueil : la barre prend
 24 px de marge en bas, 12 sur les côtés et 8 en haut ; la feuille « Ajouter » et la carte
-d'activité suivent.
+d'activité suivent. L'en-tête d'un écran y est `sticky`, opaque et pleine largeur, même s'il ne
+défile pas : sans cela, iOS 26 et suivants floutent le haut de la page.
 `components/Layout/` a disparu avec lui. Depuis le 17/12/2026, le thème est dans le menu (un
 bouton de la barre latérale, une carte « Affichage » de l'écran Plus), plus dans Réglages.
 
