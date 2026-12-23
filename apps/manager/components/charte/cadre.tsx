@@ -46,9 +46,9 @@ const TRACES: Record<IdNav | 'ajouter' | 'replier' | 'idee' | 'fiche' | 'recherc
   fiche: 'M8 8a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3 13.5c.5-2.5 2.5-3.5 5-3.5M12 10v4M10 12h4',
 };
 
-export const Icone: React.FC<{ trace: keyof typeof TRACES; taille?: number }> = ({ trace, taille = 16 }) => (
+export const Icone: React.FC<{ trace: keyof typeof TRACES; taille?: number; trait?: number }> = ({ trace, taille = 16, trait = 1.4 }) => (
   <svg aria-hidden="true" width={taille} height={taille} viewBox="0 0 16 16" fill="none" stroke="currentColor"
-    strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" className="flex-none">
+    strokeWidth={trait} strokeLinecap="round" strokeLinejoin="round" className="flex-none">
     <path d={TRACES[trace]} />
   </svg>
 );
@@ -320,7 +320,8 @@ export const BarreDuBas: React.FC<{
     const grisee = !!e.base && baseReliee === false;
     const choisi = actif === e.id;
     const classes = cx('flex h-[50px] flex-col items-center justify-center gap-1 rounded-controle', FOCUS_DEDANS,
-      choisi ? 'font-semibold text-marque' : 'text-second', grisee && 'opacity-50');
+      // Le fond de la barre latérale, ici aussi : à cette taille, la couleur seule ne se distinguait pas (Florent, 23/12/2026).
+      choisi ? 'bg-actif font-semibold text-marque' : 'text-second', grisee && 'opacity-50');
     // « Plus » porte le point des entrées qu'il range (Oracle, 19/12/2026) : sans lui, une commande
     // à expédier ne se voyait pas sur l'iPhone avant d'ouvrir « Plus ».
     const ranges = PRATIQUE.filter((p) => !BAS.some((b) => b.id === p.id) && (comptes?.[p.id] ?? 0) > 0);
@@ -333,7 +334,7 @@ export const BarreDuBas: React.FC<{
       : titreCompte(e, compte);
     // Le point de la barre repliée : la case est trop étroite pour un nombre lisible.
     const corps = <>
-      <span className="relative"><Icone trace={e.id} taille={20} />
+      <span className="relative"><Icone trace={e.id} taille={20} trait={choisi ? 1.9 : undefined} />
         {compte > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1 size-2 rounded-full bg-marque" />}</span>
       <span>{e.libelle}</span>
     </>;

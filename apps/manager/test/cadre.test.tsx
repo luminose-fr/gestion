@@ -116,6 +116,8 @@ describe('l’iPhone', () => {
     const { container, getByRole } = render(<BarreDuBas actif="plus" onNaviguer={() => {}} onAjouter={ajouter} baseReliee />);
     expect([...container.querySelectorAll('a')].map(a => a.textContent)).toEqual(['Aujourd’hui', 'Agenda', 'Clients', 'Plus']);
     expect(getByRole('link', { name: 'Plus' }).getAttribute('aria-current')).toBe('page');
+    // L'entrée active porte un fond, et elle seule : la couleur du texte ne suffisait pas (23/12/2026).
+    expect([...container.querySelectorAll('a')].filter(a => a.classList.contains('bg-actif')).map(a => a.textContent)).toEqual(['Plus']);
     fireEvent.click(getByRole('button', { name: /Ajouter/ }));
     expect(ajouter).toHaveBeenCalled();
   });

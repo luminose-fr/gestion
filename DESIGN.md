@@ -45,6 +45,9 @@ Le cadre (lot 2) vit dans `components/charte/cadre.tsx` : la barre latérale à 
 (Pratique, Éditorial ; repliable en icônes, le choix retenu), la barre du bas de l'iPhone
 et sa feuille « Ajouter », l'écran « Plus » (`#plus`), la ligne d'état de la réception du
 site, et `ListeSecondNiveau` — au-delà de quatre vues, la liste vit dans l'écran.
+L'entrée active se marque
+partout par `bg-actif`, `text-marque` et la graisse forte ; dans la barre du bas, son icône
+prend aussi un trait plus épais (1,9 au lieu de 1,4).
 `components/Layout/` a disparu avec lui. Depuis le 17/12/2026, le thème est dans le menu (un
 bouton de la barre latérale, une carte « Affichage » de l'écran Plus), plus dans Réglages.
 
