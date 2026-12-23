@@ -73,6 +73,57 @@ describe('l’Agenda — semaine, mois, semaine', () => {
   });
 });
 
+describe('l’Agenda — la vue Jour (Florent, 23/12/2026)', () => {
+  const ouvrir = (hash: string) => { window.location.hash = hash; return render(<EspaceSeances />); };
+
+  it('un seul jour, sa date en titre, les mêmes cartes ; le jour suivant, sans nouvelle lecture', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [SEANCE] });
+    vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: true });
+    const { container, getByRole, getByText } = ouvrir('#agenda/jour/2027-01-11');
+    await waitFor(() => expect(container.textContent).toContain(SEANCE.personne.prenom!));
+    expect(container.querySelectorAll('section')).toHaveLength(1);
+    expect(container.textContent).toContain('lundi 11 janvier');
+    expect(container.textContent).toContain('2 libres');
+    fireEvent.click(getByRole('button', { name: 'Jour suivant' }));
+    await waitFor(() => expect(container.textContent).toContain('mardi 12 janvier'));
+    expect(window.location.hash).toBe('#agenda/jour/2027-01-12');
+    // Fermé par exception : le jour le dit, et se rouvre d'ici.
+    expect(getByText('Ouvrir ce jour')).toBeTruthy();
+    expect(container.textContent).not.toContain('Lecture de la base des clients');
+    fireEvent.click(getByRole('button', { name: 'Jour suivant' }));
+    await waitFor(() => expect(container.textContent).toContain('Aucune séance ce jour.'));
+  });
+
+  it('Semaine et Mois partent du jour affiché, et « Jour » y ramène', async () => {
+    routesChargees();
+    const { getByRole } = ouvrir('#agenda/jour/2027-02-03');
+    const onglet = async (nom: string, adresse: string) => {
+      fireEvent.click(getByRole('tab', { name: nom }));
+      await waitFor(() => expect(getByRole('tab', { name: nom }).getAttribute('aria-selected')).toBe('true'));
+      expect(window.location.hash).toBe(adresse);
+    };
+    await onglet('Semaine', '#agenda/semaine/2027-02-01');
+    await onglet('Jour', '#agenda/jour/2027-02-03');
+    await onglet('Mois', '#agenda/mois/2027-02-01');
+    await onglet('Jour', '#agenda/jour/2027-02-03');
+    // Une autre semaine que celle du jour quitté : son lundi.
+    await onglet('Semaine', '#agenda/semaine/2027-02-01');
+    fireEvent.click(getByRole('button', { name: 'Semaine suivante' }));
+    await waitFor(() => expect(window.location.hash).toBe('#agenda/semaine/2027-02-08'));
+    await onglet('Jour', '#agenda/jour/2027-02-08');
+  });
+
+  it('revenir d’une séance rend le jour regardé', () => {
+    routesChargees();
+    ouvrir('#agenda/jour/2027-03-10');
+    cleanup();
+    const { container } = ouvrir('#agenda');
+    expect(window.location.hash).toBe('#agenda/jour/2027-03-10');
+    expect(container.textContent).toContain('mercredi 10 mars');
+  });
+});
+
 describe('l’Agenda — revenir d’une séance', () => {
   it('« Agenda » tout court rend la semaine regardée, pas la semaine en cours', async () => {
     routesChargees();

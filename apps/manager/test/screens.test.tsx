@@ -3294,6 +3294,7 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
     ['Nouvelle fiche', () => <NouvelleFicheView />, 'Nouvelle fiche'],
     ['Une fiche', () => <FicheView id="fiche-1" />, 'Identité et coordonnées'],
     ['Une séance', () => <SeanceView id="seance-1" />, 'Histoire du rendez-vous'],
+    ['Jour', () => <PlanningView vue="jour" date="2027-01-11" />, 'Émilie Martin'],
     ['Semaine', () => <PlanningView vue="semaine" date="2027-01-11" />, 'Émilie Martin'],
     ['Mois', () => <PlanningView vue="mois" date="2027-01-01" />, 'Émilie'],
   ];

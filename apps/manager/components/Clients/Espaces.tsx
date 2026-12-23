@@ -8,6 +8,7 @@
  *   #clients/questionnaire/<id>   un questionnaire de santé (lot 8)
  *   #clients/rattacher            ce qui attend une fiche (lot 8)
  *   #agenda[/semaine/<lundi>]     le planning, à la semaine
+ *   #agenda/jour/<date>           le planning, un seul jour
  *   #agenda/mois/<premier>        le planning, au mois
  *   #agenda/poser                 le planning, « Poser un rendez-vous » ouvert
  *   #agenda/<id>                  une séance et ses notes
@@ -40,7 +41,7 @@ export const EspaceClients: React.FC = () => {
   return <FicheView key={premier} id={decodeURIComponent(premier)} />;
 };
 
-const VUES = ['semaine', 'mois'] as const;
+const VUES = ['jour', 'semaine', 'mois'] as const;
 
 export const EspaceSeances: React.FC = () => {
   const [premier, second] = useAdresse();

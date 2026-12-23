@@ -3,13 +3,14 @@
  * FermerJours, TelAgenda). Décision de Florent du 28/11/2026 : la semaine en
  * colonnes de cartes, pas une grille horaire.
  *
- * Semaine et Mois ; chaque jour dit s'il est fermé et combien de créneaux de
+ * Jour, Semaine et Mois ; chaque jour dit s'il est fermé et combien de créneaux de
  * séance restent libres dans les horaires. « Fermer des jours… » vit ici, sur
  * le calendrier, plus dans Réglages : c'est ce qui change une date (01, §3,
  * règle 5). « Poser un rendez-vous » est l'action principale.
  *
  * L'adresse porte la vue et le lundi affiché : `#agenda/semaine/2026-12-14`,
- * `#agenda/mois/2026-12-01`. Des dates, jamais une personne. L'écran
+ * `#agenda/mois/2026-12-01`, ou le jour lui-même : `#agenda/jour/2026-12-16`
+ * (Florent, 23/12/2026 : pour l'iPhone, et partout pour rester homogène). Des dates, jamais une personne. L'écran
  * Calendly a été retiré le 28/11/2026 (décision de Florent : la réservation
  * passe par le site et gestion) ; `#agenda/calendly` mène à la semaine.
  */
@@ -22,11 +23,12 @@ import { aller, aujourdhui, EtatLecture, heureTexte, jourDe, lireDAvance, lundiD
 import { PoserRendezVous } from './PoserRendezVous';
 
 
-export type VuePlanning = 'semaine' | 'mois';
+export type VuePlanning = 'jour' | 'semaine' | 'mois';
 
 const JOURS_COURTS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const JOUR_LONG = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const enLettres = (date: string, f: Intl.DateTimeFormat) => f.format(new Date(`${date}T12:00:00Z`));
 
@@ -85,6 +87,26 @@ const JourFerme: React.FC<{ j: JourAgenda; onOuvrir: (date: string) => void }> =
   </div>
 );
 
+/** Le cadre d'un jour, le même dans la semaine et dans la vue Jour : aujourd'hui en violet, fermé en gris. */
+const cadreDuJour = (date: string, j: JourAgenda | undefined) =>
+  `flex min-w-0 flex-col gap-2 rounded-carte border p-2 ${date === aujourdhui() ? 'border-marque bg-survole' : j?.ferme ? 'border-bord bg-bas' : 'border-bord'}`;
+
+// ─── Le jour ────────────────────────────────────────────────────────────────
+
+/** Un seul jour, sur toute la largeur : les mêmes cartes que la semaine. Sa date est le titre de l'écran, elle ne se répète pas ici. */
+const Jour: React.FC<{ date: string; seances: Seance[]; j: JourAgenda | undefined; onOuvrir: (date: string) => void }> = ({ date, seances, j, onOuvrir }) => {
+  const duJour = parJour(seances).get(date) ?? [];
+  const etat = [date === aujourdhui() ? 'aujourd’hui' : null, libresEnClair(j)].filter(Boolean).join(' · ');
+  return (
+    <section aria-label={enLettres(date, JOUR_LONG)} className={cadreDuJour(date, j)}>
+      {etat && <p className="px-1 text-secondaire text-second first-letter:uppercase">{etat}</p>}
+      {duJour.map((s) => <CarteSeance key={s.id} s={s} />)}
+      {j?.ferme && <JourFerme j={j} onOuvrir={onOuvrir} />}
+      {duJour.length === 0 && !j?.ferme && <p className="px-1 pb-1">Aucune séance ce jour.</p>}
+    </section>
+  );
+};
+
 // ─── La semaine ─────────────────────────────────────────────────────────────
 
 /**
@@ -111,7 +133,7 @@ const Semaine: React.FC<{ lundi: string; seances: Seance[]; jours: Map<string, J
         const libres = libresEnClair(j);
         return (
           <section key={date} id={`jour-${date}`} aria-label={enLettres(date, JOUR_COURT)}
-            className={`flex min-w-0 scroll-mt-16 flex-col gap-2 rounded-carte border p-2 ${date === auj ? 'border-marque bg-survole' : j?.ferme ? 'border-bord bg-bas' : 'border-bord'}`}>
+            className={`scroll-mt-16 ${cadreDuJour(date, j)}`}>
             <div className="flex items-baseline justify-between gap-2 px-1">
               <span className="font-semibold">{nom} {Number(date.slice(8))}</span>
               <span className="text-secondaire text-second">{[date === auj ? 'aujourd’hui' : null, libres].filter(Boolean).join(' · ')}</span>
@@ -275,7 +297,8 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
   const reference = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : aujourdhui();
   const lundi = lundiDe(reference);
   const premier = `${reference.slice(0, 7)}-01`;
-  useEffect(() => { retenirAgenda(vue, vue === 'mois' ? premier : lundi); }, [vue, premier, lundi]);
+  useEffect(() => { retenirAgenda(vue, vue === 'jour' ? reference : vue === 'mois' ? premier : lundi); }, [vue, reference, premier, lundi]);
+  // La vue Jour lit sa semaine entière : d'un jour au suivant, rien n'est à attendre.
   const bornes = useMemo(() => (vue === 'mois' ? grilleDuMois(premier) : semaineDe(lundi)), [vue, premier, lundi]);
   const lecture = useLecture(() => lirePeriode(bornes), [vue, bornes.debut, bornes.fin], clePeriode(bornes));
   // Une fois la période lue, ses voisines se lisent d'avance : la semaine (ou le mois) d'avant
@@ -295,11 +318,25 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
     try { await Clients.rendreDateALaSemaine(d); await lecture.recharger(); } catch (e) { setRefus(messageDe(e)); }
   };
 
+  // Le jour quitté, retenu de même : Jour, Semaine ou Mois, puis Jour rend le même jour.
+  const jourQuitte = useRef<string | null>(null);
+  const versLeJour = (du: string, au: string) => {
+    const dedans = (d: string | null): d is string => d !== null && d >= du && d <= au;
+    const auj = aujourdhui();
+    return aller(`agenda/jour/${dedans(jourQuitte.current) ? jourQuitte.current : dedans(auj) ? auj : du}`);
+  };
   // Passer de la semaine au mois et retour ramène à la MÊME semaine : la
   // semaine quittée est retenue tant que le mois affiché la contient. Sans elle,
   // « le 1er du mois » puis « son lundi » reculaient d'une semaine à chaque aller-retour.
   const semaineQuittee = useRef<string | null>(null);
   const changerVue = (v: VuePlanning) => {
+    if (v === vue) return;
+    if (v === 'jour') return vue === 'mois' ? versLeJour(premier, plusJours(moisVoisin(premier, 1), -1)) : versLeJour(lundi, plusJours(lundi, 6));
+    if (vue === 'jour') {
+      jourQuitte.current = reference;
+      semaineQuittee.current = lundi;
+      return aller(v === 'mois' ? `agenda/mois/${premier}` : `agenda/semaine/${lundi}`);
+    }
     if (v === 'mois') {
       semaineQuittee.current = lundi;
       // Le mois de la semaine : celui d'aujourd'hui s'il est dedans, sinon celui de son jeudi.
@@ -316,9 +353,14 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
         : lundiDe(premier) < premier ? plusJours(lundiDe(premier), 7) : lundiDe(premier);
     return aller(`agenda/semaine/${cible}`);
   };
-  const precedent = () => aller(vue === 'mois' ? `agenda/mois/${moisVoisin(premier, -1)}` : `agenda/semaine/${plusJours(lundi, -7)}`);
-  const suivant = () => aller(vue === 'mois' ? `agenda/mois/${moisVoisin(premier, 1)}` : `agenda/semaine/${plusJours(lundi, 7)}`);
-  const titre = vue === 'mois'
+  const voisine = (sens: 1 | -1) => aller(`agenda/${vue}/${vue === 'jour' ? plusJours(reference, sens) : vue === 'mois' ? moisVoisin(premier, sens) : plusJours(lundi, 7 * sens)}`);
+  const auPresent = () => {
+    const auj = aujourdhui();
+    aller(`agenda/${vue}/${vue === 'jour' ? auj : vue === 'mois' ? `${auj.slice(0, 7)}-01` : lundiDe(auj)}`);
+    if (vue === 'semaine') setTimeout(allerAAujourdhui, 0);
+  };
+  const [avant, apres] = { jour: ['Jour précédent', 'Jour suivant'], semaine: ['Semaine précédente', 'Semaine suivante'], mois: ['Mois précédent', 'Mois suivant'] }[vue];
+  const titre = vue === 'jour' ? enLettres(reference, JOUR_LONG) : vue === 'mois'
     ? enLettres(premier, MOIS)
     : `Du ${enLettres(lundi, JOUR_MOIS)} au ${enLettres(plusJours(lundi, 6), JOUR_MOIS)}`;
 
@@ -326,7 +368,7 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
     <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
       <Bandeau
         onglets={<OngletsBarre<VuePlanning> libelle="Vue de l’agenda" actif={vue} onChange={changerVue}
-          onglets={[{ id: 'semaine', libelle: 'Semaine' }, { id: 'mois', libelle: 'Mois' }]} />}
+          onglets={[{ id: 'jour', libelle: 'Jour' }, { id: 'semaine', libelle: 'Semaine' }, { id: 'mois', libelle: 'Mois' }]} />}
         actions={<>
           <Bouton intention="borde" onClick={() => setFermer(true)}>Fermer des jours…</Bouton>
           <Bouton onClick={() => setRdv(true)}>Poser un rendez-vous</Bouton>
@@ -337,9 +379,9 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
         {(
           <div className="flex flex-1 items-center gap-2">
             <span className="mr-auto min-w-0 font-semibold first-letter:uppercase md:mr-2">{titre}</span>
-            <Bouton taille="petit" intention="borde" onClick={precedent} aria-label={vue === 'mois' ? 'Mois précédent' : 'Semaine précédente'}>‹</Bouton>
-            <Bouton taille="petit" intention="borde" onClick={() => { aller(`agenda/${vue}/${vue === 'mois' ? `${aujourdhui().slice(0, 7)}-01` : lundiDe(aujourdhui())}`); if (vue === 'semaine') setTimeout(allerAAujourdhui, 0); }}>Aujourd’hui</Bouton>
-            <Bouton taille="petit" intention="borde" onClick={suivant} aria-label={vue === 'mois' ? 'Mois suivant' : 'Semaine suivante'}>›</Bouton>
+            <Bouton taille="petit" intention="borde" onClick={() => voisine(-1)} aria-label={avant}>‹</Bouton>
+            <Bouton taille="petit" intention="borde" onClick={auPresent}>Aujourd’hui</Bouton>
+            <Bouton taille="petit" intention="borde" onClick={() => voisine(1)} aria-label={apres}>›</Bouton>
           </div>
         )}
       </div>
@@ -348,9 +390,11 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
 
       {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : (
         <>
-          {vue === 'mois'
-            ? <Mois premier={premier} debut={bornes.debut} fin={bornes.fin} seances={lecture.donnees.seances} jours={jours} />
-            : <Semaine lundi={lundi} seances={lecture.donnees.seances} jours={jours} onOuvrir={(d) => void ouvrirJour(d)} />}
+          {vue === 'jour'
+            ? <Jour date={reference} seances={lecture.donnees.seances} j={jours.get(reference)} onOuvrir={(d) => void ouvrirJour(d)} />
+            : vue === 'mois'
+              ? <Mois premier={premier} debut={bornes.debut} fin={bornes.fin} seances={lecture.donnees.seances} jours={jours} />
+              : <Semaine lundi={lundi} seances={lecture.donnees.seances} jours={jours} onOuvrir={(d) => void ouvrirJour(d)} />}
           {vue === 'semaine' && lecture.donnees.seances.length === 0 && <Secondaire>Aucune séance cette semaine.</Secondaire>}
           <Secondaire>« N libres » compte les créneaux de séance encore libres dans vos horaires.</Secondaire>
         </>
@@ -358,7 +402,7 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
 
       {rdv && (
         <PoserRendezVous
-          date={vue === 'semaine' && lundi > aujourdhui() ? lundi : aujourdhui()}
+          date={vue === 'jour' && reference > aujourdhui() ? reference : vue === 'semaine' && lundi > aujourdhui() ? lundi : aujourdhui()}
           onFermer={fermerRdv}
           onPose={(id) => { setRdv(false); aller(`agenda/${encodeURIComponent(id)}`); }}
         />
