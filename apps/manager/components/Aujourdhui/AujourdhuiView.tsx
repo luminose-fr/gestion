@@ -168,6 +168,8 @@ const GESTES: Record<ATraiter['sorte'], string> = {
   rattacher: 'Rattacher la réservation',
 };
 
+// Le nom part de sa largeur (`flex-auto`) : sur l'iPhone, une échéance longue passe à la ligne
+// au lieu de le réduire à rien ; sur le Mac (`min-w-fit`), c'est elle qui se replie (Florent, 23/12/2026, vu dans la recherche de Clients).
 const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
   const liste = useRef<HTMLDivElement>(null);
   // ↑ ↓ pour parcourir : la liste se lit au clavier sans tabuler ligne à ligne.
@@ -198,7 +200,7 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
                 'flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-survole md:flex-nowrap', i > 0 && 'border-t border-bord', FOCUS_DEDANS,
               )}>
                 <span className="w-full font-semibold md:w-72 md:flex-none">{GESTES[t.sorte]}</span>
-                <span className="min-w-0 flex-1 truncate">{t.sorte === 'rattacher' ? `reçue au nom de ${nomComplet(t.seance.personne)}` : nomComplet(t.seance.personne)}</span>
+                <span className="min-w-0 flex-auto truncate md:min-w-fit">{t.sorte === 'rattacher' ? `reçue au nom de ${nomComplet(t.seance.personne)}` : nomComplet(t.seance.personne)}</span>
                 <span className="text-secondaire text-second">{t.sorte === 'questionnaire' ? `séance ${echeance(t, a.jour)}` : echeance(t, a.jour)}</span>
                 <span aria-hidden="true" className="hidden text-second md:inline">›</span>
               </a>
@@ -209,7 +211,7 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
                 'flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-survole md:flex-nowrap', (i > 0 || a.aTraiter.length > 0) && 'border-t border-bord', FOCUS_DEDANS,
               )}>
                 <span className="w-full font-semibold md:w-72 md:flex-none">Contacter : paiement non reçu</span>
-                <span className="min-w-0 flex-1 truncate">{nomComplet(c.personne)}</span>
+                <span className="min-w-0 flex-auto truncate md:min-w-fit">{nomComplet(c.personne)}</span>
                 <span className="text-secondaire text-second">{c.evenement}, le {jourEnLettres(c.debut)}</span>
                 <span aria-hidden="true" className="hidden text-second md:inline">›</span>
               </a>
@@ -220,7 +222,7 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
                 'flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-survole md:flex-nowrap', (i > 0 || a.aTraiter.length + contacter.length > 0) && 'border-t border-bord', FOCUS_DEDANS,
               )}>
                 <span className="w-full font-semibold md:w-72 md:flex-none">Saisir l’IBAN : message du virement retenu</span>
-                <span className="min-w-0 flex-1 truncate">{nomComplet(v.personne)}</span>
+                <span className="min-w-0 flex-auto truncate md:min-w-fit">{nomComplet(v.personne)}</span>
                 <span className="text-secondaire text-second">{v.evenement}, le {jourEnLettres(v.debut)}</span>
                 <span aria-hidden="true" className="hidden text-second md:inline">›</span>
               </a>

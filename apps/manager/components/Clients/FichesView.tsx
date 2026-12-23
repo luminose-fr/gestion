@@ -63,18 +63,24 @@ const quandRecent = (l: LigneRecente) => (l.prochaine ? quandProche(l.prochaine)
   : l.derniere ? jourCourt(l.derniere)
     : `fiche le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`);
 
-const PastillesLigne: React.FC<{ l: LigneRecente; reprogrammer?: boolean }> = ({ l, reprogrammer }) => (
-  <>
-    {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
-    {reprogrammer && l.aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
-  </>
-);
+/** Sur l'iPhone, les pastilles passent sous le nom : à côté, elles ne lui laissaient plus de place (Florent, 23/12/2026). */
+const PastillesLigne: React.FC<{ l: LigneRecente; reprogrammer?: boolean }> = ({ l, reprogrammer }) => {
+  const aReprogrammer = reprogrammer && l.aReprogrammer;
+  if (!l.premiereFois && !aReprogrammer) return null;
+  return (
+    <span className="order-last flex basis-full flex-wrap gap-1 md:order-none md:basis-auto md:gap-3">
+      {l.premiereFois && <Pastille signe="">Première fois</Pastille>}
+      {aReprogrammer && <Pastille ton="alerte">À reprogrammer</Pastille>}
+    </span>
+  );
+};
 
 const LigneSection: React.FC<{ l: LigneRecente; detail: string; quand: string; premiere: boolean; reprogrammer?: boolean }> = ({ l, detail, quand, premiere, reprogrammer }) => (
   <a href={`#clients/${encodeURIComponent(l.id)}`}
-    className={cx('flex min-h-[52px] items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque', !premiere && 'border-t border-bord')}>
+    className={cx('flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2 outline-none md:flex-nowrap hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque', !premiere && 'border-t border-bord')}>
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate font-semibold">{l.prenom} {l.nom}</span>
+      {/* Un nom long passe à la ligne sur l'iPhone : c'est lui qu'on cherche, il ne se coupe pas. */}
+      <span className="break-words font-semibold md:truncate">{l.prenom} {l.nom}</span>
       <Secondaire className="truncate">{detail}</Secondaire>
     </span>
     <PastillesLigne l={l} reprogrammer={reprogrammer} />
@@ -134,13 +140,13 @@ const VueRecents: React.FC<{ recents: Recents; onPoser: (f: FicheChoisie) => voi
             {resultats.donnees.fiches.length === 0 ? <p className="px-5 py-4">Aucune fiche ne répond à cette recherche.</p> : (
               <ul>
                 {resultats.donnees.fiches.slice(0, 20).map((l, i) => (
-                  <li key={l.id} className={cx('group relative flex items-center', i > 0 && 'border-t border-bord')}>
-                    <div className="min-w-0 flex-1">
+                  <li key={l.id} className={cx('group relative flex flex-col md:flex-row md:items-center', i > 0 && 'border-t border-bord')}>
+                    <div className="min-w-0 md:flex-1">
                       <LigneSection l={l} premiere detail={[l.ville, pluriel(l.nbSeances, 'séance')].filter(Boolean).join(' · ')}
                         quand={l.prochaine ? `Prochaine : ${jourCourt(l.prochaine)}` : l.derniere ? `Dernière : ${jourCourt(l.derniere)}` : ''} />
                     </div>
-                    {/* Visible au survol et au focus sur le Mac ; toujours là au doigt. */}
-                    <Bouton taille="petit" intention="borde" className="mr-3 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100"
+                    {/* Visible au survol et au focus sur le Mac ; toujours là au doigt, sous la ligne. */}
+                    <Bouton taille="petit" intention="borde" className="mx-5 mb-3 self-start md:mx-0 md:mb-0 md:mr-3 md:self-auto md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:focus-visible:opacity-100"
                       onClick={() => onPoser({ id: l.id, prenom: l.prenom, nom: l.nom })} aria-label={`Poser un rendez-vous pour ${l.prenom} ${l.nom}`}>
                       Poser un rendez-vous
                     </Bouton>
