@@ -47,7 +47,10 @@ et sa feuille « Ajouter », l'écran « Plus » (`#plus`), la ligne d'état de 
 site, et `ListeSecondNiveau` — au-delà de quatre vues, la liste vit dans l'écran.
 L'entrée active se marque
 partout par `bg-actif`, `text-marque` et la graisse forte ; dans la barre du bas, son icône
-prend aussi un trait plus épais (1,9 au lieu de 1,4).
+prend aussi un trait plus épais (1,9 au lieu de 1,4). Posée sur l'écran d'accueil de l'iPhone
+(variante `installee`, index.css), la console descend sous le trait d'accueil : la barre prend
+24 px de marge en bas, 12 sur les côtés et 8 en haut ; la feuille « Ajouter » et la carte
+d'activité suivent.
 `components/Layout/` a disparu avec lui. Depuis le 17/12/2026, le thème est dans le menu (un
 bouton de la barre latérale, une carte « Affichage » de l'écran Plus), plus dans Réglages.
 

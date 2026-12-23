@@ -344,7 +344,7 @@ export const BarreDuBas: React.FC<{
           aria-label={compte > 0 ? nomLu : undefined} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={classes}>{corps}</a>;
   };
   return (
-    <nav aria-label="Navigation" className="md:hidden grid flex-none grid-cols-5 items-center border-t border-bord bg-surface px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] font-charte text-etiquette font-medium">
+    <nav aria-label="Navigation" className="md:hidden grid flex-none grid-cols-5 items-center border-t border-bord bg-surface px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] installee:px-3 installee:pt-2 installee:pb-[max(24px,env(safe-area-inset-bottom))] font-charte text-etiquette font-medium">
       {case_(BAS[0])}
       {case_(BAS[1])}
       <button type="button" onClick={onAjouter} aria-label="Ajouter : noter une idée, nouvelle fiche, poser un rendez-vous"
@@ -388,7 +388,7 @@ export const FeuilleAjouter: React.FC<{
       onClick={(e) => { if (e.target === e.currentTarget) onFermer(); }}
       className="mx-0 mb-0 mt-auto w-full max-w-none rounded-t-carte border border-b-0 border-bord bg-surface p-0 text-texte backdrop:bg-voile md:mx-auto md:mb-auto md:max-w-[420px] md:rounded-carte md:border-b">
       {ouverte && (
-        <div className="flex flex-col px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 font-charte text-courant">
+        <div className="flex flex-col px-4 pb-[max(12px,env(safe-area-inset-bottom))] installee:pb-[max(24px,env(safe-area-inset-bottom))] pt-2 font-charte text-courant">
           <div className="flex min-h-11 items-center">
             <Etiquette as="h2" className="flex-1 pl-1"><span id={titre}>Ajouter</span></Etiquette>
             <button type="button" onClick={onFermer} className={cx('h-11 px-1 font-medium font-semibold text-marque underline-offset-[3px] hover:underline', FOCUS)}>Fermer</button>

@@ -255,9 +255,10 @@ export const BandeauActivite: React.FC<{ auDessusDeLaBarre?: boolean }> = ({ auD
   const reste = resumeDesAutres(autres);
   // La barre du bas fait 57 px plus sa marge basse (au moins 8 px, la zone sûre sinon) : la carte
   // se pose 12 px au-dessus. Sans elle, 12 px du bord — ou la zone sûre, si elle est plus haute.
+  // Installée, la barre fait 59 px plus 24 (voir `installee`, index.css).
   const bas = auDessusDeLaBarre
-    ? 'bottom-[calc(69px+max(8px,env(safe-area-inset-bottom)))]'
-    : 'bottom-[max(12px,env(safe-area-inset-bottom))]';
+    ? 'bottom-[calc(69px+max(8px,env(safe-area-inset-bottom)))] max-md:installee:bottom-[calc(71px+max(24px,env(safe-area-inset-bottom)))]'
+    : 'bottom-[max(12px,env(safe-area-inset-bottom))] max-md:installee:bottom-[max(24px,env(safe-area-inset-bottom))]';
 
   // L'annonce reste à la même place dans l'arbre, au repos comme en travail : remontée au
   // premier appel, une région vivante neuve ne serait pas lue.

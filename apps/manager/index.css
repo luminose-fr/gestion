@@ -19,6 +19,13 @@
   }
 }
 
+/*
+  La console posée sur l'écran d'accueil. Sur l'iPhone, la page y descend jusqu'au bord de l'écran, sous
+  le trait d'accueil, et `env(safe-area-inset-bottom)` y vaut 0 : la marge basse se donne donc à la main
+  (Florent, 23/12/2026).
+*/
+@custom-variant installee (@media (display-mode: standalone));
+
 @theme {
   /*
     La charte de la refonte (lot 1, docs/refonte/tokens.css). Des noms qui ne croisent pas ceux de
