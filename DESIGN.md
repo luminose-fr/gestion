@@ -48,9 +48,10 @@ site, et `ListeSecondNiveau` — au-delà de quatre vues, la liste vit dans l'é
 L'entrée active se marque
 partout par `bg-actif`, `text-marque` et la graisse forte ; dans la barre du bas, son icône
 prend aussi un trait plus épais (1,9 au lieu de 1,4). Posée sur l'écran d'accueil de l'iPhone
-(variante `installee`, index.css), la console descend sous le trait d'accueil : la barre prend
-24 px de marge en bas, 12 sur les côtés et 8 en haut ; la feuille « Ajouter » et la carte
-d'activité suivent. L'en-tête d'un écran y est `sticky`, opaque et pleine largeur, même s'il ne
+(variante `installee`, index.css), la console descend sous le trait d'accueil : la barre se pose à
+24 px du bord, contre 12 dans Safari (`--barre-marge`) ; la feuille « Ajouter » et la carte
+d'activité suivent. **La barre flotte** (24/12/2026) : une pastille et le « + » rond à sa droite ; la page
+défile derrière, donc toute zone qui défile sous elle porte `defile-sous-barre`. L'en-tête d'un écran y est `sticky`, opaque et pleine largeur, même s'il ne
 défile pas : sans cela, iOS 26 et suivants floutent le haut de la page.
 `components/Layout/` a disparu avec lui. Depuis le 17/12/2026, le thème est dans le menu (un
 bouton de la barre latérale, une carte « Affichage » de l'écran Plus), plus dans Réglages.
@@ -350,6 +351,12 @@ pendant le chantier (septembre 2026) ; toute autre valeur hors échelle est un b
 | `components/Contenu/Fil.tsx` | `rounded-[4px_14px_14px_14px]` et son miroir | la bulle d'un message : le coin pointé dit qui parle, à gauche l'IA, à droite Florent |
 | `components/ui/TitreEcran.tsx` | `text-[22px]`, `text-[20px]` | le titre en Abril Display relève de l'identité, pas de l'échelle (voir plus haut) |
 | `components/ui/BarreProgression.tsx` | `gap-[3px]`, `h-[5px]` | des segments, pas un espacement : 4 px les séparerait en blocs, 2 les fondrait |
+
+### Les exceptions de la barre du bas (24/12/2026, choix de Florent)
+
+| Où | Ce qui reste | Pourquoi |
+| :--- | :--- | :--- |
+| `components/charte/cadre.tsx`, `BarreDuBas` | `rounded-full` sur la barre, ses entrées et le « + », `size-[62px]`, `p-[5px]`, l'ombre `shadow-menu` | elle flotte sur la page, comme dans les apps iPhone récentes : l'ombre l'en détache, et le « + » a la hauteur de la pastille |
 
 ### Les exceptions du lot 06 (28/11/2026, docs/refonte/06-volumes-et-saisies.md)
 

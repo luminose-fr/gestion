@@ -7,6 +7,8 @@
  * l'iPhone, la feuille « Ajouter » (fermée puis ouverte), l'écran « Plus »,
  * et la liste du second niveau.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
@@ -120,6 +122,14 @@ describe('l’iPhone', () => {
     expect([...container.querySelectorAll('a')].filter(a => a.classList.contains('bg-actif')).map(a => a.textContent)).toEqual(['Plus']);
     fireEvent.click(getByRole('button', { name: /Ajouter/ }));
     expect(ajouter).toHaveBeenCalled();
+  });
+
+  it('la barre flotte : toute zone qui défile sous elle lui garde sa place (24/12/2026)', () => {
+    for (const f of ['App.tsx', 'components/Settings/SettingsSpace.tsx', 'components/Corpus/DocumentsView.tsx']) {
+      const zones = readFileSync(resolve(__dirname, '..', f), 'utf8').split('\n').filter(l => l.includes('overflow-y-auto'));
+      expect(zones.length, f).toBeGreaterThan(0);
+      expect(zones.filter(l => !l.includes('defile-sous-barre')), f).toEqual([]);
+    }
   });
 
   it('les pastilles sur l’iPhone : un point sur Aujourd’hui, le nombre d’Oracle dans « Plus »', () => {

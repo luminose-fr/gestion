@@ -794,7 +794,7 @@ export const SettingsSpace: React.FC<SettingsSpaceProps> = ({
     );
 
     return (
-        <div className="flex-1 overflow-y-auto">
+        <div className="defile-sous-barre flex-1 overflow-y-auto">
             {/* Pratique et Console : une zone de travail de 770 px au plus, alignée sur la liste
                 (retours du 28/11, §2.2). La rédaction IA garde la largeur de ses catalogues. */}
             <div className={ETROITES.includes(section) ? 'flex max-w-[770px] flex-col gap-5 px-4 py-5 md:px-10 md:py-6' : ecran('liste')}>

@@ -26,6 +26,27 @@
 */
 @custom-variant installee (@media (display-mode: standalone));
 
+/*
+  La barre du bas de l'iPhone flotte sur la page (24/12/2026). `--barre-marge` : sa distance au bord.
+  `--barre-place` : ce qu'elle couvre en bas de l'écran, ses 62 px compris — nul sur le Mac, et quand un
+  contenu ouvert prend tout l'écran. Un bloc en fin de zone, plutôt qu'une marge intérieure : les
+  navigateurs ne comptent pas tous celle-ci dans la place d'un élément collant.
+*/
+:root {
+  --barre-marge: max(12px, env(safe-area-inset-bottom));
+  --barre-place: 0px;
+}
+@media (display-mode: standalone) {
+  :root { --barre-marge: max(24px, env(safe-area-inset-bottom)); }
+}
+@media (width < 48rem) {
+  [data-barre-du-bas] { --barre-place: calc(62px + var(--barre-marge)); }
+}
+@utility defile-sous-barre {
+  scroll-padding-bottom: var(--barre-place);
+  &::after { content: ''; display: block; height: var(--barre-place); }
+}
+
 @theme {
   /*
     La charte de la refonte (lot 1, docs/refonte/tokens.css). Des noms qui ne croisent pas ceux de

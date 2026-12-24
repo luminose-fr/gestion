@@ -303,6 +303,9 @@ export const BarreLaterale: React.FC<{
  * Aujourd'hui · Agenda · + · Clients · Plus (01, §3). Sans la base des
  * clients, la première place revient à Contenus, l'écran d'ouverture : une
  * barre de trois cases grisées ne servirait à rien.
+ *
+ * Une pastille flottante et le « + » rond à sa droite, sous le pouce (choix de Florent, 24/12/2026). La page
+ * défile derrière : chaque zone qui défile porte `defile-sous-barre` (index.css), qui lui rend la place prise.
  */
 const PLUS: Entree = { id: 'plus', libelle: 'Plus', adresse: '#plus' };
 const entreesDuBas = (baseReliee: boolean | null): Entree[] =>
@@ -319,7 +322,7 @@ export const BarreDuBas: React.FC<{
   const case_ = (e: Entree) => {
     const grisee = !!e.base && baseReliee === false;
     const choisi = actif === e.id;
-    const classes = cx('flex h-[50px] flex-col items-center justify-center gap-1 rounded-controle', FOCUS_DEDANS,
+    const classes = cx('flex h-[50px] flex-col items-center justify-center gap-1 rounded-full', FOCUS_DEDANS,
       // Le fond de la barre latérale, ici aussi : à cette taille, la couleur seule ne se distinguait pas (Florent, 23/12/2026).
       choisi ? 'bg-actif font-semibold text-marque' : 'text-second', grisee && 'opacity-50');
     // « Plus » porte le point des entrées qu'il range (Oracle, 19/12/2026) : sans lui, une commande
@@ -344,15 +347,17 @@ export const BarreDuBas: React.FC<{
           aria-label={compte > 0 ? nomLu : undefined} onClick={(ev) => suivre(ev, () => onNaviguer(e.id))} className={classes}>{corps}</a>;
   };
   return (
-    <nav aria-label="Navigation" className="md:hidden grid flex-none grid-cols-5 items-center border-t border-bord bg-surface px-2 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] installee:px-3 installee:pt-2 installee:pb-[max(24px,env(safe-area-inset-bottom))] font-charte text-etiquette font-medium">
-      {case_(BAS[0])}
-      {case_(BAS[1])}
+    <nav aria-label="Navigation" className="pointer-events-none absolute inset-x-4 bottom-(--barre-marge) z-40 flex items-center gap-2.5 font-charte text-etiquette font-medium md:hidden">
+      {/* Le fondu : sans lui, le texte qui défile se lisait en morceaux entre la barre et le bord de l'écran. */}
+      <span aria-hidden="true" className="absolute -inset-x-4 -bottom-(--barre-marge) -z-10 h-(--barre-place) bg-linear-to-t from-fond from-40% to-transparent" />
+      {/* « Aujourd’hui » est le plus long : sa colonne est plus large, sinon il touche le bord à 360 px. */}
+      <div className="pointer-events-auto grid min-w-0 flex-1 grid-cols-[1.3fr_1fr_1fr_1fr] rounded-full border border-bord bg-surface p-[5px] shadow-menu">
+        {BAS.map(case_)}
+      </div>
       <button type="button" onClick={onAjouter} aria-label="Ajouter : noter une idée, nouvelle fiche, poser un rendez-vous"
-        className={cx('flex h-[50px] items-center justify-center rounded-controle', FOCUS)}>
-        <span className="flex h-11 w-[52px] items-center justify-center rounded-controle bg-marque text-sur-marque"><Icone trace="ajouter" taille={22} /></span>
+        className={cx('pointer-events-auto flex size-[62px] flex-none items-center justify-center rounded-full bg-marque text-sur-marque shadow-menu', FOCUS)}>
+        <Icone trace="ajouter" taille={22} />
       </button>
-      {case_(BAS[2])}
-      {case_(BAS[3])}
     </nav>
   );
 };

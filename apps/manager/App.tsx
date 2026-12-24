@@ -1441,7 +1441,7 @@ function App() {
     <SlotsBandeauContext.Provider value={slotsBandeau}>
     {/* `h-dvh`, pas `h-screen` : sur l'iPhone, 100vh vaut la hauteur barre de Safari repliée : la page dépassait sous la barre, et la
         navigation du bas finissait dessous (retours du 30/11/2026). La hauteur dynamique suit la barre. */}
-    <div className="flex flex-col h-dvh">
+    <div data-barre-du-bas={isEditorTakeover ? undefined : ''} className="relative flex flex-col h-dvh">
     {/* Le liseré de 3 px, au-dessus de tout, barre latérale comprise : il ne s'efface jamais (SPEC §14.8).
         Le nom se lit dans la pastille, à côté de « Luminose » — ou du titre de l'écran sur l'iPhone. */}
     <BandeauEnvironnement nom={nomEnvironnement} />
@@ -1601,20 +1601,20 @@ function App() {
         )}
 
         <Suspense fallback={<Patience titre="Chargement de l’écran" />}>
-        {currentSpace === 'clients' && <main className="flex-1 overflow-y-auto"><EspaceClients /></main>}
-        {currentSpace === 'seances' && <main className="flex-1 overflow-y-auto"><EspaceSeances /></main>}
-        {currentSpace === 'evenements' && <main className="flex-1 overflow-y-auto"><EspaceEvenements /></main>}
-        {currentSpace === 'professionnels' && <main className="flex-1 overflow-y-auto"><EspaceProfessionnels /></main>}
+        {currentSpace === 'clients' && <main className="flex-1 defile-sous-barre overflow-y-auto"><EspaceClients /></main>}
+        {currentSpace === 'seances' && <main className="flex-1 defile-sous-barre overflow-y-auto"><EspaceSeances /></main>}
+        {currentSpace === 'evenements' && <main className="flex-1 defile-sous-barre overflow-y-auto"><EspaceEvenements /></main>}
+        {currentSpace === 'professionnels' && <main className="flex-1 defile-sous-barre overflow-y-auto"><EspaceProfessionnels /></main>}
 
-        {currentSpace === 'paiements' && <main className="flex-1 overflow-y-auto bg-fond"><PaiementsView /></main>}
-        {currentSpace === 'oracle' && <main className="flex-1 overflow-y-auto bg-fond"><OracleView /></main>}
+        {currentSpace === 'paiements' && <main className="flex-1 defile-sous-barre overflow-y-auto bg-fond"><PaiementsView /></main>}
+        {currentSpace === 'oracle' && <main className="flex-1 defile-sous-barre overflow-y-auto bg-fond"><OracleView /></main>}
 
         {currentSpace === 'aujourdhui' && (
-            <main className="flex-1 overflow-y-auto bg-fond"><AujourdhuiView reception={reception} /></main>
+            <main className="flex-1 defile-sous-barre overflow-y-auto bg-fond"><AujourdhuiView reception={reception} /></main>
         )}
 
         {currentSpace === 'plus' && (
-            <main className="flex-1 overflow-y-auto bg-fond">
+            <main className="flex-1 defile-sous-barre overflow-y-auto bg-fond">
                 <EcranPlus onNaviguer={naviguer} baseReliee={baseReliee} reception={reception.portes}
                     compteReglages={compteReglages} comptes={comptesNav} onRechercher={() => setRechercheOuverte(true)} />
             </main>
@@ -1672,7 +1672,7 @@ function App() {
             {currentCorpusSection === 'documents' ? (
                 <CorpusSpace section={currentCorpusSection} bloc={currentCorpusBloc} />
             ) : (
-            <main className="flex-1 min-w-0 overflow-y-auto">
+            <main className="flex-1 min-w-0 defile-sous-barre overflow-y-auto">
                 <div className={ecran('liste')}>
                     <CorpusSpace section={currentCorpusSection} bloc={currentCorpusBloc} />
                 </div>
@@ -1682,7 +1682,7 @@ function App() {
         )}
 
         {currentSpace === 'psychedelics' && (
-            <main className="flex-1 overflow-y-auto">
+            <main className="flex-1 defile-sous-barre overflow-y-auto">
                 <div className={ecran('liste')}>
                     <p className="text-xs text-second mb-4">
                         Calculateur de repères de dosage et aide à la réduction des risques
@@ -1755,7 +1755,7 @@ function App() {
                         />
                     </CadreContenu>
                 ) : (
-                    <div className="flex-1 overflow-y-auto">
+                    <div className="flex-1 defile-sous-barre overflow-y-auto">
                         <div className={ecran('liste')}>
 
                             {currentSocialTab === 'conversations' && (
@@ -1832,7 +1832,7 @@ function App() {
       </div>
 
     </div>
-    {/* L'iPhone : la barre du bas, dans le flux, sous l'écran — rien ne passe dessous.
+    {/* L'iPhone : la barre du bas flotte sur la page, qui défile derrière.
         Un contenu ouvert prend l'écran entier, comme il prend la largeur sur le Mac. */}
     {!isEditorTakeover && (
         <BarreDuBas actif={idNav} onNaviguer={naviguer} onAjouter={() => setAjoutOuvert(true)} baseReliee={baseReliee} comptes={comptesNav} />

@@ -121,7 +121,7 @@ export const BarreEnregistrer: React.FC<{
 }> = ({ modifications, enCours, refus, onAnnuler, onEnregistrer }) => {
   if (modifications === 0 && !refus) return null;
   return (
-    <div role="status" className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-carte border border-marque bg-surface py-2.5 pl-5 pr-3 font-charte shadow-fenetre">
+    <div role="status" className="sticky bottom-[calc(var(--barre-place)+16px)] z-10 flex flex-wrap items-center gap-2 rounded-carte border border-marque bg-surface py-2.5 pl-5 pr-3 font-charte shadow-fenetre">
       <span className="min-w-0 flex-1 font-medium text-texte">
         {refus ? <span className="text-sens-erreur">× {refus}</span>
           : `${modifications} modification${modifications > 1 ? 's' : ''} non enregistrée${modifications > 1 ? 's' : ''}`}

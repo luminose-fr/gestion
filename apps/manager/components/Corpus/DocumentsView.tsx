@@ -222,7 +222,7 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
     }
   };
 
-  const enveloppe = (contenu: React.ReactNode) => <main className="min-w-0 flex-1 overflow-y-auto"><div className={ecran('liste')}>{contenu}</div></main>;
+  const enveloppe = (contenu: React.ReactNode) => <main className="defile-sous-barre min-w-0 flex-1 overflow-y-auto"><div className={ecran('liste')}>{contenu}</div></main>;
   if (erreur && !liste) return enveloppe(<p className="text-secondaire text-sens-erreur">× {erreur}</p>);
   if (!liste) return enveloppe(<Secondaire>Lecture des documents…</Secondaire>);
 
@@ -245,7 +245,7 @@ const DocumentsView: React.FC<Props> = ({ bloc }) => {
           marque: !estActif(d.statut) ? <Pastille>{STATUTS[d.statut ?? ''] ?? d.statut}</Pastille> : chargement === d.chemin ? <Secondaire>…</Secondaire> : undefined,
         })))} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className="defile-sous-barre min-w-0 flex-1 overflow-y-auto">
       {/* La zone de lecture, comme celle de Réglages : 770 px, alignée sur la liste. */}
       <div className="max-w-[770px] px-4 py-5 md:px-10 md:py-6">
       <article className="flex min-w-0 flex-col gap-4">
