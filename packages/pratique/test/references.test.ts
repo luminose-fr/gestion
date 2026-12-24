@@ -31,7 +31,7 @@ const RDV = {
   prenom: 'Camille', seance: 'Séance individuelle', jour: 'lundi 14 décembre', quand: 'lundi 14 décembre à 9 h 30',
   lieu: 'au 2 avenue de Verdun, Le Moulin de Barrelles, 31290 Villefranche-de-Lauragais', visio: '', montant: '80 €',
   lien_paiement: 'https://www.luminose.fr/#paiement=exemple.jeton.signe',
-  reglement_sur_place: 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.',
+  reglement_sur_place: 'Vous pouvez aussi régler en espèces, le jour de la séance.',
   questionnaire: 'Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://www.luminose.fr/#r=exemple.jeton',
   enregistrement: '', objet_virement: 'Camille Martin, 14 décembre',
 };

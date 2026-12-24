@@ -139,8 +139,8 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     lien_paiement: montant > 0 ? 'https://www.luminose.fr/inscription/#paiement=exemple' : '',
     coordonnees_bancaires: coordonneesBancaires(page),
     objet_virement: 'Camille Martin, 14 décembre',
-    reglement: montant > 0 ? `Le règlement de ${(montant / 100).toLocaleString('fr-FR')} € se fait par virement, dès que possible :` : '',
-    reglement_sur_place: surPlace ? 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.' : '',
+    reglement: montant > 0 ? `Le règlement de ${(montant / 100).toLocaleString('fr-FR')} € se fait par carte, en ligne, dès maintenant :` : '',
+    reglement_sur_place: surPlace ? 'Vous pouvez aussi régler en espèces, le jour de la séance.' : '',
     mon_telephone: page.telephone,
     questionnaire: type?.questionnaire ? 'Avant la séance, merci de remplir le questionnaire de santé (moins de 5 minutes) : https://luminose.fr/#r=…' : '',
     enregistrement: type?.libelle.startsWith('Rencontre') ? 'Pour ma prise de notes, notre entretien pourra être enregistré ; l’enregistrement est effacé une fois mes notes prises.' : '',
@@ -377,8 +377,10 @@ export const EditeurMessage: React.FC<{ d: Donnees; m: Message; cibleVenue: stri
   const typeAffiche = colonnes.find((c) => c.cible === (choisi === 'commun'
     ? cibleVenue ?? (communs.find((x) => !x.type?.offert) ?? communs[0])?.cible : choisi))?.type;
   const page = d.miseEnPage.valeurs;
-  const valeursExemple = useMemo(() => exemples(page, typeAffiche), [page, typeAffiche]);
-  const valeursLongues = useMemo(() => exemplesLongs(page, typeAffiche), [page, typeAffiche]);
+  // Un rendez-vous ne donne l'IBAN que pour un virement choisi dans Gestion (24/12/2026) : l'aperçu montre le cas courant, sans lui.
+  const sansIban = m.groupe === 'rdv';
+  const valeursExemple = useMemo(() => ({ ...exemples(page, typeAffiche), ...(sansIban ? { coordonnees_bancaires: '' } : {}) }), [page, typeAffiche, sansIban]);
+  const valeursLongues = useMemo(() => ({ ...exemplesLongs(page, typeAffiche), ...(sansIban ? { coordonnees_bancaires: '' } : {}) }), [page, typeAffiche, sansIban]);
 
   const adapter = (cible: string) => {
     // Le texte commun comme point de départ, pour chaque canal.

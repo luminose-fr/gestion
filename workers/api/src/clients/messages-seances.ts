@@ -236,7 +236,7 @@ export const lieuDuRendezVous = (mode: unknown, visioUrl: unknown, telephone?: s
     ? (telephone?.trim() ? `par téléphone : je vous appelle au ${telephoneLisible(telephone)}` : 'par téléphone : je vous appelle au numéro que vous m’avez donné')
     : ADRESSE;
 
-const REGLEMENT_SUR_PLACE = 'Pour une séance sur place, vous pouvez aussi régler en espèces le jour même, en me prévenant.';
+const REGLEMENT_SUR_PLACE = 'Vous pouvez aussi régler en espèces, le jour de la séance.';
 
 export type ModeDeReglement = 'carte' | 'virement' | 'especes';
 
@@ -246,7 +246,8 @@ export type ModeDeReglement = 'carte' | 'virement' | 'especes';
  * bancaires, la phrase des espèces. **Le choix de la personne décide** : par carte, le
  * lien seul, rappel compris (Florent, 22/12/2026) ; par virement, les coordonnées (et le lien en recours dans le rappel) ; en
  * espèces, ni l'un ni l'autre. Sans choix (les séances d'avant, un rendez-vous posé sans
- * le dire), tout ce qui était donné avant. Réglée ou sans montant : rien à payer.
+ * le dire) : la carte, dès maintenant, ou les espèces le jour même si la séance est sur place —
+ * plus d'IBAN (Florent, 24/12/2026 : le virement ne se propose plus pour un rendez-vous). Réglée ou sans montant : rien à payer.
  */
 export const reglementDeLaSeance = (x: {
   modele: ModeleSeance; modePaiement: ModeDeReglement | null; origine: string; etatPaiement: string;
@@ -261,8 +262,8 @@ export const reglementDeLaSeance = (x: {
       return {
         ...rien, lien: true,
         phrase: x.origine === 'site'
-          ? `Votre paiement par carte de ${x.montant} n’a pas abouti : votre rendez-vous est bien gardé, et vous pouvez le régler ici, au moins 3 jours avant la séance.`
-          : `Le règlement de ${x.montant} se fait par carte, en ligne, au moins 3 jours avant la séance :`,
+          ? `Votre paiement par carte de ${x.montant} n’a pas abouti : votre rendez-vous est bien gardé, et vous pouvez le régler dès maintenant, ici :`
+          : `Le règlement de ${x.montant} se fait par carte, en ligne, dès maintenant :`,
       };
     case 'virement':
       return { ...rien, lien: rappel, virement: true, phrase: `Le règlement de ${x.montant} se fait par virement, dès que possible :` };
@@ -270,8 +271,8 @@ export const reglementDeLaSeance = (x: {
       return { ...rien, phrase: `Le règlement de ${x.montant} se fait en espèces, le jour de la séance.` };
     default:
       return {
-        phrase: `Le règlement de ${x.montant} est à faire au moins 3 jours avant la séance.`,
-        lien: true, virement: true, surPlace: x.surPlace,
+        phrase: `Le règlement de ${x.montant} se fait par carte, en ligne, dès maintenant :`,
+        lien: true, virement: false, surPlace: x.surPlace,
       };
   }
 };

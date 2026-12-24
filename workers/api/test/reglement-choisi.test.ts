@@ -302,14 +302,14 @@ describe('ce que le message dit du règlement', () => {
     modele: 'seance_confirmation', modePaiement: null, origine: 'console', etatPaiement: 'a_payer', paye: false, montant: '80 €', surPlace: true, ...champs,
   });
 
-  it('sans choix : tout ce qui était donné avant', () => {
-    expect(x({})).toEqual({ phrase: 'Le règlement de 80 € est à faire au moins 3 jours avant la séance.', lien: true, virement: true, surPlace: true });
+  it('sans choix : la carte, et les espèces sur place ; plus d’IBAN (24/12/2026)', () => {
+    expect(x({})).toEqual({ phrase: 'Le règlement de 80 € se fait par carte, en ligne, dès maintenant :', lien: true, virement: false, surPlace: true });
     expect(x({ surPlace: false }).surPlace).toBe(false);
   });
   it('par carte : le lien ; depuis le site, la carte n’a pas abouti ; posé par Florent, le lien à suivre', () => {
     expect(x({ modePaiement: 'carte', origine: 'site' })).toMatchObject({ lien: true, virement: false, surPlace: false });
     expect(x({ modePaiement: 'carte', origine: 'site' }).phrase).toContain('n’a pas abouti');
-    expect(x({ modePaiement: 'carte' }).phrase).toBe('Le règlement de 80 € se fait par carte, en ligne, au moins 3 jours avant la séance :');
+    expect(x({ modePaiement: 'carte' }).phrase).toBe('Le règlement de 80 € se fait par carte, en ligne, dès maintenant :');
     // Le rappel aussi : le lien seul (Florent, 22/12/2026).
     expect(x({ modePaiement: 'carte', modele: 'seance_paiement_rappel' })).toMatchObject({ lien: true, virement: false });
   });
