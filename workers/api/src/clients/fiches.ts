@@ -7,6 +7,7 @@
  * porte le contenu d'une table sensible : d'un questionnaire, une fiche ne
  * dit que de quoi le retrouver (`sensible.ts`).
  */
+import { inscrireFicheBrevo } from './contacts';
 import { cleClient, nomRecherche, normaliserEmail, normaliserNom } from '@luminose/pratique';
 import { questionnairesDeLaFiche } from './sensible';
 import { surListeNoireSql } from './liste-noire';
@@ -150,7 +151,7 @@ export const creerFiche = async (
   const insertion = db.prepare(`INSERT INTO clients (${colonnes.join(', ')}) VALUES (${colonnes.map((_, i) => `?${i + 1}`).join(', ')})`)
     .bind(...colonnes.map((c) => valeurs[c]));
   const couple = champs.coupleClientId ? lienCouple(db, id, champs.coupleClientId, maintenant) : [];
-  await db.batch([insertion, ...couple]);
+  await db.batch([insertion, ...couple, inscrireFicheBrevo(db, id, maintenant)]);
 };
 
 /**
@@ -182,6 +183,8 @@ export const modifierFiche = async (db: D1Database, id: string, champs: ChampsFi
       .bind(id, ...colonnes.map((c) => sets[c])),
   ];
   if (champs.coupleClientId !== undefined) instructions.push(...lienCouple(db, id, champs.coupleClientId, maintenant));
+  // L'adresse qui manquait vient d'être saisie : la personne rejoint la lettre, comme à la création.
+  if (!actuelle.email && ident.email) instructions.push(inscrireFicheBrevo(db, id, maintenant));
   const [r] = await db.batch(instructions);
   return r.meta.changes === 1;
 };

@@ -13,6 +13,7 @@ import { MAINTENANT, MINUTE } from './helpers/clients';
 import { relancerLesCommandes, messageDeCommande, adresseDeLivraison, COMMANDES_MAX_JOUR, CREATIONS_MAX } from '../src/clients/oracle';
 import { facturerLesSeancesPassees } from '../src/clients/stancer';
 import { composerCommande } from '../src/clients/notifications';
+import { executer } from './helpers/portes';
 import { corpsFacture } from '../src/qonto';
 
 const SITE = 'https://recette.luminose.fr';
@@ -73,6 +74,7 @@ const fauxFetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
   if (u.pathname === '/v2/clients' && (init?.method ?? 'GET') === 'GET') return json({ clients: [] });
   if (u.pathname === '/v2/clients') return json({ client: { id: 'qc-oracle' } });
   if (u.pathname === '/v2/client_invoices') return json({ client_invoice: { id: 'qi-oracle', number: 'F-2027-010' } }, 201);
+  if (url === 'https://api.brevo.com/v3/contacts') return json({}, 201);
   return new Response('inattendu', { status: 500 });
 };
 
@@ -202,6 +204,18 @@ describe('payée — POST /v1/oracle/etat, et le passage', () => {
     ]);
     // Une commande payée, renvoyée avec la même clé : la page le dit, rien ne se recrée.
     expect((await envoyer('/v1/oracle/commande', { ...commande(), cle: lue().cle })).corps.paiement).toBe('recu');
+  });
+
+  it('payée au retour : l’acheteur est confié à Brevo aussitôt, sans attendre le passage (24/12/2026)', async () => {
+    env.BREVO_CLE = 'cle-brevo-essai';
+    executer(base, "UPDATE reglages SET valeur = 5 WHERE cle = 'newsletter_liste_brevo'");
+    await envoyer('/v1/oracle/commande', commande());
+    const versBrevo = () => appels.filter((a) => a.url === 'https://api.brevo.com/v3/contacts');
+    expect(versBrevo()).toHaveLength(0);
+    payer(lue().stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: lue().reference });
+    expect(versBrevo().length).toBeGreaterThan(0);
+    expect(versBrevo()[0].corps).toMatchObject({ email: lue().email, listIds: [5] });
   });
 
   it('un montant qui ne correspond pas n’est pas un paiement : Florent regarde', async () => {

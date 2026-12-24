@@ -6,6 +6,8 @@
  * personne part dans le corps d'un `POST` : aucune route de cette famille ne
  * lit un nom, une adresse ou un téléphone dans son adresse (§15.2, règle 3).
  */
+import type { Env } from '../env';
+import { remettreLesContactsAussitot } from '../clients/contacts';
 import { z } from 'zod';
 import { baseClients } from '../clients/base';
 import type { EtatBaseClients } from '../clients/db';
@@ -132,11 +134,18 @@ const refuserSoiMeme = (id: string, champs: ChampsFiche) => {
   if (champs.viaClientId === id || champs.coupleClientId === id) throw new Refus('Une fiche ne peut pas se désigner elle-même.', 400);
 };
 
+/** Après la réponse : la personne ajoutée est dans Brevo en quelques secondes (24/12/2026). */
+const versBrevo = (c: { env: Env; executionCtx: { waitUntil: (p: Promise<unknown>) => void } }) => {
+  const travail = remettreLesContactsAussitot(c.env);
+  try { c.executionCtx.waitUntil(travail); } catch { void travail; }
+};
+
 clients.post('/', async (c) => {
   const champs = await corps(c, CreationFiche);
   const id = newId();
   refuserSoiMeme(id, champs);
   await creerFiche(baseClients(c.env), id, champs, Date.now());
+  versBrevo(c);
   return c.json({ id }, 201);
 });
 
@@ -240,6 +249,7 @@ clients.patch('/:id', async (c) => {
   const champs = await corps(c, ModificationFiche);
   refuserSoiMeme(id, champs);
   if (!(await modifierFiche(baseClients(c.env), id, champs, Date.now()))) throw new Refus(FICHE_INTROUVABLE, 404);
+  if (champs.email) versBrevo(c);
   return c.json({ id });
 });
 

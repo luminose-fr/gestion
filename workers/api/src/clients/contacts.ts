@@ -5,9 +5,10 @@
  * le prénom, le nom, le portable, et `ABONNE_VIA_CLIENT`. L'Oracle s'y ajoute.
  *
  * Un ordre `contact.brevo` par fiche (`contact:brevo:client:<fiche>`), inscrit
- * quand une réservation, une inscription ou un achat payé porte une fiche :
- * une personne n'est confiée à Brevo qu'une fois. Remis par le passage, trois
- * au plus. La liste est celle de la lettre (`newsletter_liste_brevo`) ; sans
+ * quand une réservation, une inscription ou un achat payé porte une fiche, et
+ * quand Florent ajoute lui-même une personne dans la console (24/12/2026) :
+ * une personne n'est confiée à Brevo qu'une fois. Remis aussitôt, sinon par le
+ * passage, trois au plus. La liste est celle de la lettre (`newsletter_liste_brevo`) ; sans
  * clé ou sans liste, les ordres attendent.
  *
  * Aucun détournement hors production (Florent, 24/12/2026) : la recette a sa
@@ -36,6 +37,19 @@ export const inscrireContactBrevo = (
     SELECT ?1, 'contact.brevo', NULL, 'client', t.client_id, ?3, 'prevu', 'contact:brevo:client:' || t.client_id, 0, ?3, ?3
     FROM ${source} t WHERE t.id = ?2 AND t.client_id IS NOT NULL
     ON CONFLICT DO NOTHING`).bind(newId(), id, maintenant);
+
+/**
+ * La même, pour une fiche que Florent crée ou complète dans la console (24/12/2026). Sans
+ * adresse, aucun ordre : la clé d'unicité resterait prise, et l'adresse ajoutée plus tard ne
+ * partirait jamais. Une fiche reprise de l'ancienne base n'est pas une nouvelle personne.
+ */
+export const inscrireFicheBrevo = (db: D1Database, clientId: string, maintenant: number) =>
+  db.prepare(`
+    INSERT INTO ordres (id, sorte, modele_cle, objet_type, objet_id, prevu_le, etat, cle_unicite, tentatives, created_at, updated_at)
+    SELECT ?1, 'contact.brevo', NULL, 'client', c.id, ?3, 'prevu', 'contact:brevo:client:' || c.id, 0, ?3, ?3
+    FROM clients c WHERE c.id = ?2 AND COALESCE(TRIM(c.email), '') <> ''
+      AND NOT EXISTS (SELECT 1 FROM seances s WHERE s.client_id = c.id AND s.origine = 'import')
+    ON CONFLICT DO NOTHING`).bind(newId(), clientId, maintenant);
 
 type Candidat = {
   id: string; etat: 'prevu' | 'en_cours'; tentatives: number;
@@ -113,7 +127,7 @@ export const releverLesContacts = async (env: Env, maintenant: number, limite = 
 };
 
 /**
- * Juste après une réservation ou une inscription du site, une fois la réponse rendue :
+ * Juste après une réservation, une inscription, un achat ou une fiche créée, une fois la réponse rendue :
  * la personne est dans Brevo en quelques secondes, sans attendre le passage (Florent,
  * 24/12/2026). Ne lève pas : ce qui a manqué attend le passage.
  */

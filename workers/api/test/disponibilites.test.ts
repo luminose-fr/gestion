@@ -46,7 +46,7 @@ describe('les jours de l’Agenda', () => {
   it('une date d’exception fermée se dit « exception », et « Ouvrir ce jour » la retire', async () => {
     expect((await appeler('PUT', '/api/reservation/dates/2027-01-12', { plages: [] })).status).toBe(200);
     let { jours } = await lire('2027-01-12', '2027-01-12');
-    expect(jours[0]).toEqual({ date: '2027-01-12', ferme: 'exception', exception: true, libres: 0 });
+    expect(jours[0]).toEqual({ date: '2027-01-12', ferme: 'exception', exception: true, libres: 0, indisponibles: [{ debut: '00:00', fin: '24:00' }] });
     expect((await appeler('DELETE', '/api/reservation/dates/2027-01-12')).status).toBe(200);
     ({ jours } = await lire('2027-01-12', '2027-01-12'));
     expect(jours[0].ferme).toBeNull();
@@ -58,6 +58,17 @@ describe('les jours de l’Agenda', () => {
     await base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)
       VALUES ('s', 'client-a', ?, ?, 90, ?, 'prevue', 'a_payer', 'console', 0, 0)`).bind(TYPES.seance, debut, debut + 90 * MINUTE).run();
     expect((await lire('2027-01-11', '2027-01-11')).jours[0].libres).toBeLessThan(avant);
+  });
+
+  it('les moments indisponibles : hors des horaires, et la séance avec sa marge', async () => {
+    expect((await lire('2027-01-11', '2027-01-11')).jours[0].indisponibles).toEqual([{ debut: '00:00', fin: '09:00' }, { debut: '12:00', fin: '24:00' }]);
+    const debut = Date.UTC(2027, 0, 11, 8, 30); // 9 h 30 à Paris
+    await base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)
+      VALUES ('s', 'client-a', ?, ?, 60, ?, 'prevue', 'a_payer', 'console', 0, 0)`).bind(TYPES.seance, debut, debut + 75 * MINUTE).run();
+    expect((await lire('2027-01-11', '2027-01-11')).jours[0].indisponibles)
+      .toEqual([{ debut: '00:00', fin: '09:00' }, { debut: '09:30', fin: '10:45' }, { debut: '12:00', fin: '24:00' }]);
+    // La veille n'en garde rien : une occupation s'arrête aux bords de son jour.
+    expect((await lire('2027-01-10', '2027-01-10')).jours[0].indisponibles).toEqual([{ debut: '00:00', fin: '24:00' }]);
   });
 
   it('63 jours : refusé', async () => {

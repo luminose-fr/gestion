@@ -20,9 +20,9 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const JOURS = [
-  { date: '2027-01-11', ferme: null, exception: false, libres: 2 },
-  { date: '2027-01-12', ferme: 'exception' as const, exception: true, libres: 0 },
-  { date: '2027-01-16', ferme: 'habitude' as const, exception: false, libres: 0 },
+  { date: '2027-01-11', ferme: null, exception: false, libres: 2, indisponibles: [{ debut: '00:00', fin: '11:00' }, { debut: '12:00', fin: '14:00' }, { debut: '18:00', fin: '24:00' }] },
+  { date: '2027-01-12', ferme: 'exception' as const, exception: true, libres: 0, indisponibles: [{ debut: '00:00', fin: '24:00' }] },
+  { date: '2027-01-16', ferme: 'habitude' as const, exception: false, libres: 0, indisponibles: [{ debut: '00:00', fin: '24:00' }] },
 ];
 
 describe('l’Agenda', () => {
@@ -30,14 +30,15 @@ describe('l’Agenda', () => {
     routesChargees();
     vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: true });
     const ouvrir = vi.spyOn(Clients, 'rendreDateALaSemaine').mockResolvedValue({ date: '2027-01-12' });
-    const { container, getAllByText, getByText } = render(<PlanningView vue="semaine" date="2027-01-11" />);
+    const { container, getAllByText } = render(<PlanningView vue="semaine" date="2027-01-11" />);
     await waitFor(() => expect(container.textContent).toContain(SEANCE.personne.prenom!));
     expect(container.querySelectorAll('section')).toHaveLength(7);
-    expect(container.textContent).toContain('2 libres');
-    expect(getAllByText('Jour fermé')).toHaveLength(2);
+    expect(container.textContent).not.toMatch(/libres?\b|complet/);
+    // Deux jours fermés, chacun rendu deux fois : replié sur l'iPhone, en colonne sur le Mac.
+    expect(getAllByText('Jour fermé')).toHaveLength(4);
     // Fermé par habitude (le samedi) : pas de bouton ; fermé par exception : « Ouvrir ce jour ».
-    expect(getAllByText('Ouvrir ce jour')).toHaveLength(1);
-    fireEvent.click(getByText('Ouvrir ce jour'));
+    expect(getAllByText('Ouvrir ce jour')).toHaveLength(2);
+    fireEvent.click(getAllByText('Ouvrir ce jour')[0]);
     await waitFor(() => expect(ouvrir).toHaveBeenCalledWith('2027-01-12'));
   });
 
@@ -100,7 +101,15 @@ describe('l’Agenda — la vue Jour (Florent, 23/12/2026)', () => {
     await waitFor(() => expect(container.textContent).toContain(SEANCE.personne.prenom!));
     expect(container.querySelectorAll('section')).toHaveLength(1);
     expect(container.textContent).toContain('lundi 11 janvier');
-    expect(container.textContent).toContain('2 libres');
+    // De 8 h à 20 h, trois moments gris coupés à ces bords, la séance de 9 h 30 à sa place, une heure et demie de haut.
+    expect(container.textContent).toContain('8 h 00');
+    expect(container.textContent).toContain('19 h 00');
+    expect(container.textContent).not.toContain('20 h 00');
+    const gris = [...container.querySelectorAll<HTMLElement>('[data-indisponible]')].map((e) => [e.style.top, e.style.height]);
+    expect(gris).toEqual([['calc(var(--heure) * 0)', 'calc(var(--heure) * 3)'], ['calc(var(--heure) * 4)', 'calc(var(--heure) * 2)'], ['calc(var(--heure) * 10)', 'calc(var(--heure) * 2)']]);
+    const carte = container.querySelector<HTMLElement>('a[href="#agenda/seance-1"]')!;
+    expect([carte.style.top, carte.style.height]).toEqual(['calc(var(--heure) * 1.5)', 'calc(var(--heure) * 1.5)']);
+    expect(container.textContent).not.toMatch(/libres?\b|complet/);
     fireEvent.click(getByRole('button', { name: 'Jour suivant' }));
     await waitFor(() => expect(container.textContent).toContain('mardi 12 janvier'));
     expect(window.location.hash).toBe('#agenda/jour/2027-01-12');
@@ -108,7 +117,22 @@ describe('l’Agenda — la vue Jour (Florent, 23/12/2026)', () => {
     expect(getByText('Ouvrir ce jour')).toBeTruthy();
     expect(container.textContent).not.toContain('Lecture de la base des clients');
     fireEvent.click(getByRole('button', { name: 'Jour suivant' }));
-    await waitFor(() => expect(container.textContent).toContain('Aucune séance ce jour.'));
+    await waitFor(() => expect(container.textContent).toContain('mercredi 13 janvier'));
+    expect(container.querySelector('section a')).toBeNull();
+  });
+
+  it('une séance hors de 8 h – 20 h allonge la journée ; deux en même temps se rangent côte à côte', async () => {
+    routesChargees();
+    const a = (id: string, h: string) => ({ ...SEANCE, id, debut: `2027-01-11T${h}:00+01:00` });
+    vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [a('tot', '07:00'), a('x', '14:00'), a('y', '14:30'), a('tard', '19:30')] });
+    vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: false });
+    const { container } = ouvrir('#agenda/jour/2027-01-11');
+    await waitFor(() => expect(container.textContent).toContain('7 h 00'));
+    expect(container.textContent).toContain('20 h 00');
+    const cote = (id: string) => container.querySelector<HTMLElement>(`a[href="#agenda/${id}"]`)!.style;
+    expect([cote('x').left, cote('x').width, cote('y').left, cote('tard').width]).toEqual(['0%', '50%', '50%', '100%']);
+    // L'agenda Google illisible se dit : sans lui, un moment pris paraîtrait libre.
+    expect(container.textContent).toContain('agenda Google n’a pas pu être lu');
   });
 
   it('Semaine et Mois partent du jour affiché, et « Jour » y ramène', async () => {

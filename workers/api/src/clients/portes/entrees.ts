@@ -27,6 +27,7 @@ import { changerReglementSeance, changerReglementInscription } from './reglement
 import { bloquerCreneau, bloquerPlace } from './blocage';
 import { lireCreneauLibere, confirmerCreneauLibere } from './creneau-libere';
 import { inscrireNewsletter } from './newsletter';
+import { remettreLesContactsAussitot } from '../contacts';
 import { commanderOracle, etatCommandeOracle, prixOracle } from '../oracle';
 import { signaler, FAMILLES_DU_SITE } from '../../changements';
 
@@ -264,7 +265,11 @@ export class PortePublique extends WorkerEntrypoint<Env> implements ContratPubli
   /** Au retour de Stancer : gestion relit le paiement de la commande et décide. */
   async etatCommandeOracle(envoi: unknown): Promise<Reponse> {
     try {
-      return await etatCommandeOracle(await avecReglages(this.env), envoi, Date.now());
+      const env = await avecReglages(this.env);
+      const reponse = await etatCommandeOracle(env, envoi, Date.now());
+      // Payé : l'acheteur est dans Brevo en quelques secondes, comme après une réservation (24/12/2026).
+      if (reponse.ok && 'paiement' in reponse && reponse.paiement === 'recu') this.ctx.waitUntil(remettreLesContactsAussitot(env));
+      return reponse;
     } catch (erreur) {
       return panne(erreur);
     }

@@ -1,10 +1,11 @@
 /**
  * L'Agenda (refonte de la console, lot 5 ; maquettes Agenda, AgendaMois,
- * FermerJours, TelAgenda). Décision de Florent du 28/11/2026 : la semaine en
- * colonnes de cartes, pas une grille horaire.
+ * FermerJours, TelAgenda). Jour et Semaine montrent la journée de 8 h à 20 h, les
+ * moments indisponibles en gris (Florent, 24/12/2026 ; les colonnes de cartes du
+ * 28/11/2026 et leurs « N libres » ont disparu).
  *
- * Jour, Semaine et Mois ; chaque jour dit s'il est fermé et combien de créneaux de
- * séance restent libres dans les horaires. « Fermer des jours… » vit ici, sur
+ * Jour, Semaine et Mois ; le mois dit encore combien de créneaux de séance
+ * restent libres dans les horaires. « Fermer des jours… » vit ici, sur
  * le calendrier, plus dans Réglages : c'est ce qui change une date (01, §3,
  * règle 5). « Poser un rendez-vous » est l'action principale.
  *
@@ -23,6 +24,7 @@ import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import * as Clients from '../../services/clientsService';
 import type { JourAgenda, Seance } from '../../types-clients';
 import { aller, aujourdhui, EtatLecture, heureTexte, jourDe, lireDAvance, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
+import { heurePleine } from '@luminose/pratique';
 import { PoserRendezVous } from './PoserRendezVous';
 
 
@@ -88,14 +90,107 @@ const JourFerme: React.FC<{ j: JourAgenda; onOuvrir: (date: string) => void }> =
   </div>
 );
 
-/** Le cadre d'un jour, le même dans la semaine et dans la vue Jour : aujourd'hui en violet, fermé en gris. */
+/** Le cadre du jour ouvert sous le mois : aujourd'hui en violet, fermé en gris. */
 const cadreDuJour = (date: string, j: JourAgenda | undefined) =>
   `flex min-w-0 flex-col gap-2 rounded-carte border p-2 ${date === aujourdhui() ? 'border-marque bg-survole' : j?.ferme ? 'border-bord bg-bas' : 'border-bord'}`;
 
+// ─── La journée, heure par heure ────────────────────────────────────────────
+
+/** De 8 h à 20 h (Florent, 24/12/2026) ; plus tôt ou plus tard seulement si une séance y tombe : elle ne doit jamais manquer. */
+type Plage = { de: number; a: number };
+const heureDecimale = (h: string) => Number(h.slice(0, 2)) + Number(h.slice(3, 5)) / 60;
+const debutDe = (s: Seance) => heureDecimale(s.debut.slice(11, 16));
+const finDe = (s: Seance) => debutDe(s) + s.dureeMin / 60;
+const plageDe = (seances: Seance[]): Plage => ({
+  de: Math.min(8, ...seances.map((s) => Math.floor(debutDe(s)))),
+  a: Math.min(24, Math.max(20, ...seances.map((s) => Math.ceil(finDe(s))))),
+});
+/** Une heure fait 56 px sur l'iPhone, 72 px sur le Mac : `--heure`, posée une fois sur le cadre. */
+const HAUTEUR_HEURE = '[--heure:56px] md:[--heure:72px]';
+const place = (de: number, a: number, p: Plage): React.CSSProperties => ({
+  top: `calc(var(--heure) * ${Math.max(de, p.de) - p.de})`,
+  height: `calc(var(--heure) * ${Math.min(a, p.a) - Math.max(de, p.de)})`,
+});
+
+/** Deux séances en même temps (un historique repris) se rangent côte à côte, sans se couvrir. */
+const enColonnes = (seances: Seance[]) => {
+  const rangees: { s: Seance; col: number; sur: number }[] = [];
+  let groupe: typeof rangees = [];
+  let fins: number[] = [];
+  const clore = () => { for (const g of groupe) g.sur = fins.length; groupe = []; fins = []; };
+  for (const s of [...seances].sort((x, y) => debutDe(x) - debutDe(y))) {
+    if (fins.length && fins.every((f) => f <= debutDe(s))) clore();
+    const libre = fins.findIndex((f) => f <= debutDe(s));
+    const col = libre === -1 ? fins.length : libre;
+    fins[col] = finDe(s);
+    const r = { s, col, sur: 1 };
+    groupe.push(r); rangees.push(r);
+  }
+  clore();
+  return rangees;
+};
+
+const Heures: React.FC<{ p: Plage; className?: string }> = ({ p, className = '' }) => (
+  <div aria-hidden="true" className={`relative w-14 flex-none ${className}`} style={{ height: `calc(var(--heure) * ${p.a - p.de})` }}>
+    {Array.from({ length: p.a - p.de }, (_, i) => (
+      <span key={i} className="absolute right-2 text-secondaire tabular-nums text-second" style={{ top: `calc(var(--heure) * ${i})` }}>{heurePleine(p.de + i)}</span>
+    ))}
+  </div>
+);
+
+/**
+ * Une séance à sa place dans la journée. `etroite` : une colonne de la semaine, sur le Mac —
+ * Jamais moins de 24 px de haut : un appel de vingt minutes garde son heure et son nom lisibles.
+ * « Prévue », qui va de soi, y laisse sa place ; le reste se lit au survol et dans la séance.
+ */
+const SeancePlacee: React.FC<{ s: Seance; p: Plage; col: number; sur: number; etroite: boolean }> = ({ s, p, col, sur, etroite }) => {
+  const type = s.type?.libelle ?? s.libelleImporte ?? 'Type inconnu';
+  const entier = `${heureTexte(s.debut)} ${nomComplet(s.personne)} — ${type}`;
+  return (
+    <a href={`#agenda/${encodeURIComponent(s.id)}`} title={entier}
+      style={{ ...place(debutDe(s), finDe(s), p), left: `${(100 / sur) * col}%`, width: `${100 / sur}%` }}
+      className={`absolute flex min-h-6 flex-wrap content-start items-center gap-x-2 gap-y-0.5 overflow-hidden rounded-controle border border-marque bg-actif px-2 ${s.dureeMin < 30 ? '' : 'py-0.5'} ${etroite ? 'md:px-1.5' : ''} ${FOCUS}`}>
+      <span className={etroite ? `md:w-full md:text-secondaire ${s.dureeMin < 30 ? 'md:truncate' : s.dureeMin < 75 ? 'md:line-clamp-2' : 'md:line-clamp-3'}` : ''}>
+        <span className="font-semibold tabular-nums">{heureTexte(s.debut)}</span> {nomComplet(s.personne)}
+      </span>
+      <span className={`text-secondaire text-second ${etroite ? (s.dureeMin < 60 ? 'md:hidden' : 'md:order-1 md:w-full md:truncate') : ''}`}>{type}</span>
+      <span className={`flex flex-wrap gap-1 ${etroite && s.dureeMin < 60 ? 'md:hidden' : ''}`}>
+        <span className={etroite && s.statut === 'prevue' ? 'md:hidden' : ''}><PastilleStatut s={s} /></span><PastillePaiement s={s} />
+      </span>
+    </a>
+  );
+};
+
+/** La journée : blanc, on peut y poser une séance ; gris, non — hors des horaires, ou déjà pris. */
+const Journee: React.FC<{ seances: Seance[]; j: JourAgenda | undefined; p: Plage; etroite?: boolean; onOuvrir: (date: string) => void }> = ({ seances, j, p, etroite = false, onOuvrir }) => (
+  <div className="relative min-w-0 flex-1 overflow-hidden rounded-controle border border-bord bg-surface dark:bg-survole" style={{ height: `calc(var(--heure) * ${p.a - p.de})` }}>
+    {(j?.indisponibles ?? []).map((i) => ({ de: heureDecimale(i.debut), a: heureDecimale(i.fin) })).filter((i) => i.a > p.de && i.de < p.a).map((i) => (
+      <div key={i.de} data-indisponible="" className="absolute inset-x-0 bg-bas dark:bg-fond" style={place(i.de, i.a, p)} />
+    ))}
+    {Array.from({ length: p.a - p.de - 1 }, (_, i) => (
+      <div key={i} aria-hidden="true" className="absolute inset-x-0 border-t border-bord" style={{ top: `calc(var(--heure) * ${i + 1})` }} />
+    ))}
+    {j?.ferme && <div className="absolute inset-x-0 top-0 p-2"><JourFerme j={j} onOuvrir={onOuvrir} /></div>}
+    {enColonnes(seances).map((r) => <SeancePlacee key={r.s.id} s={r.s} p={p} col={r.col} sur={r.sur} etroite={etroite} />)}
+  </div>
+);
+
 // ─── Le jour ────────────────────────────────────────────────────────────────
 
-/** Un seul jour, sur toute la largeur : les mêmes cartes que la semaine. Sa date est le titre de l'écran, elle ne se répète pas ici. */
+/** Un seul jour, sur toute la largeur. Sa date est le titre de l'écran, elle ne se répète pas ici. */
 const Jour: React.FC<{ date: string; seances: Seance[]; j: JourAgenda | undefined; onOuvrir: (date: string) => void }> = ({ date, seances, j, onOuvrir }) => {
+  const duJour = parJour(seances).get(date) ?? [];
+  const p = plageDe(duJour);
+  return (
+    <section aria-label={enLettres(date, JOUR_LONG)} className={`flex ${HAUTEUR_HEURE}`}>
+      <Heures p={p} />
+      <Journee seances={duJour} j={j} p={p} onOuvrir={onOuvrir} />
+    </section>
+  );
+};
+
+/** Le jour ouvert sous le mois de l'iPhone : ses séances en liste, le mois au-dessus reste à portée. */
+const ListeDuJour: typeof Jour = ({ date, seances, j, onOuvrir }) => {
   const duJour = parJour(seances).get(date) ?? [];
   const etat = [date === aujourdhui() ? 'aujourd’hui' : null, libresEnClair(j)].filter(Boolean).join(' · ');
   return (
@@ -123,24 +218,29 @@ const allerAAujourdhui = () => {
 const Semaine: React.FC<{ lundi: string; seances: Seance[]; jours: Map<string, JourAgenda>; onOuvrir: (date: string) => void }> = ({ lundi, seances, jours, onOuvrir }) => {
   const parDate = parJour(seances);
   const auj = aujourdhui();
+  // La même plage pour les sept jours : leurs heures s'alignent.
+  const p = plageDe(seances);
   // Une fois par semaine affichée, pas à chaque relecture des séances.
   useEffect(() => { allerAAujourdhui(); }, [lundi]);
   return (
-    <div className="grid gap-3 md:grid-cols-7">
+    <div className={`grid gap-4 md:grid-cols-[auto_repeat(7,minmax(0,1fr))] md:gap-1 ${HAUTEUR_HEURE}`}>
+      <div className="hidden flex-col gap-2 md:flex"><span aria-hidden="true">&nbsp;</span><Heures p={p} /></div>
       {JOURS_COURTS.map((nom, i) => {
         const date = plusJours(lundi, i);
         const duJour = parDate.get(date) ?? [];
         const j = jours.get(date);
-        const libres = libresEnClair(j);
+        // Sur l'iPhone, un jour fermé et vide tient en une ligne : rien à y lire heure par heure.
+        const replie = !!j?.ferme && duJour.length === 0;
         return (
-          <section key={date} id={`jour-${date}`} aria-label={enLettres(date, JOUR_COURT)}
-            className={`scroll-mt-16 ${cadreDuJour(date, j)}`}>
-            <div className="flex items-baseline justify-between gap-2 px-1">
-              <span className="font-semibold">{nom} {Number(date.slice(8))}</span>
-              <span className="text-secondaire text-second">{[date === auj ? 'aujourd’hui' : null, libres].filter(Boolean).join(' · ')}</span>
+          <section key={date} id={`jour-${date}`} aria-label={enLettres(date, JOUR_COURT)} className="flex min-w-0 scroll-mt-16 flex-col gap-2">
+            <span className="self-start font-semibold md:self-center">
+              {nom} <span className={date === auj ? 'rounded-full bg-marque px-1.5 text-sur-marque' : ''}>{Number(date.slice(8))}</span>
+            </span>
+            {replie && <div className="rounded-controle border border-bord bg-bas p-2 md:hidden"><JourFerme j={j} onOuvrir={onOuvrir} /></div>}
+            <div className={replie ? 'hidden md:flex' : 'flex'}>
+              <Heures p={p} className="md:hidden" />
+              <Journee seances={duJour} j={j} p={p} etroite onOuvrir={onOuvrir} />
             </div>
-            {duJour.map((s) => <CarteSeance key={s.id} s={s} />)}
-            {j?.ferme && <JourFerme j={j} onOuvrir={onOuvrir} />}
           </section>
         );
       })}
@@ -232,7 +332,7 @@ const MoisTelephone: React.FC<{
       </Carte>
       <div className="flex flex-col gap-2">
         <h2 className="font-semibold first-letter:uppercase">{enLettres(ouvert, JOUR_LONG)}</h2>
-        <Jour date={ouvert} seances={seances} j={jours.get(ouvert)} onOuvrir={onOuvrir} />
+        <ListeDuJour date={ouvert} seances={seances} j={jours.get(ouvert)} onOuvrir={onOuvrir} />
       </div>
     </div>
   );
@@ -328,7 +428,7 @@ type Bornes = { debut: string; fin: string };
 const semaineDe = (lundi: string): Bornes => ({ debut: lundi, fin: plusJours(lundi, 6) });
 const clePeriode = (b: Bornes) => `agenda:${b.debut}:${b.fin}`;
 const lirePeriode = (b: Bornes) => Promise.all([Clients.seancesDeLaPeriode(b.debut, b.fin), Clients.disponibilites(b.debut, b.fin)])
-  .then(([s, d]) => ({ seances: s.seances, jours: d.jours }));
+  .then(([s, d]) => ({ seances: s.seances, jours: d.jours, agendaLu: d.agendaLu }));
 
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
@@ -463,7 +563,10 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
               )
               : <Semaine lundi={lundi} seances={lecture.donnees.seances} jours={jours} onOuvrir={(d) => void ouvrirJour(d)} />}
           {vue === 'semaine' && lecture.donnees.seances.length === 0 && <Secondaire>Aucune séance cette semaine.</Secondaire>}
-          <Secondaire>« N libres » compte les créneaux de séance encore libres dans vos horaires.</Secondaire>
+          {vue === 'mois'
+            ? <Secondaire>« N libres » compte les créneaux de séance encore libres dans vos horaires.</Secondaire>
+            : <Secondaire>En gris, les moments indisponibles : hors de vos horaires, ou déjà pris.</Secondaire>}
+          {!lecture.donnees.agendaLu && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× Votre agenda Google n’a pas pu être lu : ses rendez-vous manquent dans les moments gris.</p>}
         </>
       )}
 

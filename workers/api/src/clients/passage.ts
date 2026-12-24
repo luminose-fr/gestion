@@ -65,6 +65,13 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
   } catch {
     console.error('incident: passage_conversions');
   }
+  // L'Oracle (lot 7) : les commandes dont le paiement n'a pas été relu au retour de la page.
+  // Avant les contacts : l'acheteur trouvé ici part vers Brevo dans le même passage.
+  try {
+    await relancerLesCommandes(env, maintenant);
+  } catch {
+    console.error('incident: passage_oracle');
+  }
   try {
     await releverLesContacts(env, maintenant);
   } catch {
@@ -104,12 +111,6 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     bilan.places = await suivreLesInscriptions(env, maintenant);
   } catch {
     console.error('incident: passage_places');
-  }
-  // L'Oracle (lot 7) : les commandes dont le paiement n'a pas été relu au retour de la page.
-  try {
-    await relancerLesCommandes(env, maintenant);
-  } catch {
-    console.error('incident: passage_oracle');
   }
   try {
     const r = await relancerLesVerifications(env, maintenant);

@@ -8,7 +8,7 @@
  * fenêtre de réservation en ligne (voir plus bas).
  * Une lecture groupée de quatre instructions, un aller-retour, plus l'agenda.
  */
-import { creneauxLibres, instantDeParis, jourDeLaSemaine, jourDeParis, jourSuivant, type Horaires, type Occupation, type TypeDeSeance } from '@luminose/pratique';
+import { creneauxLibres, instantDeParis, isoDeParis, jourDeLaSemaine, jourDeParis, jourSuivant, type Horaires, type Occupation, type TypeDeSeance } from '@luminose/pratique';
 import type { Env } from '../env';
 import { baseClients } from './base';
 import { ouvrirAgenda } from './agenda';
@@ -21,8 +21,38 @@ export type JourAgenda = {
   ferme: 'exception' | 'habitude' | null;
   /** Une date d'exception porte ce jour : « Ouvrir ce jour » la retire. */
   exception: boolean;
+  /** Ce que l'Agenda grise : hors des horaires, ou pris (séance et sa marge, agenda Google). En heures de Paris, triés, disjoints. */
+  indisponibles: { debut: string; fin: string }[];
   /** Les créneaux libres du type « séance » ; `null` quand ce type n'existe pas. */
   libres: number | null;
+};
+
+const JOURNEE = 24 * 60;
+const minutesDe = (heure: string) => Number(heure.slice(0, 2)) * 60 + Number(heure.slice(3, 5));
+const heureDe = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** Les moments indisponibles d'un jour : le contraire de ses horaires, plus ce qui est pris. */
+const momentsIndisponibles = (date: string, plages: { debut: string; fin: string }[], occupations: Occupation[]) => {
+  const pris: [number, number][] = [];
+  let curseur = 0;
+  for (const p of [...plages].sort((a, b) => a.debut.localeCompare(b.debut))) {
+    pris.push([curseur, minutesDe(p.debut)]);
+    curseur = Math.max(curseur, minutesDe(p.fin));
+  }
+  pris.push([curseur, JOURNEE]);
+  // Un évènement qui déborde du jour (une semaine d'absence) s'arrête à ses bords.
+  const dansLeJour = (t: number) => {
+    const j = jourDeParis(t);
+    return j < date ? 0 : j > date ? JOURNEE : minutesDe(isoDeParis(t).slice(11, 16));
+  };
+  for (const o of occupations) pris.push([dansLeJour(o.debut), dansLeJour(o.fin)]);
+  const unis: [number, number][] = [];
+  for (const [d, f] of pris.filter(([d, f]) => f > d).sort((a, b) => a[0] - b[0])) {
+    const dernier = unis.at(-1);
+    if (dernier && d <= dernier[1]) dernier[1] = Math.max(dernier[1], f);
+    else unis.push([d, f]);
+  }
+  return unis.map(([d, f]) => ({ debut: heureDe(d), fin: heureDe(f) }));
 };
 
 export const disponibilites = async (env: Env, du: string, au: string, maintenant: number): Promise<{ jours: JourAgenda[]; agendaLu: boolean }> => {
@@ -55,12 +85,10 @@ export const disponibilites = async (env: Env, du: string, au: string, maintenan
   // L'agenda Google, s'il est relié. Ici on AFFICHE : une lecture qui échoue
   // ne fait pas tomber l'écran, elle se dit (`agendaLu: false`).
   let agendaLu = true;
-  if (type) {
-    try {
-      const agenda = await ouvrirAgenda(env);
-      if (agenda) occupations = [...occupations, ...await agenda.occupe(debut, fin)];
-    } catch { agendaLu = false; }
-  }
+  try {
+    const agenda = await ouvrirAgenda(env);
+    if (agenda) occupations = [...occupations, ...await agenda.occupe(debut, fin)];
+  } catch { agendaLu = false; }
 
   const parJour = new Map<string, number>();
   if (type) for (const d of creneauxLibres({ type, horaires, occupations, maintenant, du, au })) {
@@ -76,6 +104,7 @@ export const disponibilites = async (env: Env, du: string, au: string, maintenan
       date,
       ferme: plages.length ? null : exception ? 'exception' : 'habitude',
       exception,
+      indisponibles: momentsIndisponibles(date, plages, occupations),
       libres: type ? parJour.get(date) ?? 0 : null,
     });
   }

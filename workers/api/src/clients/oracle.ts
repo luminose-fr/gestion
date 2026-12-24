@@ -48,7 +48,7 @@ import { ouvrirAlerte } from './alertes';
 import { stancerDe } from './stancer';
 import { newId } from '../db';
 import { completerCivilite, identite as identiteDeFiche } from './fiches';
-import { inscrireContactBrevo } from './contacts';
+import { inscrireContactBrevo, remettreLesContactsAussitot } from './contacts';
 import { ibanDesCoordonnees, MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE } from './factures';
 
 const MINUTE = 60_000;
@@ -235,7 +235,7 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
     // reprend ; manqué (« Réessayer » après un refus de la banque), un nouveau se crée.
     let etat: 'reussi' | 'echoue' | 'en_cours' = 'en_cours';
     try { etat = await verifierCommande(env, db, c, maintenant); } catch (e) { if (!(e instanceof Refus)) throw e; }
-    if (etat === 'reussi') return { reponse: { ...base, paiement: 'recu' }, suite: RIEN };
+    if (etat === 'reussi') return { reponse: { ...base, paiement: 'recu' }, suite: () => remettreLesContactsAussitot(env) };
     if (etat === 'en_cours') return { reponse: { ...base, paiement: 'pret', url_paiement: c.url_paiement }, suite: RIEN };
   }
   const retour = retourDe(env, c.reference);

@@ -11,6 +11,7 @@ import { MAINTENANT, MINUTE } from './helpers/clients';
 import { envPortes, executer, nouvelleCle, seanceEssai } from './helpers/portes';
 import { simulerServices } from './helpers/services';
 import { reserver } from '../src/clients/portes/reservation';
+import { creerFiche, modifierFiche } from '../src/clients/fiches';
 import { releverLesContacts, inscrireContactBrevo } from '../src/clients/contacts';
 
 let env: any;
@@ -98,5 +99,31 @@ describe('la personne qui prend rendez-vous rejoint la lettre', () => {
       attributes: { PRENOM: 'Émilie', NOM: 'Martin', ABONNE_VIA_CLIENT: true, SMS: '+33639980001' },
     });
     expect(contacts()[0]).toMatchObject({ etat: 'fait', motif: null });
+  });
+});
+
+describe('la personne que Florent ajoute dans la console (24/12/2026)', () => {
+  const fiche = { prenom: 'Justine', nom: 'Essai', email: 'justine@example.org' };
+
+  it('avec une adresse : son ordre, remis à Brevo', async () => {
+    await creerFiche(env.CLIENTS, 'j', fiche, MAINTENANT);
+    expect(await releverLesContacts(env, MAINTENANT)).toEqual({ remis: 1, enEchec: 0 });
+    expect(services.vers('api.brevo.com')[0].corps).toMatchObject({ email: 'justine@example.org', listIds: [5] });
+  });
+
+  it('sans adresse, rien ; l’adresse ajoutée ensuite la fait entrer, une seule fois', async () => {
+    await creerFiche(env.CLIENTS, 'j', { ...fiche, email: null }, MAINTENANT);
+    expect(contacts()).toEqual([]);
+    await modifierFiche(env.CLIENTS, 'j', { email: 'justine@example.org' }, MAINTENANT);
+    await modifierFiche(env.CLIENTS, 'j', { email: 'autre@example.org' }, MAINTENANT);
+    expect(contacts()).toHaveLength(1);
+  });
+
+  it('une fiche reprise de l’ancienne base n’y entre pas quand on la complète', async () => {
+    await creerFiche(env.CLIENTS, 'j', { ...fiche, email: null }, MAINTENANT);
+    seanceEssai(base, 'ancienne', 'j', MAINTENANT);
+    executer(base, "UPDATE seances SET origine = 'import' WHERE id = 'ancienne'");
+    await modifierFiche(env.CLIENTS, 'j', { email: 'justine@example.org' }, MAINTENANT);
+    expect(contacts()).toEqual([]);
   });
 });
