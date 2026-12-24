@@ -165,6 +165,21 @@ describe('la fenêtre des rendez-vous', () => {
     await waitFor(() => expect(getByRole('alert').textContent).toContain('Léo Martin, de 14 h à 15 h 30'));
   });
 
+  it('aucun délai minimum : tout jour à venir se choisit, même sans heure libre (Florent, 25/12/2026)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T10:00:00+01:00') });
+    try {
+      routesChargees();
+      const poser = vi.spyOn(Clients, 'poserRendezVous').mockResolvedValue({ id: 'nouvelle' });
+      const { getByText, getByLabelText } = render(<PoserRendezVous fiche={{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin' }} date="2027-01-11" onFermer={() => {}} onPose={() => {}} />);
+      await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
+      expect((getByLabelText(/samedi 9 janvier/) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(getByLabelText(/mardi 12 janvier.*aucune heure libre/));
+      fireEvent.change(getByLabelText('Heure'), { target: { value: '10:00' } });
+      fireEvent.click(getByText('Poser à cette heure'));
+      await waitFor(() => expect(poser).toHaveBeenCalledWith(expect.objectContaining({ debut: '2027-01-12T10:00:00+01:00' })));
+    } finally { vi.useRealTimers(); }
+  });
+
   it('« Autre heure… » pose hors des heures libres (Florent peut le faire, le site non)', async () => {
     routesChargees();
     const poser = vi.spyOn(Clients, 'poserRendezVous').mockResolvedValue({ id: 'nouvelle' });

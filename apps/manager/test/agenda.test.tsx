@@ -2,12 +2,13 @@
  * @vitest-environment jsdom
  *
  * L'Agenda (refonte, lot 5) : la semaine en colonnes, les jours fermés et les
- * créneaux libres, « Ouvrir ce jour », et « Fermer des jours ».
+ * créneaux libres, « Ouvrir ce jour », et « Fermer des jours » (ouvert depuis Réglages).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, waitFor, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { PlanningView, FermerJours, retenirAgenda, agendaRetenu } from '../components/Clients/PlanningView';
+import { FermerJours } from '../components/Clients/FermerJours';
+import { PlanningView, retenirAgenda, agendaRetenu } from '../components/Clients/PlanningView';
 import { EspaceSeances } from '../components/Clients/Espaces';
 import * as Clients from '../services/clientsService';
 import { routesChargees, SEANCE } from './helpers/clients';
@@ -34,7 +35,7 @@ describe('l’Agenda', () => {
     await waitFor(() => expect(container.textContent).toContain(SEANCE.personne.prenom!));
     // Sept colonnes sur le Mac, et le jour ouvert de l'iPhone.
     expect(container.querySelectorAll('section')).toHaveLength(8);
-    expect(container.textContent).not.toMatch(/libres?\b|complet/);
+    expect(container.textContent).not.toMatch(/libres?\b|complet|Fermer des jours|Poser un rendez-vous/);
     expect(getAllByText('Jour fermé')).toHaveLength(2);
     // Fermé par habitude (le samedi) : pas de bouton ; fermé par exception : « Ouvrir ce jour ».
     expect(getAllByText('Ouvrir ce jour')).toHaveLength(1);

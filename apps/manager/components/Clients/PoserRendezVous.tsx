@@ -10,6 +10,10 @@
  * heure » (ou « Déplacer ici »). Les heures viennent du calcul du site
  * (`GET /api/seances/creneaux`), sans sa fenêtre de réservation en ligne.
  *
+ * Aucun délai minimum ici : le délai du site ne vaut que pour le site. Tous les jours à venir se
+ * choisissent (Florent, 25/12/2026) ; un jour sans heure libre — hors des horaires, ou pris dans
+ * l'agenda Google — ouvre directement « Autre heure ».
+ *
  * « Autre heure… » pose hors des créneaux : Florent passe outre les horaires,
  * pas l'agenda — un chevauchement est refusé par la route, qui dit avec qui.
  * Sur l'iPhone, comme sur le site : le calendrier, puis le jour choisi avec
@@ -235,20 +239,23 @@ export const PoserRendezVous: React.FC<{
               {cases.map((d, i) => {
                 if (!d) return <span key={`v${i}`} />;
                 const libres = parJour.get(d)?.length ?? 0;
-                const choisi = d === jour && !autre;
+                const choisi = d === (autre ? autreDate : jour);
+                const passe = d < aujourdhui();
                 const n = Number(d.slice(8));
                 return (
-                  <button key={d} type="button" disabled={!libres} aria-pressed={choisi}
+                  <button key={d} type="button" disabled={passe} aria-pressed={choisi}
                     aria-label={`${enLettres(d)}${libres ? `, ${libres} heure${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}` : ', aucune heure libre'}`}
-                    onClick={() => { setJour(d); setHeureChoisie(null); setAutre(false); setRefus(null); setVueTel('jour'); }}
+                    onClick={() => { setJour(d); setAutreDate(d); setHeureChoisie(null); setAutre(creneaux !== null && !libres); setRefus(null); setVueTel('jour'); }}
                     className={cx('size-[42px] justify-self-center rounded-full tabular-nums', FOCUS,
                       choisi ? 'bg-marque font-semibold text-sur-marque'
-                        : libres ? 'bg-doux font-semibold text-marque hover:bg-doux-survol' : 'cursor-default text-second')}>
+                        : libres ? 'bg-doux font-semibold text-marque hover:bg-doux-survol'
+                          : passe ? 'cursor-default text-second' : 'hover:bg-survole')}>
                     {n}
                   </button>
                 );
               })}
             </div>
+            <Secondaire className="px-1 pt-3">En couleur, les jours qui ont des heures libres. Les autres s’ouvrent aussi, à l’heure de votre choix.</Secondaire>
           </section>
 
           {/* Le jour choisi et ses heures libres, une par ligne. */}
@@ -274,6 +281,7 @@ export const PoserRendezVous: React.FC<{
             {autre ? (
               <div className="flex flex-col gap-3">
                 <p className="font-semibold">Autre heure</p>
+                {creneaux !== null && !!typeId && autreDate.slice(0, 7) === mois && !parJour.has(autreDate) && <Secondaire>Aucune heure libre ce jour-là : hors de vos horaires, ou déjà pris. Une autre heure reste possible, sauf sur une séance déjà posée.</Secondaire>}
                 <div className="grid grid-cols-2 gap-3">
                   <Champ id="rdv-date" label="Date" type="date" value={autreDate} onChange={(e) => setAutreDate(e.target.value)} required />
                   <Champ id="rdv-heure" label="Heure" type="time" step={300} value={autreHeure} onChange={(e) => setAutreHeure(e.target.value)} required />

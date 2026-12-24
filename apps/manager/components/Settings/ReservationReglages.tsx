@@ -21,6 +21,7 @@ import * as Clients from '../../services/clientsService';
 import type { PlageHoraire, Reservation, TypeReservation } from '../../types-clients';
 import { delai, duree, montant as montantEnClair } from '../../lib/format';
 import { useGardeQuitter } from '../../lib/garde';
+import { FermerJours } from '../Clients/FermerJours';
 import { centimesDepuis, EtatLecture, jourEnLettres, messageDe, useLecture } from '../Clients/commun';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -429,6 +430,7 @@ const Semaine: React.FC<{ reservation: Reservation; onEnregistre: () => void }> 
 };
 
 const Dates: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = ({ reservation, onEnregistre }) => {
+  const [fermer, setFermer] = useState(false);
   const [date, setDate] = useState('');
   const [plages, setPlages] = useState<PlageHoraire[]>([]);
   const [refus, setRefus] = useState<string | null>(null);
@@ -439,7 +441,8 @@ const Dates: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = 
   return (
     <Carte as="section" className="px-5 py-4">
       <TitreCarte>Les dates d’exception à venir</TitreCarte>
-      <Secondaire>Une date posée remplace la semaine type ce jour-là ; sans plage, la journée est fermée. Fermer des jours se fait aussi depuis l’Agenda.</Secondaire>
+      <Secondaire>Une date posée remplace la semaine type ce jour-là ; sans plage, la journée est fermée.</Secondaire>
+      <Bouton intention="borde" className="mt-3" onClick={() => setFermer(true)}>Fermer des jours…</Bouton>
       {reservation.dates.length === 0 ? <Secondaire className="py-3">Aucune exception à venir.</Secondaire> : (
         <ul className="mt-2 divide-y divide-bord">
           {reservation.dates.map((d) => (
@@ -466,6 +469,7 @@ const Dates: React.FC<{ reservation: Reservation; onEnregistre: () => void }> = 
         </div>
       </div>
       {refus && <p role="alert" className="mt-2 text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
+      {fermer && <FermerJours onFermer={() => setFermer(false)} onFait={() => { setFermer(false); onEnregistre(); }} />}
     </Carte>
   );
 };

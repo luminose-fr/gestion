@@ -5811,7 +5811,8 @@ rendez-vous (24/12/2026).
 **Poser un rendez-vous** — une fenêtre. La personne (déjà choisie depuis une fiche ; sinon la
 même recherche que l'écran Fiches), le type, la date, l'heure, et — repliés — la durée, le mode,
 le montant. Sous la date choisie, les séances déjà prévues ce jour-là. Un chevauchement est
-refusé, et le message le dit. La fenêtre rappelle que le rendez-vous n'est pas écrit dans
+refusé, et le message le dit. Tous les jours à venir se choisissent, sans délai minimum
+(25/12/2026) : un jour sans heure libre ouvre la saisie d'une autre heure. La fenêtre rappelle que le rendez-vous n'est pas écrit dans
 l'agenda Google et qu'aucun message ne part.
 
 **Évènements.** À venir, puis passés : nom, date, ville, places libres sur places totales.
@@ -5824,8 +5825,8 @@ reçues. Un filtre de texte, appliqué sur place. Une fenêtre pour créer et mo
 champs du modèle, courriers compris.
 
 **Réglages → Réservation.** Les types (une ligne par type, modifiable), la semaine type (les
-plages de chaque jour), les dates d'exception à venir (ouvrir une date, la fermer, la rendre à
-la semaine type), et les réglages — rappels, retenues, liste d'attente — avec leur unité.
+plages de chaque jour), les dates d'exception à venir (ouvrir une date, la fermer, en fermer plusieurs
+d'un geste par « Fermer des jours… », la rendre à la semaine type), et les réglages — rappels, retenues, liste d'attente — avec leur unité.
 
 **Partout.** Sans liaison `CLIENTS`, chaque écran dit : « La base des clients n'est pas reliée à
 cet environnement. » Un refus s'affiche tel que la route l'écrit (`error`). Une panne passe par
