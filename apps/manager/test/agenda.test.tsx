@@ -57,6 +57,22 @@ describe('l’Agenda', () => {
   });
 });
 
+describe('l’Agenda — le mois sur l’iPhone', () => {
+  it('un point par séance ; toucher un jour l’ouvre dessous, et l’adresse le retient', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [SEANCE] });
+    vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: true });
+    const { getByLabelText, findByLabelText } = render(<PlanningView vue="mois" date="2027-01-01" />);
+    const lundi = await findByLabelText('lundi 11 janvier, 1 séance');
+    // Le premier jour où il y a quelque chose est ouvert d'office.
+    expect(lundi.getAttribute('aria-pressed')).toBe('true');
+    expect(getByLabelText('lundi 11 janvier').textContent).toContain(SEANCE.personne.nom!);
+    fireEvent.click(getByLabelText('mardi 12 janvier, fermé'));
+    expect(getByLabelText('mardi 12 janvier').textContent).toContain('Ouvrir ce jour');
+    expect(window.location.hash).toBe('#agenda/mois/2027-01-12');
+  });
+});
+
 describe('l’Agenda — semaine, mois, semaine', () => {
   it('l’aller-retour ramène à la même semaine, et le mois reste le même', async () => {
     routesChargees();
