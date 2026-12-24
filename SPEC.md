@@ -3944,7 +3944,7 @@ Florent** ; la première, qui écartait une règle générale du contrat, est tr
     (`envoi_id`, `envoi_empreinte`) : la même clé et le même contenu reçoivent `{ "ok": true }`
     sans rien écrire ; un autre contenu, `invalide`.
 13. **Les longueurs maximales** (`packages/contrat`, `LONGUEURS`) : prénom et nom 80 ; e-mail 254 ;
-    téléphone 30 ; profession 120 ; adresse 200 ; code postal 12 ; ville 80 ; `reference` 512 ;
+    téléphone 30, lu comme un numéro (dix chiffres, ou l'indicatif du pays ; 24/12/2026) ; profession 120 ; adresse 200 ; code postal 12 ; ville 80 ; `reference` 512 ;
     `evenement` 64 ; `version_formulaire` 16 ; `reponses` 80 éléments, `cle` 80 (`[a-z0-9._-]`),
     `libelle` 500, `reponse` 2 000 ; `informations` 4 000. Les objets sont stricts ; une clé
     inconnue se dit `champ_inconnu`, jamais par son nom. **Les valeurs de départ des réglages** :
@@ -5775,14 +5775,14 @@ séance* (colonnes `demande` et `objectif` de `seances_notes` ; la demande initi
 d'après la séance précédente de la même personne), puis un seul texte Markdown, dans un éditeur
 simple (gras, italique, titres, listes), pré-rempli à la création des titres Séance, Travail
 personnel, Idées pour la suite, que Florent garde ou efface. Pour un entretien préalable (type de
-nature `rencontre`), le texte s'ouvre sur *Questionnaire* — les réponses du questionnaire de
-santé de la séance, recopiées — puis *Entretien*, où entre le résumé de l'enregistrement quand
-Florent le garde. Une note plus ancienne qui porte encore « Réponse SMS » garde « Copier la
+nature `rencontre`), les notes commencent vides (24/12/2026) ; le résumé de l'enregistrement y
+entre sous *Entretien* quand Florent le garde. Une note plus ancienne qui porte encore « Réponse SMS » garde « Copier la
 réponse SMS ». Il s'enregistre seul, un court délai après la dernière frappe, avec la
 version lue ; un 409 arrête l'enregistrement sans rien écraser, et le texte saisi reste.
 Quitter l'écran envoie ce qui attend ; l'onglet n'est retenu que si un enregistrement attend,
-est en cours ou a échoué. Dessous, en lecture : les réponses données à la réservation,
-l'histoire du rendez-vous, et, repliée, la copie brute reprise de Notion.
+est en cours ou a échoué. Au-dessus des notes, en lecture et toujours visibles : les réponses
+données à la réservation. Dessous, repliées : la copie brute reprise de Notion et l'histoire du
+rendez-vous (24/12/2026).
 
 > **Écart du 16/12/2026 (retours de Florent).** La Demande et l'Objectif de Notion reviennent
 > en deux champs, renommés *Demande initiale* et *Intention de la séance* ; une note où l'import

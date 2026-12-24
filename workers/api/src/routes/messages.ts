@@ -78,7 +78,7 @@ const MiseEnPage = z.strictObject({
     mention: z.string().trim().max(300),
     lienTexte: z.string().trim().max(120),
     lienAdresse: z.union([z.literal(''), z.string().trim().max(300).regex(/^https:\/\/[^\s"'<>]+$/, 'L’adresse du lien commence par https://.')]),
-    email: z.union([z.literal(''), z.string().trim().max(200).regex(/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/, 'L’adresse e-mail du pied n’est pas lisible.')]),
+    email: z.union([z.literal(''), z.string().trim().max(200).regex(/^[^\s@<>"']+@[^\s@<>"']+\.[A-Za-z]{2,}$/, 'L’adresse e-mail du pied n’est pas lisible.')]),
     finSms: z.string().trim().max(120),
     telephone: z.string().trim().max(40),
     // L'IBAN et le BIC, séparés depuis le 06/12/2026 : vérifiés ici, parce qu'une faute
@@ -87,7 +87,7 @@ const MiseEnPage = z.strictObject({
     bic: z.union([z.literal(''), z.string().trim().max(20).refine(bicValide, 'Le BIC s’écrit en 8 ou 11 signes.')]),
     // Gmail et Brevo (v3.19) : facultatifs, pour qu'une console d'avant puisse encore écrire.
     expediteurNom: z.string().trim().max(80).regex(/^[^\r\n<>"]*$/, 'Le nom d’expéditeur ne peut contenir ni guillemets ni chevrons.').optional().default(''),
-    repondreA: z.union([z.literal(''), z.string().trim().max(200).regex(/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/, 'L’adresse de réponse n’est pas lisible.')]).optional().default(''),
+    repondreA: z.union([z.literal(''), z.string().trim().max(200).regex(/^[^\s@<>"']+@[^\s@<>"']+\.[A-Za-z]{2,}$/, 'L’adresse de réponse n’est pas lisible.')]).optional().default(''),
     smsExpediteur: z.union([z.literal(''), z.string().trim().regex(SMS_EXPEDITEUR, 'L’expéditeur des SMS s’écrit en 11 lettres ou chiffres au plus, sans espace ni accent.')]).optional().default(''),
   }),
   version: z.number().int().min(0),

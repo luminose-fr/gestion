@@ -7,7 +7,7 @@ import { baseClients } from '../clients/base';
 import { newId } from '../db';
 import { Refus } from '../refus';
 import { listeProfessionnels, creerProfessionnel, modifierProfessionnel, supprimerProfessionnel } from '../clients/professionnels';
-import { famille, corps, texte, iso, emailFacultatif } from './clients-commun';
+import { famille, corps, texte, iso, emailFacultatif, telephoneFacultatif } from './clients-commun';
 
 export const professionnels = famille();
 
@@ -40,7 +40,7 @@ const CHAMPS = {
   adresse: texte(200).optional(),
   codePostal: texte(12).optional(),
   ville: texte(80).optional(),
-  telephone: texte(30).optional(),
+  telephone: telephoneFacultatif.optional(),
   email: emailFacultatif.optional(),
   siteWeb: texte(300).optional(),
   note: texte(10_000).optional(),

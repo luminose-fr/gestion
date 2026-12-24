@@ -79,11 +79,11 @@ export const TITRE_ENTRETIEN = 'Entretien';
 /**
  * Le modèle d'une note neuve (retours du 16/12/2026). Une séance : Séance,
  * Travail personnel, Idées pour la suite. Un entretien préalable (une
- * rencontre) : Questionnaire, avec les réponses que la personne a données en
- * réservant, puis Entretien, où vient le résumé de l'enregistrement. Rien n'est
- * enregistré tant que Florent n'a rien tapé.
+ * rencontre) : rien (24/12/2026) — les réponses données en réservant se lisent
+ * juste au-dessus des notes, et le résumé d'un enregistrement apporte son titre.
+ * Rien n'est enregistré tant que Florent n'a rien tapé.
  */
-export const modeleDesNotes = (nature: string | null, questionnaire: string | null): string =>
+export const modeleDesNotes = (nature: string | null): string =>
   nature === 'rencontre'
-    ? `## Questionnaire\n\n${questionnaire ? `${questionnaire}\n\n` : '\n'}## ${TITRE_ENTRETIEN}\n\n`
+    ? ''
     : '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n';

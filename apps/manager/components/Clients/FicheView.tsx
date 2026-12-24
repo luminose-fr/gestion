@@ -22,7 +22,7 @@ import {
 
 /** Les tons de l'échelle d'avant (commun.tsx) vers ceux de la charte. */
 const TONS: Record<string, 'succes' | 'alerte' | 'erreur' | 'neutre'> = { succes: 'succes', alerte: 'alerte', erreur: 'erreur', neutre: 'neutre' };
-import { accord, ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, SAISIE_VIDE, versRoute, type Choisi, type SaisieFiche } from './champsFiche';
+import { accord, ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, SAISIE_VIDE, sansInchanges, versRoute, type Choisi, type SaisieFiche } from './champsFiche';
 import { FenetreProfessionnel } from './FenetreProfessionnel';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 import { PoserRendezVous } from './PoserRendezVous';
@@ -342,7 +342,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             modifiee={differe(saisie, origine, CHAMPS_IDENTITE)}
             onModifier={() => setEdition('identite')}
             onAnnuler={annuler}
-            enregistrer={async () => { await Clients.modifierFiche(id, versRoute(extrait(saisie, CHAMPS_IDENTITE)) as never); await terminer(); }}
+            enregistrer={async () => { await Clients.modifierFiche(id, sansInchanges(versRoute(extrait(saisie, CHAMPS_IDENTITE)), fiche) as never); await terminer(); }}
             saisie={<><ChampsEssentiels saisie={saisie} changer={changer} prefixe="fiche" focus /><ChampsCoordonnees saisie={saisie} changer={changer} prefixe="fiche" /></>}
             lecture={(
               <div className="flex flex-col gap-2.5">

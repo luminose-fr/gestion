@@ -26,7 +26,7 @@ import {
 
 /**
  * Le modèle d'une note neuve vient de l'API (`modeleDesNotes`, notes.ts) : il
- * dépend de la séance (un entretien préalable a les siens, et son questionnaire).
+ * dépend de la séance (un entretien préalable commence par des notes vides).
  * Celui-ci ne sert qu'aux tests et à une réponse d'un ancien Worker.
  */
 export const MODELE_NOTES = '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n';
@@ -303,6 +303,20 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
 
   return (
     <div className="flex flex-col gap-4">
+      {notes.reponses.length > 0 && (
+        <Carte as="section" aria-label="Réponses données à la réservation" className="flex flex-col gap-2 px-4 py-3">
+          <TitreCarte>Réponses données à la réservation</TitreCarte>
+          <dl className="flex flex-col gap-2">
+            {notes.reponses.map((r) => (
+              <div key={r.rang}>
+                <dt className="text-secondaire text-second">{r.question}</dt>
+                <dd className="whitespace-pre-wrap">{r.reponse || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        </Carte>
+      )}
+
       <Carte as="section" aria-label="Notes de la séance" className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-bord px-4 py-2.5">
           <TitreCarte className="flex-1">Notes</TitreCarte>
@@ -321,7 +335,7 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
         </div>
         <MarkdownToolbar className="border-b border-bord" />
         <RichTextarea id="notes-seance" ariaLabel="Notes de la séance" value={texte} onChange={(v) => saisir({ texte: v })} className="w-full min-h-[320px] px-4 py-3 text-champ-tel" placeholder="Les notes de la séance…" />
-        <p className="border-t border-bord px-4 py-2 text-secondaire text-second">Les titres sont proposés : gardez-les ou effacez-les.</p>
+        {notes.modele !== '' && <p className="border-t border-bord px-4 py-2 text-secondaire text-second">Les titres sont proposés : gardez-les ou effacez-les.</p>}
         {refus && (
           <div role="alert" className="flex flex-wrap items-center gap-2 border-t border-bord px-4 py-2.5 text-secondaire text-sens-erreur">
             <span>{refus}</span>
@@ -330,21 +344,6 @@ export const NotesDeSeance: React.FC<{ id: string }> = ({ id }) => {
           </div>
         )}
       </Carte>
-
-      {notes.reponses.length > 0 && (
-        <Carte className="px-4 py-3">
-          <Repliable titre="Réponses données à la réservation" resume={`${notes.reponses.length} réponse${notes.reponses.length > 1 ? 's' : ''}`}>
-            <dl className="flex flex-col gap-2">
-              {notes.reponses.map((r) => (
-                <div key={r.rang}>
-                  <dt className="text-secondaire text-second">{r.question}</dt>
-                  <dd className="whitespace-pre-wrap">{r.reponse || '—'}</dd>
-                </div>
-              ))}
-            </dl>
-          </Repliable>
-        </Carte>
-      )}
 
       {notes.importNotion && (
         <Carte className="px-4 py-3">
@@ -437,7 +436,7 @@ const Terminer: React.FC<{
       <div className={`flex flex-col gap-2 border-t border-bord px-4 py-3 ${etape1 ? '' : 'opacity-50'}`}>
         <div className="flex items-center gap-3">
           <Numero fait={etape2} n={2} />
-          <span className="flex-1">Encaissement · {montantEnClair(s.montantCentimes)}</span>
+          <span className="flex-1">Encaissement{s.etatPaiement === 'offerte' && s.montantCentimes === 0 ? '' : ` · ${montantEnClair(s.montantCentimes)}`}</span>
           {etape2 && <span className="text-secondaire text-second">{PAIEMENTS[s.etatPaiement].libelle}</span>}
         </div>
         {etape1 && !etape2 && (
@@ -528,6 +527,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
   };
 
   const typeLibelle = s.type?.libelle ?? s.libelleImporte ?? 'Type inconnu';
+  const offerteSansMontant = s.etatPaiement === 'offerte' && s.montantCentimes === 0;
   const resume = [dureeEnClair(s.dureeMin), s.mode ? MODES[s.mode].toLowerCase() : null, montantEnClair(s.montantCentimes),
     s.modePaiement ? REGLEMENTS[s.modePaiement].toLowerCase() : null].filter(Boolean).join(' · ');
 
@@ -583,7 +583,8 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
               : s.etatPaiement === 'offerte' ? <Pastille signe="">Offerte</Pastille>
                 : s.etatPaiement === 'annulee' ? null
                   : <Pastille ton="alerte">{PAIEMENTS[s.etatPaiement].libelle}</Pastille>}
-          <span className="text-secondaire text-second tabular-nums">{montantEnClair(s.montantCentimes)}</span>
+          {/* À 0 €, le montant se dit « offert » : la pastille l'a déjà dit. */}
+          {!offerteSansMontant && <span className="text-secondaire text-second tabular-nums">{montantEnClair(s.montantCentimes)}</span>}
         </div>
       </header>
 
@@ -595,7 +596,7 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
           {/* SPEC §16 : déposer l'enregistrement, relire le résumé proposé. */}
           <CarteEnregistrement seanceId={id} dansLesNotes={entretien ? 'Entretien' : undefined} />
           <Carte className="px-4 py-3">
-            <Repliable titre="Histoire du rendez-vous" resume={`${s.mouvements.length} mouvement${s.mouvements.length > 1 ? 's' : ''}`} ouvert>
+            <Repliable titre="Histoire du rendez-vous" resume={`${s.mouvements.length} mouvement${s.mouvements.length > 1 ? 's' : ''}`}>
               <ul className="flex flex-col gap-1.5">
                 {s.mouvements.map((m) => (
                   <li key={m.id} className="text-secondaire">

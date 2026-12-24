@@ -176,7 +176,7 @@ export type NotesSeance = {
   version: number | null;
   /** La demande initiale de la séance précédente de la même personne, proposée quand celle-ci n'en a pas. */
   demandePrecedente: string | null;
-  /** Ce qu'une note neuve propose (les titres, et pour un entretien le questionnaire). */
+  /** Ce qu'une note neuve propose (des titres ; rien pour un entretien). */
   modele: string;
   /** Le questionnaire de santé de la séance, en Markdown. */
   questionnaire: string | null;

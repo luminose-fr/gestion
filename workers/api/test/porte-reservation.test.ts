@@ -238,7 +238,7 @@ describe('réserver — POST /v1/reservation', () => {
     expect(autre.corps.numeroDeCommande).toBeUndefined();
   });
 
-  it('les trois questions d’une rencontre : gardées avec la séance, en tête de sa section « Questionnaire » (17/12/2026)', async () => {
+  it('les trois questions d’une rencontre : gardées avec la séance, et pas recopiées dans ses notes (24/12/2026)', async () => {
     const libres = (await lire('/v1/reservation/creneaux?type=rencontre&du=2027-01-11&au=2027-01-15')).corps.creneaux as string[];
     const reponses = [
       { rang: 1, question: 'Qu’est-ce qui vous amène ?', reponse: 'Des angoisses le soir.' },
@@ -253,9 +253,9 @@ describe('réserver — POST /v1/reservation', () => {
     ]);
     const { lireNotesSeance } = await import('../src/clients/sensible');
     const notes = await lireNotesSeance(base as unknown as D1Database, String(s.id));
-    expect(notes.modele).toContain('## Questionnaire');
-    expect(notes.modele).toContain('Des angoisses le soir.');
-    expect(notes.modele.indexOf('Des angoisses')).toBeLessThan(notes.modele.indexOf('## Entretien'));
+    expect(notes.modele).toBe('');
+    expect(notes.questionnaire).toBeNull();
+    expect(JSON.stringify(notes.reponses)).toContain('Des angoisses le soir.');
     expect(notes.reponses).toHaveLength(2);
   });
 

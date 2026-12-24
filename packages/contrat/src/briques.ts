@@ -40,7 +40,14 @@ const texte = (max: number) => z.string().max(max);
 const facultatif = (max: number) => texte(max).nullable().optional();
 
 export const email = z.email().max(LONGUEURS.email);
-export const telephone = z.string().max(LONGUEURS.telephone).regex(/^[0-9+ ().-]*$/);
+/**
+ * Un numéro de téléphone : dix chiffres en France, ou l'indicatif du pays ; vide, il
+ * n'est pas donné. Deux autres endroits lisent la même règle : `telephoneInternational`
+ * (`packages/pratique`, un test les compare) et la page du site (`_data/formats.yml`).
+ */
+const S = '[ .()\\-]*';
+const NUMERO = new RegExp(`^(?:\\s*|${S}(?:0${S}[1-9](?:${S}\\d){8}|(?:\\+|00)${S}3${S}3${S}0?${S}[1-9](?:${S}\\d){8}|(?:\\+|00)${S}(?!3${S}3)[1-9](?:${S}\\d){7,14})${S})$`);
+export const telephone = z.string().max(LONGUEURS.telephone).regex(NUMERO);
 export const civilite = z.enum(['Mme', 'M.']);
 
 const dateValide = (texte: string) => {

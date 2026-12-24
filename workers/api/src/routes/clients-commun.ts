@@ -24,7 +24,7 @@ import { z } from 'zod';
 import type { Context } from 'hono';
 import type { Contexte } from '../env';
 import { Refus } from '../refus';
-import { instantDepuisIso, isoDeParis, normaliserEmail } from '@luminose/pratique';
+import { instantDepuisIso, isoDeParis, normaliserEmail, telephoneInternational } from '@luminose/pratique';
 
 /** Le code journalisé pour toute panne de ces familles : il dit où chercher, rien de plus. */
 export const CODE_INCIDENT = 'CLIENTS-PANNE';
@@ -77,11 +77,17 @@ export const corps = async <S extends z.ZodType>(c: Context<Contexte>, schema: S
 /** Ce que SQLite et D1 écrivent quand une contrainte refuse une écriture. */
 const CONTRAINTE = /(FOREIGN KEY|CHECK|UNIQUE) constraint failed/i;
 
+/** Ce que l'écran affiche : une adresse ou un numéro refusé se dit, le reste garde le message commun. */
+const messageInvalide = (champs: string[]) =>
+  champs.includes('email') ? 'Cette adresse e-mail n’est pas valable.'
+    : champs.includes('telephone') ? 'Ce numéro de téléphone n’est pas valable : dix chiffres, ou l’indicatif du pays (+33…).'
+      : 'Entrée invalide';
+
 /** Une famille de routes des clients : son propre gestionnaire d'erreurs. */
 export const famille = () => {
   const app = new Hono<Contexte>();
   app.onError((err, c) => {
-    if (err instanceof Invalide) return c.json({ error: 'Entrée invalide', champs: err.champs }, 400);
+    if (err instanceof Invalide) return c.json({ error: messageInvalide(err.champs), champs: err.champs }, 400);
     if (err instanceof Refus) return c.json({ error: err.message }, err.status);
     const message = err instanceof Error ? err.message : '';
     // Un lien vers une ligne absente, une valeur hors bornes : l'appelant peut corriger.
@@ -142,6 +148,9 @@ export const iso = (instant: number | null | undefined): string | null =>
 export const emailFacultatif = z.string().max(254).nullable()
   .transform((v) => (v === null ? null : normaliserEmail(v) || null))
   .refine((v) => v === null || z.email().safeParse(v).success);
+
+/** Un numéro de téléphone facultatif : gardé tel que saisi, s'il se lit comme un numéro. Vide : `null`. */
+export const telephoneFacultatif = texte(30).refine((v) => v === null || telephoneInternational(v) !== null);
 
 /** Un résumé de séance (SPEC §16), tel que les routes le rendent. */
 export const resumeEnSortie = (r: ResumeSeance) => ({

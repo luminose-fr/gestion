@@ -26,7 +26,7 @@ describe('telephoneInternational', () => {
     ['06.39.98.00.01', '+33639980001'],
     ['+32 470 12 34 56', '+32470123456'],
   ])('%s → %s', (saisi, attendu) => expect(telephoneInternational(saisi)).toBe(attendu));
-  it.each(['', '12', '06 39 98', 'pas un numéro', null])('%s → null', (saisi) => expect(telephoneInternational(saisi as string | null)).toBeNull());
+  it.each(['', '12', '06 39 98', '070000000', '07 00 00 00 000', '+33 7 00 00 00 0', 'pas un numéro', null])('%s → null', (saisi) => expect(telephoneInternational(saisi as string | null)).toBeNull());
 });
 
 describe('composerSms', () => {

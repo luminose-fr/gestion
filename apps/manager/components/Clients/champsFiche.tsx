@@ -35,6 +35,17 @@ export const versRoute = (s: Partial<SaisieFiche>) =>
         : cle === 'anneeNaissanceEstimee' ? (v ? Number(v) : null)
           : (v ?? '').trim() || null]));
 
+/**
+ * L'adresse et le numéro inchangés ne repartent pas : un ancien numéro, repris d'un
+ * autre outil et refusé aujourd'hui, n'empêche pas de corriger le reste de la fiche.
+ */
+export const sansInchanges = <T extends { email?: unknown; telephone?: unknown }>(champs: T, avant: { email?: string | null; telephone?: string | null } | undefined): T => {
+  const c = { ...champs };
+  if (avant && c.email === (avant.email ?? null)) delete c.email;
+  if (avant && c.telephone === (avant.telephone ?? null)) delete c.telephone;
+  return c;
+};
+
 type Proprietes = {
   saisie: SaisieFiche;
   changer: (champ: keyof SaisieFiche, valeur: string) => void;

@@ -44,7 +44,8 @@ export const signesHorsSms = (texte: string): string[] =>
  *
  * Un numéro qui commence par un zéro est lu comme français : c'est le cas de
  * presque tous les numéros que reçoit Luminose, et le deviner autrement serait
- * écrire à un inconnu. Tout le reste doit déjà porter son indicatif.
+ * écrire à un inconnu. Tout le reste doit déjà porter son indicatif. Un numéro
+ * français a dix chiffres, neuf après +33 : ni plus, ni moins (24/12/2026).
  */
 export const telephoneInternational = (saisi: string | null | undefined): string | null => {
   if (!saisi) return null;
@@ -53,6 +54,7 @@ export const telephoneInternational = (saisi: string | null | undefined): string
   else if (/^0[1-9]\d{8}$/.test(n)) n = `+33${n.slice(1)}`;
   // « +33 0 6 … » : le zéro national laissé après l'indicatif.
   n = n.replace(/^\+330/, '+33');
+  if (n.startsWith('+33')) return /^\+33[1-9]\d{8}$/.test(n) ? n : null;
   return /^\+[1-9]\d{7,14}$/.test(n) ? n : null;
 };
 

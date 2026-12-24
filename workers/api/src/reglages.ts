@@ -18,6 +18,7 @@
  * gardée trente secondes par instance ; une écriture de la console l'oublie
  * aussitôt.
  */
+import { telephoneInternational } from '@luminose/pratique';
 import type { Env } from './env';
 import { settingKeyFor } from './keys';
 
@@ -168,8 +169,8 @@ export const valeurValide = (r: ReglageTexte, brute: string): string | null => {
         const u = new URL(v);
         return u.protocol === 'https:' || u.hostname === 'localhost' ? v : null;
       } catch { return null; }
-    case 'email': return /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/.test(v) ? v : null;
-    case 'telephone': return /^\+[1-9]\d{7,14}$/.test(v.replace(/\s/g, '')) ? v.replace(/\s/g, '') : null;
+    case 'email': return /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[A-Za-z]{2,}$/.test(v) ? v : null;
+    case 'telephone': return telephoneInternational(v);
     case 'nombre': return /^\d+(\.\d+)?$/.test(v) ? v : null;
     default: return /[\r\n]/.test(v) ? null : v;
   }

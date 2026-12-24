@@ -492,9 +492,8 @@ export type NotesSeance = {
   /** La demande initiale de la séance précédente de la même personne : ce que l'écran propose quand celle-ci n'en a pas. */
   demandePrecedente: string | null;
   /**
-   * Ce qu'une note neuve propose (`notes.ts`, `modeleDesNotes`). Pour un
-   * entretien préalable, le questionnaire de santé y entre, à la demande de
-   * Florent (16/12/2026) : c'est là qu'il cherche ce que la personne a saisi.
+   * Ce qu'une note neuve propose (`notes.ts`, `modeleDesNotes`) ; vide pour un
+   * entretien préalable.
    */
   modele: string;
   /** Le questionnaire de santé de la séance, en Markdown ; `null` sans questionnaire. */
@@ -545,12 +544,6 @@ export const lireNotesSeance = async (db: D1Database, seanceId: string): Promise
   const lues = (reponses.results as Record<string, unknown>[]).map((r) => ({
     rang: Number(r.rang), question: String(r.question), reponse: String(r.reponse),
   }));
-  // Une rencontre réservée sur le site (17/12/2026) : ses trois questions sont son
-  // questionnaire. Elles ouvrent la section, avant un questionnaire de santé s'il y en a un.
-  const questionnaire = [
-    nature === 'rencontre' ? questionnaireEnTexte(lues.map((r) => ({ libelle: r.question, reponse: r.reponse }))) : '',
-    questionnaireDe(sc.questionnaire) ?? '',
-  ].filter(Boolean).join('\n\n') || null;
   let texte = n ? texteDesNotes(n as ColonnesTrame) : null;
   let demande = (n?.demande as string | null)?.trim() || null;
   let intention = (n?.objectif as string | null)?.trim() || null;
@@ -560,8 +553,8 @@ export const lireNotesSeance = async (db: D1Database, seanceId: string): Promise
     texte, demande, intention,
     version: n ? Number(n.updated_at) : null,
     demandePrecedente: sc.demande_precedente ?? null,
-    modele: modeleDesNotes(nature, questionnaire),
-    questionnaire,
+    modele: modeleDesNotes(nature),
+    questionnaire: questionnaireDe(sc.questionnaire),
     titreDuResume: nature === 'rencontre' ? TITRE_ENTRETIEN : null,
     importNotion: (n?.import_notion as string) ?? null,
     reponses: lues,

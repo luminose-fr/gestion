@@ -19,7 +19,7 @@ import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../cl
 import { apercuEffacement, effacer } from '../clients/effacement';
 import { apresEffacement } from '../clients/agenda-seances';
 import { nomRecherche } from '@luminose/pratique';
-import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif, resumeEnSortie } from './clients-commun';
+import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif, telephoneFacultatif, resumeEnSortie } from './clients-commun';
 import { changerListeNoire, changerMotifListeNoire } from '../clients/liste-noire';
 
 export const clients = famille();
@@ -110,7 +110,7 @@ const CHAMPS_FICHE = {
   prenom: z.string().trim().min(1).max(80).optional(),
   nom: texte(80).optional(),
   email: emailFacultatif.optional(),
-  telephone: texte(30).optional(),
+  telephone: telephoneFacultatif.optional(),
   dateNaissance: dateSimple.nullable().optional(),
   anneeNaissanceEstimee: z.number().int().min(1880).max(2100).nullable().optional(),
   naissanceApprox: z.boolean().optional(),
@@ -277,7 +277,7 @@ clients.get('/:id/confiance', async (c) => {
 
 const EcritureConfiance = z.strictObject({
   civilite: texte(10).default(null), prenom: texte(80).default(null), nom: texte(80).default(null),
-  telephone: texte(30).default(null),
+  telephone: telephoneFacultatif.default(null),
   email: emailFacultatif.default(null),
 });
 

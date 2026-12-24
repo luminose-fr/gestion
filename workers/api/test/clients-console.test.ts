@@ -162,7 +162,16 @@ describe('NORMATIF — un refus de validation ne recopie rien ; une panne ne jou
 
   it('un champ connu en défaut est nommé, sans sa valeur', async () => {
     const res = await appeler('POST', '/api/clients', { prenom: 'Émilie', email: 'REPERE-pas-une-adresse' });
-    expect(await json(res)).toEqual({ error: 'Entrée invalide', champs: ['email'] });
+    expect(await json(res)).toEqual({ error: 'Cette adresse e-mail n’est pas valable.', champs: ['email'] });
+  });
+
+  it('une adresse en « .c », un numéro à neuf chiffres : refusés, et l’écran dit lequel', async () => {
+    expect((await appeler('POST', '/api/clients', { prenom: 'Émilie', email: 'emilie.martin@example.c' })).status).toBe(400);
+    const res = await appeler('POST', '/api/clients', { prenom: 'Émilie', telephone: '070000000' });
+    expect(await json(res)).toEqual({ error: 'Ce numéro de téléphone n’est pas valable : dix chiffres, ou l’indicatif du pays (+33…).', champs: ['telephone'] });
+    for (const telephone of ['06 39 98 00 01', '+33 6 39 98 00 01', '+32 470 12 34 56', '']) {
+      expect((await appeler('POST', '/api/clients', { prenom: 'Émilie', telephone })).status, telephone).toBeLessThan(300);
+    }
   });
 
   it('un corps qui n’est pas du JSON : « corps »', async () => {
@@ -518,14 +527,15 @@ describe('NORMATIF — une note ne s’écrase pas en silence (règle 7)', () =>
     expect((await json(await appeler('GET', '/api/seances/s-avant/notes'))).demandePrecedente).toBeNull();
   });
 
-  it('un entretien préalable : le questionnaire de la séance dans le modèle, puis « Entretien »', async () => {
+  it('un entretien préalable : des notes vides ; le questionnaire de santé à part, le résumé sous « Entretien »', async () => {
     await base.prepare(`UPDATE types_seance SET nature = 'rencontre' WHERE id = ?`).bind(TYPES.seance).run();
     await base.prepare(`INSERT INTO questionnaires (id, contexte, client_id, seance_id, reponses, created_at, updated_at)
       VALUES ('q1', 'decouverte', 'client-a', 's1', ?, 0, 0)`).bind(JSON.stringify({
       questions: [{ cle: 'traitement', libelle: 'Un traitement en cours ?', reponse: 'Texte d’essai' }], informations: '',
     })).run();
     const n = await json(await appeler('GET', '/api/seances/s1/notes'));
-    expect(n.modele).toBe('## Questionnaire\n\n**Un traitement en cours ?**\nTexte d’essai\n\n## Entretien\n\n');
+    expect(n.modele).toBe('');
+    expect(n.questionnaire).toBe('**Un traitement en cours ?**\nTexte d’essai');
     expect(n.titreDuResume).toBe('Entretien');
   });
 });

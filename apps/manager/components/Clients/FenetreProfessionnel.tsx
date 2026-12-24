@@ -18,6 +18,7 @@ import { ChampTags, type ValeurComptee } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
 import type { ChampsProfessionnel, Professionnel } from '../../types-clients';
 import { messageDe } from './commun';
+import { sansInchanges } from './champsFiche';
 
 type Saisie = Record<'nom' | 'specialisation' | 'adresse' | 'codePostal' | 'ville' | 'telephone' | 'email' | 'siteWeb' | 'note', string>
   & { categories: string[]; courriers: string[]; connu: boolean };
@@ -78,7 +79,7 @@ export const FenetreProfessionnel: React.FC<{
     setEnCours(true);
     setRefus(null);
     try {
-      if (pro) { await Clients.modifierProfessionnel(pro.id, versRoute(s)); onEnregistre(pro.id); }
+      if (pro) { await Clients.modifierProfessionnel(pro.id, sansInchanges(versRoute(s), pro)); onEnregistre(pro.id); }
       else onEnregistre((await Clients.creerProfessionnel(versRoute(s))).id);
     } catch (err) {
       setRefus(messageDe(err));

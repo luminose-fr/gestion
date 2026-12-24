@@ -200,20 +200,23 @@ describe('la console des clients', () => {
     expect(ecrire).toHaveBeenCalledTimes(1);
   });
 
-  it('un entretien neuf : le questionnaire dans les notes, le résumé gardé sous « Entretien »', async () => {
+  it('un entretien neuf : les réponses au-dessus de notes vides, le résumé gardé sous « Entretien »', async () => {
     routesChargees();
     vi.spyOn(ClientsService, 'lireNotesSeance').mockResolvedValue({
-      ...NOTES, texte: null, version: null, titreDuResume: 'Entretien', questionnaire: '**Traitement en cours ?**\nNon',
-      modele: '## Questionnaire\n\n**Traitement en cours ?**\nNon\n\n## Entretien\n\n',
+      ...NOTES, texte: null, version: null, titreDuResume: 'Entretien', modele: '',
+      reponses: [{ rang: 1, question: 'Qu’est-ce qui vous amène ?', reponse: 'Texte d’essai — réponse' }],
     });
     const ecrire = vi.spyOn(ClientsService, 'ecrireNotesSeance').mockResolvedValue({ version: 1 });
     const vue = render(<NotesDeSeance id="seance-1" />);
-    await waitFor(() => expect(vue.container.textContent).toContain('Traitement en cours ?'));
-    expect(vue.queryByText('Ajouter le questionnaire')).toBeNull();
+    await waitFor(() => expect(vue.container.textContent).toContain('Texte d’essai — réponse'));
+    // Toujours visibles, et avant les notes.
+    const reponses = vue.getByLabelText('Réponses données à la réservation');
+    expect(reponses.closest('details')).toBeNull();
+    expect(reponses.compareDocumentPosition(vue.getByLabelText('Notes de la séance', { selector: 'section' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const { ajouterAuxNotes } = await import('../lib/notes');
     act(() => ajouterAuxNotes({ seanceId: 'seance-1', texte: '## La demande\n\nTexte d’essai — résumé' }));
     await waitFor(() => expect(ecrire).toHaveBeenCalled(), ATTENTE);
-    expect(ecrire.mock.calls[0][1].texte).toBe('## Questionnaire\n\n**Traitement en cours ?**\nNon\n\n## Entretien\n\n### La demande\n\nTexte d’essai — résumé\n');
+    expect(ecrire.mock.calls[0][1].texte).toBe('## Entretien\n\n### La demande\n\nTexte d’essai — résumé\n');
   });
 
   it('demande initiale et intention : à part du texte ; la demande se reprend de la séance précédente', async () => {
