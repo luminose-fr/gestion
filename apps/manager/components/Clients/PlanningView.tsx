@@ -8,6 +8,9 @@
  * le calendrier, plus dans Réglages : c'est ce qui change une date (01, §3,
  * règle 5). « Poser un rendez-vous » est l'action principale.
  *
+ * Une séance annulée n'y paraît pas (Florent, 24/12/2026) : elle ne se lit que dans la
+ * fiche de la personne. La lecture de la période ne la rend pas.
+ *
  * L'adresse porte la vue et le lundi affiché : `#agenda/semaine/2026-12-14`,
  * `#agenda/mois/2026-12-01`, ou le jour lui-même : `#agenda/jour/2026-12-16`
  * (Florent, 23/12/2026 : pour l'iPhone, et partout pour rester homogène). Des dates, jamais une personne. L'écran
@@ -56,23 +59,21 @@ const libresEnClair = (j: JourAgenda | undefined) =>
 
 const PastilleStatut: React.FC<{ s: Seance }> = ({ s }) =>
   s.statut === 'realisee' ? <Pastille ton="succes">Réalisée</Pastille>
-    : s.statut === 'annulee' ? <Pastille ton="erreur">Annulée</Pastille>
-      : s.statut === 'absent' ? <Pastille ton="erreur">Absente</Pastille>
-        : <Pastille>Prévue</Pastille>;
+    : s.statut === 'absent' ? <Pastille ton="erreur">Absente</Pastille>
+      : <Pastille>Prévue</Pastille>;
 
 const PastillePaiement: React.FC<{ s: Seance }> = ({ s }) =>
   s.etatPaiement === 'payee' ? <Pastille ton="succes">Payé</Pastille>
     : s.etatPaiement === 'offerte' ? <Pastille signe="">Offert</Pastille>
       : s.etatPaiement === 'annulee' ? null
-        : s.statut === 'annulee' ? null
-          // À venir, rien n'est encore dû : « à encaisser » ne se dit qu'après la séance.
-          : s.statut === 'prevue' ? null
-            : <Pastille ton={s.statut === 'absent' ? 'erreur' : 'alerte'}>À encaisser</Pastille>;
+        // À venir, rien n'est encore dû : « à encaisser » ne se dit qu'après la séance.
+        : s.statut === 'prevue' ? null
+          : <Pastille ton={s.statut === 'absent' ? 'erreur' : 'alerte'}>À encaisser</Pastille>;
 
 const CarteSeance: React.FC<{ s: Seance }> = ({ s }) => (
   <a href={`#agenda/${encodeURIComponent(s.id)}`} className={`block rounded-carte border border-bord bg-surface px-3 py-2 shadow-carte hover:bg-survole ${FOCUS}`}>
     {/* L'heure, puis la personne en entier : dans une colonne de jour, un nom coupé ne se lit plus. */}
-    <span className={`block ${s.statut === 'annulee' ? 'text-second line-through' : ''}`}>
+    <span className="block">
       <span className="font-semibold tabular-nums">{heureTexte(s.debut)}</span> {nomComplet(s.personne)}
     </span>
     <span className="block text-secondaire text-second">{s.type?.libelle ?? s.libelleImporte ?? 'Type inconnu'}</span>
@@ -175,7 +176,7 @@ const Mois: React.FC<{ premier: string; debut: string; fin: string; seances: Sea
                 {(parDate.get(date) ?? []).map((s) => (
                   <li key={s.id}>
                     <a href={`#agenda/${encodeURIComponent(s.id)}`} title={`${nomComplet(s.personne)} — ${s.type?.libelle ?? ''}`}
-                      className={`block truncate rounded-controle px-1 text-secondaire hover:bg-survole ${s.statut === 'annulee' ? 'text-second line-through' : ''} ${FOCUS}`}>
+                      className={`block truncate rounded-controle px-1 text-secondaire hover:bg-survole ${FOCUS}`}>
                       <span className="tabular-nums">{heureTexte(s.debut)}</span> {s.personne.prenom ?? '—'}
                     </a>
                   </li>

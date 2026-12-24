@@ -23,14 +23,14 @@ const COLONNES = `
   s.liste_attente, s.agenda_etat, s.origine, s.libelle_importe, s.created_at, s.updated_at,
   t.id AS type_id, t.cle AS type_cle, t.libelle AS type_libelle, ${PERSONNE}`;
 
-/** Les séances de [du, au[, tous statuts, en UNE instruction. */
+/** Les séances de [du, au[, en UNE instruction. Sans les annulées : l'agenda ne les montre plus, la fiche les garde (Florent, 24/12/2026). */
 export const seancesDeLaPeriode = async (db: D1Database, du: number, au: number): Promise<Brut[]> => {
   const { results } = await db.prepare(`
     SELECT ${COLONNES}
     FROM seances s
     LEFT JOIN clients c ON c.id = s.client_id
     LEFT JOIN types_seance t ON t.id = s.type_seance_id
-    WHERE s.debut >= ?1 AND s.debut < ?2
+    WHERE s.debut >= ?1 AND s.debut < ?2 AND s.statut <> 'annulee'
     ORDER BY s.debut, s.id`).bind(du, au).all();
   return results as Brut[];
 };

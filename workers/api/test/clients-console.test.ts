@@ -706,6 +706,16 @@ describe('NORMATIF — une séance sans fiche ou sans type se voit quand même (
     expect(texte).not.toMatch(/REPERE|repere/);
   });
 
+  it('une séance annulée sort de la semaine, et reste dans la fiche', async () => {
+    await ajouterClient(base, 'client-a', 'Émilie', 'Martin');
+    await seanceBrute('gardee', LUNDI, { statut: 'realisee' });
+    await seanceBrute('retiree', LUNDI + 3 * HEURE, { statut: 'annulee' });
+    const { seances } = await json(await appeler('GET', '/api/seances?du=2027-01-11&au=2027-01-11'));
+    expect(seances.map((s: any) => s.id)).toEqual(['gardee']);
+    const fiche = await json(await appeler('GET', '/api/clients/client-a'));
+    expect(fiche.seances.map((s: any) => s.id).sort()).toEqual(['gardee', 'retiree']);
+  });
+
   it('la période : 62 jours au plus', async () => {
     expect((await appeler('GET', '/api/seances?du=2027-01-01&au=2027-03-03')).status).toBe(200);
     expect((await appeler('GET', '/api/seances?du=2027-01-01&au=2027-03-05')).status).toBe(400);
