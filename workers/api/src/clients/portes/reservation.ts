@@ -34,7 +34,7 @@ import { secretDesPortes, signerJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { lotCreation } from '../decisions';
 import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
-import { inscrireContactBrevo } from '../contacts';
+import { inscrireContactBrevo, remettreLesContactsAussitot } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { synchroniserAgenda } from '../agenda-seances';
@@ -345,6 +345,7 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
         if (questionnaire) await completerLaFiche(db, questionnaire.id, Date.now());
         if (agenda) await synchroniserAgenda(env, db, agenda, seanceId);
         else await inscrireMessagesSeance(db, seanceId, Date.now());
+        await remettreLesContactsAussitot(env);
       },
     };
   }

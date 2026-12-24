@@ -4592,8 +4592,9 @@ tableau ci-dessous dit l'ancien emplacement, pour mémoire.
 
 - **Chaque nouvelle personne rejoint la lettre**, comme avec les anciens scénarios de Calendly et
   des journées : une réservation, une inscription à un stage ou un achat payé qui porte une fiche
-  inscrit un ordre `contact.brevo` (clé `contact:brevo:client:<fiche>`, une fois par fiche). Le
-  passage le remet (`clients/contacts.ts`, trois au plus) : la liste de la lettre
+  inscrit un ordre `contact.brevo` (clé `contact:brevo:client:<fiche>`, une fois par fiche),
+  remis juste après la réponse du site (Florent, 24/12/2026), sinon par le passage
+  (`clients/contacts.ts`, trois au plus) : la liste de la lettre
   (`newsletter_liste_brevo`), `PRENOM`, `NOM`, `SMS`, `ABONNE_VIA_CLIENT`. Un portable refusé par
   Brevo, l'adresse repart sans lui. En recette aussi (Florent, 24/12/2026), dans
   la liste de la recette.

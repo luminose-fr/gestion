@@ -40,7 +40,7 @@ import { secretDesPortes, verifierJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { placesOccupees } from '../decisions';
 import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
-import { inscrireContactBrevo } from '../contacts';
+import { inscrireContactBrevo, remettreLesContactsAussitot } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
 import { preparerPaiement, verifierPaiement, RELECTURE_ECHOUE_H } from '../stancer';
@@ -305,6 +305,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       const q = await questionnaireDeLInscription(db, inscriptionId);
       if (q) await db.batch(lotCompletionFiche(db, q.id, Date.now()));
     }
+    await remettreLesContactsAussitot(env);
   };
   if (montant === 0 || virement) {
     return {

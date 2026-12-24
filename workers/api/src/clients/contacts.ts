@@ -111,3 +111,12 @@ export const releverLesContacts = async (env: Env, maintenant: number, limite = 
   }
   return bilan;
 };
+
+/**
+ * Juste après une réservation ou une inscription du site, une fois la réponse rendue :
+ * la personne est dans Brevo en quelques secondes, sans attendre le passage (Florent,
+ * 24/12/2026). Ne lève pas : ce qui a manqué attend le passage.
+ */
+export const remettreLesContactsAussitot = async (env: Env): Promise<void> => {
+  try { await releverLesContacts(env, Date.now()); } catch { console.error('incident: contact_brevo'); }
+};

@@ -57,6 +57,17 @@ describe('la personne qui prend rendez-vous rejoint la lettre', () => {
     expect(await releverLesContacts(env, MAINTENANT + MINUTE)).toEqual({ remis: 0, enEchec: 0 });
   });
 
+  it('sans attendre le passage : la suite de la réservation la remet, et une panne de Brevo la laisse au passage', async () => {
+    const r = await reserver(env, reservation(), MAINTENANT);
+    reponseBrevo = 503;
+    await r.suite();
+    expect(contacts()[0]).toMatchObject({ etat: 'prevu', tentatives: 1 });
+    reponseBrevo = 201;
+    await r.suite();
+    expect(contacts()[0]).toMatchObject({ etat: 'fait' });
+    expect(services.vers('api.brevo.com').at(-1)!.corps).toMatchObject({ email: 'emilie.martin@example.org', listIds: [5] });
+  });
+
   it('le portable refusé (déjà porté par un autre contact) : l’adresse part sans lui', async () => {
     await reserver(env, reservation(), MAINTENANT);
     let n = 0;
