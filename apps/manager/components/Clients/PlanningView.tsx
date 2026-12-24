@@ -436,15 +436,15 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
         </>}
       />
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-6">
-        {(
-          <div className="flex flex-1 items-center gap-2">
-            <span className="mr-auto min-w-0 font-semibold first-letter:uppercase md:mr-2">{titre}</span>
-            <Bouton taille="petit" intention="borde" onClick={() => voisine(-1)} aria-label={avant}>‹</Bouton>
-            <Bouton taille="petit" intention="borde" onClick={auPresent}>Aujourd’hui</Bouton>
-            <Bouton taille="petit" intention="borde" onClick={() => voisine(1)} aria-label={apres}>›</Bouton>
-          </div>
-        )}
+      {/* Les flèches au milieu de la page, à place fixe : la longueur du titre ne les pousse plus, on
+          avance de plusieurs périodes sans bouger la souris (Florent, 24/12/2026). Sur l'iPhone, le titre passe au-dessus. */}
+      <div className="flex flex-col items-center gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-4">
+        <span className="font-semibold first-letter:uppercase md:justify-self-start">{titre}</span>
+        <div className="flex items-center gap-2">
+          <Bouton taille="petit" intention="borde" onClick={() => voisine(-1)} aria-label={avant}>‹</Bouton>
+          <Bouton taille="petit" intention="borde" onClick={auPresent}>Aujourd’hui</Bouton>
+          <Bouton taille="petit" intention="borde" onClick={() => voisine(1)} aria-label={apres}>›</Bouton>
+        </div>
       </div>
 
       {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
