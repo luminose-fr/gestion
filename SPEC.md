@@ -3785,14 +3785,13 @@ fréquence et le champ piège en tiennent lieu. **Gestion n'en garde rien** : un
 la lettre n'est pas une personne accompagnée ; ni fiche, ni commande, ni ordre — la base des
 clients n'est lue que pour l'interrupteur et le réglage de la liste. L'adresse part tout de suite
 à Brevo (`POST /v3/contacts`, la clé Brevo de Réglages → Connexions), dans la liste du réglage
-`newsletter_liste_brevo` (migration 0020 ; Réglages → Pratique → Réception du site) — « Actualités de Luminose » en production, « Testeurs » en recette,
+`newsletter_liste_brevo` (migration 0020 ; Réglages → Pratique → Réception du site) — « Actualités de Luminose » en production, « [Recette] Actualités de Luminose » en recette,
 chaque environnement ayant sa base —, avec les attributs `ABONNE_VIA_SITE_WEB` et `OPT_IN` à vrai,
 comme le faisait le scénario. **Une adresse déjà inscrite n'est pas une erreur** (`updateEnabled`).
 Sans clé ou sans liste, la route répond la panne (la page dit de réessayer et donne le
 téléphone) : c'est l'état « en attente » que Réglages montre. Si Brevo ne la prend pas, c'est une
-panne aussi : la personne réessaie. **Hors production, l'adresse est détournée** vers
-`DETOURNEMENT_EMAIL`, comme les e-mails (§14.6) : une recette ne fait jamais d'une vraie adresse un
-contact Brevo.
+panne aussi : la personne réessaie. **Aucun détournement hors production** (Florent,
+24/12/2026) : la recette a sa propre liste, l'adresse saisie y entre telle quelle.
 
 **Vérifier un lien de questionnaire** (v3.2, §14.6.1, point 1). `POST /v1/questionnaires/lien`
 `{ "reference": "…" }` rend `{ "ok": true }`, ou le refus `lien_invalide` ; `ferme` porte
@@ -4596,7 +4595,8 @@ tableau ci-dessous dit l'ancien emplacement, pour mémoire.
   inscrit un ordre `contact.brevo` (clé `contact:brevo:client:<fiche>`, une fois par fiche). Le
   passage le remet (`clients/contacts.ts`, trois au plus) : la liste de la lettre
   (`newsletter_liste_brevo`), `PRENOM`, `NOM`, `SMS`, `ABONNE_VIA_CLIENT`. Un portable refusé par
-  Brevo, l'adresse repart sans lui. Hors production, l'adresse du détournement seule.
+  Brevo, l'adresse repart sans lui. En recette aussi (Florent, 24/12/2026), dans
+  la liste de la recette.
 - **Un stage dépublié ou supprimé quitte le site** : à venir et pas encore retiré, son fichier est
   supprimé de la branche (`site_chemin`, sinon `cheminDuStage`), dans le budget de deux stages par
   passage ; `site_retire_le` l'empêche de revenir. Republié, il se réécrit. Une adresse changée
@@ -5218,7 +5218,7 @@ longtemps** (`reserveeLe` croissant ; à égalité, par identifiant, pour un ord
 | Bases | `luminose-gestion`, `luminose-clients` | `luminose-gestion-recette`, `luminose-clients-recette` |
 | Données | réelles, après la phase S4 | fictives, toujours |
 | Messages | aux personnes | détournés vers Florent |
-| Services, paiements | réels | Gmail, Brevo et notifications détournés vers Florent ; rien chez Google ; clés de test |
+| Services, paiements | réels | Gmail, SMS et notifications détournés vers Florent ; la lettre dans sa propre liste Brevo ; rien chez Google ; clés de test |
 | Agenda Google | celui de Florent | un agenda de test |
 
 - Un environnement est une section `[env.recette]` de chaque `wrangler.toml`. Les liaisons et les

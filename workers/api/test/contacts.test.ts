@@ -2,7 +2,7 @@
  * Chaque nouvelle personne dans la liste de la lettre (clients/contacts.ts,
  * retours de Florent du 10/12/2026) : ce que faisaient les anciens scénarios de
  * Calendly et des journées — l'adresse, le prénom, le nom, le portable,
- * `ABONNE_VIA_CLIENT`. Une fois par fiche ; rien de nominatif hors production.
+ * `ABONNE_VIA_CLIENT`. Une fois par fiche ; en recette aussi, dans sa propre liste.
  * Brevo est simulé ; identités fictives seulement.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -77,14 +77,15 @@ describe('la personne qui prend rendez-vous rejoint la lettre', () => {
     expect(contacts()[0]).toMatchObject({ etat: 'prevu', tentatives: 1 });
   });
 
-  it('hors production : l’adresse du détournement, ni prénom, ni nom, ni portable', async () => {
+  it('en recette : la personne elle-même, dans la liste de la recette, jamais l’adresse du détournement', async () => {
     ({ env, base } = envPortes({ ENVIRONNEMENT: 'recette', BREVO_CLE: 'cle-brevo-essai', DETOURNEMENT_EMAIL: 'florent@example.org' }));
-    executer(base, "UPDATE reglages SET valeur = 2 WHERE cle = 'newsletter_liste_brevo'");
+    executer(base, "UPDATE reglages SET valeur = 7 WHERE cle = 'newsletter_liste_brevo'");
     await reserver(env, reservation(), MAINTENANT);
     expect(await releverLesContacts(env, MAINTENANT)).toEqual({ remis: 1, enEchec: 0 });
     expect(services.vers('api.brevo.com')[0].corps).toEqual({
-      email: 'florent@example.org', listIds: [2], updateEnabled: true, attributes: { ABONNE_VIA_CLIENT: true },
+      email: 'emilie.martin@example.org', listIds: [7], updateEnabled: true,
+      attributes: { PRENOM: 'Émilie', NOM: 'Martin', ABONNE_VIA_CLIENT: true, SMS: '+33639980001' },
     });
-    expect(contacts()[0]).toMatchObject({ etat: 'fait', motif: 'hors_production' });
+    expect(contacts()[0]).toMatchObject({ etat: 'fait', motif: null });
   });
 });

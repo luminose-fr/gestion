@@ -60,7 +60,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
-  it('l’adresse part chez Brevo, dans la liste réglée, détournée hors production ; la page reçoit { ok: true }', async () => {
+  it('l’adresse part chez Brevo, dans la liste réglée, même en recette (elle a la sienne) ; la page reçoit { ok: true }', async () => {
     const r = await inscrire({ email: ADRESSE, site_web: '' });
     expect(r).toEqual({ statut: 200, corps: { ok: true }, origine: SITE });
     expect(appels).toHaveLength(1);
@@ -68,7 +68,7 @@ describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
     expect(appels[0].entetes['api-key']).toBe(CLE);
     // Les attributs de l'ancien scénario, et une adresse déjà connue mise à jour plutôt que refusée.
     expect(appels[0].corps).toEqual({
-      email: DETOURNEMENT, listIds: [2], updateEnabled: true, attributes: { ABONNE_VIA_SITE_WEB: true, OPT_IN: true },
+      email: ADRESSE, listIds: [2], updateEnabled: true, attributes: { ABONNE_VIA_SITE_WEB: true, OPT_IN: true },
     });
   });
 
@@ -118,8 +118,6 @@ describe('s’inscrire à la lettre — POST /v1/newsletter', () => {
   it.each([
     ['sans clé Brevo', () => { env.BREVO_CLE = undefined; }],
     ['sans liste réglée', () => liste(0)],
-    ['hors production sans détournement', () => { env.DETOURNEMENT_EMAIL = undefined; }],
-    ['hors production avec un détournement multiple', () => { env.DETOURNEMENT_EMAIL = 'a@example.org, b@example.org'; }],
   ])('%s : en attente — la panne (503), et rien ne part', async (_, retirer) => {
     retirer();
     expect((await inscrire({ email: ADRESSE })).statut).toBe(503);

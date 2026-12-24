@@ -10,15 +10,14 @@
  * au plus. La liste est celle de la lettre (`newsletter_liste_brevo`) ; sans
  * clé ou sans liste, les ordres attendent.
  *
- * Hors production, l'adresse envoyée est celle du détournement, sans prénom,
- * nom ni portable : la liste de recette ne reçoit rien de nominatif.
+ * Aucun détournement hors production (Florent, 24/12/2026) : la recette a sa
+ * propre liste Brevo, et Brevo n'écrit pas à la personne en l'y ajoutant.
  */
 import { telephoneInternational } from '@luminose/pratique';
 import type { Env } from '../env';
 import { newId } from '../db';
 import { baseClients } from './base';
 import { cleBrevo, inscrireContact } from './brevo';
-import { destinationDesRemises } from './ordres';
 import { inscrireAlerteEchec } from './notifications';
 import type { Issue } from './remise';
 
@@ -43,7 +42,7 @@ type Candidat = {
   email: string | null; prenom: string | null; nom: string | null; telephone: string | null;
 };
 
-export type BilanContacts = { remis: number; enEchec: number; attente?: 'sans_cle' | 'sans_liste' | 'acces' | 'detournement_absent' };
+export type BilanContacts = { remis: number; enEchec: number; attente?: 'sans_cle' | 'sans_liste' | 'acces' };
 
 /**
  * Remettre les contacts dus. Requêtes : la lecture (ordres, fiches, réglages),
@@ -56,8 +55,6 @@ export const releverLesContacts = async (env: Env, maintenant: number, limite = 
   const db = baseClients(env);
   const cle = await cleBrevo(env);
   if (!cle) return { ...bilan, attente: 'sans_cle' };
-  const destination = destinationDesRemises(env, 'email');
-  if (destination === 'detournement_absent') return { ...bilan, attente: 'detournement_absent' };
 
   const [reglages, dus] = await db.batch([
     db.prepare("SELECT cle, valeur FROM reglages WHERE cle IN ('newsletter_liste_brevo', 'ordre_tentatives_max')"),
@@ -89,18 +86,13 @@ export const releverLesContacts = async (env: Env, maintenant: number, limite = 
     // Une fiche sans adresse (ou effacée) : rien à confier, ce n'est pas un échec.
     if (!email) { await ecrire('annule', 'sans_destinataire').run(); continue; }
 
-    let issue: Issue;
-    if (destination.detournement) {
-      issue = await inscrireContact(cle, { email: destination.detournement, liste, attributs: { ABONNE_VIA_CLIENT: true } });
-    } else {
-      const attributs: Record<string, string | boolean> = { PRENOM: o.prenom ?? '', NOM: o.nom ?? '', ABONNE_VIA_CLIENT: true };
-      const sms = telephoneInternational(o.telephone);
-      issue = await inscrireContact(cle, { email, liste, attributs: sms ? { ...attributs, SMS: sms } : attributs });
-      if (sms && issue.issue === 'refus') issue = await inscrireContact(cle, { email, liste, attributs });
-    }
+    const attributs: Record<string, string | boolean> = { PRENOM: o.prenom ?? '', NOM: o.nom ?? '', ABONNE_VIA_CLIENT: true };
+    const sms = telephoneInternational(o.telephone);
+    let issue: Issue = await inscrireContact(cle, { email, liste, attributs: sms ? { ...attributs, SMS: sms } : attributs });
+    if (sms && issue.issue === 'refus') issue = await inscrireContact(cle, { email, liste, attributs });
 
     if (issue.issue === 'fait') {
-      await ecrire('fait', destination.detournement ? 'hors_production' : null).run();
+      await ecrire('fait', null).run();
       bilan.remis += 1;
     } else if (issue.issue === 'acces') {
       await ecrire('prevu', issue.motif, o.tentatives).run();
