@@ -167,3 +167,43 @@ export const reprendreLesAgendas = async (env: Env, limite = 5): Promise<number>
   for (const { id } of results) if (await synchroniserAgenda(env, db, agenda, id)) faites += 1;
   return faites;
 };
+
+/**
+ * Retirer de l'agenda les évènements des personnes effacées (Florent, 24/12/2026).
+ * Leurs séances ne sont plus là pour les désigner : c'est la trace de l'effacement
+ * qui les garde (`retires.agenda`), jusqu'à ce que Google les ait retirés. Part
+ * juste après l'effacement ; ce qui a échoué attend le passage planifié. Ne lève
+ * pas pour un évènement ; un effacement qui échoue passe derrière les autres.
+ */
+export const retirerLesEffaces = async (env: Env, limite = 5): Promise<number> => {
+  if (!clientsReliee(env)) return 0;
+  const db = baseClients(env);
+  const { results } = await db.prepare(`SELECT id, json_extract(retires, '$.agenda') AS agenda FROM effacements
+    WHERE json_array_length(retires, '$.agenda') > 0 ORDER BY updated_at LIMIT ?1`).bind(limite).all<{ id: string; agenda: string }>();
+  if (!results.length) return 0;
+  const agenda = await ouvrirAgenda(env);
+  if (!agenda) return 0;
+  let retires = 0, essais = 0;
+  for (const { id, agenda: liste } of results) {
+    const restent: string[] = [];
+    for (const evenement of JSON.parse(liste) as string[]) {
+      if (essais >= limite) { restent.push(evenement); continue; }
+      essais += 1;
+      try { await agenda.retirer(evenement); retires += 1; } catch {
+        console.error('agenda.retrait_efface');
+        restent.push(evenement);
+      }
+    }
+    await db.prepare(`UPDATE effacements SET updated_at = ?2,
+        retires = CASE WHEN ?3 = '[]' THEN json_remove(retires, '$.agenda') ELSE json_set(retires, '$.agenda', json(?3)) END WHERE id = ?1`)
+      .bind(id, Date.now(), JSON.stringify(restent)).run();
+    if (essais >= limite) break;
+  }
+  return retires;
+};
+
+/** Après un effacement : l'agenda suit, après la réponse, comme pour une séance. */
+export const apresEffacement = (env: Env, contexte: () => { waitUntil: (p: Promise<unknown>) => void }) => {
+  const travail = retirerLesEffaces(env, 20).catch(() => { console.error('agenda.apres_effacement'); });
+  try { contexte().waitUntil(travail); } catch { void travail; }
+};

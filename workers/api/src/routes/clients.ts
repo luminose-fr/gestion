@@ -17,6 +17,7 @@ import {
 import { lireNoteFiche, ecrireNoteFiche, lireConfiance, ecrireConfiance, lireResumesFiche } from '../clients/sensible';
 import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../clients/recents';
 import { apercuEffacement, effacer } from '../clients/effacement';
+import { apresEffacement } from '../clients/agenda-seances';
 import { nomRecherche } from '@luminose/pratique';
 import { famille, corps, dateSimple, identifiant, texte, iso, emailFacultatif, resumeEnSortie } from './clients-commun';
 import { changerListeNoire, changerMotifListeNoire } from '../clients/liste-noire';
@@ -171,7 +172,9 @@ clients.post('/:id/effacement', async (c) => {
   if (nomRecherche(confirmation, '') !== nomRecherche(fiche.prenom, fiche.nom)) {
     throw new Refus('Le nom tapé ne correspond pas à la fiche : rien n’a été effacé.', 400);
   }
-  return c.json(await effacer(db, c.req.param('id'), Date.now()));
+  const bilan = await effacer(db, c.req.param('id'), Date.now());
+  apresEffacement(c.env, () => c.executionCtx);
+  return c.json(bilan);
 });
 
 clients.get('/:id', async (c) => {

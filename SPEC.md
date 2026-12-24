@@ -5537,13 +5537,16 @@ Sur la fiche, « Effacer cette personne… » (`clients/effacement.ts`, migratio
    téléphone** (pas son seul nom : un homonyme n'est pas elle), les questionnaires sans fiche
    reliés à une séance ou une inscription retirée, et les commandes, ordres et alertes qui
    désignent l'une de ces lignes, la fiche, ou un ordre retiré.
+   Les **rendez-vous de l'agenda Google** partent aussi (Florent, 24/12/2026) : leur titre porte
+   son nom. Retirés juste après l'effacement ; un retrait manqué est repris par le passage planifié.
 3. **Ce qui reste.** Les paiements, détachés. Hors de la console : les factures dans Qonto, les
-   évènements de l'agenda Google, les e-mails envoyés — la fenêtre le dit.
+   e-mails envoyés — la fenêtre le dit.
 4. **Deux lots, un nombre d'instructions fixe** : la lecture, puis l'écriture d'un seul tenant
    (une transaction D1). Rien n'est journalisé.
 5. **La trace** (`effacements`) garde l'identifiant de la fiche et ceux des lignes « à
    rapprocher » retirées — jamais une identité. Elle sert à rejouer l'effacement après une
-   restauration (§14.13.2).
+   restauration (§14.13.2). Elle garde aussi les évènements d'agenda encore à retirer
+   (`retires.agenda`), jusqu'à leur retrait.
 6. **Les durées dites à l'écran** : l'historique de D1 (Time Travel), 7 jours sur le plan
    gratuit ; les sauvegardes, 30 jours.
 

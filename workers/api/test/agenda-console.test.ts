@@ -8,7 +8,7 @@ import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, TYPES, HEURE } from './helpers/clients';
-import { reprendreLesAgendas } from '../src/clients/agenda-seances';
+import { reprendreLesAgendas, retirerLesEffaces } from '../src/clients/agenda-seances';
 import { composerAgenda } from '../src/clients/notifications';
 
 let env: ReturnType<typeof makeEnv>;
@@ -171,5 +171,38 @@ describe('l’agenda à l’annulation (lot 6)', () => {
     expect(await reprendreLesAgendas(env as any)).toBe(1);
     expect(evenements.size).toBe(0);
     expect(seance(id)).toMatchObject({ agenda_etat: 'ecrit', agenda_evenement_id: null });
+  });
+});
+
+/** Florent, 24/12/2026 : effacer une personne laissait ses rendez-vous, à son nom, dans l'agenda. */
+describe('l’agenda à l’effacement d’une personne', () => {
+  const poser = async () => {
+    const { id } = await (await appeler('POST', '/api/seances', { clientId: 'c1', typeSeanceId: TYPES.seance, debut: LUNDI })).json() as { id: string };
+    await attendre(() => expect(seance(id).agenda_etat).toBe('ecrit'));
+  };
+  const effacer = () => appeler('POST', '/api/clients/c1/effacement', { confirmation: 'Émilie Martin' });
+  const trace = () => JSON.parse(String(base.query('SELECT retires FROM effacements')[0].retires));
+
+  it('ses rendez-vous sont retirés, ceux des autres restent, et la trace n’attend plus rien', async () => {
+    await poser();
+    evenements.set('ev-autre', {});
+    expect((await effacer()).status).toBe(200);
+    await attendre(() => expect([...evenements.keys()]).toEqual(['ev-autre']));
+    await attendre(() => expect(trace().agenda).toBeUndefined());
+    expect(trace().seances).toHaveLength(1);
+  });
+
+  it('Google en panne : la personne est effacée quand même, le passage suivant retire le rendez-vous', async () => {
+    await poser();
+    retraitEnPanne = true;
+    expect((await effacer()).status).toBe(200);
+    await attendre(() => expect(appels.some((a) => a.methode === 'DELETE')).toBe(true));
+    expect(base.query("SELECT id FROM clients WHERE id = 'c1'")).toEqual([]);
+    expect(trace().agenda).toEqual(['ev-1']);
+    retraitEnPanne = false;
+    expect(await retirerLesEffaces(env as any)).toBe(1);
+    expect(evenements.size).toBe(0);
+    expect(trace().agenda).toBeUndefined();
+    expect(await retirerLesEffaces(env as any)).toBe(0);
   });
 });

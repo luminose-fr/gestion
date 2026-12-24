@@ -61,7 +61,7 @@ export const EffacerLaPersonne: React.FC<{ fiche: { id: string; prenom: string; 
           {bilan ? (
             <ul className="list-disc pl-5">
               <li>la fiche, ses notes, sa personne de confiance ;</li>
-              <li>{pluriel(bilan.seances, 'séance')}, avec leurs notes et leurs résumés ;</li>
+              <li>{pluriel(bilan.seances, 'séance')}, avec leurs notes, leurs résumés et leurs rendez-vous dans votre agenda Google ;</li>
               <li>{pluriel(bilan.inscriptions, 'inscription')} à un stage ;</li>
               <li>{bilan.sante} questionnaire{bilan.sante > 1 ? 's' : ''} de santé ;</li>
               <li>les demandes reçues du site qui portent son e-mail ou son téléphone.</li>
@@ -69,7 +69,7 @@ export const EffacerLaPersonne: React.FC<{ fiche: { id: string; prenom: string; 
           ) : !refus && <Secondaire>Calcul de ce qui sera retiré…</Secondaire>}
           <Secondaire>
             Restent : {bilan ? pluriel(bilan.paiements, 'paiement') : 'ses paiements'}, détachés d’elle (pièces comptables) ; ce qui vit hors
-            de la console — les factures dans Qonto, les évènements de votre agenda Google, vos e-mails. L’historique de la base garde
+            de la console — les factures dans Qonto, vos e-mails. L’historique de la base garde
             l’état d’avant pendant 7 jours, et les sauvegardes jusqu’à leur terme (30 jours) : une restauration rejoue l’effacement.
           </Secondaire>
           <Champ id="confirmation-effacement" label={`Pour confirmer, tapez « ${fiche.prenom} ${fiche.nom} »`} value={confirmation}

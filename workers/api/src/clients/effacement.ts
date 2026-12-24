@@ -21,14 +21,17 @@
  * Deux lots, un nombre d'instructions fixe : la lecture (huit), puis
  * l'écriture, d'un seul tenant (une transaction D1). Rien n'est journalisé.
  * La trace (`effacements`) garde les identifiants retirés, pas l'identité :
- * elle sert à rejouer l'effacement après une restauration.
+ * elle sert à rejouer l'effacement après une restauration. Elle garde aussi, le
+ * temps de les retirer de l'agenda Google, les évènements de ses séances : leur
+ * titre porte son nom, et la séance qui y menait n'existe plus (Florent, 24/12/2026).
  */
 import { normaliserEmail } from '@luminose/pratique';
 import { newId } from '../db';
 import { Refus } from '../refus';
 import { lireQuestionnairesAEffacer, neufChiffres, sqlEffacerQuestionnairesSansFiche } from './sensible';
 
-export type Retires = { seances: string[]; inscriptions: string[]; sante: string[] };
+/** `agenda` : les évènements Google encore à retirer (`retirerLesEffaces`, agenda-seances.ts) ; absent quand il n'en reste pas. */
+export type Retires = { seances: string[]; inscriptions: string[]; sante: string[]; agenda?: string[] };
 export type BilanEffacement = { seances: number; inscriptions: number; sante: number; paiements: number };
 
 const ids = (r: D1Result) => (r.results as { id: string }[]).map((l) => l.id);
@@ -45,14 +48,15 @@ const recenser = async (db: D1Database, clientId: string) => {
   const email = normaliserEmail(fiche.email ?? '');
   const tel = (fiche.telephone ?? '').replace(/\D/g, '').slice(-9);
   const [seances, inscriptions, paiements] = await db.batch([
-    db.prepare(`SELECT id FROM seances WHERE client_id = ?1 OR (client_id IS NULL AND ${porteLIdentite('identite_recue')})`).bind(clientId, email, tel),
+    db.prepare(`SELECT id, agenda_evenement_id AS evenement FROM seances WHERE client_id = ?1 OR (client_id IS NULL AND ${porteLIdentite('identite_recue')})`).bind(clientId, email, tel),
     db.prepare(`SELECT id FROM inscriptions WHERE client_id = ?1 OR (client_id IS NULL AND ${porteLIdentite('identite_recue')})`).bind(clientId, email, tel),
     db.prepare(`SELECT COUNT(*) AS n FROM paiements p WHERE p.seance_id IN (SELECT id FROM seances WHERE client_id = ?1)
       OR p.inscription_id IN (SELECT id FROM inscriptions WHERE client_id = ?1)`).bind(clientId),
   ]);
   const s = ids(seances), i = ids(inscriptions);
   const q = ids(await lireQuestionnairesAEffacer(db, clientId, email, tel, s, i).all());
-  return { seances: s, inscriptions: i, sante: q, paiements: Number((paiements.results[0] as { n: number }).n) };
+  const agenda = (seances.results as { evenement: string | null }[]).flatMap((l) => (l.evenement ? [l.evenement] : []));
+  return { seances: s, inscriptions: i, sante: q, agenda, paiements: Number((paiements.results[0] as { n: number }).n) };
 };
 
 export const apercuEffacement = async (db: D1Database, clientId: string): Promise<BilanEffacement> => {
@@ -91,7 +95,7 @@ export const planEffacement = (clientId: string, r: Retires): Instruction[] => {
 
 export const effacer = async (db: D1Database, clientId: string, maintenant: number): Promise<BilanEffacement> => {
   const r = await recenser(db, clientId);
-  const retires: Retires = { seances: r.seances, inscriptions: r.inscriptions, sante: r.sante };
+  const retires: Retires = { seances: r.seances, inscriptions: r.inscriptions, sante: r.sante, ...(r.agenda.length ? { agenda: r.agenda } : {}) };
   await db.batch([
     ...planEffacement(clientId, retires).map((i) => db.prepare(i.sql).bind(...i.params)),
     db.prepare('INSERT INTO effacements (id, client_id, retires, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
