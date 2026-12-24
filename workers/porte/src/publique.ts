@@ -20,7 +20,7 @@ import {
   paiementInscription as schemaPaiementInscription, reponsePaiementInscription,
   reponseEtatPaiementSeance, adressePaiementSeance as schemaAdressePaiementSeance, reponseAdressePaiementSeance,
   adresseConnue as schemaAdresseConnue, reponseAdresseConnue,
-  reglementSeance as schemaReglementSeance, reponseReglement,
+  reglementSeance as schemaReglementSeance, reglementInscription as schemaReglementInscription, reponseReglement,
   verificationCodePromo, reponseCodePromo,
   lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere,
   blocageCreneau, blocagePlace, reponseBlocage,
@@ -217,8 +217,9 @@ export const ADRESSE_CONNUE: RoutePublique = {
 };
 
 /**
- * `POST /v1/paiement-seance/reglement` (21/12/2026) : passer aux espèces une séance
- * réservée par carte. La limite des paiements.
+ * `POST /v1/paiement-seance/reglement` et `POST /v1/inscriptions/reglement` (21/12/2026) :
+ * passer aux espèces une séance réservée par carte, au virement une inscription à un stage.
+ * La limite des paiements.
  */
 export const REGLEMENT_SEANCE: RoutePublique = {
   nom: 'paiement',
@@ -226,6 +227,14 @@ export const REGLEMENT_SEANCE: RoutePublique = {
   piege: false,
   schema: schemaReglementSeance,
   appeler: (g, envoi) => g.reglementSeance(envoi),
+  reponse: reponseReglement,
+};
+export const REGLEMENT_INSCRIPTION: RoutePublique = {
+  nom: 'paiement',
+  limiteur: (env) => env.LIMITE_PAIEMENTS,
+  piege: false,
+  schema: schemaReglementInscription,
+  appeler: (g, envoi) => g.reglementInscription(envoi),
   reponse: reponseReglement,
 };
 

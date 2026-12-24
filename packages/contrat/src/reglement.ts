@@ -1,14 +1,16 @@
 /**
- * Changer de règlement après la réservation (Florent, 21 et 22/12/2026).
+ * Changer de règlement après la réservation (Florent, 21, 22 et 24/12/2026).
  *
- * Une séance réservée « par carte » se règle sur le récapitulatif du site, qui garde un
- * retour vers « Votre règlement ». La réservation est déjà enregistrée : on n'en refait
- * pas une, on change son règlement. Le jeton du paiement désigne la séance ; rien d'autre
- * n'est reçu, rien d'autre n'est rendu. Un stage n'a que la carte : rien à y changer.
+ * Une séance ou une inscription réservée « par carte » se règle sur le récapitulatif du
+ * site, où le règlement peut encore changer : les espèces pour une séance en présence, le
+ * virement pour un stage — jamais le virement pour une séance. La réservation est déjà
+ * enregistrée : on n'en refait pas une. Le jeton du paiement (séance) ou la référence de
+ * l'inscription désigne l'objet ; rien d'autre n'est reçu, rien d'autre n'est rendu.
  */
 import { z } from 'zod';
 import { reference } from './briques.ts';
 import { refus } from './reponses.ts';
+import { referenceInscription } from './paiement.ts';
 
 /** `POST /v1/paiement-seance/reglement` : les espèces, pour une séance en présence. */
 export const reglementSeance = z.strictObject({
@@ -17,8 +19,15 @@ export const reglementSeance = z.strictObject({
 });
 export type ReglementSeance = z.infer<typeof reglementSeance>;
 
+/** `POST /v1/inscriptions/reglement` : le virement, pour une inscription par carte pas encore payée. */
+export const reglementInscription = z.strictObject({
+  inscription: referenceInscription,
+  paiement: z.literal('virement'),
+});
+export type ReglementInscription = z.infer<typeof reglementInscription>;
+
 /** La réponse : le règlement désormais retenu. */
 export const reponseReglement = z.union([
-  z.strictObject({ ok: z.literal(true), paiement: z.literal('especes') }),
+  z.strictObject({ ok: z.literal(true), paiement: z.enum(['virement', 'especes']) }),
   refus,
 ]);

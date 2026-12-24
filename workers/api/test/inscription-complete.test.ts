@@ -57,7 +57,7 @@ const inscription = (champs: Record<string, unknown> = {}) => ({
   cle: nouvelleCle(), evenement: 'ev1',
   identite: { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' },
   adresse: { adresse: '12 rue des Tilleuls', code_postal: '31290', ville: 'Villefranche-de-Lauragais', pays: 'FR' },
-  paiement: 'carte', ...champs,
+  paiement: 'virement', ...champs,
 });
 
 beforeEach(() => {
@@ -195,21 +195,19 @@ describe('un stage qui demande le questionnaire : l’inscription et lui, ou rie
     expect(compter(base, 'ordres')).toBe(0);
   });
 
-  it('avec lui (rien à payer : sans Stancer) : l’inscription, son questionnaire rattaché dans les deux sens, l’accusé et la confirmation', async () => {
-    base.query('UPDATE evenements SET prix_centimes = 0');
+  it('avec lui (par virement) : l’inscription, son questionnaire rattaché dans les deux sens, l’accusé et le RIB', async () => {
     const r = await envoyer('/v1/inscriptions', inscription({ questionnaire: { ...joint(), contexte: 'groupe' } }));
-    expect(r).toMatchObject({ ok: true, paiement: { mode: 'aucun' } });
+    expect(r).toMatchObject({ ok: true, paiement: { mode: 'virement' } });
     const i = base.query('SELECT id, client_id, questionnaire_id FROM inscriptions')[0];
     const q = base.query('SELECT id, inscription_id, evenement_id, client_id, rattachement FROM questionnaires')[0];
     expect(i.questionnaire_id).toBe(q.id);
     expect(q).toMatchObject({ inscription_id: i.id, evenement_id: 'ev1', client_id: i.client_id, rattachement: 'fait' });
-    expect(compter(base, 'ordres', "modele_cle IN ('questionnaire_accuse', 'inscription_confirmation')")).toBe(2);
-    // Une seule alerte pour Florent : l'inscription, qui dit le questionnaire.
+    expect(compter(base, 'ordres', "modele_cle IN ('questionnaire_accuse', 'inscription_paiement_attente')")).toBe(2);
+    // Une seule alerte pour Florent : l'inscription, qui dit le virement et le questionnaire.
     expect(base.query("SELECT cle_unicite FROM ordres WHERE sorte = 'notification.florent'").map((o) => o.cle_unicite)).toEqual([`inscription:${i.id}`]);
   });
 
   it('la place gardée : un autre ne peut ni la garder ni s’inscrire ; qui la tient s’inscrit', async () => {
-    base.query('UPDATE evenements SET prix_centimes = 0');
     const b = await envoyer('/v1/inscriptions/blocage', { evenement: 'ev1', jeton: jeton() });
     expect(b.ok).toBe(true);
     expect(await envoyer('/v1/inscriptions/blocage', { evenement: 'ev1', jeton: jeton() })).toEqual({ ok: false, motif: 'journee_complete' });

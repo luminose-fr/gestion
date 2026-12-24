@@ -109,8 +109,8 @@ const Declencheur: React.FC<{ m: Message; r: Record<string, number> }> = ({ m, r
     seance_avancee: <>Un e-mail et un SMS partent {g('quand une personne avance elle-même son rendez-vous')} sur un créneau libéré.</>,
     seance_annulation: <>Un e-mail et un SMS partent {g('quand vous annulez un rendez-vous')}, si « Prévenir la personne » est cochée.</>,
     inscription_confirmation: <>Un e-mail part {g('quand le paiement d’une inscription est reçu')}.</>,
-    inscription_paiement_attente: <>Un e-mail part {g('quand vous inscrivez une personne « par virement »')}, dans Gestion : les coordonnées bancaires, et le lien pour payer par carte.</>,
-    inscription_paiement_carte: <>Un e-mail part {g(`${(r.retenue_carte_h ?? 1) >= 24 ? enJours(r.retenue_carte_h) : `${r.retenue_carte_h ?? 1} h`} après un paiement par carte commencé et non abouti`)} sur le site : le lien de paiement, et les coordonnées bancaires. {regles}</>,
+    inscription_paiement_attente: <>Un e-mail part {g('quand une inscription est faite par virement')}, sur le site ou dans Gestion : les coordonnées bancaires, et le lien pour payer par carte.</>,
+    inscription_paiement_carte: <>Un e-mail part {g(`${(r.retenue_carte_h ?? 1) >= 24 ? enJours(r.retenue_carte_h) : `${r.retenue_carte_h ?? 1} h`} après un paiement par carte commencé et non abouti`)} sur le site : le lien de paiement. {regles}</>,
     inscription_relance: (r.relance_inscription_h ?? 0) > 0 || (r.relance_avant_stage_h ?? 0) > 0
       ? <>Un e-mail part {g(`${(r.relance_inscription_h ?? 0) > 0 ? `${enJours(r.relance_inscription_h)} après l’inscription` : ''}${(r.relance_inscription_h ?? 0) > 0 && (r.relance_avant_stage_h ?? 0) > 0 ? ', ou ' : ''}${(r.relance_avant_stage_h ?? 0) > 0 ? `${enJours(r.relance_avant_stage_h)} avant le stage si c’est plus tôt` : ''}`)}, si l’inscription n’est toujours pas payée. {regles}</>
       : <>Le rappel de paiement des stages est coupé dans le Flux. {regles}</>,

@@ -10,7 +10,7 @@ import {
   lienQuestionnaire, reponseSansDonnee, inscriptionNewsletter,
   dateAvecDecalage, dateSansHeure, cle,
   inscription, adressePaiementSeance, paiementSeance, reponseInscription, reponsePaiementSeance,
-  lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere, commandeOracle, adresseConnue, reglementSeance,
+  lectureCreneauLibere, confirmationCreneauLibere, reponseCreneauLibere, commandeOracle, adresseConnue, reglementSeance, reglementInscription,
 } from '../src/index.ts';
 
 const EXEMPLES = join(import.meta.dirname, '..', 'exemples');
@@ -18,7 +18,7 @@ const exemple = (nom: string) => JSON.parse(readFileSync(join(EXEMPLES, nom), 'u
 const SCHEMAS = { questionnaire, 'message-email': messageEmail, 'message-sms': messageSms, reponse, 'lien-questionnaire': lienQuestionnaire, newsletter: inscriptionNewsletter,
   inscription, 'paiement-seance-adresse': adressePaiementSeance, 'paiement-seance': paiementSeance,
   'creneau-libere': lectureCreneauLibere, 'confirmer-creneau-libere': confirmationCreneauLibere, 'commande-oracle': commandeOracle, 'adresse-connue': adresseConnue,
-  'reglement-seance': reglementSeance } as const;
+  'reglement-seance': reglementSeance, 'reglement-inscription': reglementInscription } as const;
 
 describe('les exemples du contrat sont des fixtures', () => {
   const fichiers = readdirSync(EXEMPLES).filter((f) => f.endsWith('.json'));
@@ -174,8 +174,8 @@ describe('payer (SPEC §14.6.6) : le montant ne vient jamais du navigateur', () 
     expect(JSON.stringify(v)).not.toContain('"1"');
   });
 
-  it('la carte seule (22/12/2026) ; un questionnaire joint, entier (15/12/2026)', () => {
-    expect(inscription.safeParse({ ...insc(), paiement: 'virement' }).success).toBe(false);
+  it('la carte ou le virement (03/12/2026) ; un questionnaire joint, entier (15/12/2026)', () => {
+    expect(inscription.safeParse({ ...insc(), paiement: 'virement' }).success).toBe(true);
     expect(inscription.safeParse({ ...insc(), paiement: 'especes' }).success).toBe(false);
     expect(inscription.safeParse({ ...insc(), questionnaire: { version: 'suivi' } }).success).toBe(false);
   });
@@ -186,9 +186,11 @@ describe('payer (SPEC §14.6.6) : le montant ne vient jamais du navigateur', () 
     expect(reponseInscription.safeParse(ok).success).toBe(true);
     expect(reponseInscription.safeParse({ ...ok, paiement: { mode: 'carte', url_paiement: 'http://x.example.org' } }).success).toBe(false);
     expect(reponseInscription.safeParse({ ...ok, nom: 'Martin' }).success).toBe(false);
-    // Sans échéance (la place ne s'échoit plus).
+    // Sans échéance (la place ne s'échoit plus) ; par virement, sans adresse de paiement.
     const { retenue_jusqua: _, ...sansEcheance } = ok;
     expect(reponseInscription.safeParse(sansEcheance).success).toBe(true);
+    expect(reponseInscription.safeParse({ ...sansEcheance, paiement: { mode: 'virement' } }).success).toBe(true);
+    expect(reponseInscription.safeParse({ ...sansEcheance, paiement: { mode: 'virement', url_paiement: 'https://x.example.org' } }).success).toBe(false);
   });
 
   it('la page de paiement d’une séance : une adresse https, rien d’autre', () => {

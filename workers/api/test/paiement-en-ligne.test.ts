@@ -352,7 +352,7 @@ describe('s’inscrire à un stage — POST /v1/inscriptions', () => {
   });
 
   it('la civilité reçue va sur la fiche (Florent, 07/12/2026)', async () => {
-    expect((await envoyer('/v1/inscriptions', inscription({ identite: { civilite: 'Mme', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }))).corps)
+    expect((await envoyer('/v1/inscriptions', inscription({ paiement: 'virement', identite: { civilite: 'Mme', prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org' } }))).corps)
       .toMatchObject({ ok: true });
     expect(base.query('SELECT civilite FROM clients')).toEqual([{ civilite: 'Mme' }]);
   });
@@ -475,25 +475,58 @@ describe('le paiement d’un stage — POST /v1/inscriptions/etat, et les places
 const JOUR_MS = 24 * HEURE;
 const ordresDe = (modele: string) => compter(base, 'ordres', 'modele_cle = ?', modele);
 
-describe('le virement ne vient plus du site (Florent, 22/12/2026)', () => {
+describe('s’inscrire en payant par virement', () => {
   beforeEach(async () => { await ajouterEvenement(base, 'ev1', 20, 16000); });
 
-  it('une inscription « virement » est refusée, rien n’est écrit ; la porte n’a plus de quoi y passer', async () => {
-    expect((await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }))).corps).toMatchObject({ ok: false, motif: 'invalide' });
-    expect(compter(base, 'inscriptions')).toBe(0);
+  it('la place gardée, rien chez Stancer, le RIB et le lien de paiement par e-mail', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }));
+    expect(r.corps).toEqual({ ok: true, inscription: expect.any(String), montant_centimes: 16000, paiement: { mode: 'virement' } });
     expect(appels).toEqual([]);
+    expect(base.query('SELECT statut, mode_paiement FROM inscriptions')[0]).toEqual({ statut: 'retenue', mode_paiement: 'virement' });
+    const cle = base.query("SELECT cle_unicite FROM ordres WHERE modele_cle = 'inscription_paiement_attente'")[0].cle_unicite;
+    const m = await messageDInscription(env, env.CLIENTS, String(cle), Date.now()) as any;
+    expect(m.valeurs.reste_a_payer).toBe('160 €');
+    expect(m.valeurs.lien_paiement).toMatch(/^https:\/\/essai-recette\.luminose\.fr\/#paiement=/);
   });
 
   it('au-delà de la borne des inscriptions non payées du site : `trop_de_demandes`, une alerte', async () => {
     base.query("UPDATE reglages SET valeur = 2 WHERE cle = 'retenues_site_max_evenement'");
     for (const prenom of ['Lou', 'Noa']) {
-      expect((await envoyer('/v1/inscriptions', inscription({ identite: { prenom, nom: 'Essai', email: `${prenom.toLowerCase()}@example.org` } }))).corps).toMatchObject({ ok: true });
+      expect((await envoyer('/v1/inscriptions', inscription({ paiement: 'virement', identite: { prenom, nom: 'Essai', email: `${prenom.toLowerCase()}@example.org` } }))).corps).toMatchObject({ ok: true });
     }
-    expect((await envoyer('/v1/inscriptions', inscription())).corps).toEqual({ ok: false, motif: 'trop_de_demandes' });
+    expect((await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }))).corps).toEqual({ ok: false, motif: 'trop_de_demandes' });
     expect(compter(base, 'alertes', "sorte = 'borne_atteinte' AND objet_id = 'retenues_site_max_evenement'")).toBe(1);
     // Une inscription payée ne compte plus : la place se libère pour la borne.
     base.query("UPDATE inscriptions SET statut = 'payee' WHERE rowid = (SELECT MIN(rowid) FROM inscriptions)");
-    expect((await envoyer('/v1/inscriptions', inscription())).corps).toMatchObject({ ok: true });
+    expect((await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }))).corps).toMatchObject({ ok: true });
+  });
+});
+
+describe('passer au virement après l’inscription par carte — POST /v1/inscriptions/reglement (21/12/2026)', () => {
+  beforeEach(async () => { await ajouterEvenement(base, 'ev1', 20, 16000); });
+
+  it('l’inscription par carte, non payée, passe au virement : le RIB part, l’alerte de Florent aussi', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription());
+    expect(r.corps.paiement.mode).toBe('carte');
+    const id = base.query('SELECT id FROM inscriptions')[0].id;
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: true, paiement: 'virement' });
+    expect(base.query('SELECT statut, mode_paiement FROM inscriptions')[0]).toEqual({ statut: 'retenue', mode_paiement: 'virement' });
+    expect(ordresDe('inscription_paiement_attente')).toBe(1);
+    expect(base.query('SELECT prevu_le FROM ordres WHERE cle_unicite = ?', `inscription:${id}`)[0].prevu_le).toBeLessThanOrEqual(Date.now());
+    // Redemandé : la même réponse, un seul e-mail.
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: true, paiement: 'virement' });
+    expect(ordresDe('inscription_paiement_attente')).toBe(1);
+  });
+
+  it('payée, ou une référence inconnue : refusé', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription());
+    base.query("UPDATE inscriptions SET statut = 'payee'");
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: false, motif: 'lien_invalide' });
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: 'inconnueinconnue00', paiement: 'virement' })).corps)
+      .toEqual({ ok: false, motif: 'lien_invalide' });
   });
 });
 
@@ -503,11 +536,8 @@ describe('payer par le lien — POST /v1/inscriptions/paiement', () => {
   const lien = async () => (await lienDePaiementInscription(env, id, 1, LUNDI_9H30, Date.now()))!.split('#paiement=')[1];
   beforeEach(async () => {
     await ajouterEvenement(base, 'ev1', 1, 16000);
-    reference = (await envoyer('/v1/inscriptions', inscription())).corps.inscription;
+    reference = (await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }))).corps.inscription;
     id = String(base.query('SELECT id FROM inscriptions')[0].id);
-    // Un paiement que le lien crée, comme pour une personne inscrite dans Gestion : celui de l'inscription est oublié.
-    base.query('DELETE FROM paiements');
-    appels = [];
   });
 
   it('le lien ouvre le paiement, sans coordonnées ; Stancer ramène à la page d’inscription', async () => {
@@ -537,7 +567,7 @@ describe('payer par le lien — POST /v1/inscriptions/paiement', () => {
   it('annulée : le lien reprend la place s’il en reste ; sinon `journee_complete`', async () => {
     base.query("UPDATE inscriptions SET statut = 'annulee'");
     // Quelqu'un d'autre prend la dernière place.
-    await envoyer('/v1/inscriptions', inscription({ identite: { prenom: 'Lou', nom: 'Essai', email: 'lou@example.org' } }));
+    await envoyer('/v1/inscriptions', inscription({ paiement: 'virement', identite: { prenom: 'Lou', nom: 'Essai', email: 'lou@example.org' } }));
     expect((await envoyer('/v1/inscriptions/paiement', { jeton: await lien() })).corps).toEqual({ ok: false, motif: 'journee_complete' });
     base.query("UPDATE inscriptions SET statut = 'annulee' WHERE id <> ?", id);
     expect((await envoyer('/v1/inscriptions/paiement', { jeton: await lien() })).corps.paiement).toBe('pret');
@@ -575,7 +605,7 @@ describe('suivre les inscriptions non payées', () => {
   it('un stage proche : J-7 et J-5 du stage, jamais moins d’un jour après l’inscription ; le rappel pas la nuit', async () => {
     const debut = MAINTENANT + 7 * JOUR_MS + 12 * HEURE;
     base.query("UPDATE evenements SET debut = ? WHERE id = 'ev1'", debut);
-    await envoyer('/v1/inscriptions', inscription());
+    await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }));
     await suivre(MAINTENANT + 20 * HEURE);
     expect(ordresDe('inscription_relance')).toBe(0);
     // J-7 du stage tombe douze heures après l'inscription : le rappel attend le lendemain, 11 h à Paris.
@@ -588,7 +618,7 @@ describe('suivre les inscriptions non payées', () => {
   });
 
   it('la nuit, pas de rappel ; un délai à 0 le coupe ; payée, l’alerte se résout et le rappel s’annule', async () => {
-    await envoyer('/v1/inscriptions', inscription());
+    await envoyer('/v1/inscriptions', inscription({ paiement: 'virement' }));
     // 3 h du matin à Paris (2 h UTC), J+4.
     await suivre(Date.UTC(2026, 11, 5, 2, 0));
     expect(ordresDe('inscription_relance')).toBe(0);

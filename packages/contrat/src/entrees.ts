@@ -54,6 +54,8 @@ export interface PortePublique {
   adresseConnue(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/reglement` (21/12/2026) : passer une séance réservée par carte aux espèces. */
   reglementSeance(envoi: unknown): Promise<Reponse>;
+  /** `POST /v1/inscriptions/reglement` (21/12/2026) : passer une inscription par carte, non payée, au virement. */
+  reglementInscription(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/paiement-seance/etat` : `recu`, `en_cours` ou `echoue`. */
   etatPaiementSeance(envoi: unknown): Promise<Reponse>;
   /** `POST /v1/creneau-libere` : ce que le lien d'un créneau libéré propose. Rien n'est écrit. */

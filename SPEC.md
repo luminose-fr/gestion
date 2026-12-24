@@ -1,4 +1,4 @@
-# SPEC v3.28 — gestion.luminose.fr
+# SPEC v3.30 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -317,6 +317,9 @@
 > rappel d'une inscription. L'IBAN reste pour un virement, et quand le règlement n'est pas dit.
 > **v3.29 (24/12/2026)** : les messages ne disent plus « au moins 3 jours avant » (§14.6.13,
 > point 7) : la carte à la réservation, les espèces le jour de la séance, le virement au plus vite.
+> **v3.30 (24/12/2026)** : le virement se choisit de nouveau sur le site pour un **stage**, au
+> « Vérifiez et confirmez » (Florent : « le virement est acceptable pour les stages ») ; une
+> séance n'y a toujours que la carte et les espèces (§14.6.6, §14.6.12, §14.6.13).
 > **v3.28 (22/12/2026)** : la production reçoit la base des clients, vide, et la porte
 > `api.luminose.fr` (accord de Florent), avant la bascule : réception du site coupée, messages
 > retenus (§14.2 règle 2, §14.7, §14.8). `deploy.sh` publie la porte avec le reste.
@@ -4073,8 +4076,8 @@ du dépôt). Ce qui s'en déduit pour la base et l'envoi :
   seconde confirmation — rien si la case était décochée — et ses rappels, toujours.
   L'annulation part désormais aussi par SMS, si son texte existe (aucun n'est posé).
 - **Les stages** : `inscription_confirmation` quand un paiement est encaissé ;
-  `inscription_paiement_attente` quand Florent inscrit une personne « par virement » dans
-  Gestion — plus depuis le site (v3.26) — (le RIB, et le lien pour payer par carte) ; `inscription_paiement_carte` quand un
+  `inscription_paiement_attente` quand une inscription se fait « par virement », sur le site
+  (v3.30) ou par Florent dans Gestion (le RIB, et le lien pour payer par carte) ; `inscription_paiement_carte` quand un
   paiement par carte commencé sur le site n'a pas abouti au bout de `retenue_carte_h` (le lien de
   paiement seul, v3.27) ; `inscription_relance`, le rappel d'une inscription toujours pas payée
   (v3.16, §14.6.6) ; `inscription_annulation` quand une inscription passe à annulée. Clé :
@@ -4177,9 +4180,11 @@ demi-heures : une carte refusée peut être suivie d'une autre sur la même page
   de paiement relue sur la tentative. `retenue_jusqua` n'est plus rendu.
 - **Une inscription vaut sans paiement** (v3.16, Florent, 03/12/2026) : la place est gardée,
   sans échéance, jusqu'au paiement ou à la désinscription — y compris quand le stage est complet
-  et qu'une liste d'attente attend (Florent, 03/12/2026). La porte n'accepte que
-  `paiement: "carte"` (v3.26, Florent, 22/12/2026) : `"virement"` est `invalide`, rien n'est écrit.
-  Une inscription `retenue` en mode virement ne naît plus que dans Gestion. **La borne** : une inscription payante n'est décidée que sous
+  et qu'une liste d'attente attend (Florent, 03/12/2026). Le site propose la
+  carte ou le virement (v3.30, Florent, 24/12/2026). `paiement: "virement"` enregistre
+  l'inscription `retenue` en mode virement — c'est ce qui distingue un choix d'un abandon —, ne
+  crée rien chez Stancer, rend `{ ok, inscription, montant_centimes, paiement: { mode: "virement" } }`
+  et inscrit, dans le lot, `inscription_paiement_attente`. **La borne** : une inscription payante n'est décidée que sous
   `retenues_site_max_evenement` inscriptions `retenue` venues du site sur ce stage ; au-delà,
   `trop_de_demandes` et l'alerte `borne_atteinte`.
 - `POST /v1/inscriptions/etat` : gestion relit le paiement chez Stancer.
@@ -4923,7 +4928,8 @@ Mixpanel (le site), pas dans la base.
 1. **Un ordre unique**, pour une séance comme pour un stage : choisir (le créneau ; le stage) —
    les coordonnées — le questionnaire, si le type (`types_seance.questionnaire_requis`) ou le
    stage (`evenements.questionnaire_requis`) le demande — le règlement, quand il y a un
-   choix (carte ou espèces, une séance en présence) — vérifier — **envoyer** — payer par carte,
+   choix (carte ou espèces, une séance en présence ; carte ou virement, un stage payant, au
+   « Vérifiez et confirmez » même, v3.30) — vérifier — **envoyer** — payer par carte,
    sur le même écran (v3.26).
 2. **L'envoi final porte tout.** `POST /v1/reservation` et `POST /v1/inscriptions` acceptent
    `questionnaire` (contrat `questionnaireJoint` : l'envoi d'un questionnaire sans référence,
@@ -5005,8 +5011,9 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    sans paiement abouti. Les espèces suivent la règle 2. L'e-mail de confirmation et l'alerte de
    Florent, qui attendaient la carte, partent aussitôt avec le nouveau règlement ; le rappel de
    paiement disparaît. Redemandé, le même changement rend la même réponse ; tout autre cas :
-   `lien_invalide`, rien ne change. Un stage n'a que la carte : `POST /v1/inscriptions/reglement`
-   (21/12/2026) a été retiré.
+   `lien_invalide`, rien ne change. De même pour un stage (v3.30) :
+   `POST /v1/inscriptions/reglement` `{ inscription, paiement: 'virement' }` passe au virement une
+   inscription `retenue` par carte, sans paiement abouti ; le RIB et l'alerte partent aussitôt.
 5. **Le virement**, choisi dans Gestion : la confirmation donne les coordonnées bancaires et l'objet du virement, à
    faire dès que possible. Le rappel de paiement part à `rappel_virement_avant_h` (96 h, J-4)
    au lieu de `rappel_paiement_avant_h`, avec la carte en recours. À J-2, à l'heure des
