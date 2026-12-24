@@ -21,22 +21,62 @@ export const cleBrevo = (env: Env): Promise<string | null> => resolveApiKey(env,
 const entetes = (cle: string) => ({ 'api-key': cle, 'content-type': 'application/json', accept: 'application/json' });
 
 /**
+ * Le délai d'un SMS, plus long que celui des autres services : Brevo a dépassé les dix
+ * secondes le 24/12/2026, et un SMS sans réponse n'est jamais renvoyé. Il part du passage
+ * planifié, que personne n'attend.
+ */
+const DELAI_SMS_MS = 30_000;
+/** Les attentes avant de demander à Brevo ce qu'est devenu un SMS resté sans réponse. */
+const VERIFICATIONS_MS = [3_000, 7_000];
+
+/**
  * Un SMS transactionnel. Le numéro part sans « + » (ce que Brevo attend) ;
  * un texte hors de l'alphabet GSM part en Unicode — la console en a déjà
  * compté les segments (`segmentsSms`), Brevo ne doit pas remplacer ses accents.
+ *
+ * L'identifiant de l'ordre part en étiquette (`tag`). Sans réponse à temps, elle sert à
+ * demander à Brevo s'il a pris ce SMS-là : trouvé, il est `fait`. Introuvable, on ne sait
+ * toujours pas : l'issue reste inconnue, et rien n'est renvoyé.
  */
-export const envoyerSms = (cle: string, sms: { expediteur: string; telephone: string; texte: string }): Promise<Issue> =>
-  appeler('brevo', `${BREVO}/transactionalSMS/send`, {
+export const envoyerSms = async (
+  cle: string, sms: { expediteur: string; telephone: string; texte: string; ordre: string }, verifications = VERIFICATIONS_MS,
+): Promise<Issue> => {
+  const recipient = sms.telephone.replace(/^\+/, '');
+  const issue = await appeler('brevo', `${BREVO}/transactionalSMS/send`, {
     method: 'POST',
     headers: entetes(cle),
     body: JSON.stringify({
       sender: sms.expediteur,
-      recipient: sms.telephone.replace(/^\+/, ''),
+      recipient,
       content: sms.texte,
       type: 'transactional',
       unicodeEnabled: segmentsSms(sms.texte).unicode,
+      tag: sms.ordre,
     }),
-  }, async (r) => String(((await r.json()) as { messageId?: unknown }).messageId ?? ''));
+  }, async (r) => String(((await r.json()) as { messageId?: unknown }).messageId ?? ''), DELAI_SMS_MS);
+  if (issue.issue !== 'inconnue') return issue;
+  for (const attente of verifications) {
+    await new Promise((r) => { setTimeout(r, attente); });
+    const trouve = await retrouverSms(cle, recipient, sms.ordre);
+    if (trouve) return trouve;
+  }
+  return issue;
+};
+
+/** Les refus que Brevo peut noter après avoir pris un SMS : il ne partira pas. */
+const SMS_REFUSES = new Set(['rejected', 'blocked', 'skipped', 'hardBounces']);
+
+/** Ce que Brevo dit d'un SMS, par son étiquette ; `null` s'il ne le connaît pas, ou ne répond pas. */
+const retrouverSms = async (cle: string, telephone: string, ordre: string): Promise<Issue | null> => {
+  let evenements: { event?: string; tag?: string; messageId?: unknown }[] = [];
+  const lu = await appeler('brevo', `${BREVO}/transactionalSMS/statistics/events?days=1&limit=100&phoneNumber=${encodeURIComponent(telephone)}`,
+    { headers: entetes(cle) }, async (r) => { evenements = ((await r.json()) as { events?: typeof evenements }).events ?? []; return undefined; });
+  if (lu.issue !== 'fait') return null;
+  const siens = evenements.filter((e) => e.tag === ordre);
+  if (!siens.length) return null;
+  if (siens.some((e) => SMS_REFUSES.has(e.event ?? ''))) return { issue: 'refus', motif: 'refus_brevo_sms' };
+  return { issue: 'fait', identifiant: String(siens[0].messageId ?? '') };
+};
 
 /**
  * Inscrire une adresse à une liste, avec les attributs que posait l'ancien

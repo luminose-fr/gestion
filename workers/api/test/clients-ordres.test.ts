@@ -303,8 +303,32 @@ describe('les SMS, par Brevo (§14.6.9)', () => {
   });
 
   it('un texte hors de l’alphabet GSM part en Unicode, sans perdre ses accents', async () => {
-    await envoyerSms(CLE_BREVO, { expediteur: 'Luminose', telephone: '+33600000000', texte: 'Cœur à cœur' });
+    await envoyerSms(CLE_BREVO, { expediteur: 'Luminose', telephone: '+33600000000', texte: 'Cœur à cœur', ordre: 'o-1' });
     expect(brevo()[0].corps).toMatchObject({ content: 'Cœur à cœur', unicodeEnabled: true });
+  });
+
+  it('sans réponse à temps : Brevo dit s’il a pris ce SMS-là ; rien n’est renvoyé (24/12/2026)', async () => {
+    const sms = { expediteur: 'Luminose', telephone: '+33600000000', texte: 'Bonjour', ordre: 'o-1' };
+    const essai = async (evenements: object[] | null) => {
+      let envois = 0;
+      vi.stubGlobal('fetch', async (u: string, init: RequestInit = {}) => {
+        if (init.method === 'POST') {
+          envois += 1;
+          expect(JSON.parse(String(init.body)).tag).toBe('o-1');
+          throw new DOMException('trop long', 'TimeoutError');
+        }
+        expect(String(u)).toContain('phoneNumber=33600000000');
+        return evenements ? Response.json({ events: evenements }) : new Response('', { status: 503 });
+      });
+      const issue = await envoyerSms(CLE_BREVO, sms, [0, 0]);
+      expect(envois).toBe(1);
+      return issue;
+    };
+    expect(await essai([{ event: 'sent', tag: 'o-1', messageId: 42 }])).toEqual({ issue: 'fait', identifiant: '42' });
+    expect(await essai([{ event: 'rejected', tag: 'o-1' }, { event: 'accepted', tag: 'o-1' }])).toEqual({ issue: 'refus', motif: 'refus_brevo_sms' });
+    // Un autre SMS au même numéro ne compte pas ; Brevo muet non plus.
+    expect(await essai([{ event: 'sent', tag: 'o-2' }])).toEqual({ issue: 'inconnue', motif: 'delai_brevo' });
+    expect(await essai(null)).toEqual({ issue: 'inconnue', motif: 'delai_brevo' });
   });
 
   it('la clé refusée (401) : le canal SMS attend, l’ordre repart intact ; les e-mails, eux, partent', async () => {

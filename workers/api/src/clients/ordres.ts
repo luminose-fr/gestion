@@ -128,7 +128,7 @@ const canalSms = async (env: Env): Promise<Remetteur | RaisonAttente> => {
   if (!expediteur) return 'sms_expediteur_absent';
   return {
     ...destination,
-    remettre: (m) => envoyerSms(cle, { expediteur, telephone: (m as MessageSms).destinataire.telephone, texte: (m as MessageSms).texte }),
+    remettre: (m) => envoyerSms(cle, { expediteur, telephone: (m as MessageSms).destinataire.telephone, texte: (m as MessageSms).texte, ordre: m.ordre }),
   };
 };
 

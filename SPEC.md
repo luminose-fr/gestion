@@ -4416,6 +4416,11 @@ l'état et les tentatives lus), appelle le service, et écrit l'issue :
 | refus : tout autre 4xx | `echec`, motif `refus_<service>_<statut>` | alerte `message_echec` et alerte de Florent |
 | inconnue : délai dépassé | `echec`, motif `issue_inconnue` | idem — **jamais renvoyé** |
 
+**Un SMS sans réponse se vérifie** (Florent, 24/12/2026 : Brevo avait dépassé dix secondes). Il a
+trente secondes ; passé ce délai, le Worker demande à Brevo, deux fois en dix secondes, ce qu'est
+devenu le SMS qui porte l'étiquette de cet ordre (`tag`). Connu de Brevo : `fait`, ou `echec` s'il l'a
+refusé (`refus_brevo_sms`). Inconnu : l'issue reste inconnue, et rien n'est renvoyé.
+
 Un ordre resté `en_cours` au-delà de `ordre_relance_min` (le Worker interrompu entre l'appel et
 l'écriture) passe `echec`, `issue_inconnue`, sans être renvoyé. Un état d'attente n'est pas une
 panne (« un refus n'est pas une panne ») : aucun 500, rien dans les journaux qu'un code.
