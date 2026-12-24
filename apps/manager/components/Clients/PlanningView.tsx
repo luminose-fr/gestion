@@ -536,11 +536,12 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
         </>}
       />
 
-      {/* Les flèches au milieu de la page, à place fixe : la longueur du titre ne les pousse plus, on
-          avance de plusieurs périodes sans bouger la souris (Florent, 24/12/2026). Sur l'iPhone, le titre passe au-dessus. */}
-      <div className="flex flex-col items-center gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-4">
-        <span className="font-semibold first-letter:uppercase md:justify-self-start">{titre}</span>
-        <div className="flex items-center gap-2">
+      {/* Le titre à gauche, les flèches calées à droite, partout (Florent, 24/12/2026) : la longueur du
+          titre ne les pousse pas, on avance de plusieurs périodes sans bouger. Sur l'iPhone, la place
+          de deux lignes est toujours tenue : un titre qui se replie ne les descend pas non plus. */}
+      <div className="flex min-h-11 items-center justify-between gap-3 md:min-h-0">
+        <span className="min-w-0 text-balance font-semibold first-letter:uppercase">{titre}</span>
+        <div className="flex flex-none items-center gap-2">
           <Bouton taille="petit" intention="borde" onClick={() => voisine(-1)} aria-label={avant}>‹</Bouton>
           <Bouton taille="petit" intention="borde" onClick={auPresent}>Aujourd’hui</Bouton>
           <Bouton taille="petit" intention="borde" onClick={() => voisine(1)} aria-label={apres}>›</Bouton>
