@@ -32,12 +32,12 @@ describe('l’Agenda', () => {
     const ouvrir = vi.spyOn(Clients, 'rendreDateALaSemaine').mockResolvedValue({ date: '2027-01-12' });
     const { container, getAllByText } = render(<PlanningView vue="semaine" date="2027-01-11" />);
     await waitFor(() => expect(container.textContent).toContain(SEANCE.personne.prenom!));
-    expect(container.querySelectorAll('section')).toHaveLength(7);
+    // Sept colonnes sur le Mac, et le jour ouvert de l'iPhone.
+    expect(container.querySelectorAll('section')).toHaveLength(8);
     expect(container.textContent).not.toMatch(/libres?\b|complet/);
-    // Deux jours fermés, chacun rendu deux fois : replié sur l'iPhone, en colonne sur le Mac.
-    expect(getAllByText('Jour fermé')).toHaveLength(4);
+    expect(getAllByText('Jour fermé')).toHaveLength(2);
     // Fermé par habitude (le samedi) : pas de bouton ; fermé par exception : « Ouvrir ce jour ».
-    expect(getAllByText('Ouvrir ce jour')).toHaveLength(2);
+    expect(getAllByText('Ouvrir ce jour')).toHaveLength(1);
     fireEvent.click(getAllByText('Ouvrir ce jour')[0]);
     await waitFor(() => expect(ouvrir).toHaveBeenCalledWith('2027-01-12'));
   });
@@ -71,6 +71,57 @@ describe('l’Agenda — le mois sur l’iPhone', () => {
     fireEvent.click(getByLabelText('mardi 12 janvier, fermé'));
     expect(getByLabelText('mardi 12 janvier').textContent).toContain('Ouvrir ce jour');
     expect(window.location.hash).toBe('#agenda/mois/2027-01-12');
+  });
+});
+
+describe('l’Agenda — la semaine sur l’iPhone (Florent, 24/12/2026)', () => {
+  const ouvrir = (hash: string) => {
+    routesChargees();
+    vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [SEANCE] });
+    vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: true });
+    window.location.hash = hash;
+    return render(<EspaceSeances />);
+  };
+  const glisser = (e: Element, dx: number, dy = 0) => {
+    fireEvent.touchStart(e, { touches: [{ clientX: 200, clientY: 300 }] });
+    fireEvent.touchEnd(e, { changedTouches: [{ clientX: 200 + dx, clientY: 300 + dy }] });
+  };
+
+  it('sept jours en haut, un seul ouvert : le premier qui a une séance ; toucher en ouvre un autre', async () => {
+    const { findByLabelText, getByLabelText } = ouvrir('#agenda/semaine/2027-01-11');
+    expect((await findByLabelText('lundi 11 janvier, 1 séance')).getAttribute('aria-pressed')).toBe('true');
+    expect(getByLabelText('lundi 11 janvier').textContent).toContain(SEANCE.personne.nom!);
+    fireEvent.click(getByLabelText('mardi 12 janvier, fermé'));
+    expect(getByLabelText('mardi 12 janvier').textContent).toContain('Ouvrir ce jour');
+    expect(window.location.hash).toBe('#agenda/semaine/2027-01-12');
+  });
+
+  it('glisser change de jour, et de semaine passé le lundi ; un défilement ne change rien', async () => {
+    const { findByLabelText, getByLabelText } = ouvrir('#agenda/semaine/2027-01-12');
+    const jour = await findByLabelText('mardi 12 janvier');
+    glisser(jour, -30, -200);
+    glisser(jour, -90, -80);
+    expect(window.location.hash).toBe('#agenda/semaine/2027-01-12');
+    glisser(jour, -120);
+    expect(getByLabelText('mercredi 13 janvier')).toBeTruthy();
+    glisser(getByLabelText('mercredi 13 janvier'), 120);
+    glisser(getByLabelText('mardi 12 janvier'), 120);
+    expect(window.location.hash).toBe('#agenda/semaine/2027-01-11');
+    glisser(getByLabelText('lundi 11 janvier'), 120);
+    await findByLabelText('dimanche 10 janvier');
+    expect(window.location.hash).toBe('#agenda/semaine/2027-01-10');
+  });
+
+  it('aujourd’hui porte un trait à l’heure qu’il est', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.parse('2027-01-11T10:30:00+01:00'));
+      const { container, findByLabelText } = ouvrir('#agenda/semaine/2027-01-11');
+      await findByLabelText('lundi 11 janvier');
+      const traits = [...container.querySelectorAll<HTMLElement>('[data-maintenant]')].map((t) => t.style.top);
+      // Une fois dans la colonne du Mac, une fois dans le jour de l'iPhone — et nulle part ailleurs.
+      expect(traits).toEqual(['calc(var(--heure) * 2.5)', 'calc(var(--heure) * 2.5)']);
+    } finally { vi.useRealTimers(); }
   });
 });
 
@@ -216,7 +267,8 @@ describe('l’Agenda — la mémoire des périodes (retour du 16/12/2026)', () =
     await waitFor(() => expect(lues.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(['2027-01-04', '2027-01-18', '2026-12-28'])));
     rerender(<PlanningView vue="semaine" date="2027-01-18" />);
     // La grille est là tout de suite, sans l'état de chargement.
-    expect(container.querySelectorAll('section')).toHaveLength(7);
+    // Sept colonnes sur le Mac, et le jour ouvert de l'iPhone.
+    expect(container.querySelectorAll('section')).toHaveLength(8);
     expect(container.textContent).not.toContain('Lecture de la base des clients');
   });
 
