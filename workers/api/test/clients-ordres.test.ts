@@ -13,7 +13,7 @@ import { envoyerSms } from '../src/clients/brevo';
 import { inscrireMessagesSeance } from '../src/clients/messages-seances';
 import { questionnaire } from '../src/clients/portes/publique';
 import { releverLesOrdres, composer } from '../src/clients/ordres';
-import { composerMime, enTete } from '../src/clients/gmail';
+import { composerMime, enTete, quotedPrintable } from '../src/clients/gmail';
 import { passer } from '../src/clients/passage';
 import { DECLENCHEURS } from '../src/declencheurs';
 import { resoudre } from '../scripts/configuration';
@@ -133,6 +133,10 @@ describe('remettre : le message composé au départ, et détourné hors producti
     expect(mime).not.toMatch(/^From:/m);
     expect(mime.indexOf('text/plain')).toBeLessThan(mime.indexOf('text/html'));
     for (const ligne of mime.split('\r\n')) expect(ligne.length).toBeLessThanOrEqual(80);
+    // Même montré sans être décodé, le message garde ses mots (Mail sur iPhone, 24/12/2026).
+    expect(mime).not.toContain('Transfer-Encoding: base64');
+    expect(quotedPrintable('Bonjour Marc,\n\na=b à 9 h ')).toBe('Bonjour Marc,\r\n\r\na=3Db =C3=A0 9 h=20');
+    expect(quotedPrintable('🙂'.repeat(20)).replace(/=\r\n/g, '')).toBe('=F0=9F=99=82'.repeat(20));
     expect(enTete('Simple')).toBe('Simple');
     expect(enTete('a\r\nBcc: x@example.org')).toBe('a Bcc: x@example.org');
   });

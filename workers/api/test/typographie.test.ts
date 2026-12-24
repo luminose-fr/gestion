@@ -31,7 +31,7 @@ describe('typographie française des e-mails', () => {
   it('s\'applique à l\'objet, au texte et au HTML de l\'e-mail envoyé', () => {
     const mime = composerMime({ a: { nom: 'A', email: 'a@exemple.fr' }, objet: 'Votre séance : lundi', html: '<p>Prêt ?</p>', texte: 'Prêt ?' }, null, 'f');
     const parties = mime.split('\r\n\r\n');
-    const decode = (b: string) => new TextDecoder().decode(Uint8Array.from(atob(b.split('\r\n--')[0]!.replace(/\r\n/g, '')), (c) => c.charCodeAt(0)));
+    const decode = (b: string) => decodeURIComponent(b.split('\r\n--')[0]!.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, '%$1'));
     expect(decode(parties[2]!)).toBe(`Prêt${F}?`);
     expect(decode(parties[3]!)).toBe(`<p>Prêt${F}?</p>`);
     expect(mime).not.toContain('Subject: Votre séance : lundi');

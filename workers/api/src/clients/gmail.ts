@@ -5,7 +5,7 @@
  * Agenda Google : la même connexion OAuth, avec un droit de plus,
  * `gmail.send`. Rien n'est lu dans la boîte : envoyer, et rien d'autre.
  *
- * Gestion compose le message MIME lui-même (texte et HTML, UTF-8, en base64)
+ * Gestion compose le message MIME lui-même (texte et HTML, UTF-8, quoted-printable)
  * et le remet par `users.messages.send`. Le nom d'expéditeur et l'adresse de
  * réponse sont deux champs de la mise en page ; vides, Gmail écrit sous le nom
  * du compte, sans adresse de réponse.
@@ -45,8 +45,31 @@ const base64 = (octets: Uint8Array) => {
   return btoa(binaire);
 };
 
-/** Un corps en base64, coupé à 76 signes (RFC 2045). */
-const corpsBase64 = (texte: string) => (base64(encodeur.encode(texte)).match(/.{1,76}/g) ?? ['']).join('\r\n');
+/**
+ * Un corps en quoted-printable, 76 signes par ligne au plus (RFC 2045, § 6.7).
+ *
+ * Pas en base64 (24/12/2026) : Mail sur iPhone a parfois montré la source d'un message
+ * au lieu de le mettre en page, et une source en base64 est illisible. Ici, les mots
+ * restent des mots, même si le client ne décode rien.
+ */
+export const quotedPrintable = (texte: string): string =>
+  texte.split(/\r\n|\r|\n/).map((ligne) => {
+    const signes = [...ligne];
+    const sortie: string[] = [];
+    let courant = '';
+    signes.forEach((signe, i) => {
+      const dernier = i === signes.length - 1;
+      // Une espace en fin de ligne se perd en route : elle s'encode.
+      const telQuel = /^[\x21-\x3C\x3E-\x7E]$/.test(signe) || (/^[ \t]$/.test(signe) && !dernier);
+      const code = telQuel ? signe
+        : [...encodeur.encode(signe)].map((o) => `=${o.toString(16).toUpperCase().padStart(2, '0')}`).join('');
+      // 75 signes, et le « = » de coupure ; un caractère ne se coupe jamais en deux.
+      if (courant.length + code.length > 75) { sortie.push(`${courant}=`); courant = ''; }
+      courant += code;
+    });
+    sortie.push(courant);
+    return sortie.join('\r\n');
+  }).join('\r\n');
 
 /** Rien de ce qui est réservé ou non ASCII : l'en-tête passe tel quel. */
 const ASCII_SIMPLE = /^[\x20-\x7E]*$/;
@@ -95,14 +118,14 @@ export const composerMime = (courriel: Courriel, compte: string | null, frontier
     '',
     `--${frontiere}`,
     'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
+    'Content-Transfer-Encoding: quoted-printable',
     '',
-    corpsBase64(c.texte),
+    quotedPrintable(c.texte),
     `--${frontiere}`,
     'Content-Type: text/html; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
+    'Content-Transfer-Encoding: quoted-printable',
     '',
-    corpsBase64(c.html),
+    quotedPrintable(c.html),
     `--${frontiere}--`,
     '',
   ];

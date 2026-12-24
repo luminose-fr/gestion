@@ -37,6 +37,12 @@ const decoderEnTete = (v: string) =>
 
 const deBase64 = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s+/g, '')), (c) => c.charCodeAt(0)));
 
+/** Un corps en quoted-printable, relu. */
+const deQuotedPrintable = (t: string) => new TextDecoder().decode(Uint8Array.from(
+  t.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16))),
+  (c) => c.charCodeAt(0),
+));
+
 /** « Nom <adresse> » → { nom, email }. */
 const lireBoite = (v: string) => {
   const m = /^(?:"?([^"<]*?)"?\s*)?<([^>]+)>$/.exec(v.trim());
@@ -64,7 +70,7 @@ export const lireMime = (raw: string): EmailRemis => {
   const frontiere = /boundary="([^"]+)"/.exec(entetes['content-type'])![1];
   const parties = mime.split(`--${frontiere}`).slice(1, -1).map((p) => {
     const [e, ...c] = p.replace(/^\r\n/, '').split('\r\n\r\n');
-    return { type: /text\/(plain|html)/.exec(e)![1], contenu: deBase64(c.join('\r\n\r\n')) };
+    return { type: /text\/(plain|html)/.exec(e)![1], contenu: deQuotedPrintable(c.join('\r\n\r\n').replace(/\r\n$/, '')).replace(/\r\n/g, '\n') };
   });
   // Les espaces insécables de la typographie française (posées à l'envoi, typographie.ts,
   // vérifiées par typographie.test.ts) sont relues en espaces ordinaires : les essais

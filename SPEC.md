@@ -4431,7 +4431,8 @@ les droits accordés par Google sont rangés à la connexion (`agenda_google_por
 droit manque — une connexion d'avant le 09/12 —, l'écran le dit, et aucun e-mail ne part :
 Florent se reconnecte une fois. Remise : `POST
 https://gmail.googleapis.com/gmail/v1/users/me/messages/send`, un message MIME
-`multipart/alternative` (texte et HTML, UTF-8, en base64), l'objet et les noms encodés (RFC 2047).
+`multipart/alternative` (texte et HTML, UTF-8, en quoted-printable : un client qui montre la source
+au lieu du message laisse encore lire les mots), l'objet et les noms encodés (RFC 2047).
 **L'expéditeur est le compte connecté.** Le nom d'expéditeur (`expediteurNom`) et l'adresse de
 réponse (`repondreA`) sont deux champs de la mise en page (Réglages › Pratique › Messages ›
 Mise en page) ; vides, le message part sous le nom du compte Google, sans adresse de réponse.
