@@ -308,7 +308,7 @@ export const jeuDEssai = (dateReference: string): JeuDEssai => {
   // écrits par Florent : les migrations n'en posent aucun.
   const corpsSeance = (phrase: string, avecQuestionnaire: boolean) => [
     'Bonjour {{prenom}},', phrase, ...(avecQuestionnaire ? ['{{questionnaire}}', '{{enregistrement}}'] : []),
-    'Si vous avez un empêchement, prévenez-moi au plus tôt, par retour de ce message.', 'À bientôt,\nFlorent Jaouali',
+    'Si vous avez un empêchement, prévenez-moi au plus tôt, par retour de ce message.', 'Chaleureusement,\nFlorent Jaouali',
   ].join('\n\n');
   const modeles: Ligne[] = [{
     id: 'essai-modele-questionnaire-accuse', cle: 'questionnaire_accuse', canal: 'email', version: 1,
