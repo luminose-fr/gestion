@@ -187,7 +187,7 @@ describe('à la réservation sur le site', () => {
     expect(compter(base, 'ordres', "cle_unicite LIKE 'virement_attendu:%'")).toBe(0);
     const m = await messageDeSeance(env, env.CLIENTS, `seance_confirmation:${s.id}:${s.revision}`, MAINTENANT) as any;
     expect(m.valeurs).toMatchObject({
-      reglement: 'Le règlement de 80 € se fait en espèces, le jour de la séance.', lien_paiement: '', coordonnees_bancaires: '', reglement_sur_place: '',
+      montant: '', reglement: 'Le règlement se fait en espèces, le jour de la séance.', lien_paiement: '', coordonnees_bancaires: '', reglement_sur_place: '',
     });
   });
 
@@ -312,6 +312,10 @@ describe('ce que le message dit du règlement', () => {
     expect(x({ modePaiement: 'carte' }).phrase).toBe('Le règlement de 80 € se fait par carte, en ligne, dès maintenant :');
     // Le rappel aussi : le lien seul (Florent, 22/12/2026).
     expect(x({ modePaiement: 'carte', modele: 'seance_paiement_rappel' })).toMatchObject({ lien: true, virement: false });
+  });
+  it('en espèces : jamais le montant, même réglé (Florent, 24/12/2026)', () => {
+    expect(x({ modePaiement: 'especes' }).phrase).toBe('Le règlement se fait en espèces, le jour de la séance.');
+    expect(x({ modePaiement: 'especes', paye: true }).phrase).toBe('Votre règlement est bien reçu, merci.');
   });
   it('offerte, sans montant : rien', () => {
     expect(x({ etatPaiement: 'offerte' }).phrase).toBe('');

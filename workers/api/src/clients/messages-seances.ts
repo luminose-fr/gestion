@@ -255,7 +255,9 @@ export const reglementDeLaSeance = (x: {
 }): { phrase: string; lien: boolean; virement: boolean; surPlace: boolean } => {
   const rien = { phrase: '', lien: false, virement: false, surPlace: false };
   if (!x.montant || x.etatPaiement === 'offerte' || x.etatPaiement === 'annulee') return rien;
-  if (x.paye) return { ...rien, phrase: x.modele === 'seance_confirmation' ? `Votre règlement de ${x.montant} est bien reçu, merci.` : '' };
+  // En espèces, le montant ne se rappelle jamais (Florent, 24/12/2026).
+  const de = x.modePaiement === 'especes' ? '' : ` de ${x.montant}`;
+  if (x.paye) return { ...rien, phrase: x.modele === 'seance_confirmation' ? `Votre règlement${de} est bien reçu, merci.` : '' };
   const rappel = x.modele === 'seance_paiement_rappel';
   switch (x.modePaiement) {
     case 'carte':
@@ -268,7 +270,7 @@ export const reglementDeLaSeance = (x: {
     case 'virement':
       return { ...rien, lien: rappel, virement: true, phrase: `Le règlement de ${x.montant} se fait par virement, dès que possible :` };
     case 'especes':
-      return { ...rien, phrase: `Le règlement de ${x.montant} se fait en espèces, le jour de la séance.` };
+      return { ...rien, phrase: 'Le règlement se fait en espèces, le jour de la séance.' };
     default:
       return {
         phrase: `Le règlement de ${x.montant} se fait par carte, en ligne, dès maintenant :`,
@@ -378,7 +380,8 @@ export const messageDeSeance = async (env: Env, db: D1Database, cleUnicite: stri
       quand: quand(debut),
       lieu,
       visio: s.mode === 'visio' && s.visio_url ? String(s.visio_url) : '',
-      montant,
+      // En espèces, jamais rappelé : vide, la ligne « Montant » de l'encadré disparaît (24/12/2026).
+      montant: s.mode_paiement === 'especes' ? '' : montant,
       // Le lien de paiement (§14.6.6) : seulement par e-mail, pour une séance qui attend un
       // paiement et dans un environnement qui en fabrique. Sinon vide : sa ligne disparaît.
       lien_paiement: c.canal === 'email' && c.modele !== 'seance_annulation' && seancePayable(s) && !paye && reglement.lien

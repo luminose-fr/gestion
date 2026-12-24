@@ -5028,7 +5028,7 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    ces quatre lignes ; un texte réécrit autrement n'est pas touché.
 7. **Quand régler** (v3.29, Florent, 24/12/2026 ; remplace « au moins 3 jours avant ») : par
    carte, au moment de la réservation — un message qui redonne le lien dit « dès maintenant » ;
-   en espèces, le jour de la séance ; par virement (un stage), au plus vite. Sans règlement
+   en espèces, le jour de la séance, sans rappeler le montant ; par virement (un stage), au plus vite. Sans règlement
    choisi, une séance propose la carte et, sur place, les espèces : plus d'IBAN.
 
 #### 14.6.14 Réglages en six rubriques — NORMATIF (v3.24, décision de Florent du 17/12/2026)
