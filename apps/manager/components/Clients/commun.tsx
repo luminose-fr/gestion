@@ -8,7 +8,7 @@
  * mémoire de la page ; un rechargement relit les routes. Un test parcourt ce
  * dossier et échoue sur le moindre de ces noms.
  */
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { heureLue, instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
 import { Etiquette, type TonEtiquette } from '../ui';
 import { Patience } from '../Feedback';
@@ -203,25 +203,27 @@ export function useLecture<T>(lire: () => Promise<T>, deps: React.DependencyList
     const vue = cle === undefined ? undefined : souvenir<T>(cle);
     return vue === undefined ? { phase: 'chargement' } : { phase: 'prete', donnees: vue };
   });
-  const vivant = useRef(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const relire = useCallback(lire, deps);
+  // La lecture en cours : une réponse d'une période déjà quittée ne remplace pas celle qu'on voit.
+  const courante = useRef<unknown>(relire);
   const recharger = useCallback(async () => {
     try {
       const donnees = await relire();
       if (cle !== undefined) retenir(cle, donnees);
-      if (vivant.current) setLecture({ phase: 'prete', donnees });
+      if (courante.current === relire) setLecture({ phase: 'prete', donnees });
     } catch (e) {
-      if (vivant.current) setLecture(lectureEchouee(e));
+      if (courante.current === relire) setLecture(lectureEchouee(e));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relire]);
-  useEffect(() => {
-    vivant.current = true;
+  // Avant l'affichage : la période suivante, déjà lue, ne clignote pas.
+  useLayoutEffect(() => {
+    courante.current = relire;
     const vue = cle === undefined ? undefined : souvenir<T>(cle);
     setLecture(vue === undefined ? { phase: 'chargement' } : { phase: 'prete', donnees: vue });
     void recharger();
-    return () => { vivant.current = false; };
+    return () => { courante.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recharger]);
   // Dans l'app Mac, l'écran ouvert se relit seul quand la donnée a bougé ailleurs

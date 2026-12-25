@@ -455,7 +455,8 @@ Les composants partagés portent le mouvement dans `index.css` : `ui-action` pou
 l’appui (1 px, échelle 0,985, 120 ms), `ui-list-action` pour une ligne (2 px),
 `ui-popover` et `ui-stage` pour une apparition de 4 px (160 à 180 ms),
 `ui-dialog` pour la confirmation (180 ms), `ui-feedback` pour la coche de succès
-(220 ms). Ce sont les seules exceptions de mouvement ; aucune ombre ni couleur
+(220 ms). Dans l'Agenda, la page suit le doigt et finit sa course en
+220 ms (`Glissiere`, 25/12/2026). Ce sont les seules exceptions de mouvement ; aucune ombre ni couleur
 additionnelle. Les animations ne retardent pas l’action et ne rejouent pas à
 chaque frappe. `prefers-reduced-motion` retire les animations et le déplacement
 d’appui ; le changement de couleur, la coche et le texte restent visibles.

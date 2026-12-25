@@ -10,9 +10,9 @@
  * heure » (ou « Déplacer ici »). Les heures viennent du calcul du site
  * (`GET /api/seances/creneaux`), sans sa fenêtre de réservation en ligne.
  *
- * Aucun délai minimum ici : le délai du site ne vaut que pour le site. Tous les jours à venir se
- * choisissent (Florent, 25/12/2026) ; un jour sans heure libre — hors des horaires, ou pris dans
- * l'agenda Google — ouvre directement « Autre heure ».
+ * Aucun délai minimum ici : celui du site ne vaut que pour le site. Mais les disponibilités
+ * comptent (Florent, 25/12/2026) : un jour sans heure libre — hors des horaires, ou pris dans
+ * l'agenda Google — est grisé, et la légende le dit.
  *
  * « Autre heure… » pose hors des créneaux : Florent passe outre les horaires,
  * pas l'agenda — un chevauchement est refusé par la route, qui dit avec qui.
@@ -123,7 +123,8 @@ export const PoserRendezVous: React.FC<{
 
   // À la première lecture : le jour proposé s'il a des heures, sinon le premier qui en a ; l'heure d'avant présélectionnée.
   useEffect(() => {
-    if (!creneaux || !premiereLecture) return;
+    // Sans type encore choisi (la liste se lit), rien n'a été cherché : ce n'est pas la première lecture.
+    if (!creneaux || !premiereLecture || !typeId) return;
     const jourLibre = parJour.has(depart) ? depart : [...parJour.keys()].sort().find((j) => j >= depart);
     // Rien de libre ce mois-ci (un dimanche de fin de mois…) : on ouvre sur le mois suivant, deux fois au plus.
     if (!jourLibre && moisAvances < 2 && typeId) { setMoisAvances(moisAvances + 1); setMois(moisVoisin(mois, 1)); return; }
@@ -240,22 +241,20 @@ export const PoserRendezVous: React.FC<{
                 if (!d) return <span key={`v${i}`} />;
                 const libres = parJour.get(d)?.length ?? 0;
                 const choisi = d === (autre ? autreDate : jour);
-                const passe = d < aujourdhui();
                 const n = Number(d.slice(8));
                 return (
-                  <button key={d} type="button" disabled={passe} aria-pressed={choisi}
+                  <button key={d} type="button" disabled={!libres} aria-pressed={choisi}
                     aria-label={`${enLettres(d)}${libres ? `, ${libres} heure${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}` : ', aucune heure libre'}`}
-                    onClick={() => { setJour(d); setAutreDate(d); setHeureChoisie(null); setAutre(creneaux !== null && !libres); setRefus(null); setVueTel('jour'); }}
+                    onClick={() => { setJour(d); setHeureChoisie(null); setAutre(false); setRefus(null); setVueTel('jour'); }}
                     className={cx('size-[42px] justify-self-center rounded-full tabular-nums', FOCUS,
                       choisi ? 'bg-marque font-semibold text-sur-marque'
-                        : libres ? 'bg-doux font-semibold text-marque hover:bg-doux-survol'
-                          : passe ? 'cursor-default text-second' : 'hover:bg-survole')}>
+                        : libres ? 'bg-doux font-semibold text-marque hover:bg-doux-survol' : 'cursor-default text-second')}>
                     {n}
                   </button>
                 );
               })}
             </div>
-            <Secondaire className="px-1 pt-3">En couleur, les jours qui ont des heures libres. Les autres s’ouvrent aussi, à l’heure de votre choix.</Secondaire>
+            <Secondaire className="px-1 pt-3">En couleur, vos disponibilités. En gris : hors de vos horaires, ou pris dans votre agenda.</Secondaire>
           </section>
 
           {/* Le jour choisi et ses heures libres, une par ligne. */}
@@ -281,7 +280,6 @@ export const PoserRendezVous: React.FC<{
             {autre ? (
               <div className="flex flex-col gap-3">
                 <p className="font-semibold">Autre heure</p>
-                {creneaux !== null && !!typeId && autreDate.slice(0, 7) === mois && !parJour.has(autreDate) && <Secondaire>Aucune heure libre ce jour-là : hors de vos horaires, ou déjà pris. Une autre heure reste possible, sauf sur une séance déjà posée.</Secondaire>}
                 <div className="grid grid-cols-2 gap-3">
                   <Champ id="rdv-date" label="Date" type="date" value={autreDate} onChange={(e) => setAutreDate(e.target.value)} required />
                   <Champ id="rdv-heure" label="Heure" type="time" step={300} value={autreHeure} onChange={(e) => setAutreHeure(e.target.value)} required />

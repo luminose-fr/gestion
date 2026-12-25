@@ -165,19 +165,19 @@ describe('la fenêtre des rendez-vous', () => {
     await waitFor(() => expect(getByRole('alert').textContent).toContain('Léo Martin, de 14 h à 15 h 30'));
   });
 
-  it('aucun délai minimum : tout jour à venir se choisit, même sans heure libre (Florent, 25/12/2026)', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T10:00:00+01:00') });
-    try {
-      routesChargees();
-      const poser = vi.spyOn(Clients, 'poserRendezVous').mockResolvedValue({ id: 'nouvelle' });
-      const { getByText, getByLabelText } = render(<PoserRendezVous fiche={{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin' }} date="2027-01-11" onFermer={() => {}} onPose={() => {}} />);
-      await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
-      expect((getByLabelText(/samedi 9 janvier/) as HTMLButtonElement).disabled).toBe(true);
-      fireEvent.click(getByLabelText(/mardi 12 janvier.*aucune heure libre/));
-      fireEvent.change(getByLabelText('Heure'), { target: { value: '10:00' } });
-      fireEvent.click(getByText('Poser à cette heure'));
-      await waitFor(() => expect(poser).toHaveBeenCalledWith(expect.objectContaining({ debut: '2027-01-12T10:00:00+01:00' })));
-    } finally { vi.useRealTimers(); }
+  it('les disponibilités comptent : un jour sans heure libre ne se choisit pas (Florent, 25/12/2026)', async () => {
+    routesChargees();
+    const { getByText, getByLabelText } = render(<PoserRendezVous fiche={{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin' }} date="2027-01-11" onFermer={() => {}} onPose={() => {}} />);
+    await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
+    expect((getByLabelText(/lundi 11 janvier.*heures? libres?$/) as HTMLButtonElement).disabled).toBe(false);
+    expect((getByLabelText(/mardi 12 janvier.*aucune heure libre/) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('la fenêtre s’ouvre sur le premier jour disponible, même si le type se lit après', async () => {
+    routesChargees();
+    const { getByText } = render(<PoserRendezVous date="2027-01-08" onFermer={() => {}} onPose={() => {}} />);
+    await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
+    expect(getByText('lundi 11 janvier', { exact: false, selector: 'h3' })).toBeTruthy();
   });
 
   it('« Autre heure… » pose hors des heures libres (Florent peut le faire, le site non)', async () => {

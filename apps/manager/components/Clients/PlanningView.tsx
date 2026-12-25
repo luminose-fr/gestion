@@ -19,7 +19,7 @@
  * Calendly a été retiré le 28/11/2026 (décision de Florent : la réservation
  * passe par le site et gestion) ; `#agenda/calendly` mène à la semaine.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire } from '../charte';
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import * as Clients from '../../services/clientsService';
@@ -27,6 +27,8 @@ import type { JourAgenda, Seance } from '../../types-clients';
 import { aller, aujourdhui, EtatLecture, heureTexte, jourDe, lireDAvance, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
 import { heurePleine, isoDeParis } from '@luminose/pratique';
 import { PoserRendezVous } from './PoserRendezVous';
+import { Glissiere, type Sens } from './Glissiere';
+import { souvenir } from '../../lib/memoire';
 
 
 export type VuePlanning = 'jour' | 'semaine' | 'mois';
@@ -257,47 +259,55 @@ const Semaine: React.FC<{ lundi: string; seances: Seance[]; jours: Map<string, J
   );
 };
 
+/** Ce qui est déjà lu pour un jour ou un mois voisin ; `null` : pas encore, la page glisse vide. */
+type Lu = { seances: Seance[]; jours: Map<string, JourAgenda> } | null;
+
 /**
  * La semaine sur l'iPhone, sur le principe de l'agenda d'Apple (Florent, 24/12/2026) : les sept
- * jours en haut, un seul dessous, heure par heure. On touche un jour, ou l'on glisse la journée
- * vers la gauche ou la droite ; passé le dimanche, c'est le lundi d'après. La bande reste en vue.
+ * jours en haut, un seul dessous, heure par heure. On touche un jour, ou l'on glisse : la journée
+ * change de jour (passé le dimanche, c'est le lundi d'après), la bande change de semaine. La bande
+ * reste en vue.
  */
 const SemaineTelephone: React.FC<{
-  lundi: string; seances: Seance[]; jours: Map<string, JourAgenda>;
+  lundi: string; lu: (date: string) => Lu;
   choisi: string | null; onChoisir: (date: string) => void; onOuvrir: (date: string) => void;
-}> = ({ lundi, seances, jours, choisi, onChoisir, onOuvrir }) => {
-  const parDate = parJour(seances);
+}> = ({ lundi, lu, choisi, onChoisir, onOuvrir }) => {
   const semaine = JOURS_COURTS.map((_, i) => plusJours(lundi, i));
   const auj = aujourdhui();
+  const ici = lu(lundi);
+  const parDate = parJour(ici?.seances ?? []);
   // Rien de touché : aujourd'hui, sinon le premier jour où il y a une séance, sinon le premier ouvert.
   const ouvert = choisi && semaine.includes(choisi) ? choisi
     : semaine.includes(auj) ? auj
-      : semaine.find((d) => parDate.has(d)) ?? semaine.find((d) => jours.has(d) && !jours.get(d)!.ferme) ?? lundi;
-  const depart = useRef<{ x: number; y: number } | null>(null);
-  const poserLeDoigt = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    // Au bord de l'écran, le geste est celui de l'iPhone : revenir en arrière. À deux doigts, un zoom.
-    depart.current = e.touches.length === 1 && t.clientX > 24 && t.clientX < window.innerWidth - 24 ? { x: t.clientX, y: t.clientY } : null;
+      : semaine.find((d) => parDate.has(d)) ?? semaine.find((d) => ici?.jours.has(d) && !ici.jours.get(d)!.ferme) ?? lundi;
+  const bande = (sens: Sens | 0) => {
+    const l = lu(plusJours(lundi, 7 * sens));
+    const dates = parJour(l?.seances ?? []);
+    return (
+      <div className="grid grid-cols-7 text-center">
+        {semaine.map((s) => plusJours(s, 7 * sens)).map((d) => (
+          <CaseJour key={d} date={d} n={dates.get(d)?.length ?? 0} ferme={!!l?.jours.get(d)?.ferme} ouvert={d === plusJours(ouvert, 7 * sens)} onChoisir={onChoisir} />
+        ))}
+      </div>
+    );
   };
-  const leverLeDoigt = (e: React.TouchEvent) => {
-    const d = depart.current;
-    depart.current = null;
-    if (!d) return;
-    const dx = e.changedTouches[0].clientX - d.x;
-    const dy = e.changedTouches[0].clientY - d.y;
-    // Franchement de côté : un défilement un peu penché ne change pas de jour.
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onChoisir(plusJours(ouvert, dx < 0 ? 1 : -1));
+  const journee = (sens: Sens | 0) => {
+    const d = plusJours(ouvert, sens);
+    const l = lu(d);
+    return (
+      <div className="flex flex-col gap-3">
+        <h2 className="font-semibold first-letter:uppercase">{enLettres(d, JOUR_LONG)}</h2>
+        {l && <Jour date={d} seances={l.seances} j={l.jours.get(d)} onOuvrir={onOuvrir} />}
+      </div>
+    );
   };
   return (
     <div className="flex flex-col gap-3 md:hidden">
-      <div className="sticky top-26 z-10 grid grid-cols-7 border-b border-bord bg-fond pb-2 text-center">
-        {JOURS_COURTS.map((j) => <span key={j} className="py-1 text-etiquette text-second">{j}</span>)}
-        {semaine.map((d) => <CaseJour key={d} date={d} n={parDate.get(d)?.length ?? 0} ferme={!!jours.get(d)?.ferme} ouvert={d === ouvert} onChoisir={onChoisir} />)}
+      <div className="sticky top-26 z-10 border-b border-bord bg-fond pb-2 text-center">
+        <div className="grid grid-cols-7">{JOURS_COURTS.map((j) => <span key={j} className="py-1 text-etiquette text-second">{j}</span>)}</div>
+        <Glissiere cle={lundi} rendre={bande} onGlisser={(sens) => onChoisir(plusJours(ouvert, 7 * sens))} />
       </div>
-      <h2 className="font-semibold first-letter:uppercase">{enLettres(ouvert, JOUR_LONG)}</h2>
-      <div onTouchStart={poserLeDoigt} onTouchEnd={leverLeDoigt} onTouchCancel={() => { depart.current = null; }}>
-        <Jour date={ouvert} seances={seances} j={jours.get(ouvert)} onOuvrir={onOuvrir} />
-      </div>
+      <Glissiere cle={ouvert} rendre={journee} onGlisser={(sens) => onChoisir(plusJours(ouvert, sens))} />
     </div>
   );
 };
@@ -347,7 +357,7 @@ const Mois: React.FC<{ premier: string; debut: string; fin: string; seances: Sea
 /**
  * Le mois sur l'iPhone (Florent, 24/12/2026) : à sept colonnes, ni une heure ni un prénom ne
  * tiennent dans une case. La grille ne garde que le jour et un point par séance (trois au plus),
- * et le jour touché s'ouvre dessous, avec les mêmes cartes que la vue Jour.
+ * et le jour touché s'ouvre dessous, avec les mêmes cartes que la vue Jour. Il glisse d'un mois à l'autre.
  */
 const MoisTelephone: React.FC<{
   premier: string; debut: string; fin: string; seances: Seance[]; jours: Map<string, JourAgenda>;
@@ -363,7 +373,7 @@ const MoisTelephone: React.FC<{
   const ouvert = choisi && duMois.includes(choisi) ? choisi
     : duMois.includes(auj) ? auj : duMois.find((d) => parDate.has(d)) ?? premier;
   return (
-    <div className="flex flex-col gap-4 md:hidden">
+    <div className="flex flex-col gap-4">
       <Carte as="div" className="p-2">
         <div className="grid grid-cols-7 text-center">
           {JOURS_COURTS.map((j) => <span key={j} className="py-1 text-etiquette text-second">{j}</span>)}
@@ -434,7 +444,7 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
   // choisi » que si c'est bien eux que Florent a touchés en dernier.
   const debutDePeriode = reference === (vue === 'mois' ? premier : lundi);
   const choisi = touche ?? (!debutDePeriode || dernierTouche === reference ? reference : null);
-  useEffect(() => { setTouche(null); }, [vue, reference]);
+  useLayoutEffect(() => { setTouche(null); }, [vue, reference]);
   // La vue Jour lit sa semaine entière : d'un jour au suivant, rien n'est à attendre.
   const bornes = useMemo(() => (vue === 'mois' ? grilleDuMois(premier) : semaineDe(lundi)), [vue, premier, lundi]);
   const lecture = useLecture(() => lirePeriode(bornes), [vue, bornes.debut, bornes.fin], clePeriode(bornes));
@@ -449,6 +459,14 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
     for (const b of voisines) lireDAvance(clePeriode(b), () => lirePeriode(b));
   }, [prete, vue, premier, lundi]);
   const jours = useMemo(() => new Map((lecture.phase === 'prete' ? lecture.donnees.jours : []).map((j) => [j.date, j])), [lecture]);
+
+  // Ce que la page voisine montre pendant qu'on glisse : la période affichée, ou une voisine lue d'avance.
+  const luDans = (b: Bornes): Lu => {
+    if (b.debut === bornes.debut && b.fin === bornes.fin) return lecture.phase === 'prete' ? { seances: lecture.donnees.seances, jours } : null;
+    const d = souvenir<Awaited<ReturnType<typeof lirePeriode>>>(clePeriode(b));
+    return d ? { seances: d.seances, jours: new Map(d.jours.map((j) => [j.date, j])) } : null;
+  };
+  const luLeJour = (d: string) => luDans(semaineDe(lundiDe(d)));
 
   const ouvrirJour = async (d: string) => {
     setRefus(null);
@@ -541,19 +559,32 @@ export const PlanningView: React.FC<{ vue: VuePlanning; date?: string; poser?: b
       {lecture.phase !== 'prete' ? <EtatLecture lecture={lecture} /> : (
         <>
           {vue === 'jour'
-            ? <Jour date={reference} seances={lecture.donnees.seances} j={jours.get(reference)} onOuvrir={(d) => void ouvrirJour(d)} />
+            ? (
+              <Glissiere cle={reference} onGlisser={voisine} rendre={(sens) => {
+                const d = plusJours(reference, sens);
+                const l = luLeJour(d);
+                return l && <Jour date={d} seances={l.seances} j={l.jours.get(d)} onOuvrir={(x) => void ouvrirJour(x)} />;
+              }} />
+            )
             : vue === 'mois'
               ? (
                 <>
                   <Mois premier={premier} debut={bornes.debut} fin={bornes.fin} seances={lecture.donnees.seances} jours={jours} />
-                  <MoisTelephone premier={premier} debut={bornes.debut} fin={bornes.fin} seances={lecture.donnees.seances} jours={jours}
-                    choisi={choisi} onChoisir={toucher} onOuvrir={(d) => void ouvrirJour(d)} />
+                  <div className="md:hidden">
+                    <Glissiere cle={premier} onGlisser={voisine} rendre={(sens) => {
+                      const m = sens ? moisVoisin(premier, sens) : premier;
+                      const b = grilleDuMois(m);
+                      const l = luDans(b);
+                      return l && <MoisTelephone premier={m} debut={b.debut} fin={b.fin} seances={l.seances} jours={l.jours}
+                        choisi={choisi} onChoisir={toucher} onOuvrir={(d) => void ouvrirJour(d)} />;
+                    }} />
+                  </div>
                 </>
               )
               : (
                 <>
                   <Semaine lundi={lundi} seances={lecture.donnees.seances} jours={jours} onOuvrir={(d) => void ouvrirJour(d)} />
-                  <SemaineTelephone lundi={lundi} seances={lecture.donnees.seances} jours={jours}
+                  <SemaineTelephone lundi={lundi} lu={luLeJour}
                     choisi={choisi} onChoisir={toucher} onOuvrir={(d) => void ouvrirJour(d)} />
                 </>
               )}

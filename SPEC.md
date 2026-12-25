@@ -5811,8 +5811,8 @@ rendez-vous (24/12/2026).
 **Poser un rendez-vous** — une fenêtre. La personne (déjà choisie depuis une fiche ; sinon la
 même recherche que l'écran Fiches), le type, la date, l'heure, et — repliés — la durée, le mode,
 le montant. Sous la date choisie, les séances déjà prévues ce jour-là. Un chevauchement est
-refusé, et le message le dit. Tous les jours à venir se choisissent, sans délai minimum
-(25/12/2026) : un jour sans heure libre ouvre la saisie d'une autre heure. La fenêtre rappelle que le rendez-vous n'est pas écrit dans
+refusé, et le message le dit. Les jours proposés suivent les disponibilités
+(horaires et agenda Google), sans le délai minimum du site (25/12/2026). La fenêtre rappelle que le rendez-vous n'est pas écrit dans
 l'agenda Google et qu'aucun message ne part.
 
 **Évènements.** À venir, puis passés : nom, date, ville, places libres sur places totales.

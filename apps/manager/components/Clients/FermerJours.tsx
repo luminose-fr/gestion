@@ -57,10 +57,10 @@ export const FermerJours: React.FC<{ onFermer: () => void; onFait: () => void }>
         {nbJours > 62 && <p className="text-secondaire text-sens-erreur">× 62 jours au plus à la fois.</p>}
         {prevues && prevues.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-bord pt-3">
-            <p className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Pastille ton="alerte">{prevues.length} séance{prevues.length > 1 ? 's' : ''} déjà prévue{prevues.length > 1 ? 's' : ''}</Pastille>
               <Secondaire>Fermer les jours ne les annule pas.</Secondaire>
-            </p>
+            </div>
             {prevues.map((s) => (
               <div key={s.id} className="flex items-center gap-3">
                 <span className="w-32 flex-none text-secondaire tabular-nums">{JOUR_COURT.format(new Date(s.debut))}, {heureTexte(s.debut)}</span>

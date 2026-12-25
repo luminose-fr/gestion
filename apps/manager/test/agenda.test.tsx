@@ -97,6 +97,20 @@ describe('l’Agenda — la semaine sur l’iPhone (Florent, 24/12/2026)', () =>
     expect(window.location.hash).toBe('#agenda/semaine/2027-01-12');
   });
 
+  it('la bande glisse d’une semaine, la vue Jour d’un jour, le mois d’un mois (Florent, 25/12/2026)', async () => {
+    const vue = ouvrir('#agenda/semaine/2027-01-12');
+    glisser(await vue.findByLabelText('mardi 12 janvier, fermé'), -120);
+    expect(window.location.hash).toBe('#agenda/semaine/2027-01-19');
+    cleanup();
+    const jour = ouvrir('#agenda/jour/2027-01-12');
+    glisser(await jour.findByLabelText('mardi 12 janvier'), 120);
+    expect(window.location.hash).toBe('#agenda/jour/2027-01-11');
+    cleanup();
+    const mois = ouvrir('#agenda/mois/2027-01-01');
+    glisser(await mois.findByLabelText('mardi 12 janvier, fermé'), -120);
+    expect(window.location.hash).toBe('#agenda/mois/2027-02-01');
+  });
+
   it('glisser change de jour, et de semaine passé le lundi ; un défilement ne change rien', async () => {
     const { findByLabelText, getByLabelText } = ouvrir('#agenda/semaine/2027-01-12');
     const jour = await findByLabelText('mardi 12 janvier');
