@@ -350,7 +350,7 @@ const STAGES: PartieFlux[] = [
       ] },
   ] },
   { titre: 'Avant et après', declencheurs: [
-    { id: 'st_semaine', qui: 'vous', quand: 'Une semaine avant', manuel: true,
+    { id: 'st_semaine', qui: 'vous', quand: 'Une à deux semaines avant', manuel: true,
       effets: [{ id: 'st_semaine_infos', nature: 'main', libelle: 'Écrire aux inscrits', sous: 'à la main', manuel: true,
         detail: 'Les infos pratiques, écrites par vous, depuis l’onglet Messages du stage.' }] },
     { id: 'st_fin', qui: 'temps', quand: 'Le stage est terminé',

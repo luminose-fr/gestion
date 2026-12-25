@@ -150,7 +150,7 @@ export const messageDe = (cle: string) => MESSAGES.find((m) => m.cle === cle);
 
 /**
  * Les infos pratiques d'un stage (« Écrire aux inscrits ») : écrites à la main,
- * une semaine avant (décision du 25/11), rangées comme un texte de
+ * une à deux semaines avant (Florent, 25/11 et 25/12/2026), rangées comme un texte de
  * l'évènement. Ce n'est pas un message qui part seul : il n'est pas dans la liste.
  */
 export const CLE_INFOS = 'evenement_infos';
