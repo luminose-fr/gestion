@@ -3626,9 +3626,12 @@ L'entrée `Essai` et sa liaison ont été retirées une fois ces relevés faits.
   Observability ne rend **aucun** évènement pour la porte — elle n'écrit que ses codes de panne, et
   il n'y en a pas eu. Ni `cf-connecting-ip`, ni `x-real-ip`, ni l'objet `cf`. Les invocations
   `jsrpc` de gestion ne portent que la méthode appelée.
-- **À trancher avec la vraie page du site** : la page retire le jeton de son adresse à la première
+- ~~**À trancher avec la vraie page du site** : la page retire le jeton de son adresse à la première
   ouverture et ne le garde qu'en mémoire. Recharger la page le perd : l'envoi part « à rapprocher »
-  — rien ne se perd, mais la personne ne voit plus que son lien était valable.
+  — rien ne se perd, mais la personne ne voit plus que son lien était valable.~~ **Tranché le
+  25/12/2026**, comme pour les liens de paiement et de créneau (19/12/2026) : la page du site retire
+  le jeton de son adresse et le garde dans l'état de l'historique, pour cet onglet. Recharger la page
+  garde la séance. Rien dans le stockage de l'onglet.
 
 ### 14.4 La base `luminose-clients`
 
