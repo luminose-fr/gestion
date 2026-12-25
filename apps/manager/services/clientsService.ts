@@ -14,7 +14,7 @@
  * adresse (§15.2, règle 3).
  */
 import { WORKER_URL } from '../constants';
-import { getSessionToken } from '../auth';
+import { getSessionToken, signalerSession } from '../auth';
 import { toutOublier } from '../lib/memoire';
 import type { EtatBloquant, MiseEnPage, SorteSignalement } from '@luminose/pratique';
 import type {
@@ -46,6 +46,7 @@ const appel = async <T>(chemin: string, methode = 'GET', corps?: unknown): Promi
     headers: { 'Content-Type': 'application/json', 'X-Session-Token': getSessionToken() ?? '' },
     body: corps === undefined ? undefined : JSON.stringify(corps),
   });
+  signalerSession(res);
   // Une écriture rend caduc ce que les écrans ont gardé en mémoire (lib/memoire.ts). Les
   // recherches passent en POST pour ne pas mettre un nom dans l'adresse : elles ne changent rien.
   if (methode !== 'GET' && !LECTURES_EN_POST.test(chemin)) toutOublier();

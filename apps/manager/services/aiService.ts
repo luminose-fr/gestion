@@ -9,7 +9,7 @@
  * l'application — aplatissement de l'historique compris.
  */
 import { WORKER_URL } from '../constants';
-import { getSessionToken } from '../auth';
+import { getSessionToken, signalerSession } from '../auth';
 import { AI_ACTION_CATALOG, type ProportionsImage } from '@luminose/editorial';
 import * as Activite from './activityService';
 import type { ChatMessage, UsageIA } from '@luminose/shared';
@@ -90,6 +90,7 @@ const post = async <T>(path: string, payload: unknown): Promise<T> => {
     },
     body: JSON.stringify(payload),
   });
+  signalerSession(res);
 
   const text = await res.text();
   let data: any = null;

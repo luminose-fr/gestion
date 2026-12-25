@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, AlertCircle, Fingerprint } from 'lucide-react';
 import { cleSeuleFraiche, clesPossibles, login, loginCleSeule, preparerCleSeule, type OptionsCle } from '../auth';
 import { EnCours } from './Feedback';
@@ -16,7 +16,7 @@ const dansLApp = () => typeof window !== 'undefined' && (window as { __LUMINOSE_
  * et rien à taper. Le mot de passe reste à un geste — et il est le seul chemin
  * tant qu'aucune clé n'existe, ou sur un navigateur qui n'en sait rien.
  */
-export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) => {
+export const LoginPage = ({ onLoginSuccess, expiree = false }: { onLoginSuccess: () => void; expiree?: boolean }) => {
   const [mode, setMode] = useState<'cle' | 'motDePasse'>(() => (clesPossibles() && !dansLApp() ? 'cle' : 'motDePasse'));
   const [prete, setPrete] = useState<OptionsCle | null>(null);
   const [avecCles, setAvecCles] = useState(false);
@@ -77,8 +77,8 @@ export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) =>
           <h1 className="font-display italic text-lg text-texte">
             Gestion Luminose
           </h1>
-          <p className="text-sm text-second mt-1">
-            Connectez-vous pour accéder à votre studio
+          <p className={`text-sm text-second mt-1${expiree ? ' text-center' : ''}`}>
+            {expiree ? 'Votre session a expiré. Reconnectez-vous : vous retrouverez l’écran et votre saisie, à enregistrer de nouveau.' : 'Connectez-vous pour accéder à votre studio'}
           </p>
         </div>
 
@@ -190,5 +190,20 @@ export const LoginPage = ({ onLoginSuccess }: { onLoginSuccess: () => void }) =>
         </p>
       </div>
     </div>
+  );
+};
+
+/**
+ * La connexion posée sur tout l'écran quand la session expire en cours de travail (25/12/2026).
+ * `<dialog>` modal : il passe aussi devant une fenêtre ouverte, et ce qu'il couvre garde sa saisie.
+ */
+export const SessionExpiree: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (ref.current && !ref.current.open) ref.current.showModal?.(); }, []);
+  return (
+    <dialog ref={ref} aria-label="Session expirée" onCancel={(e) => e.preventDefault()}
+      className="m-0 h-full max-h-none w-full max-w-none bg-fond p-0 text-texte">
+      {children}
+    </dialog>
   );
 };

@@ -5,6 +5,15 @@ const envoyer = (chemin: string, methode: string, corps?: unknown) => fetch(`${W
   headers: corps === undefined ? {} : { 'Content-Type': 'application/json' },
   body: corps === undefined ? undefined : JSON.stringify(corps),
 });
+/**
+ * La session a expiré pendant le travail (25/12/2026) : tout appel refusé en 401 le dit, et
+ * l'application pose la connexion PAR-DESSUS l'écran, sans le fermer — la saisie reste là.
+ */
+export const SESSION_EXPIREE = 'luminose:session-expiree';
+export const signalerSession = (reponse: Response): Response => {
+  if (reponse.status === 401) window.dispatchEvent(new Event(SESSION_EXPIREE));
+  return reponse;
+};
 const erreurDe = async (r: Response, repli: string) => new Error((await r.json().catch(() => null))?.error ?? repli);
 
 /**

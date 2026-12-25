@@ -27,8 +27,8 @@ import { comptesDeNavigation, lireDonnees as lireDonneesServices } from './compo
 import { lireFlux, lireAujourdhui, seancesDuJour, lireComptesOracle } from './services/clientsService';
 import { modulesBloques } from '@luminose/pratique';
 import AnalysisModal from './components/AnalysisModal';
-import { LoginPage } from './components/LoginPage';
-import { isAuthenticated, logout } from './auth';
+import { LoginPage, SessionExpiree } from './components/LoginPage';
+import { isAuthenticated, logout, SESSION_EXPIREE } from './auth';
 import { AlertModal } from './components/CommonModals';
 import { BandeauActivite, EnCours, FiletActivite, Patience } from './components/Feedback';
 import { ecran, TitreEcran } from './components/ui';
@@ -504,6 +504,14 @@ function App() {
     void isAuthenticated().then(setAuthenticated).finally(() => setCheckingAuth(false));
   }, []);
 
+  // La session expirée en cours de travail : la connexion par-dessus, l'écran et sa saisie dessous.
+  const [sessionExpiree, setSessionExpiree] = useState(false);
+  useEffect(() => {
+    const expirer = () => setSessionExpiree(true);
+    window.addEventListener(SESSION_EXPIREE, expirer);
+    return () => window.removeEventListener(SESSION_EXPIREE, expirer);
+  }, []);
+
   // Où l'on est (SPEC §14.8) : lu une fois la session ouverte, pour le bandeau.
   // Un échec laisse le nom vide — pas de bandeau, comme en production : la
   // console ne doit pas se bloquer sur une information d'affichage.
@@ -746,6 +754,7 @@ function App() {
 
   const handleLoginSuccess = () => {
     setAuthenticated(true);
+    setSessionExpiree(false);
   };
 
   const handleLogout = async () => {
@@ -1847,6 +1856,9 @@ function App() {
         onOuvrirContenu={(contenuId) => { const it = items.find((i) => i.id === contenuId); if (it) ouvrirContenu(it); }}
         onOuvrirFiche={(ficheId) => { window.location.hash = `clients/${encodeURIComponent(ficheId)}`; }}
     />
+    {sessionExpiree && (
+        <SessionExpiree><LoginPage expiree onLoginSuccess={handleLoginSuccess} /></SessionExpiree>
+    )}
     <FeuilleAjouter ouverte={ajoutOuvert} onFermer={() => setAjoutOuvert(false)} onGeste={faireGeste} baseReliee={baseReliee} />
     </div>
     </SlotsBandeauContext.Provider>

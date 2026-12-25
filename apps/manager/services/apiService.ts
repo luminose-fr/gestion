@@ -8,7 +8,7 @@
  * Le jeton de session voyage en en-tête `X-Session-Token` (SPEC §7).
  */
 import { WORKER_URL } from '../constants';
-import { getSessionToken } from '../auth';
+import { getSessionToken, signalerSession } from '../auth';
 import * as Activite from './activityService';
 import type {
   Content, Serie, AIModel, Generation, CoachSession, CoachMessage, EtatDeVue, VueId,
@@ -46,6 +46,7 @@ const api = async <T>(
         ...(init.headers ?? {}),
       },
     });
+    signalerSession(res);
 
     const text = await res.text();
     let data: any = null;
@@ -356,6 +357,7 @@ export const fetchExport = (): Promise<{ blob: Blob; filename: string }> =>
       const res = await fetch(`${WORKER_URL}/api/export`, {
         headers: { 'X-Session-Token': getSessionToken() ?? '' },
       });
+      signalerSession(res);
       if (!res.ok) {
         throw new Error(`Erreur ${res.status} — la sauvegarde n'a pas pu être produite.`);
       }
@@ -797,6 +799,7 @@ const telechargerBinaire = async (path: string, avancer?: (part: number) => void
   let abouti = false;
   try {
     const res = await fetch(`${WORKER_URL}/api${path}`, { headers: { 'X-Session-Token': getSessionToken() ?? '' } });
+    signalerSession(res);
     if (!res.ok) {
       const texte = await res.text();
       let detail = '';

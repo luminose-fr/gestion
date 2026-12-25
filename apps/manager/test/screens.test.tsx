@@ -28,7 +28,8 @@ import { PAGES_REGLAGES } from '../components/Settings/sections';
 import { CreditOpenRouterLu, QuotasCloudflare } from '../components/Settings/Quotas';
 import { PERSONAS_NAV } from '../components/Settings/apercus';
 import { AI_ACTION_CATALOG } from '@luminose/editorial';
-import { LoginPage } from '../components/LoginPage';
+import { LoginPage, SessionExpiree } from '../components/LoginPage';
+import { SESSION_EXPIREE, signalerSession } from '../auth';
 import { PontAppMac } from '../components/PontAppMac';
 import CalendarView from '../components/CalendarView';
 import PsychedelicsCalculator from '../components/PsychedelicsCalculator';
@@ -1246,6 +1247,18 @@ describe('écrans autonomes', () => {
       await waitFor(() => expect(sans.container.querySelector('#login-username')).not.toBeNull());
       expect(sans.container.textContent).not.toContain('Revenir à la clé d’accès');
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('une session expirée : un 401 le dit, et la connexion se pose par-dessus', () => {
+    const dit = vi.fn();
+    window.addEventListener(SESSION_EXPIREE, dit);
+    signalerSession(new Response('{}', { status: 500 }));
+    expect(dit).not.toHaveBeenCalled();
+    signalerSession(new Response('{}', { status: 401 }));
+    expect(dit).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_EXPIREE, dit);
+    const vue = render(<SessionExpiree><LoginPage expiree onLoginSuccess={noop} /></SessionExpiree>);
+    expect(vue.container.querySelector('dialog')?.textContent).toContain('Votre session a expiré');
   });
 
   // Retour anticipé : monté sans demande (l'erreur) et avec une demande (l'attente, puis la connexion).
