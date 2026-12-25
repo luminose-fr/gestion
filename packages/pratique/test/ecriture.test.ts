@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { heureLue, heurePleine, lignesAdresse } from '../src/index.ts';
+import { dateLue, heureLue, heurePleine, lignesAdresse } from '../src/index.ts';
 
 describe('une heure s’écrit « 11 h 00 »', () => {
   it('l’heure de Paris, sans zéro devant, les minutes sur deux chiffres', () => {
@@ -26,5 +26,14 @@ describe('une adresse met le code postal et la ville sur une ligne', () => {
   it('les morceaux absents tombent', () => {
     expect(lignesAdresse({ ville: 'Lyon' })).toEqual(['Lyon']);
     expect(lignesAdresse({})).toEqual([]);
+  });
+});
+
+describe('le premier du mois', () => {
+  const jour = dateLue({ timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });
+  it('s’écrit « 1er », et lui seul', () => {
+    expect(jour.format(Date.parse('2027-02-01T10:00:00+01:00'))).toBe('lundi 1er février');
+    expect(jour.format(Date.parse('2027-02-11T10:00:00+01:00'))).toBe('jeudi 11 février');
+    expect(jour.format(Date.parse('2027-02-21T10:00:00+01:00'))).toBe('dimanche 21 février');
   });
 });

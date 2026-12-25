@@ -25,7 +25,7 @@ import { Bandeau, OngletsBarre } from '../charte/bandeau';
 import * as Clients from '../../services/clientsService';
 import type { JourAgenda, Seance } from '../../types-clients';
 import { aller, aujourdhui, EtatLecture, heureTexte, jourDe, lireDAvance, lundiDe, messageDe, nomComplet, plusJours, useLecture } from './commun';
-import { heurePleine, isoDeParis } from '@luminose/pratique';
+import { dateLue, heurePleine, isoDeParis } from '@luminose/pratique';
 import { PoserRendezVous } from './PoserRendezVous';
 import { Glissiere, type Sens } from './Glissiere';
 import { souvenir } from '../../lib/memoire';
@@ -35,10 +35,10 @@ export type VuePlanning = 'jour' | 'semaine' | 'mois';
 
 const JOURS_COURTS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-const JOUR_LONG = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const enLettres = (date: string, f: Intl.DateTimeFormat) => f.format(new Date(`${date}T12:00:00Z`));
+const JOUR_MOIS = dateLue({ day: 'numeric', month: 'long', timeZone: 'UTC' });
+const JOUR_LONG = dateLue({ weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const JOUR_COURT = dateLue({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const enLettres = (date: string, f: Pick<Intl.DateTimeFormat, 'format'>) => f.format(new Date(`${date}T12:00:00Z`));
 
 /** Le premier du mois, et les bornes de la grille : du lundi d'avant au dimanche d'après. */
 const grilleDuMois = (premier: string) => {

@@ -43,7 +43,7 @@ const ETROITES: SettingsSection[] = PAGES_REGLAGES
 import { propositionsAVoir } from '../../services/catalogueModeles';
 import { Bouton, Carte, CLASSES_CHAMP, ControleSegmente, ecran, Etiquette, CLASSES_SURTITRE } from '../ui';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
-import { heureLue } from '@luminose/pratique';
+import { dateLue, heureLue } from '@luminose/pratique';
 
 
 interface SettingsSpaceProps {
@@ -143,7 +143,7 @@ const LIBELLES_SOURCE: Record<Api.SourceCatalogue, string> = {
 };
 
 const quand = (ms: number) =>
-    `${new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' })} à ${heureLue(ms)}`;
+    `${dateLue({ timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(ms))} à ${heureLue(ms)}`;
 
 /**
  * La veille des modèles, en tête du catalogue (SPEC §5.7). Une carte quand

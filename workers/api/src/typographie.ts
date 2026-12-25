@@ -7,10 +7,11 @@
  *   « : »               : espace insécable avant (U+00A0) ;
  *   « … »               : espace insécable à l'intérieur des guillemets ;
  *   35 €, 20 %, 5 000   : le nombre ne se sépare ni de son unité ni de ses milliers ;
- *   11 h 00             : l'heure reste d'un bloc.
+ *   11 h 00             : l'heure reste d'un bloc ;
+ *   1er février         : le premier du mois ne s'écrit pas « 1 février ».
  *
- * Seuls les espaces ordinaires déjà écrits changent : aucun mot n'est ajouté ni
- * retiré. Appliquée à l'envoi d'un e-mail (`gmail.ts`), pas aux modèles : ce qu'on
+ * Hors du premier du mois, seuls les espaces ordinaires déjà écrits changent : aucun
+ * mot n'est ajouté ni retiré. Appliquée à l'envoi d'un e-mail (`gmail.ts`), pas aux modèles : ce qu'on
  * écrit dans Gestion reste lisible et modifiable. Pas aux SMS : une espace insécable
  * n'existe pas dans l'alphabet des SMS, elle ferait passer le message en Unicode,
  * deux fois plus court par SMS facturé.
@@ -27,6 +28,7 @@ const REGLES: Array<[RegExp, string]> = [
   [/(\d) h (\d)/g, '$1' + INSECABLE + 'h' + INSECABLE + '$2'],
   [/(\d) h\b/g, '$1' + INSECABLE + 'h'],
   [/(\d) (?=\d{3}\b)/g, `$1${INSECABLE}`],
+  [/(^|[^\d.,])1(?=[ \u00A0](?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|janv\.|févr\.|juil\.|sept\.|oct\.|nov\.|déc\.))/g, '$11er'],
 ];
 
 /** Un texte brut (objet, version texte d'un e-mail). */

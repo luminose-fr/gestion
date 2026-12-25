@@ -34,6 +34,11 @@ const ECARTS: Record<string, string> = {
   'packages/editorial/src/fil.ts': 'paquet sans dépendance',
 };
 
+/** Ceux qui écrivent « 1er » eux-mêmes : le paquet sans dépendance, et le libellé de Stancer. */
+const DATES_A_PART = new Set([
+  'packages/editorial/src/etape.ts', 'packages/editorial/src/fil.ts', 'workers/api/src/stancer-libelle.ts',
+]);
+
 const fichiers = (dossier: string): string[] =>
   readdirSync(dossier).flatMap((nom) => {
     if (ECARTES.has(nom)) return [];
@@ -101,6 +106,12 @@ describe('une seule écriture, partout dans gestion', () => {
 
   it('une adresse met le code postal et la ville sur une ligne, par lignesAdresse — nulle part ailleurs', () => {
     expect(fautes(ADRESSES)).toEqual([]);
+  });
+
+  it('le premier du mois s’écrit « 1er » : une date en lettres passe par dateLue — nulle part ailleurs', () => {
+    expect(SOURCES.filter((f) => !DATES_A_PART.has(f)).flatMap((f) => lignes(f)
+      .filter(({ code }) => /(DateTimeFormat|toLocaleDateString)\('fr-FR',.*day: 'numeric'/.test(code))
+      .map(({ n, brut }) => `${f}:${n} ${brut.trim()}`))).toEqual([]);
   });
 
   it('les motifs attrapent bien ce qu’ils refusent (le test ne passe pas à vide)', () => {

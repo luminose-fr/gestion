@@ -19,7 +19,7 @@
 import { CHEMINS_DU_SITE, pageDuSite } from '../reglages';
 import { lienDePaiement, seancePayable } from './paiements';
 import type { Env } from '../env';
-import { heureLue, instantDuRappel, REGLAGES_DES_RAPPELS } from '@luminose/pratique';
+import { dateLue, heureLue, instantDuRappel, REGLAGES_DES_RAPPELS } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
 import { secretDesPortes, signerJeton } from './jetons';
 
@@ -285,21 +285,21 @@ export const euros = (centimes: number) =>
 
 /** « lundi 4 janvier », à Paris. */
 export const jour = (instant: number) =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
+  dateLue({ timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
 
 /** « lundi 4 janvier à 9 h 30 », à Paris. */
 export const quand = (instant: number) => {
-  const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
+  const jour = dateLue({ timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(instant);
   return `${jour} à ${heureLue(instant)}`;
 };
 
 /** « 14 décembre », à Paris : la date de l'objet d'un virement. */
 export const jourEtMois = (instant: number) =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(instant);
+  dateLue({ timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(instant);
 
 /** « mar. 15 déc. à 14 h 00 », à Paris : l'objet d'une alerte, qui se lit dans une liste. */
 export const quandCourt = (instant: number) => {
-  const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(instant);
+  const jour = dateLue({ timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(instant);
   return `${jour} à ${heureLue(instant)}`;
 };
 

@@ -266,7 +266,7 @@ describe('l’alerte d’une annulation par la personne (textes du 06/12, §9)',
   it('à plus de 48 h : l’objet dit quoi et quand, le bouton ouvre la fiche', async () => {
     const alerte = await annulerEtAlerter(LUNDI_9H30, MAINTENANT);
     expect(alerte.titre).toBe('[Recette] Annulation : Séance, lun. 11 janv. à 9 h 30');
-    expect(alerte.texte).toBe('Zoé Essai a annulé son rendez-vous, le 1 décembre, à plus de 48 h.');
+    expect(alerte.texte).toBe('Zoé Essai a annulé son rendez-vous, le 1er décembre, à plus de 48 h.');
     expect(alerte.html).toContain('href="https://gestion-recette.luminose.fr/#clients/c1"');
     expect(alerte.html).toContain('>Ouvrir la fiche →</a>');
     expect(alerte.html).not.toContain('À décider');
@@ -327,7 +327,7 @@ describe('les gestes de Florent dans la console le préviennent aussi (17/12/202
     await notifierGesteConsole(env, 's1', 'annulation', MAINTENANT + 2 * MINUTE);
     expect(emails()).toHaveLength(2);
     const alerte = await derniere();
-    expect(alerte.texte).toBe('Vous avez annulé le rendez-vous de Zoé Essai, le 1 décembre.');
+    expect(alerte.texte).toBe('Vous avez annulé le rendez-vous de Zoé Essai, le 1er décembre.');
     expect(alerte.html).not.toContain('À décider');
   });
 });

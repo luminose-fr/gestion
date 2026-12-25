@@ -26,6 +26,7 @@ import {
   Bell, CalendarDays, CircleDot, Cog, Globe, Hand, Hourglass, ListTodo, Mail, Megaphone, MousePointerClick, Newspaper, Receipt, UserRound,
 } from 'lucide-react';
 import {
+  dateLue,
   ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, FLUX, LIMITES_FLUX, NATURES, QUI, REGLAGES_DES_RAPPELS, TYPOLOGIES, causesDeBlocage, modulesBloques,
   type CauseBlocage, type DeclencheurFlux, type EffetFlux, type NatureEffet, type QuiDeclenche, type SelonLeType, type SorteSignalement, type TypologieFlux,
 } from '@luminose/pratique';
@@ -252,7 +253,7 @@ const PhrasesDelais: React.FC<{ e: EffetFlux; s: Saisie }> = ({ e, s }) => {
       {cles.map((k) => phrases[k] ?? null)}
       {rappel && (
         <Secondaire>
-          Pour une séance le {lundi.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à 9 h 00 : {exemple ? `le ${exemple}` : 'rien ne part'}.
+          Pour une séance le {dateLue({ weekday: 'long', day: 'numeric', month: 'long' }).format(lundi)} à 9 h 00 : {exemple ? `le ${exemple}` : 'rien ne part'}.
         </Secondaire>
       )}
       {cles.some((k) => (REGLAGES_DES_RAPPELS as readonly string[]).includes(k)) && (
@@ -304,7 +305,7 @@ const Module: React.FC<{ e: EffetFlux; typologie: TypologieFlux; c: Contexte; ch
     );
   };
 
-const dateCourte = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+const dateCourte = (t: number) => dateLue({ day: 'numeric', month: 'short' }).format(new Date(t));
 
 const adresseVoir = (v: Clients.SignalementFlux['voir']) => !v ? null
   : v.espace === 'seance' ? `#agenda/${encodeURIComponent(v.id ?? '')}`

@@ -145,7 +145,7 @@ export function momentDuFait(le: number, maintenant: number = Date.now()): strin
         return `${Number(h)} h ${m}`;
     }
     if (jour(le) === jour(maintenant - 86_400_000)) return 'hier';
-    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }).format(new Date(le));
+    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }).format(new Date(le)).replace(/^1 /, '1er ');
 }
 
 // ── Le fil entier, pour le contenu ouvert (SPEC §13.10) ──────────────

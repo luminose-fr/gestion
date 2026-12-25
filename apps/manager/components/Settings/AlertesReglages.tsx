@@ -8,6 +8,7 @@
  * seulement de ce qui s'affiche. Monté dans les cinq états par screens.test.tsx.
  */
 import React, { useEffect, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { Bell, BellOff, Send, Share, SquarePlus } from 'lucide-react';
 import { Bouton, Carte, TitreSection } from '../ui';
 import * as Clients from '../../services/clientsService';
@@ -17,7 +18,7 @@ import {
   type Capacites,
 } from '../../lib/notificationsWeb';
 
-const date = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const date = (t: number) => dateLue({ day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(t));
 
 export const AlertesReglages: React.FC<{ capacites?: Capacites }> = ({ capacites }) => {
   const lecture = useLecture(() => Clients.lireAppareils(), []);

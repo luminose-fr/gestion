@@ -14,7 +14,7 @@
  * qui est déjà posé.
  */
 import React, { useEffect, useState } from 'react';
-import { heurePleine } from '@luminose/pratique';
+import { dateLue, heurePleine } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Etiquette, Pastille, Secondaire, TitreCarte, FOCUS, CLASSES_LIBELLE, GRAISSE_MOYENNE } from '../charte';
 import { BarreEnregistrer, ChampSuffixe, Compteur, ListeValeurs, Phrase, Positions, type OptionValeur } from '../charte/reglage';
 import * as Clients from '../../services/clientsService';
@@ -91,7 +91,7 @@ export const exempleRappel = (heures: number, heure: number, lundi: Date) => {
   if (heures === 0) return null;
   const d = new Date(lundi);
   d.setDate(d.getDate() - Math.max(1, Math.round(heures / 24)));
-  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${heurePleine(heure)}`;
+  return `${dateLue({ weekday: 'long', day: 'numeric' }).format(d)} à ${heurePleine(heure)}`;
 };
 export const lundiProchain = () => {
   const d = new Date();

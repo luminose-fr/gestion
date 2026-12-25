@@ -12,6 +12,7 @@
  * « dum… » »), elle rend l'identifiant créé : la fiche le sélectionne.
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { Bouton, Champ, Fenetre, Pastille, Repliable, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
 import { Positions } from '../charte/reglage';
 import { ChampTags, type ValeurComptee } from '../charte/tags';
@@ -45,7 +46,7 @@ export const compter = (pros: Professionnel[], cle: 'categories' | 'courriers'):
   return [...n].map(([valeur, nb]) => ({ valeur, n: nb })).sort((a, b) => b.n - a.n || a.valeur.localeCompare(b.valeur, 'fr'));
 };
 
-const DATE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
+const DATE = dateLue({ day: 'numeric', month: 'long' });
 
 export const FenetreProfessionnel: React.FC<{
   pro?: Professionnel;

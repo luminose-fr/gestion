@@ -10,11 +10,12 @@
  * La base ne range que la clé publique : rien ici ne permet de se connecter.
  */
 import React, { useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { Bouton, Carte, Pastille, Secondaire, TitreCarte } from '../charte';
 import { ajouterCle, lireCles, retirerCle } from '../../auth';
 import { EtatLecture, messageDe, useLecture } from '../Clients/commun';
 
-const date = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const date = dateLue({ day: 'numeric', month: 'long', year: 'numeric' });
 
 export const SecuriteReglages: React.FC = () => {
   const lecture = useLecture(() => lireCles(), []);

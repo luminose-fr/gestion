@@ -18,7 +18,7 @@
  * La facture brouillon se crée seule dans Qonto au paiement ; Florent la finalise là-bas.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { heureLue } from '@luminose/pratique';
+import { dateLue, heureLue } from '@luminose/pratique';
 import { Bouton, Carte, Champ, Etiquette, Fenetre, FOCUS, Pastille, Secondaire, CLASSES_ENTETE_COLONNE, CLASSES_LIBELLE } from '../charte';
 import { ChampSuffixe } from '../charte/reglage';
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
@@ -34,9 +34,9 @@ const ATTENTE_FRAPPE_MS = 250;
 const LIEN = `rounded-controle font-semibold text-marque hover:underline ${FOCUS}`;
 
 /** « 20 déc. » : la date d'une ligne. */
-const dateCourte = (t: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, day: 'numeric', month: 'short' }).format(t);
+const dateCourte = (t: number) => dateLue({ timeZone: PARIS, day: 'numeric', month: 'short' }).format(t);
 /** « 20 décembre » : le titre d'une commande. */
-const dateLongue = (t: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, day: 'numeric', month: 'long' }).format(t);
+const dateLongue = (t: number) => dateLue({ timeZone: PARIS, day: 'numeric', month: 'long' }).format(t);
 /** « 20 déc., 18 h 03 » : une étape du suivi. */
 const quand = (t: number) => `${dateCourte(t)}, ${heureLue(t)}`;
 const exemplaires = (n: number) => `${n} exemplaire${n > 1 ? 's' : ''}`;

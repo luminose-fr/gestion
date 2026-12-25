@@ -8,6 +8,7 @@
  * de Florent du 29/11/2026). Un résumé gardé se lit aussi sur la fiche.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { Bouton, Carte, FOCUS, Pastille, Secondaire, TitreCarte, ZoneTexte } from '../charte';
 import { Markdown } from '../ui';
 import * as Clients from '../../services/clientsService';
@@ -158,7 +159,7 @@ export const ResumesDeLaFiche: React.FC<{ clientId: string; className?: string }
   const [resumes, setResumes] = useState<Clients.ResumeSeance[] | null>(null);
   useEffect(() => { Clients.lireResumesFiche(clientId).then((r) => setResumes(r.resumes)).catch(() => setResumes([])); }, [clientId]);
   if (!resumes?.length) return null;
-  const date = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = dateLue({ day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <Carte as="section" aria-labelledby="titre-resumes" className={`flex min-w-0 flex-col gap-1 px-4 py-3 ${className}`}>
       <TitreCarte id="titre-resumes">Résumés de séance</TitreCarte>

@@ -10,6 +10,7 @@
  * qu'une confirmation, qu'un « paiement en attente », qu'une annulation.
  */
 import type { Env } from '../env';
+import { dateLue } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
 import { lienDePaiementInscription } from './paiements';
 import { CLE_INFOS } from './messages';
@@ -45,7 +46,7 @@ export const inscrireMessageInscription = (
 
 /** « du samedi 6 au dimanche 7 juin », « samedi 6 juin », à Paris. */
 export const dates = (debut: number, fin: number | null) => {
-  const f = (i: number, mois: boolean) => new Intl.DateTimeFormat('fr-FR', {
+  const f = (i: number, mois: boolean) => dateLue({
     timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', ...(mois ? { month: 'long' } : {}),
   }).format(i);
   const jour = (i: number) => new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(i);

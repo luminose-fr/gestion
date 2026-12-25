@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { ChevronRight, Lightbulb, Plus, Search, Sparkles } from 'lucide-react';
 import { getFormatDef } from '@luminose/editorial';
 import { ContentItem, TargetFormat, TARGET_FORMAT_VALUES } from '../../types';
@@ -29,7 +30,7 @@ export interface IdeesViewProps {
     isInitializing?: boolean;
 }
 
-const LE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+const LE = dateLue({ day: 'numeric', month: 'short' });
 
 export const IdeesView: React.FC<IdeesViewProps> = ({
     items, searchQuery, onSearchChange, onOuvrir, onAjouter, onPreparer, ajoutEnAvant, isSyncing, isInitializing,

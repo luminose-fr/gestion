@@ -18,6 +18,10 @@ describe('typographie française des e-mails', () => {
     expect(typographier('à 11 h 00')).toBe(`à 11${N}h${N}00`);
   });
 
+  it('écrit « 1er » le premier du mois, et lui seul', () => {
+    expect(typographier('Lundi 1 février, le 21 mars, 1er août, 1 h')).toBe(`Lundi 1er février, le 21 mars, 1er août, 1${N}h`);
+  });
+
   it('ne touche ni aux mots, ni à un texte sans espace concerné', () => {
     expect(typographier('https://luminose.fr/a?b=1')).toBe('https://luminose.fr/a?b=1');
     expect(typographier('Bonjour Florent, voici le lien.')).toBe('Bonjour Florent, voici le lien.');

@@ -19,6 +19,7 @@
  * La liste ne montre ni notes, ni réponses de santé, ni personne de confiance.
  */
 import { Bandeau, OngletsBarre } from '../charte/bandeau';
+import { dateLue } from '@luminose/pratique';
 import React, { useEffect, useRef, useState } from 'react';
 import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire, CLASSES_ENTETE_COLONNE, GRAISSE_MOYENNE } from '../charte';
 import { Menu } from '../ui';
@@ -45,7 +46,7 @@ const quandProche = (iso: string) => {
   const auj = new Date();
   const demain = new Date(auj.getTime() + JOUR);
   const debut = jour === auj.toDateString() ? 'auj.' : jour === demain.toDateString() ? 'demain'
-    : new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric' }).format(t);
+    : dateLue({ timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric' }).format(t);
   return `${debut}, ${heureListe(iso)}`;
 };
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
@@ -59,7 +60,7 @@ const detailRecent = (l: LigneRecente) => (l.prochaine
   : l.derniere ? `${pluriel(l.nbSeances, 'séance')} · rien de prévu` : l.origine ?? 'Provenance inconnue');
 const quandRecent = (l: LigneRecente) => (l.prochaine ? quandProche(l.prochaine)
   : l.derniere ? jourCourt(l.derniere)
-    : `fiche le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`);
+    : `fiche le ${dateLue({ day: 'numeric', month: 'short' }).format(Date.parse(l.creeeLe))}`);
 
 const LIGNE = 'outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque';
 

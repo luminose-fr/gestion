@@ -12,7 +12,7 @@ import { Bandeau } from '../charte/bandeau';
 import { MenuActions, type EntreeActions } from '../charte/menu';
 import { heureListe, jourCourt, montant as montantEnClair } from '../../lib/format';
 import React, { useCallback, useEffect, useState } from 'react';
-import { lignesAdresse } from '@luminose/pratique';
+import { dateLue, lignesAdresse } from '@luminose/pratique';
 import { Action, Bouton, Carte, Champ, Fenetre, FOCUS, Pastille, Secondaire, TitreCarte, ZoneTexte } from '../charte';
 import * as Clients from '../../services/clientsService';
 import type { CommandeDeFiche, Confiance, Fiche, GesteListeNoire, Professionnel, SeanceDeFiche } from '../../types-clients';
@@ -101,7 +101,7 @@ type Carteid = 'identite' | 'provenance' | 'confiance' | 'notes';
 const choisiPro = (f: Fiche): Choisi => (f.viaProfessionnel ? { id: f.viaProfessionnel.id, libelle: f.viaProfessionnel.nom } : null);
 const choisiClient = (f: Fiche): Choisi => (f.viaClient ? { id: f.viaClient.id, libelle: nomComplet(f.viaClient) } : null);
 
-const DATE_LONGUE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const DATE_LONGUE = dateLue({ day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** « 34 ans · née le 14 mars 1992 » ; sans civilité, « date de naissance : … » ; sans date, « environ 34 ans » (lot 06, §5.1). */
 const ageEnClair = (f: Fiche) => {
   if (f.age === null) return null;
@@ -112,12 +112,12 @@ const ageEnClair = (f: Fiche) => {
 
 const LIEN = `rounded-controle font-semibold text-marque ${FOCUS}`;
 
-const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' });
+const JOUR_MOIS = dateLue({ timeZone: 'Europe/Paris', day: 'numeric', month: 'long' });
 /** Deux adresses se comparent sans la casse ni les espaces. */
 const plie = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** `lun. 14 déc.`, et l'année à la place du jour de la semaine quand ce n'est pas l'année en cours. */
-const JOUR_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
+const JOUR_ANNEE = dateLue({ timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
 const jourDeListe = (iso: string) => (jourEnLettres(iso).match(/\d{4}$/) ? JOUR_ANNEE.format(Date.parse(iso)) : jourCourt(iso));
 
 /**

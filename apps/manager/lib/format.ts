@@ -11,7 +11,7 @@
  *   `720` → `30 jours`, `12` → `12 heures`, `4392` → `6 mois` ;
  * - montant nul : `offert`, jamais `0 €`.
  */
-import { heureLue } from '@luminose/pratique';
+import { dateLue, heureLue } from '@luminose/pratique';
 
 export const duree = (minutes: number): string => {
   if (!Number.isFinite(minutes)) return '—';
@@ -23,7 +23,7 @@ export const duree = (minutes: number): string => {
 };
 
 const PARIS = 'Europe/Paris';
-const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, weekday: 'short', day: 'numeric', month: 'short' });
+const JOUR_COURT = dateLue({ timeZone: PARIS, weekday: 'short', day: 'numeric', month: 'short' });
 
 /** `lun. 7 déc.` : le jour d'une séance dans une liste. */
 export const jourCourt = (iso: string | number): string => JOUR_COURT.format(typeof iso === 'number' ? iso : Date.parse(iso));

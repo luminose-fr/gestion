@@ -4,12 +4,13 @@
  * le 25/12/2026 (Florent : « utile, mais très rarement »).
  */
 import React, { useEffect, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { Bouton, Champ, Fenetre, FOCUS, Pastille, Secondaire } from '../charte';
 import * as Clients from '../../services/clientsService';
 import type { Seance } from '../../types-clients';
 import { aujourdhui, heureTexte, messageDe, nomComplet, plusJours } from './commun';
 
-const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
+const JOUR_COURT = dateLue({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
 
 /** Fermer des jours : une plage de dates, les séances déjà prévues dessus — fermer ne les annule pas. */
 export const FermerJours: React.FC<{ onFermer: () => void; onFait: () => void }> = ({ onFermer, onFait }) => {

@@ -21,6 +21,7 @@
  * l'écart se mesure sur des empreintes. Un fait, un propriétaire.
  */
 import React, { useEffect, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { AI_ACTION_CATALOG, FEUILLE_PAR_ACTION } from '@luminose/editorial';
 import {
   fetchEtatCorpus, fetchDocumentsCorpus, fetchFeuilles,
@@ -237,7 +238,7 @@ const CarteView: React.FC = () => {
           <span><strong className="text-second">{etat.blocs.length}</strong> blocs</span>
           <span><strong className="text-second">{etat.profils.length}</strong> profils</span>
           <span><strong className="text-second">{AI_ACTION_CATALOG.length}</strong> actions éditoriales</span>
-          <span>au {new Date(etat.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+          <span>au {dateLue({ day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(etat.date))}</span>
         </div>
       </div>
 

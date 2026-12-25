@@ -8,6 +8,7 @@
  * Aucun hook après un retour anticipé.
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import { dateLue } from '@luminose/pratique';
 import { CalendarCheck, ChevronRight, KeyRound, Unlink } from 'lucide-react';
 import { Bouton, Carte, CLASSES_CHAMP, Etiquette, TitreSection } from '../ui';
 import { EnCours, Patience } from '../Feedback';
@@ -148,7 +149,7 @@ const ListeServices: React.FC<{ d: Donnees; ouvrir: (id: string) => void }> = ({
 
 // ─── Les champs ─────────────────────────────────────────────────────────────
 
-const dateCourte = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const dateCourte = (t: number) => dateLue({ day: 'numeric', month: 'long' }).format(new Date(t));
 
 const EnTeteChamp: React.FC<{ id: string; libelle: string; facultatif?: boolean; manque: boolean }> = ({ id, libelle, facultatif, manque }) => (
   <span className="flex items-center gap-2">

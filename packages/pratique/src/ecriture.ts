@@ -1,9 +1,10 @@
 /**
- * Les deux écritures qui n'ont qu'une forme, partout — console, messages, site
+ * Les trois écritures qui n'ont qu'une forme, partout — console, messages, site
  * (Florent, 19/12/2026) :
  *
  * - une heure du jour s'écrit « 9 h 30 », « 11 h 00 » : l'heure sans zéro devant,
  *   une espace, « h », une espace, les minutes toujours sur deux chiffres ;
+ * - le premier du mois s'écrit « 1er février », jamais « 1 février » (`dateLue`) ;
  * - une adresse met le code postal et la ville sur une même ligne : « 75011 Paris ».
  *
  * Elles ne s'écrivent nulle part ailleurs : `apps/manager/test/ecriture-unique.test.ts`
@@ -21,6 +22,18 @@ export const heureLue = (instant: number | string): string => {
     if (!Number.isFinite(t)) throw new RangeError(`Instant invalide : ${JSON.stringify(instant)}`);
     const c = champsDeParis(t);
     return `${c.heure} h ${deux(c.minute)}`;
+};
+
+/**
+ * Un format de date en français où le premier du mois s'écrit « 1er » : `Intl` écrit
+ * « lundi 1 février ». Mêmes options, même `format` qu'un `Intl.DateTimeFormat`.
+ */
+export const dateLue = (options: Intl.DateTimeFormatOptions): { format: (instant: number | Date) => string } => {
+    const intl = new Intl.DateTimeFormat('fr-FR', options);
+    return {
+        format: (instant) => intl.formatToParts(instant)
+            .map((p) => (p.type === 'day' && p.value === '1' ? '1er' : p.value)).join(''),
+    };
 };
 
 /** « 8 h 00 » : une heure pleine, réglée en nombre (l'heure des rappels, d'une alerte). */

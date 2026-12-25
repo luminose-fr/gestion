@@ -13,7 +13,7 @@
 import { Bandeau } from '../charte/bandeau';
 import { duree as dureeEnClair, montant as montantEnClair } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
-import { causesDeBlocage, heureLue, type CauseBlocage } from '@luminose/pratique';
+import { dateLue, causesDeBlocage, heureLue, type CauseBlocage } from '@luminose/pratique';
 import { Bouton, Carte, Etiquette, Fenetre, FOCUS, Pastille, Secondaire } from '../charte';
 import { ADRESSE_RECEPTION, type Reception } from '../charte/cadre';
 import * as Clients from '../../services/clientsService';
@@ -321,7 +321,7 @@ const EnvoisBloques: React.FC = () => {
 
 // ─── L'écran ────────────────────────────────────────────────────────────────
 
-const DATE_DU_JOUR = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });
+const DATE_DU_JOUR = dateLue({ timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });
 
 export const AujourdhuiView: React.FC<{ reception: Reception }> = ({ reception }) => {
   const lecture = useLecture(Clients.lireAujourdhui, [], 'aujourdhui');

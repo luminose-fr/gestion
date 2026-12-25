@@ -149,7 +149,7 @@ export function etapeDEcriture(sorte: Sorte): Etape {
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
 
 /** « 12 oct. » */
-export const jourCourt = (ms: number): string => JOUR_COURT.format(new Date(ms));
+export const jourCourt = (ms: number): string => JOUR_COURT.format(new Date(ms)).replace(/^1 /, '1er ');
 
 /** Une date de publication, `AAAA-MM-JJ` ou ISO ; `null` si illisible. */
 const instantDePublication = (date: string | null): number | null => {

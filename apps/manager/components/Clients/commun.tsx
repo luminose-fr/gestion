@@ -9,7 +9,7 @@
  * dossier et échoue sur le moindre de ces noms.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { heureLue, instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
+import { dateLue, heureLue, instantDeParis, isoDeParis, jourDeParis } from '@luminose/pratique';
 import { Etiquette, type TonEtiquette } from '../ui';
 import { Patience } from '../Feedback';
 import { ErreurClients } from '../../services/clientsService';
@@ -79,7 +79,7 @@ export const PastillePaiement: React.FC<{ etat: EtatPaiement }> = ({ etat }) => 
 // ─── Les dates, à l'heure de Paris ──────────────────────────────────────────
 
 const PARIS = 'Europe/Paris';
-const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS, ...options });
+const format = (options: Intl.DateTimeFormatOptions) => dateLue({ timeZone: PARIS, ...options });
 const JOUR_LONG = format({ weekday: 'long', day: 'numeric', month: 'long' });
 const JOUR_AN = format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const DATE_COURTE = format({ day: 'numeric', month: 'short', year: 'numeric' });
