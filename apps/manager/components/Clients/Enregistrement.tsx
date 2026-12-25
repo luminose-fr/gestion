@@ -8,7 +8,7 @@
  * de Florent du 29/11/2026). Un résumé gardé se lit aussi sur la fiche.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Bouton, Carte, Etiquette, FOCUS, Pastille, Secondaire, ZoneTexte } from '../charte';
+import { Bouton, Carte, FOCUS, Pastille, Secondaire, TitreCarte, ZoneTexte } from '../charte';
 import { Markdown } from '../ui';
 import * as Clients from '../../services/clientsService';
 import { dureeDuSon, trancheEnWav, TRANCHE_S, DUREE_MAX_S } from '../../lib/enregistrement';
@@ -120,8 +120,21 @@ export const CarteEnregistrement: React.FC<{ seanceId: string; dansLesNotes?: st
   const gardes = resumes?.filter((r) => r.etat === 'garde') ?? [];
 
   return (
-    <Carte as="section" aria-labelledby={`enregistrement-${seanceId}`} className="flex flex-col gap-3 px-5 pb-4 pt-3.5">
-      <Etiquette as="h2" id={`enregistrement-${seanceId}`}>Enregistrement</Etiquette>
+    // Tout le bloc reçoit le fichier qu'on y glisse ; « Choisir » ouvre la liste des fichiers (25/12/2026).
+    <Carte as="section" aria-labelledby={`enregistrement-${seanceId}`} className={`flex flex-col gap-3 px-4 py-3 ${survol ? '!border-marque !bg-doux' : ''}`}
+      onDragOver={(e) => { if (occupe) return; e.preventDefault(); setSurvol(true); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSurvol(false); }}
+      onDrop={(e) => { if (occupe) return; e.preventDefault(); setSurvol(false); recevoir(e.dataTransfer.files); }}>
+      <div className="flex items-center gap-3">
+        <TitreCarte id={`enregistrement-${seanceId}`} className="min-w-0 flex-1">Enregistrement</TitreCarte>
+        {!occupe && (
+          <label className="-mx-2 -my-3 inline-flex min-h-11 cursor-pointer items-center rounded-controle px-2 font-semibold text-marque outline-offset-2 outline-marque has-[:focus-visible]:outline-2 md:-my-1.5 md:min-h-8 md:hover:bg-survole">
+            Choisir
+            <input ref={champ} type="file" aria-label="Choisir un enregistrement" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" className="sr-only"
+              onChange={(e) => { recevoir(e.target.files); e.target.value = ''; }} />
+          </label>
+        )}
+      </div>
       {propose && <UnResume r={propose} onChange={() => void relire()} dansLesNotes={dansLesNotes} />}
       {gardes.map((r) => <UnResume key={r.id} r={r} onChange={() => void relire()} dansLesNotes={dansLesNotes} />)}
 
@@ -133,16 +146,7 @@ export const CarteEnregistrement: React.FC<{ seanceId: string; dansLesNotes?: st
           <Secondaire className="mt-1">Gardez cet écran ouvert : le texte ne vit qu’ici, le temps du résumé.</Secondaire>
         </p>
       ) : (
-        <label
-          onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-          onDragLeave={() => setSurvol(false)}
-          onDrop={(e) => { e.preventDefault(); setSurvol(false); recevoir(e.dataTransfer.files); }}
-          className={`flex cursor-pointer flex-col items-center gap-1 rounded-carte border border-dashed px-4 py-5 text-center ${survol ? 'border-marque bg-doux' : 'border-champ-bord bg-champ-fond hover:border-champ'} ${FOCUS}`}>
-          <span className="font-semibold text-marque">{gardes.length || propose ? 'Déposer un autre enregistrement' : 'Déposer l’enregistrement'}</span>
-          <Secondaire>Glissez le fichier ici, ou choisissez-le (m4a, mp3, wav). Ni le son ni la transcription ne sont gardés : seul le résumé, si vous le gardez.</Secondaire>
-          <input ref={champ} type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" className="sr-only"
-            onChange={(e) => { recevoir(e.target.files); e.target.value = ''; }} />
-        </label>
+        <Secondaire className="-mt-2">{gardes.length || propose ? 'Déposer un autre fichier audio' : 'Déposer un fichier audio'} pour en tirer un résumé. Ni le son ni la transcription ne sont gardés.</Secondaire>
       )}
       {phase.nom === 'erreur' && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {phase.message}</p>}
     </Carte>
@@ -150,14 +154,14 @@ export const CarteEnregistrement: React.FC<{ seanceId: string; dansLesNotes?: st
 };
 
 /** Les résumés gardés d'une fiche, du plus récent au plus ancien (SPEC §16). */
-export const ResumesDeLaFiche: React.FC<{ clientId: string }> = ({ clientId }) => {
+export const ResumesDeLaFiche: React.FC<{ clientId: string; className?: string }> = ({ clientId, className = '' }) => {
   const [resumes, setResumes] = useState<Clients.ResumeSeance[] | null>(null);
   useEffect(() => { Clients.lireResumesFiche(clientId).then((r) => setResumes(r.resumes)).catch(() => setResumes([])); }, [clientId]);
   if (!resumes?.length) return null;
   const date = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   return (
-    <Carte as="section" aria-labelledby="titre-resumes" className="flex flex-col gap-1 px-5 pb-3 pt-3.5">
-      <Etiquette as="h2" id="titre-resumes" className="pb-1">Résumés de séance</Etiquette>
+    <Carte as="section" aria-labelledby="titre-resumes" className={`flex min-w-0 flex-col gap-1 px-4 py-3 ${className}`}>
+      <TitreCarte id="titre-resumes">Résumés de séance</TitreCarte>
       {resumes.map((r, i) => (
         <details key={r.id} open={i === 0} className="group border-t border-bord py-2 first-of-type:border-t-0">
           <summary className={`flex cursor-pointer list-none items-baseline gap-2 [&::-webkit-details-marker]:hidden ${FOCUS}`}>

@@ -9,7 +9,8 @@
  *   - `<Bandeau>` se pose dans le contenu, en tête de la zone de travail et à sa largeur :
  *     le titre en entier (sur plusieurs lignes s'il le faut), la ligne d'infos dessous,
  *     les actions à droite ; puis les onglets sur leur rangée, soulignés, sur une bordure
- *     basse. Sur l'iPhone, l'action principale passe en pleine largeur sous les onglets.
+ *     basse. Sur l'iPhone, l'action principale passe en pleine largeur sous les onglets, sauf
+ *     `compact` : la séance et la fiche, où elle reste à côté du titre (25/12/2026).
  *
  * Le fil passe par un portail dans la barre fine ; le reste s'écrit en place. Sans
  * `titre`, l'écran prend celui que la coque donne pour sa section (`titreParDefaut`).
@@ -62,10 +63,29 @@ export const Bandeau: React.FC<{
   onglets?: React.ReactNode;
   /** L'action principale, et ses voisines, à droite (sous les onglets, sur l'iPhone). */
   actions?: React.ReactNode;
-}> = ({ fil, titre, nomDansLeFil, sousTitre, onglets, actions }) => {
+  /**
+   * Sur l'iPhone, les actions restent à droite du titre au lieu de passer en pleine largeur
+   * dessous (25/12/2026) : un bouton court et le menu « ⋯ », pour une page qu'on lit d'abord.
+   */
+  compact?: boolean;
+}> = ({ fil, titre, nomDansLeFil, sousTitre, onglets, actions, compact }) => {
   const slots = useContext(SlotsBandeauContext);
   const leTitre = titre ?? slots?.titreParDefaut;
   const leFil = fil ? <FilAriane parent={fil} page={nomDansLeFil ?? texte(titre)} /> : null;
+  if (compact) {
+    return (
+      <>
+        {leFil && (slots ? slots.fil && createPortal(leFil, slots.fil) : leFil)}
+        {/* Sous `lg`, la ligne d'infos passe sous les actions, à toute la largeur ; au-dessus, elle
+            reste dans la colonne du titre. */}
+        <div data-bandeau className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 lg:gap-x-6">
+          <TitreEcran className="self-center">{leTitre}</TitreEcran>
+          {actions && <div className="flex items-start gap-2 lg:row-span-2">{actions}</div>}
+          {sousTitre && <div className="col-span-2 min-w-0 font-charte lg:col-span-1">{sousTitre}</div>}
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {leFil && (slots ? slots.fil && createPortal(leFil, slots.fil) : leFil)}

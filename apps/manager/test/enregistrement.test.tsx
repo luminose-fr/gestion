@@ -32,7 +32,7 @@ describe('déposer l’enregistrement d’une séance', () => {
     const garder = vi.spyOn(Clients, 'garderResume').mockResolvedValue({ id: 'r1' });
 
     const { container, getByText } = render(<CarteEnregistrement seanceId="s1" />);
-    await waitFor(() => expect(container.textContent).toContain('Déposer l’enregistrement'));
+    await waitFor(() => expect(container.textContent).toContain('Déposer un fichier audio'));
     const champ = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(champ, { target: { files: [new File(['x'], 'entretien.m4a', { type: 'audio/mp4' })] } });
 
@@ -50,7 +50,7 @@ describe('déposer l’enregistrement d’une séance', () => {
     vi.spyOn(Clients, 'transcrireTranche').mockRejectedValue(new Clients.ErreurClients('Workers AI n’a pas transcrit ce passage : quota', 502));
     const resumer = vi.spyOn(Clients, 'resumerEnregistrement');
     const { container } = render(<CarteEnregistrement seanceId="s1" />);
-    await waitFor(() => expect(container.textContent).toContain('Déposer l’enregistrement'));
+    await waitFor(() => expect(container.textContent).toContain('Déposer un fichier audio'));
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.m4a')] } });
     await waitFor(() => expect(container.textContent).toContain('quota'));
     expect(resumer).not.toHaveBeenCalled();

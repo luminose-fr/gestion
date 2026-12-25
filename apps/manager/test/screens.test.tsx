@@ -3292,7 +3292,7 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
   const ECRANS: Array<[string, () => React.ReactElement, string]> = [
     ['Fiches', () => <FichesView />, 'Émilie Martin'],
     ['Nouvelle fiche', () => <NouvelleFicheView />, 'Nouvelle fiche'],
-    ['Une fiche', () => <FicheView id="fiche-1" />, 'Identité et coordonnées'],
+    ['Une fiche', () => <FicheView id="fiche-1" />, 'Coordonnées et identité'],
     ['Une séance', () => <SeanceView id="seance-1" />, 'Histoire du rendez-vous'],
     ['Jour', () => <PlanningView vue="jour" date="2027-01-11" />, 'Émilie Martin'],
     ['Semaine', () => <PlanningView vue="semaine" date="2027-01-11" />, 'Émilie Martin'],
@@ -3361,10 +3361,13 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
     expect(container.textContent).toMatch(/1 commande · 35\s€/);
     expect(container.textContent).toContain('Pas encore de séance, de stage ni de questionnaire de santé.');
     expect(container.textContent).not.toContain('Aucune séance.');
-    expect(container.textContent).toContain('Adresse de livraison');
+    expect(container.textContent).toContain('16 rue des Jardiniers, 75012 Paris');
+    expect(container.textContent).toContain('Livraison4 rue Mercière');
     expect(container.textContent).toContain('reprise de la commande');
     const origine = [...container.querySelectorAll('a')].find((a) => a.textContent === 'L’Oracle · commande du 11 décembre');
     expect(origine?.getAttribute('href')).toBe('#oracle/o1');
+    // Un achat n'est pas un accompagnement : rien ne demande de compléter la fiche.
+    expect(container.textContent).not.toContain('Fiche à compléter');
   });
 
   it('un refus de la route s’affiche tel qu’elle l’écrit', async () => {
@@ -3396,7 +3399,7 @@ describe('la console des clients — chaque écran chargé, vide, base non reli�
     routesChargees();
     window.location.hash = '#clients/fiche-1';
     const fiche = render(<EspaceClients />);
-    await waitFor(() => expect(fiche.container.textContent).toContain('Identité et coordonnées'));
+    await waitFor(() => expect(fiche.container.textContent).toContain('Coordonnées et identité'));
     cleanup();
     window.location.hash = '#seances/seance-1';
     const seance = render(<EspaceSeances />);

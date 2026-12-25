@@ -10,7 +10,7 @@ import React from 'react';
 import { SeanceView } from '../components/Clients/SeanceView';
 import { PoserRendezVous } from '../components/Clients/PoserRendezVous';
 import * as Clients from '../services/clientsService';
-import { routesChargees, SEANCE, SEANCE_DETAILLEE } from './helpers/clients';
+import { FICHE, NOTES, routesChargees, SEANCE, SEANCE_DETAILLEE } from './helpers/clients';
 
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
@@ -24,36 +24,73 @@ const AVENIR = { debut: '2099-01-11T09:30:00+01:00', fin: '2099-01-11T11:00:00+0
 const PASSEE = { debut: '2020-01-13T09:30:00+01:00', fin: '2020-01-13T11:00:00+01:00' };
 
 describe('une séance, selon le moment', () => {
-  it('avant : Déplacer, Autres actions, pas de « Terminer »', async () => {
+  it('avant : Déplacer, Noter reçu, Annuler ; pas de « Terminer » ; le téléphone et l’e-mail en tête', async () => {
     routesChargees();
-    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, questionnaire: 'relu' });
-    const { container, getByText, queryByText } = render(<SeanceView id="seance-1" />);
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, questionnaire: 'relu', questionnaireId: 'q-1' });
+    const { container, getByText, getByRole, queryByRole } = render(<SeanceView id="seance-1" />);
     await waitFor(() => expect(container.textContent).toContain('Histoire du rendez-vous'));
-    expect(getByText('Déplacer')).toBeTruthy();
-    expect(getByText('Autres actions')).toBeTruthy();
-    expect(queryByText('Trois gestes, dans l’ordre. Chacun s’ouvre quand le précédent est fait.')).toBeNull();
+    expect(getByRole('button', { name: 'Déplacer' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Noter reçu' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Annuler la séance…' })).toBeTruthy();
+    expect(queryByRole('button', { name: /^Terminer/ })).toBeNull();
+    expect(getByText('+33 6 39 98 00 01').getAttribute('href')).toBe('tel:+33639980001');
+    expect(container.querySelector('a[href="mailto:emilie.martin@example.org"]')).not.toBeNull();
     expect(container.textContent).toContain('✓Relu');
+    // Avant la séance, la somme se dit sans alerte : elle n'est pas en retard.
+    expect(container.textContent).not.toContain('À encaisser');
   });
 
-  it('entretien préalable : la provenance en tête, « Compléter la fiche »', async () => {
+  it('le questionnaire : les questions à regarder, jamais la réponse', async () => {
     routesChargees();
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, questionnaire: 'non_relu', questionnaireId: 'q-1' });
+    const { container, getByRole } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(container.textContent).toContain('1 réponse à regarder'));
+    expect(container.textContent).toContain('Question d’essai une');
+    expect(container.textContent).not.toContain('Question d’essai deux');
+    expect(container.textContent).not.toContain('Oui, texte d’essai');
+    expect(getByRole('link', { name: 'Lire le questionnaire' }).getAttribute('href')).toBe('#clients/questionnaire/q-1');
+  });
+
+  it('entretien préalable : la provenance, et « Compléter » ce qui manque sans quitter la séance', async () => {
+    routesChargees();
+    const modifier = vi.spyOn(Clients, 'modifierFiche').mockResolvedValue({ id: 'fiche-1' });
     vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, nature: 'rencontre', provenance: 'Google Ads · mot-clé : hypnose arrêt tabac' });
-    const { container, getByText } = render(<SeanceView id="seance-1" />);
-    await waitFor(() => expect(container.textContent).toContain('D’où vient la personne'));
-    expect(container.textContent).toContain('Google Ads · mot-clé : hypnose arrêt tabac');
-    expect(getByText('Compléter la fiche').getAttribute('href')).toBe('#clients/fiche-1');
+    const { container, getAllByRole, getByRole, getByLabelText, queryByLabelText } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(container.textContent).toContain('Fiche à compléter'));
+    expect(container.textContent).toContain('Venue par Google Ads · mot-clé : hypnose arrêt tabac');
+    expect(container.textContent).toContain('Adresse, profession, personne de confiance');
+    fireEvent.click(getAllByRole('button', { name: 'Compléter' })[0]);
+    expect(getByRole('dialog').textContent).toContain('Compléter la fiche d’Émilie');
+    // Seulement ce qui manque : le téléphone est connu.
+    expect(queryByLabelText('E-mail')).toBeNull();
+    fireEvent.change(getByLabelText('Profession'), { target: { value: 'Texte d’essai' } });
+    fireEvent.blur(getByLabelText('Profession'));
+    await waitFor(() => expect(modifier).toHaveBeenCalledWith('fiche-1', { profession: 'Texte d’essai' }));
+    expect(getByLabelText('Profession')).toBeTruthy();
   });
 
-  it('après : « Terminer la séance » en trois gestes, dans l’ordre', async () => {
+  it('« Compléter » : un refus garde la fenêtre ouverte, avec le message', async () => {
     routesChargees();
-    const modifier = vi.spyOn(Clients, 'modifierSeance').mockResolvedValue({ id: 'seance-1' });
-    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...PASSEE });
-    const { container, getAllByText, getByText } = render(<SeanceView id="seance-1" />);
-    await waitFor(() => expect(container.textContent).toContain('Trois gestes, dans l’ordre.'));
-    expect(container.textContent).toContain('Passée, restée « prévue »');
-    expect(getAllByText('Poser le suivant').pop()!.closest('button')!.disabled).toBe(true);
-    fireEvent.click(getByText('Séance réalisée'));
-    await waitFor(() => expect(modifier).toHaveBeenCalledWith('seance-1', { statut: 'realisee' }));
+    vi.spyOn(Clients, 'modifierFiche').mockRejectedValue(new Clients.ErreurClients('Refus d’essai.', 400));
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, nature: 'rencontre' });
+    const { container, getAllByRole, getByLabelText, getByRole } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(container.textContent).toContain('Fiche à compléter'));
+    fireEvent.click(getAllByRole('button', { name: 'Compléter' })[0]);
+    fireEvent.change(getByLabelText('Profession'), { target: { value: 'Texte d’essai' } });
+    fireEvent.click(getByRole('button', { name: 'Terminé' }));
+    await waitFor(() => expect(getByRole('alert').textContent).toContain('Refus d’essai.'));
+    expect((getByLabelText('Profession') as HTMLInputElement).value).toBe('Texte d’essai');
+  });
+
+  it('un entretien dont la fiche est complète n’en parle pas', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'lireFiche').mockResolvedValue({ ...FICHE, profession: 'x', adresse: 'x', codePostal: '31000' });
+    const confiance = vi.spyOn(Clients, 'lireConfiance').mockResolvedValue({ confiance: { civilite: null, prenom: 'Léo', nom: null, telephone: null, email: null, misAJourLe: null } });
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, nature: 'rencontre' });
+    const { container } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(confiance).toHaveBeenCalled());
+    await waitFor(() => expect(container.textContent).toContain('Provenance inconnue'));
+    expect(container.textContent).not.toContain('Fiche à compléter');
   });
 
   it('une absence non réglée se voit en rouge, comme une dette', async () => {
@@ -63,13 +100,143 @@ describe('une séance, selon le moment', () => {
     await waitFor(() => expect(container.textContent).toContain('×À régulariser avant toute nouvelle séance'));
   });
 
-  it('la dernière fois : repliée, ses notes ne se lisent qu’à l’ouverture', async () => {
+  it('la dernière fois, dépliée : le début des notes et les idées pour la suite ; « Tout lire » donne le reste', async () => {
     routesChargees();
     vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, precedente: { id: 'avant', debut: '2027-01-04T09:30:00+01:00' } });
-    const notes = vi.spyOn(Clients, 'lireNotesSeance');
-    const { container } = render(<SeanceView id="seance-1" />);
-    await waitFor(() => expect(container.textContent).toContain('La dernière fois'));
-    expect(notes).not.toHaveBeenCalledWith('avant');
+    const texte = '## Séance\n\nTexte **d’essai** un\n\n## Travail personnel\n\nTexte d’essai deux\n\n## Idées pour la suite\n\nTexte d’essai trois';
+    const notes = vi.spyOn(Clients, 'lireNotesSeance').mockImplementation(async (id) => (id === 'avant' ? { ...NOTES, texte } : NOTES));
+    const { container, getByRole } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(container.textContent).toContain('Texte d’essai un'));
+    expect(notes).toHaveBeenCalledWith('avant');
+    expect(container.textContent).toContain('Idées pour la suiteTexte d’essai trois');
+    expect(container.textContent).not.toContain('Texte d’essai deux');
+    fireEvent.click(getByRole('button', { name: 'Tout lire' }));
+    expect(container.textContent).toContain('Texte d’essai deux');
+  });
+});
+
+describe('Terminer la séance (25/12/2026)', () => {
+  const ouvrir = async (s: Partial<typeof SEANCE_DETAILLEE> = {}, bouton: RegExp = /^Terminer/) => {
+    routesChargees();
+    const modifier = vi.spyOn(Clients, 'modifierSeance').mockResolvedValue({ id: 'seance-1' });
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...PASSEE, ...s });
+    const vue = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(vue.container.textContent).toContain('Histoire du rendez-vous'));
+    fireEvent.click(vue.getAllByRole('button', { name: bouton })[0]);
+    return { ...vue, modifier, choisir: (nom: string) => fireEvent.click(vue.getByRole('radio', { name: nom })) };
+  };
+
+  it('une seule écriture : réalisée, et les espèces reçues', async () => {
+    const { modifier, choisir, getByRole, container } = await ouvrir();
+    expect(container.textContent).toContain('Passée, restée « prévue »');
+    expect(container.textContent).toMatch(/Avez-vous reçu les 80\s€ en espèces/);
+    // Rien n'est coché d'avance sur l'argent.
+    expect(getByRole('radio', { name: 'Oui, reçus' }).getAttribute('aria-checked')).toBe('false');
+    expect(getByRole('radio', { name: 'Pas encore' }).getAttribute('aria-checked')).toBe('false');
+    choisir('Oui, reçus');
+    fireEvent.click(getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(modifier).toHaveBeenCalledTimes(1));
+    expect(modifier).toHaveBeenCalledWith('seance-1', { statut: 'realisee', etatPaiement: 'payee', modePaiement: 'especes' });
+  });
+
+  it('sans réponse sur l’argent, ou « Pas encore » : la somme reste due', async () => {
+    const { modifier, choisir, getByRole } = await ouvrir();
+    choisir('Pas encore');
+    fireEvent.click(getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(modifier).toHaveBeenCalledWith('seance-1', { statut: 'realisee' }));
+  });
+
+  it('une absence : ce qu’elle entraîne est dit avant, le motif part avec', async () => {
+    const { modifier, choisir, getByRole, getByLabelText, container, queryByRole } = await ouvrir();
+    choisir('Non, absence');
+    expect(container.textContent).toMatch(/80\s€ restent à payer\. Émilie ne pourra plus réserver en ligne/);
+    expect(queryByRole('radio', { name: 'Oui, reçus' })).toBeNull();
+    fireEvent.change(getByLabelText('Motif (facultatif)'), { target: { value: 'Texte d’essai' } });
+    fireEvent.click(getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(modifier).toHaveBeenCalledWith('seance-1', { statut: 'absent', motif: 'Texte d’essai' }));
+  });
+
+  it('déjà payée, ou offerte : l’argent ne se demande pas', async () => {
+    const payee = await ouvrir({ etatPaiement: 'payee' });
+    expect(payee.container.textContent).toContain('La séance a-t-elle eu lieu ?');
+    expect(payee.container.textContent).not.toContain('Avez-vous reçu');
+    cleanup();
+    const offerte = await ouvrir({ etatPaiement: 'offerte', montantCentimes: 0 });
+    expect(offerte.container.textContent).not.toContain('Avez-vous reçu');
+  });
+
+  it('un refus reste dans la fenêtre', async () => {
+    const { modifier, getByRole } = await ouvrir();
+    modifier.mockRejectedValue(new Clients.ErreurClients('Refus d’essai.', 409));
+    fireEvent.click(getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(getByRole('alert').textContent).toContain('Refus d’essai.'));
+    expect(getByRole('radio', { name: 'Oui' })).toBeTruthy();
+  });
+
+  it('« Enregistrer, puis poser la suivante » ouvre la fenêtre des rendez-vous', async () => {
+    const { getByRole, container } = await ouvrir();
+    fireEvent.click(getByRole('button', { name: 'Enregistrer, puis poser la suivante' }));
+    await waitFor(() => expect(container.textContent).toContain('Il s’écrit dans l’agenda Google'));
+  });
+
+  it('« Corriger » rouvre sur ce qui est enregistré, et peut remettre à « prévue »', async () => {
+    const { modifier, choisir, getByRole, getAllByRole, queryByRole } = await ouvrir({ statut: 'realisee', etatPaiement: 'payee', modePaiement: 'especes' }, /^Corriger/);
+    const remettre = vi.spyOn(Clients, 'remettreAPrevue').mockResolvedValue({ id: 'seance-1' } as never);
+    expect(getByRole('radio', { name: 'Oui, reçus' }).getAttribute('aria-checked')).toBe('true');
+    choisir('Pas encore');
+    fireEvent.click(getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(modifier).toHaveBeenCalledWith('seance-1', { etatPaiement: 'attente_especes' }));
+    await waitFor(() => expect(queryByRole('dialog')).toBeNull());
+    fireEvent.click(getAllByRole('button', { name: /^Corriger/ })[0]);
+    fireEvent.click(getByRole('button', { name: 'Remettre à « prévue »' }));
+    await waitFor(() => expect(remettre).toHaveBeenCalledWith('seance-1'));
+  });
+});
+
+describe('le rendez-vous et le menu « ⋯ » (25/12/2026)', () => {
+  it('« Noter reçu » : payée, en espèces quand rien d’autre n’était choisi sur place ; un virement reste un virement', async () => {
+    routesChargees();
+    const modifier = vi.spyOn(Clients, 'modifierSeance').mockResolvedValue({ id: 'seance-1' });
+    const lire = vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR });
+    const { findByRole } = render(<SeanceView id="seance-1" />);
+    fireEvent.click(await findByRole('button', { name: 'Noter reçu' }));
+    await waitFor(() => expect(modifier).toHaveBeenLastCalledWith('seance-1', { etatPaiement: 'payee', modePaiement: 'especes' }));
+    cleanup();
+    lire.mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, id: 'seance-2', modePaiement: 'virement' });
+    const deux = render(<SeanceView id="seance-2" />);
+    fireEvent.click(await deux.findByRole('button', { name: 'Noter reçu' }));
+    await waitFor(() => expect(modifier).toHaveBeenLastCalledWith('seance-2', { etatPaiement: 'payee' }));
+  });
+
+  it('le menu ne propose que ce qui a un sens à ce moment-là ; Échap le ferme', async () => {
+    routesChargees();
+    const lire = vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR });
+    const { findByRole, getAllByRole, queryByRole } = render(<SeanceView id="seance-1" />);
+    fireEvent.click(await findByRole('button', { name: 'Autres actions' }));
+    expect(getAllByRole('menuitem').map((e) => e.textContent?.replace(/\s/g, ' '))).toEqual(['Noter les 80 € reçus', 'Déplacer', 'Ajouter une séance', 'Annuler la séance…']);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(queryByRole('menu')).toBeNull();
+    cleanup();
+    lire.mockResolvedValue({ ...SEANCE_DETAILLEE, ...PASSEE });
+    const passee = render(<SeanceView id="seance-2" />);
+    fireEvent.click(await passee.findByRole('button', { name: 'Autres actions' }));
+    expect(passee.getAllByRole('menuitem').slice(0, 2).map((e) => e.textContent)).toEqual(['Terminer la séance…', 'Noter une absence…']);
+    fireEvent.click(passee.getByRole('menuitem', { name: 'Noter une absence…' }));
+    expect(passee.getByRole('radio', { name: 'Non, absence' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('réglée en ligne : rien à corriger ; annulée : « Remettre à prévue », ni déplacer ni annuler', async () => {
+    routesChargees();
+    const lire = vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, etatPaiement: 'payee', paiementEnLigne: { prestataire: 'stancer', statut: 'reussi', le: null } });
+    const { container, queryByRole } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(container.textContent).toContain('✓ Réglés en ligne'));
+    expect(queryByRole('button', { name: 'Corriger' })).toBeNull();
+    cleanup();
+    lire.mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, statut: 'annulee', etatPaiement: 'annulee' });
+    const annulee = render(<SeanceView id="seance-2" />);
+    await annulee.findByRole('button', { name: 'Remettre à « prévue »' });
+    expect(annulee.queryByRole('button', { name: 'Déplacer' })).toBeNull();
+    expect(annulee.queryByRole('button', { name: 'Annuler la séance…' })).toBeNull();
   });
 });
 

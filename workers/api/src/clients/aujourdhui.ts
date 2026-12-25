@@ -10,7 +10,7 @@
  * est fait. D'où, pour l'instant, deux sortes seulement, faites toutes deux
  * dans l'écran de la séance :
  *
- * - « Clore la séance restée prévue » : une séance passée, encore `prevue` ;
+ * - « Terminer la séance restée prévue » : une séance passée, encore `prevue` ;
  *   elle sort dès qu'on lui donne un statut.
  * - « Écrire les notes » : une séance réalisée des quatorze derniers jours,
  *   sans notes ; elle sort à la première frappe enregistrée.

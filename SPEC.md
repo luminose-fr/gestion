@@ -5534,7 +5534,7 @@ Deux scripts, sur la VM (`workers/api/sauvegarde/`), `source ~/.cf-luminose` d'a
 
 #### 14.13.3 L'effacement d'une personne
 
-Sur la fiche, « Effacer cette personne… » (`clients/effacement.ts`, migration clients 0011).
+Sur la fiche, « Effacer la personne… » (menu « ⋯ » au téléphone, carte « Gérer la fiche » sur ordinateur ; `clients/effacement.ts`, migration clients 0011).
 
 1. **La fenêtre dit d'abord ce qui partira**, en nombres lus sur le serveur
    (`GET /api/clients/:id/effacement`), ce qui reste et combien de temps l'historique le garde.
@@ -5684,10 +5684,10 @@ traces d'envoi vers Brevo et la comptabilité — un envoi qui en porte un est r
 | `GET /api/messages`, `PUT /api/messages/:cle` | les modèles des e-mails automatiques (confirmation, rappel, annulation d'un rendez-vous ; accusé de réception d'un questionnaire), écrits dans Réglages › Pratique › Messages (demande de Florent du 28/11/2026). Une écriture crée une version de `messages_modeles` ; elle porte la version lue, et une version périmée est refusée (409). La remise à Make lit la plus récente (`ordres.ts`). Le texte part habillé d'un gabarit HTML commun aux couleurs de Luminose — logo, signature — composé par `composerCourriel` (`packages/pratique`), la même fonction que l'aperçu de l'écran (29/11/2026). Ce gabarit se règle en tête du même écran, « Mise en page commune » (30/11/2026) : couleur d'accent, signature, ligne de plus, lien du pied — des champs, pas du HTML. Rangé dans `messages_modeles` sous la clé `mise_en_page` (corps JSON, mêmes versions), écrit par `PUT /api/messages/mise-en-page`, relu sans confiance (`lireMiseEnPage` : un champ invalide reprend sa valeur par défaut). |
 | `GET /api/seances/paiements` | l'écran Paiements par mode (Florent, 18/12/2026) : séances, inscriptions et commandes de l'Oracle, **attendues** (ni payées, ni offertes, ni annulées — passées ou à venir ; une absence reste due ; une commande de l'Oracle sept jours) ou **reçues** dans les 92 derniers jours, chacune avec son mode (`carte`, `virement`, `especes`, ou `null` : « Mode à choisir ») — celui choisi, sinon celui du paiement reçu (Stancer, Stripe, Zettle : la carte), sinon « espèces » pour une séance en attente d'espèces. L'écran les range en trois onglets CB, Virement, Espèces. 200 lignes au plus par liste. **Six instructions, en un lot.** |
 | `GET /api/seances/a-rattacher`, `POST /api/seances/:id/rattacher`, `POST /api/sante/:id/rattacher` | Rattacher (refonte, lot 8) : les réservations et les envois de santé reçus sans fiche, avec l'identité envoyée — jamais une réponse ; rattacher à une fiche résout l'alerte `a_rapprocher` dans le même lot. Une réservation à rattacher entre dans À traiter. |
-| `GET /api/sante/:id`, `POST /api/sante/:id/relu`, `POST /api/sante/:id/a-revoir` | un questionnaire de santé, sur son seul écran (refonte, lot 8) : la personne par son prénom et son nom, les réponses, les « oui » marqués à regarder ; relu (résout l'alerte `a_revoir`) ; à revoir. Le nom de la route ne désigne pas la table (§14.2, règle 3) ; lectures et écritures dans `clients/sensible.ts`. |
+| `GET /api/sante/:id`, `POST /api/sante/:id/relu`, `POST /api/sante/:id/a-revoir` | un questionnaire de santé, sur son seul écran (refonte, lot 8) : la personne par son prénom et son nom, les réponses, les « oui » marqués à regarder ; la page de la séance lit la même route et n'en montre que **les questions** à regarder, jamais une réponse (25/12/2026) ; relu (résout l'alerte `a_revoir`) ; à revoir. Le nom de la route ne désigne pas la table (§14.2, règle 3) ; lectures et écritures dans `clients/sensible.ts`. |
 | `GET /api/seances/disponibilites?du=&au=` | les jours de l'Agenda (refonte, lot 5) : fermé par habitude (aucun horaire ce jour de la semaine) ou par une date d'exception, ses moments indisponibles (`indisponibles`, heures de Paris : hors des horaires, ou pris par une séance et sa marge ou par l'agenda Google), que Jour et Semaine grisent de 8 h à 20 h (Florent, 24/12/2026), et le nombre de créneaux de séance encore libres dans les horaires, que seul le mois affiche — la règle de `creneauxLibres`, sans la fenêtre de réservation en ligne, agenda Google compris quand il est relié (une lecture de l'agenda qui échoue ne fait pas tomber l'écran : `agendaLu: false`). 62 jours au plus. **Quatre instructions, un aller-retour**, plus l'agenda. |
 | `GET /api/seances/aujourdhui` | l'écran Aujourd'hui (refonte de la console, lot 3 — `docs/refonte/`) : la journée (le soir, jusqu'au lendemain midi), la prochaine séance, et À traiter — les séances passées restées « prévues » (60 jours) et les séances réalisées sans notes (14 jours). L'**état** d'une note et d'un questionnaire, jamais leur contenu ; la provenance d'un entretien préalable en une ligne. **Quatre instructions, un aller-retour**, chacune bornée. |
-| `GET /api/seances/:id` | la séance, sa personne, son type, ses mouvements ; depuis la refonte (lot 4), la nature du type, la provenance d'un entretien préalable en une ligne, l'**état** du questionnaire, et la dernière séance réalisée de la personne (`precedente`). **Trois instructions, un aller-retour.** Un chevauchement refusé (poser, déplacer, remettre à « prévue », changer la durée ou le type) dit avec qui et à quelles heures — une lecture faite après le refus, qui ne décide de rien. |
+| `GET /api/seances/:id` | la séance, sa personne, son type, ses mouvements ; `contact`, le téléphone et l'e-mail de la fiche, pour appeler ou écrire sans quitter la séance (25/12/2026 ; `null` sans fiche, règle 13, et absent des listes) ; depuis la refonte (lot 4), la nature du type, la provenance d'un entretien préalable en une ligne, l'**état** du questionnaire, et la dernière séance réalisée de la personne (`precedente`). **Trois instructions, un aller-retour.** Un chevauchement refusé (poser, déplacer, remettre à « prévue », changer la durée ou le type) dit avec qui et à quelles heures — une lecture faite après le refus, qui ne décide de rien. |
 | `GET`, `PUT /api/seances/:id/notes` | les notes, **un seul texte Markdown** (`texte`, avec `version`) ; en lecture seule, les réponses données à la réservation et la copie brute reprise de Notion (règles 4 et 7). Voir l'écart du 27/11/2026 au §15.4. |
 | `POST /api/seances` | pose un rendez-vous : personne, type, début, et — facultatifs — durée, mode, montant. Durée, marge, montant et état de paiement viennent du type par défaut. Origine `console`. Refus 409 si l'intervalle chevauche une séance prévue. |
 | `POST /api/seances/:id/deplacer` `{ debut, revision }` | déplace ; la révision attendue protège d'un double geste. |
@@ -5786,6 +5786,30 @@ est en cours ou a échoué. Au-dessus des notes, en lecture et toujours visibles
 données à la réservation. Dessous, repliées : la copie brute reprise de Notion et l'histoire du
 rendez-vous (24/12/2026).
 
+> **Écart du 25/12/2026 (Florent) : la séance et la fiche, refaites — fait foi sur les deux
+> paragraphes ci-dessus.** Même modèle sur ordinateur et au téléphone : les mêmes blocs, sous les
+> mêmes titres, deux colonnes ici, une seule là (deux petits blocs côte à côte quand ils sont
+> courts). Chaque geste est dans le bloc qu'il modifie ; en tête, un seul bouton plein. Au
+> téléphone, « ⋯ » à côté du nom redonne tous les gestes de la page, sans avoir à la parcourir.
+>
+> *La séance.* En tête : la personne, le type, la date, les heures, le téléphone et l'e-mail,
+> l'état et ce qui reste dû. **Le rendez-vous** : la date (Déplacer), la somme (Noter reçu,
+> Corriger), Ajouter une séance, Annuler la séance. **Questionnaire de santé** : son état et les
+> questions à regarder. **La dernière fois** : le début des notes et les idées pour la suite,
+> « Tout lire ». Puis la demande, l'intention, les notes, l'enregistrement. Replié : montant,
+> paiement, facture, histoire. Pour un entretien préalable, **Fiche à compléter** remplace le
+> questionnaire absent.
+>
+> *« Terminer la séance »* n'apparaît qu'une fois la séance commencée. Une fenêtre, une seule
+> écriture : a-t-elle eu lieu (réalisée ou absence, avec son motif) ; la somme est-elle reçue —
+> jamais coché d'avance, et pas demandé pour une séance réglée ou offerte. Une absence reste à
+> payer. « Corriger » rouvre la même fenêtre.
+>
+> *La fiche.* À gauche, les séances (la prochaine, puis les passées : seule celle qui attend un
+> geste porte une pastille) et les stages ; à droite, la note, **Fiche à compléter** (seulement ce
+> qui manque, enregistré champ par champ), les coordonnées, la personne de confiance, la
+> provenance, et « Gérer la fiche » (liste noire, effacement).
+>
 > **Écart du 16/12/2026 (retours de Florent).** La Demande et l'Objectif de Notion reviennent
 > en deux champs, renommés *Demande initiale* et *Intention de la séance* ; une note où l'import
 > les avait versés en titres « Demande » et « Objectif » les rend à leurs champs à la lecture, et

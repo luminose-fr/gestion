@@ -8,7 +8,7 @@ import { Bouton, Champ, Choix, FOCUS, Secondaire, CLASSES_LIBELLE } from '../cha
 import { Compteur } from '../charte/reglage';
 import { ChampTags, ChercheEntite, sansAccents, type ValeurComptee } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
-import type { FicheLiee, Professionnel } from '../../types-clients';
+import type { Fiche, FicheLiee, Professionnel } from '../../types-clients';
 import { FenetreProfessionnel } from './FenetreProfessionnel';
 import { SANS_SUGGESTION } from '../../lib/sansSuggestion';
 
@@ -26,6 +26,14 @@ export const SAISIE_VIDE: SaisieFiche = {
   adresse: '', codePostal: '', ville: '', pays: '', origine: '', motCleGoogleAds: '',
   naissanceApprox: '', anneeNaissanceEstimee: '',
 };
+
+/** Une fiche lue, telle que ses champs la tiennent. */
+export const depuisFiche = (f: Fiche): SaisieFiche => ({
+  civilite: f.civilite ?? '', prenom: f.prenom, nom: f.nom, email: f.email ?? '', telephone: f.telephone ?? '',
+  dateNaissance: f.dateNaissance ?? '', profession: f.profession ?? '', adresse: f.adresse ?? '', codePostal: f.codePostal ?? '',
+  ville: f.ville ?? '', pays: f.pays ?? '', origine: f.origine ?? '', motCleGoogleAds: f.motCleGoogleAds ?? '',
+  naissanceApprox: f.naissanceApprox ? '1' : '', anneeNaissanceEstimee: f.anneeNaissanceEstimee ? String(f.anneeNaissanceEstimee) : '',
+});
 
 /** Ce que la route reçoit : un champ vide devient `null`, le prénom reste tel quel. */
 export const versRoute = (s: Partial<SaisieFiche>) =>
@@ -53,10 +61,11 @@ type Proprietes = {
   prefixe: string;
 };
 
-const ChampTexte: React.FC<Proprietes & { champ: keyof SaisieFiche; label: string; type?: string; autoFocus?: boolean; autoComplete?: string; list?: string }> = ({
-  saisie, changer, prefixe, champ, label, type = 'text', autoFocus, autoComplete, list,
+export const ChampTexte: React.FC<Proprietes & { champ: keyof SaisieFiche; label: string; type?: string; autoFocus?: boolean; autoComplete?: string; list?: string; className?: string }> = ({
+  saisie, changer, prefixe, champ, label, type = 'text', autoFocus, autoComplete, list, className,
 }) => (
   <Champ
+    className={className}
     id={`${prefixe}-${champ}`}
     label={label}
     type={type}
@@ -203,7 +212,9 @@ export const ChampsProvenanceLiens: React.FC<Proprietes & {
   /** La fiche ouverte : elle ne se recommande pas elle-même. */
   sauf?: string;
   aRecommande?: FicheLiee[];
-}> = ({ saisie, changer, prefixe, viaPro, setViaPro, viaClient, setViaClient, sauf, aRecommande }) => {
+  /** Les libellés au-dessus des champs : le bloc de la fiche est trop étroit pour deux colonnes. */
+  empile?: boolean;
+}> = ({ saisie, changer, prefixe, viaPro, setViaPro, viaClient, setViaClient, sauf, aRecommande, empile }) => {
   const [origines, setOrigines] = useState<ValeurComptee[]>([]);
   const [pros, setPros] = useState<Professionnel[]>([]);
   const [nouveauPro, setNouveauPro] = useState<string | null>(null);
@@ -212,8 +223,8 @@ export const ChampsProvenanceLiens: React.FC<Proprietes & {
     Clients.listeProfessionnels().then((r) => setPros(r.professionnels)).catch(() => {});
   }, []);
   const civ = saisie.civilite;
-  const ligne = 'grid gap-1 sm:grid-cols-[200px_1fr] sm:items-start sm:gap-3';
-  const libelle = `${CLASSES_LIBELLE} sm:pt-2.5 sm:text-courant sm:font-normal`;
+  const ligne = `grid min-w-0 gap-1 ${empile ? '' : 'sm:grid-cols-[200px_1fr] sm:items-start sm:gap-3'}`;
+  const libelle = `${CLASSES_LIBELLE} ${empile ? '' : 'sm:pt-2.5 sm:text-courant sm:font-normal'}`;
 
   const chercherPro = async (q: string) => {
     const t = sansAccents(q);
@@ -262,7 +273,7 @@ export const ChampsProvenanceLiens: React.FC<Proprietes & {
       {aRecommande && (
         <div className={ligne}>
           <span className={libelle}>A recommandé</span>
-          <Secondaire className="sm:pt-2.5">{aRecommande.length ? aRecommande.map((r) => `${r.prenom} ${r.nom}`).join(', ') : 'personne pour l’instant · se remplit depuis les autres fiches'}</Secondaire>
+          <Secondaire className={empile ? undefined : 'sm:pt-2.5'}>{aRecommande.length ? aRecommande.map((r) => `${r.prenom} ${r.nom}`).join(', ') : 'personne pour l’instant · se remplit depuis les autres fiches'}</Secondaire>
         </div>
       )}
       {nouveauPro !== null && (

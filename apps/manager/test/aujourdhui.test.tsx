@@ -77,7 +77,7 @@ describe('Aujourd’hui', () => {
     expect(container.textContent).toContain('Vient de : Google Ads · mot-clé : hypnose arrêt tabac');
     expect(container.textContent).toContain('!Questionnaire non relu');
     expect(container.textContent).toContain('!Notes à écrire');
-    expect(getByText('Clore la séance restée « prévue »').closest('a')?.getAttribute('href')).toBe('#agenda/old');
+    expect(getByText('Terminer la séance restée « prévue »').closest('a')?.getAttribute('href')).toBe('#agenda/old');
     expect(container.textContent).toContain('Réception du site : ouverte');
   });
 

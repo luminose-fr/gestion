@@ -38,3 +38,38 @@ export const insererSousTitre = (texte: string, titre: string, ajout: string): s
   const apres = fin < 0 ? '' : suite.slice(fin);
   return `${texte.slice(0, debut)}\n\n${corps ? `${corps}\n\n` : ''}${a}\n${apres ? `\n${apres}` : ''}`;
 };
+
+/** Le texte d'une section (niveaux 1 à 3), jusqu'au titre suivant ; vide sans ce titre. */
+export const sectionDe = (texte: string, titre: string): string => {
+  const m = new RegExp(`^#{1,3}[ \\t]*${echapper(titre)}[ \\t]*$`, 'im').exec(texte);
+  if (!m) return '';
+  const suite = texte.slice(m.index + m[0].length);
+  const fin = suite.search(/^#{1,3}\s/m);
+  return (fin < 0 ? suite : suite.slice(0, fin)).trim();
+};
+
+/** Sans la mise en forme : un extrait coupé au milieu d'un gras afficherait ses étoiles. */
+const enClair = (t: string) => t
+  .replace(/^#{1,6}\s+/gm, '').replace(/^\s*[-*+]\s+/gm, '• ').replace(/^>\s?/gm, '')
+  .replace(/\*\*|__|(?<![\p{L}\p{N}])[*_]|[*_](?![\p{L}\p{N}])/gu, '').replace(/\n{2,}/g, '\n').trim();
+
+const couper = (t: string, max: number) => {
+  if (t.length <= max) return t;
+  const c = t.slice(0, max);
+  return `${c.slice(0, Math.max(c.lastIndexOf(' '), max - 30)).trimEnd()}…`;
+};
+
+/**
+ * De quoi se remettre en tête la séance d'avant (25/12/2026) : le début de ce qui s'y est passé,
+ * et les idées notées pour la suite. `entier` : l'extrait dit déjà tout.
+ */
+export const extraitDesNotes = (texte: string): { debut: string; suite: string; entier: boolean } => {
+  const suite = enClair(sectionDe(texte, 'Idées pour la suite'));
+  const seance = enClair(sectionDe(texte, 'Séance') || sectionDe(texte, 'Entretien'));
+  // Le modèle resté vide n'a que ses titres : rien à relire, et l'écran doit le dire.
+  const horsTitres = enClair(texte.replace(/^#{1,6}\s.*$/gm, ''));
+  const debut = seance || (suite || !horsTitres ? '' : enClair(texte));
+  const vu = { debut: couper(debut, 240), suite: couper(suite, 240) };
+  const long = (t: string) => t.replace(/\s/g, '').length;
+  return { ...vu, entier: vu.debut === debut && vu.suite === suite && long(horsTitres) <= long(debut) + long(suite) };
+};

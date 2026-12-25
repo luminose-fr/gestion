@@ -130,8 +130,8 @@ describe('la console des clients', () => {
     routesChargees();
     const modifier = vi.spyOn(ClientsService, 'modifierFiche').mockResolvedValue({ id: 'fiche-1' });
     const vue = render(<FicheView id="fiche-1" />);
-    await waitFor(() => expect(vue.container.textContent).toContain('Identité et coordonnées'));
-    fireEvent.click(vue.getAllByText('Modifier')[0]);
+    await waitFor(() => expect(vue.container.textContent).toContain('Coordonnées et identité'));
+    fireEvent.click(vue.getAllByRole('button', { name: 'Modifier : Coordonnées et identité' })[0]);
     fireEvent.change(vue.getByLabelText('Profession'), { target: { value: 'Texte d’essai' } });
     expect(vue.container.textContent).toContain('Modifications non enregistrées');
     fireEvent.click(vue.getByText('Annuler'));

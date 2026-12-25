@@ -8,7 +8,8 @@
  * demande de retaper le prénom et le nom.
  *
  * Pas de hook après un retour anticipé (CLAUDE.md) : la fenêtre est toujours
- * montée, ouverte ou fermée.
+ * montée, ouverte ou fermée. C'est la fiche qui l'ouvre : par « Gérer la fiche »,
+ * ou par son menu « ⋯ » sur l'iPhone (25/12/2026).
  */
 import React, { useEffect, useState } from 'react';
 import { Bouton, Champ, Fenetre, Secondaire } from '../charte';
@@ -17,8 +18,7 @@ import { aller, messageDe } from './commun';
 
 const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`;
 
-export const EffacerLaPersonne: React.FC<{ fiche: { id: string; prenom: string; nom: string } }> = ({ fiche }) => {
-  const [ouverte, setOuverte] = useState(false);
+export const EffacerLaPersonne: React.FC<{ fiche: { id: string; prenom: string; nom: string }; ouverte: boolean; onFermer: () => void }> = ({ fiche, ouverte, onFermer }) => {
   const [bilan, setBilan] = useState<Clients.BilanEffacement | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const [refus, setRefus] = useState<string | null>(null);
@@ -35,48 +35,41 @@ export const EffacerLaPersonne: React.FC<{ fiche: { id: string; prenom: string; 
     setRefus(null);
     try {
       await Clients.effacerLaPersonne(fiche.id, confirmation);
-      setOuverte(false);
+      onFermer();
       aller('clients');
     } catch (e) { setRefus(messageDe(e)); } finally { setEnCours(false); }
   };
 
   return (
-    <>
-      <div className="flex justify-end">
-        <Bouton taille="petit" intention="souligne" className="!text-sens-erreur" onClick={() => setOuverte(true)}>
-          Effacer cette personne…
+    <Fenetre ouverte={ouverte} titre={`Effacer ${fiche.prenom} ${fiche.nom}`} onFermer={onFermer}
+      actions={<>
+        <Bouton intention="souligne" onClick={onFermer} disabled={enCours}>Annuler</Bouton>
+        <Bouton className="!border-sens-erreur !bg-sens-erreur" disabled={enCours || !bilan || !confirmation.trim()} onClick={() => void effacer()}>
+          {enCours ? 'Effacement…' : 'Effacer définitivement'}
         </Bouton>
+      </>}>
+      <div className="flex flex-col gap-3">
+        <p>
+          L’effacement retire la fiche et tout ce qui mène à cette personne. <span className="font-semibold">Il ne se défait pas.</span>
+        </p>
+        {bilan ? (
+          <ul className="list-disc pl-5">
+            <li>la fiche, ses notes, sa personne de confiance ;</li>
+            <li>{pluriel(bilan.seances, 'séance')}, avec leurs notes, leurs résumés et leurs rendez-vous dans votre agenda Google ;</li>
+            <li>{pluriel(bilan.inscriptions, 'inscription')} à un stage ;</li>
+            <li>{bilan.sante} questionnaire{bilan.sante > 1 ? 's' : ''} de santé ;</li>
+            <li>les demandes reçues du site qui portent son e-mail ou son téléphone.</li>
+          </ul>
+        ) : !refus && <Secondaire>Calcul de ce qui sera retiré…</Secondaire>}
+        <Secondaire>
+          Restent : {bilan ? pluriel(bilan.paiements, 'paiement') : 'ses paiements'}, détachés d’elle (pièces comptables) ; ce qui vit hors
+          de la console — les factures dans Qonto, vos e-mails. L’historique de la base garde
+          l’état d’avant pendant 7 jours, et les sauvegardes jusqu’à leur terme (30 jours) : une restauration rejoue l’effacement.
+        </Secondaire>
+        <Champ id="confirmation-effacement" label={`Pour confirmer, tapez « ${fiche.prenom} ${fiche.nom} »`} value={confirmation}
+          onChange={(e) => setConfirmation(e.target.value)} autoComplete="off" />
+        {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
       </div>
-      <Fenetre ouverte={ouverte} titre={`Effacer ${fiche.prenom} ${fiche.nom}`} onFermer={() => setOuverte(false)}
-        actions={<>
-          <Bouton intention="souligne" onClick={() => setOuverte(false)} disabled={enCours}>Annuler</Bouton>
-          <Bouton className="!border-sens-erreur !bg-sens-erreur" disabled={enCours || !bilan || !confirmation.trim()} onClick={() => void effacer()}>
-            {enCours ? 'Effacement…' : 'Effacer définitivement'}
-          </Bouton>
-        </>}>
-        <div className="flex flex-col gap-3">
-          <p>
-            L’effacement retire la fiche et tout ce qui mène à cette personne. <span className="font-semibold">Il ne se défait pas.</span>
-          </p>
-          {bilan ? (
-            <ul className="list-disc pl-5">
-              <li>la fiche, ses notes, sa personne de confiance ;</li>
-              <li>{pluriel(bilan.seances, 'séance')}, avec leurs notes, leurs résumés et leurs rendez-vous dans votre agenda Google ;</li>
-              <li>{pluriel(bilan.inscriptions, 'inscription')} à un stage ;</li>
-              <li>{bilan.sante} questionnaire{bilan.sante > 1 ? 's' : ''} de santé ;</li>
-              <li>les demandes reçues du site qui portent son e-mail ou son téléphone.</li>
-            </ul>
-          ) : !refus && <Secondaire>Calcul de ce qui sera retiré…</Secondaire>}
-          <Secondaire>
-            Restent : {bilan ? pluriel(bilan.paiements, 'paiement') : 'ses paiements'}, détachés d’elle (pièces comptables) ; ce qui vit hors
-            de la console — les factures dans Qonto, vos e-mails. L’historique de la base garde
-            l’état d’avant pendant 7 jours, et les sauvegardes jusqu’à leur terme (30 jours) : une restauration rejoue l’effacement.
-          </Secondaire>
-          <Champ id="confirmation-effacement" label={`Pour confirmer, tapez « ${fiche.prenom} ${fiche.nom} »`} value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)} autoComplete="off" />
-          {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
-        </div>
-      </Fenetre>
-    </>
+    </Fenetre>
   );
 };

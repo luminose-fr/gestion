@@ -5,6 +5,8 @@
  * `decisions.ts`. Une séance sans fiche ou sans type se voit quand même
  * (règle 13 du chapitre 15) : jointures externes partout, et de l'identité
  * reçue ne sortent que le prénom et le nom — ni l'adresse, ni le téléphone.
+ * Le détail d'UNE séance porte en plus le téléphone et l'e-mail de la FICHE
+ * (25/12/2026) : c'est de là que Florent appelle quelqu'un qui n'arrive pas.
  */
 
 import { etatQuestionnaireSql } from './sensible';
@@ -43,7 +45,8 @@ export const seancesDeLaPeriode = async (db: D1Database, du: number, au: number)
 export const lireSeance = async (db: D1Database, id: string): Promise<{ seance: Brut; mouvements: Brut[]; precedente: Brut | null } | null> => {
   const [seance, mouvements, precedente] = await db.batch([
     db.prepare(`
-      SELECT ${COLONNES}, s.provenance, s.questionnaire_id, t.nature AS type_nature, t.questionnaire_requis, s.motif,
+      SELECT ${COLONNES}, c.telephone AS client_telephone, c.email AS client_email,
+        s.provenance, s.questionnaire_id, t.nature AS type_nature, t.questionnaire_requis, s.motif,
         CASE WHEN c.id IS NULL THEN 0 ELSE ${surListeNoireSql('c')} END AS sur_liste_noire,
         c.origine AS client_origine, c.mot_cle_google_ads, ${etatQuestionnaireSql('s')} AS questionnaire,
         s.facture_qonto_id, s.facture_qonto_numero, s.facture_creee_le,

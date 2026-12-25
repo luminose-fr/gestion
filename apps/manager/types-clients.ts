@@ -111,6 +111,8 @@ export type MouvementSeance = {
 };
 export type SeanceDetaillee = Seance & {
   creeeLe: string; mouvements: MouvementSeance[];
+  /** Le téléphone et l'e-mail de la fiche (25/12/2026) ; `null` sans fiche. */
+  contact?: { telephone: string | null; email: string | null };
   /** Refonte, lot 4 : ce qui change l'écran selon le moment. */
   nature?: 'rencontre' | 'seance' | null;
   provenance?: string | null;

@@ -271,6 +271,8 @@ seances.get('/:id', async (c) => {
   if (!lue) throw new Refus(SEANCE_INTROUVABLE, 404);
   return c.json({
     ...enSortie(lue.seance),
+    // Les coordonnées de la fiche, dans le détail d'une séance seulement (25/12/2026) ; sans fiche, rien (règle 13).
+    contact: { telephone: lue.seance.client_telephone ?? null, email: lue.seance.client_email ?? null },
     creeeLe: iso(lue.seance.created_at as number),
     // Refonte, lot 4 : ce que l'écran de la séance montre selon le moment.
     nature: lue.seance.type_nature ?? null,

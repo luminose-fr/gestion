@@ -162,7 +162,7 @@ const echeance = (t: ATraiter, jour: string): string => {
 };
 
 const GESTES: Record<ATraiter['sorte'], string> = {
-  clore: 'Clore la séance restée « prévue »',
+  clore: 'Terminer la séance restée « prévue »',
   notes: 'Écrire les notes',
   questionnaire: 'Relire le questionnaire',
   rattacher: 'Rattacher la réservation',

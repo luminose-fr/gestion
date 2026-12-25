@@ -5,7 +5,7 @@
 import { vi } from 'vitest';
 import * as Clients from '../../services/clientsService';
 import { ErreurClients } from '../../services/clientsService';
-import type { Fiche, Seance, SeanceDetaillee, NotesSeance, Reservation } from '../../types-clients';
+import type { Fiche, QuestionnaireSante, Seance, SeanceDetaillee, NotesSeance, Reservation } from '../../types-clients';
 
 export const SEANCE: Seance = {
   id: 'seance-1', debut: '2027-01-11T09:30:00+01:00', fin: '2027-01-11T11:00:00+01:00', occupeJusqua: '2027-01-11T11:00:00+01:00',
@@ -26,6 +26,7 @@ export const FICHE: Fiche = {
 
 export const SEANCE_DETAILLEE: SeanceDetaillee = {
   ...SEANCE, creeeLe: '2026-11-01T10:00:00+01:00',
+  contact: { telephone: '+33 6 39 98 00 01', email: 'emilie.martin@example.org' },
   mouvements: [{ id: 'm1', nature: 'creee', par: 'florent', ancienDebut: null, nouveauDebut: SEANCE.debut, revision: 0, le: '2026-11-01T10:00:00+01:00' }],
 };
 
@@ -34,6 +35,16 @@ export const NOTES: NotesSeance = {
   demande: null, intention: null, demandePrecedente: null,
   modele: '## Séance\n\n\n## Travail personnel\n\n\n## Idées pour la suite\n\n', questionnaire: null, titreDuResume: null,
   version: 1795777200000, importNotion: null, reponses: [],
+};
+
+export const QUESTIONNAIRE: QuestionnaireSante = {
+  id: 'q-1', recuLe: '2026-11-02T10:00:00+01:00', contexte: 'seance', version: 'complet', clientId: 'fiche-1', seanceId: 'seance-1', evenementId: null,
+  personne: { prenom: 'Émilie', nom: 'Martin' },
+  questions: [
+    { cle: 'a', libelle: 'Question d’essai une', reponse: 'Oui, texte d’essai', aRegarder: true },
+    { cle: 'b', libelle: 'Question d’essai deux', reponse: 'Non', aRegarder: false },
+  ],
+  informations: '', reluLe: null, aRevoir: false, aRapprocher: false,
 };
 
 export const RESERVATION: Reservation = {
@@ -67,6 +78,9 @@ export const routesChargees = () => {
   vi.spyOn(Clients, 'listeProfessionnels').mockResolvedValue({ professionnels: [] });
   vi.spyOn(Clients, 'lireSeance').mockResolvedValue(SEANCE_DETAILLEE);
   vi.spyOn(Clients, 'lireNotesSeance').mockResolvedValue(NOTES);
+  vi.spyOn(Clients, 'lireResumesSeance').mockResolvedValue({ resumes: [] });
+  vi.spyOn(Clients, 'lireResumesFiche').mockResolvedValue({ resumes: [] });
+  vi.spyOn(Clients, 'lireQuestionnaireSante').mockResolvedValue(QUESTIONNAIRE);
   vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [SEANCE] });
   vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: [], agendaLu: true });
   // Les heures libres de la fenêtre des rendez-vous (retours du 28/11, §5) : deux, le lundi 11 janvier.

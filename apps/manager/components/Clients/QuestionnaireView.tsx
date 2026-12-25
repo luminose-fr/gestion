@@ -87,7 +87,7 @@ export const QuestionnaireView: React.FC<{ id: string }> = ({ id }) => {
           )}
         </dl>
       </Carte>
-      <Secondaire>Ces réponses ne s’affichent qu’ici : aucune liste, aucune recherche ne les montre.</Secondaire>
+      <Secondaire>Ces réponses ne s’affichent qu’ici : la page de la séance dit seulement quelles questions regarder ; aucune liste, aucune recherche ne les montre.</Secondaire>
     </div>
   );
 };

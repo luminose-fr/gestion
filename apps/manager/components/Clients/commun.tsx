@@ -124,6 +124,15 @@ export const centimesDepuis = (saisie: string): number | null => {
 export const nomComplet = (p: { prenom: string | null; nom: string | null }) =>
   [p.prenom, p.nom].filter(Boolean).join(' ') || 'Sans nom';
 
+/** De quoi appeler d'un toucher : les espaces d'un numéro n'ont pas leur place dans un lien. */
+export const lienTel = (telephone: string) => `tel:${telephone.replace(/\s/g, '')}`;
+
+/** Une adresse e-mail trop longue pour sa ligne se coupe après le « @ », pas au milieu d'un mot. */
+export const EmailCoupable: React.FC<{ email: string }> = ({ email }) => {
+  const i = email.indexOf('@') + 1;
+  return <span className="min-w-0 [overflow-wrap:anywhere]">{email.slice(0, i)}<wbr />{email.slice(i)}</span>;
+};
+
 // ─── L'adresse ──────────────────────────────────────────────────────────────
 
 const suivreAdresse = (prevenir: () => void) => {

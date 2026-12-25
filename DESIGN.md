@@ -41,6 +41,16 @@ souligné × petit 32, normal 40 — 44 sur l'iPhone —, tactile 44), `Champ` e
 (`<dialog>` natif), `TemoinEnregistrement`, `Etiquette`, `TitreEcran`, `TitreCarte`,
 `Secondaire`. La planche se voit à **`#composants`**, dans les deux thèmes.
 
+**Où se posent les gestes d'une page** (la séance et la fiche, 25/12/2026). Un seul bouton
+plein, en tête. Les autres gestes vont dans le bloc qu'ils modifient, en face de ce qu'ils
+changent : `Action` (un texte de marque, 44 px au doigt, `ton="erreur"` pour ce qui annule ou
+efface). Au téléphone, `MenuActions` (« ⋯ », `charte/menu.tsx`) redonne en tête tous les gestes de
+la page, groupés, celui qui détruit en dernier. `Bandeau compact` tient alors sur une ligne. Une
+question à deux ou trois réponses s'écrit avec `Question` (un choix, ✓ devant celui qui est
+pris). Une fenêtre courte prend `feuille` : au téléphone, elle monte du bas au lieu de couvrir
+l'écran. Les blocs d'une page viennent de `components/Clients/blocs.tsx` (`Bloc`) : titre à
+gauche, geste à droite ; en demi-largeur au téléphone (`moitie`), le geste passe dessous.
+
 Le cadre (lot 2) vit dans `components/charte/cadre.tsx` : la barre latérale à libellés
 (Pratique, Éditorial ; repliable en icônes, le choix retenu), la barre du bas de l'iPhone
 et sa feuille « Ajouter », l'écran « Plus » (`#plus`), la ligne d'état de la réception du

@@ -84,6 +84,61 @@ export const Bouton = React.forwardRef<HTMLButtonElement, BoutonCharteProps>(
 );
 Bouton.displayName = 'Bouton';
 
+/**
+ * Une action en texte, dans l'en-tête ou au pied d'un bloc (« Modifier », « Lire », « Compléter »).
+ * 44 px à toucher sur l'iPhone sans en prendre la place : la cible déborde de la ligne, vers le
+ * haut, le bas et les côtés. Un lien quand elle mène quelque part (`href`), un bouton sinon.
+ */
+export const Action: React.FC<{
+  children: React.ReactNode; onClick?: () => void; href?: string; ton?: 'marque' | 'erreur' | 'alerte'; disabled?: boolean; className?: string; 'aria-label'?: string;
+}> = ({ children, onClick, href, ton = 'marque', disabled, className, ...reste }) => {
+  const classes = cx(
+    '-mx-2 -my-3 inline-flex min-h-11 flex-none items-center rounded-controle px-2 text-left font-charte text-courant font-semibold md:-my-1.5 md:min-h-8 md:hover:bg-survole',
+    ton === 'erreur' ? 'text-sens-erreur' : ton === 'alerte' ? 'text-sens-alerte' : 'text-marque',
+    'disabled:opacity-50 disabled:pointer-events-none', FOCUS, className,
+  );
+  return href
+    ? <a href={href} onClick={onClick} className={classes} {...reste}>{children}</a>
+    : <button type="button" onClick={onClick} disabled={disabled} className={classes} {...reste}>{children}</button>;
+};
+
+/**
+ * Une question à deux ou trois réponses, en boutons de même largeur (« La séance a-t-elle eu
+ * lieu ? » Oui · Non, absence). Aucune réponse au départ si `valeur` est `null`. La réponse
+ * choisie porte le « ✓ », jamais la couleur seule. Flèches gauche et droite au clavier.
+ */
+export function Question<T extends string>({ question, valeur, options, onChange }: {
+  question: string; valeur: T | null; options: { valeur: T; libelle: string }[]; onChange: (v: T) => void;
+}) {
+  const ident = useId();
+  const courante = options.findIndex((o) => o.valeur === valeur);
+  return (
+    <div className="flex flex-col gap-2">
+      <p id={ident} className="font-charte text-courant">{question}</p>
+      <div role="radiogroup" aria-labelledby={ident} className="grid auto-cols-fr grid-flow-col gap-2"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          const n = (Math.max(courante, 0) + (e.key === 'ArrowRight' ? 1 : -1) + options.length) % options.length;
+          onChange(options[n].valeur);
+          (e.currentTarget.querySelectorAll('button')[n] as HTMLButtonElement | undefined)?.focus();
+        }}>
+        {options.map((o, i) => {
+          const choisi = i === courante;
+          return (
+            <button key={o.valeur} type="button" role="radio" aria-checked={choisi} tabIndex={choisi || (courante < 0 && i === 0) ? 0 : -1}
+              onClick={() => onChange(o.valeur)}
+              className={cx('min-h-11 rounded-controle border px-3 font-charte text-courant font-semibold', FOCUS, MOUVEMENT,
+                choisi ? 'border-marque bg-actif text-marque' : 'border-bord bg-surface text-texte hover:border-champ')}>
+              {choisi && <span aria-hidden="true">✓ </span>}{o.libelle}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── Textes ─────────────────────────────────────────────────────────────────
 
 /** L'étiquette : 12 px, capitales, 600, interlettrage .1em. */
@@ -303,8 +358,10 @@ export const Fenetre: React.FC<{
   ouverte: boolean; titre: string; onFermer: () => void; children: React.ReactNode; actions?: React.ReactNode;
   /** 780 px : la fenêtre d'un rendez-vous, calendrier et heures côte à côte (retours du 28/11, §5). */
   large?: boolean;
+  /** Sur l'iPhone, une feuille posée au bas de l'écran plutôt que tout l'écran : une ou deux questions (25/12/2026). */
+  feuille?: boolean;
 }> =
-  ({ ouverte, titre, onFermer, children, actions, large }) => {
+  ({ ouverte, titre, onFermer, children, actions, large, feuille }) => {
     const ref = useRef<HTMLDialogElement>(null);
     const titreId = useId();
     useEffect(() => {
@@ -320,19 +377,20 @@ export const Fenetre: React.FC<{
         onClose={onFermer}
         onCancel={(e) => { e.preventDefault(); onFermer(); }}
         className={cx(
-          'm-0 h-full max-h-none w-full max-w-none bg-surface p-0 text-texte backdrop:bg-voile',
+          'w-full max-w-none bg-surface p-0 text-texte backdrop:bg-voile',
+          feuille ? 'mx-0 mb-0 mt-auto h-fit max-h-[90dvh] rounded-t-carte' : 'm-0 h-full max-h-none',
           'md:m-auto md:h-fit md:max-h-[85vh] md:rounded-carte md:shadow-fenetre',
           large ? 'md:max-w-[780px]' : 'md:max-w-[560px]',
         )}
       >
         {ouverte && (
-          <div className="flex h-full flex-col font-charte md:h-auto md:max-h-[85vh]">
+          <div className={cx('flex flex-col font-charte md:h-auto md:max-h-[85vh]', feuille ? 'max-h-[90dvh]' : 'h-full')}>
             <div className="flex items-center justify-between gap-4 border-b border-bord px-5 py-4">
               <h2 id={titreId} className="text-courant font-semibold">{titre}</h2>
               <Bouton intention="souligne" taille="petit" onClick={onFermer}>Fermer</Bouton>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-            {actions && <div className="flex flex-wrap justify-end gap-2 border-t border-bord px-5 py-4">{actions}</div>}
+            {actions && <div className={cx('flex flex-wrap justify-end gap-2 border-t border-bord px-5 py-4', feuille && 'max-md:pb-[max(1rem,env(safe-area-inset-bottom))]')}>{actions}</div>}
           </div>
         )}
       </dialog>

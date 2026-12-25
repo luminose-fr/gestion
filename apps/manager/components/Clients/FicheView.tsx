@@ -1,66 +1,55 @@
 /**
- * Une fiche (SPEC §15.4). En tête, le nom, l'âge, le téléphone et l'e-mail,
- * qu'on touche pour appeler ou écrire. Des cartes, chacune en lecture ;
- * « Modifier » la passe en saisie, avec Enregistrer et Annuler. Puis les
- * séances, les inscriptions, et chaque questionnaire reçu. Sur ordinateur, les cartes à
- * gauche, les séances à droite.
+ * Une fiche (SPEC §15.4 ; mise en page du 25/12/2026). En tête, le nom, le téléphone et l'e-mail,
+ * qu'on touche pour appeler ou écrire. À gauche, l'accompagnement : la prochaine séance, celles
+ * d'avant, le questionnaire de santé et les stages. À droite, la personne : la note, ce qui manque, les
+ * coordonnées. Sur l'iPhone, les mêmes blocs dans l'ordre où l'on s'en sert, les plus courts côte
+ * à côte, et le menu « ⋯ » pour appeler, écrire ou ajouter une séance.
  *
- * Une carte modifiée et non enregistrée se signale avant de quitter l'écran ;
+ * Un bloc modifié et non enregistré se signale avant de quitter l'écran ;
  * après un refus, la saisie reste en place.
  */
 import { Bandeau } from '../charte/bandeau';
-import { duree as dureeEnClair, heureListe, jourCourt, montant as montantEnClair } from '../../lib/format';
-import React, { useEffect, useState } from 'react';
+import { MenuActions, type EntreeActions } from '../charte/menu';
+import { heureListe, jourCourt, montant as montantEnClair } from '../../lib/format';
+import React, { useCallback, useEffect, useState } from 'react';
 import { lignesAdresse } from '@luminose/pratique';
-import { Bouton, Carte, Champ, Etiquette, FOCUS, Pastille as PastilleCharte, Secondaire, ZoneTexte, CLASSES_LIBELLE } from '../charte';
+import { Action, Bouton, Carte, Champ, Fenetre, FOCUS, Pastille, Secondaire, TitreCarte, ZoneTexte } from '../charte';
 import * as Clients from '../../services/clientsService';
-import type { CommandeDeFiche, Confiance, Fiche, GesteListeNoire, Professionnel } from '../../types-clients';
+import type { CommandeDeFiche, Confiance, Fiche, GesteListeNoire, Professionnel, SeanceDeFiche } from '../../types-clients';
 import {
-  aller, dateCourte, euros, EtatLecture, heure, INSCRIPTIONS, jourEnLettres, messageDe, MODES, nomComplet,
-  PAIEMENTS, useGardeSaisie, useLecture,
+  aller, EmailCoupable, EtatLecture, INSCRIPTIONS, jourEnLettres, lienTel, messageDe, MODES, nomComplet,
+  REGLEMENTS, useGardeSaisie, useLecture,
 } from './commun';
-
-/** Les tons de l'échelle d'avant (commun.tsx) vers ceux de la charte. */
-const TONS: Record<string, 'succes' | 'alerte' | 'erreur' | 'neutre'> = { succes: 'succes', alerte: 'alerte', erreur: 'erreur', neutre: 'neutre' };
-import { accord, ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, SAISIE_VIDE, sansInchanges, versRoute, type Choisi, type SaisieFiche } from './champsFiche';
+import { accord, ChampsCoordonnees, ChampsEssentiels, ChampsProvenanceLiens, depuisFiche, SAISIE_VIDE, sansInchanges, versRoute, type Choisi, type SaisieFiche } from './champsFiche';
+import { Bloc } from './blocs';
+import { FenetreCompleter, manqueDe, manqueEnClair } from './FicheACompleter';
 import { FenetreProfessionnel } from './FenetreProfessionnel';
 import { ChoixFiche, type FicheChoisie } from './ChoixFiche';
 import { PoserRendezVous } from './PoserRendezVous';
 import { ResumesDeLaFiche } from './Enregistrement';
 import { EffacerLaPersonne } from './Effacement';
 
-/**
- * Une ligne « libellé : valeur » d'une carte en lecture : la valeur dans une
- * seconde colonne de 150 px, alignée à gauche (retours du 28/11, §3). Une
- * valeur vide ne s'affiche pas : la carte dit « Compléter : … » une fois.
- */
-const Ligne: React.FC<{ libelle: string; valeur: React.ReactNode }> = ({ libelle, valeur }) => (
-  valeur ? (
-    <div className="grid grid-cols-[150px_1fr] gap-3">
-      <span className="text-second">{libelle}</span>
-      <span className="min-w-0 break-words">{valeur}</span>
-    </div>
-  ) : null
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+/** Une ligne « libellé : valeur » : la valeur dans une seconde colonne. Vide, elle le dit : « À compléter ». */
+const Ligne: React.FC<{ libelle: string; children: React.ReactNode }> = ({ libelle, children }) => (
+  <div className="grid grid-cols-[84px_minmax(0,1fr)] lg:grid-cols-[104px_minmax(0,1fr)] gap-3">
+    <span className="text-second">{libelle}</span>
+    <span className="min-w-0 break-words">{children || <span className="text-secondaire text-second">À compléter</span>}</span>
+  </div>
 );
 
-/** « Compléter : naissance, profession », à la place des « — ». */
-const Completer: React.FC<{ manque: (string | false | null | undefined)[]; onCompleter: () => void }> = ({ manque, onCompleter }) => {
-  const liste = manque.filter((m): m is string => !!m);
-  if (liste.length === 0) return null;
-  return (
-    <div className="grid grid-cols-[150px_1fr] gap-3">
-      <span />
-      <Bouton taille="petit" intention="souligne" className="!h-auto min-h-8 justify-self-start !whitespace-normal !px-0 text-left" onClick={onCompleter}>Compléter : {liste.join(', ')}</Bouton>
-    </div>
-  );
-};
-
 /**
- * Une carte qui se lit, puis se modifie. `enregistrer` lève en cas de refus : la
- * carte reste en saisie, le message de la route sous les champs.
+ * Un bloc qui se lit, puis se modifie. `enregistrer` lève en cas de refus : le
+ * bloc reste en saisie, le message de la route sous les champs. En saisie, un bloc
+ * d'une demi-largeur prend toute la largeur de l'iPhone.
  */
-const CarteModifiable: React.FC<{
+const BlocModifiable: React.FC<{
   titre: string;
+  /** « Compléter » quand le bloc est vide. */
+  geste?: string;
+  moitie?: boolean;
+  className?: string;
   lecture: React.ReactNode;
   saisie: React.ReactNode;
   modifiee: boolean;
@@ -68,7 +57,7 @@ const CarteModifiable: React.FC<{
   onModifier: () => void;
   onAnnuler: () => void;
   enregistrer: () => Promise<void>;
-}> = ({ titre, lecture, saisie, modifiee, enEdition, onModifier, onAnnuler, enregistrer }) => {
+}> = ({ titre, geste = 'Modifier', moitie, className, lecture, saisie, modifiee, enEdition, onModifier, onAnnuler, enregistrer }) => {
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   useGardeSaisie(enEdition && modifiee);
@@ -85,34 +74,22 @@ const CarteModifiable: React.FC<{
     }
   };
   return (
-    <Carte as="section" className={`flex flex-col gap-2.5 px-5 pb-4 pt-3.5 ${enEdition ? '!border-marque' : ''}`}>
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        {/* Un sur-titre, pas un titre d'élément (retours du 28/11, §3). */}
-        <Etiquette as="h2">{titre}</Etiquette>
-        {!enEdition && <Bouton taille="petit" intention="souligne" onClick={onModifier}>Modifier</Bouton>}
-        {enEdition && <Secondaire>en modification</Secondaire>}
-      </div>
+    <Bloc titre={titre} moitie={moitie && !enEdition} className={cx(className, enEdition && '!border-marque')}
+      action={enEdition ? undefined : <Action aria-label={`${geste} : ${titre}`} onClick={onModifier}>{geste}</Action>}>
       {enEdition ? (
-        <form onSubmit={valider} className="flex flex-col gap-3">
+        <form onSubmit={valider} className="flex flex-col gap-3 pt-1">
           {saisie}
           {modifiee && <p className="text-secondaire text-sens-alerte">! Modifications non enregistrées.</p>}
           {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
           <div className="flex justify-end gap-2">
-            <Bouton taille="petit" intention="souligne" onClick={() => { setRefus(null); onAnnuler(); }}>Annuler</Bouton>
-            <Bouton type="submit" taille="petit" disabled={enCours}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</Bouton>
+            <Bouton intention="souligne" onClick={() => { setRefus(null); onAnnuler(); }}>Annuler</Bouton>
+            <Bouton type="submit" disabled={enCours}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</Bouton>
           </div>
         </form>
       ) : lecture}
-    </Carte>
+    </Bloc>
   );
 };
-
-const depuisFiche = (f: Fiche): SaisieFiche => ({
-  civilite: f.civilite ?? '', prenom: f.prenom, nom: f.nom, email: f.email ?? '', telephone: f.telephone ?? '',
-  dateNaissance: f.dateNaissance ?? '', profession: f.profession ?? '', adresse: f.adresse ?? '', codePostal: f.codePostal ?? '',
-  ville: f.ville ?? '', pays: f.pays ?? '', origine: f.origine ?? '', motCleGoogleAds: f.motCleGoogleAds ?? '',
-  naissanceApprox: f.naissanceApprox ? '1' : '', anneeNaissanceEstimee: f.anneeNaissanceEstimee ? String(f.anneeNaissanceEstimee) : '',
-});
 
 const CHAMPS_IDENTITE: (keyof SaisieFiche)[] = ['civilite', 'prenom', 'nom', 'email', 'telephone', 'dateNaissance', 'naissanceApprox', 'anneeNaissanceEstimee', 'profession', 'adresse', 'codePostal', 'ville', 'pays'];
 const CHAMPS_PROVENANCE: (keyof SaisieFiche)[] = ['origine', 'motCleGoogleAds'];
@@ -136,40 +113,78 @@ const ageEnClair = (f: Fiche) => {
 const LIEN = `rounded-controle font-semibold text-marque ${FOCUS}`;
 
 const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' });
-const JOUR_MOIS_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
 /** Deux adresses se comparent sans la casse ni les espaces. */
 const plie = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** `lun. 14 déc.`, et l'année à la place du jour de la semaine quand ce n'est pas l'année en cours. */
+const JOUR_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
+const jourDeListe = (iso: string) => (jourEnLettres(iso).match(/\d{4}$/) ? JOUR_ANNEE.format(Date.parse(iso)) : jourCourt(iso));
+
 /**
- * Les commandes de l'Oracle d'une fiche (lot 10, 20/12/2026) : une ligne par commande, qui
- * ouvre la commande. La carte n'existe que si la personne a commandé.
+ * Une ligne de liste, un lien entier. Sur l'iPhone, tout tient sur une ligne : le nom, le détail
+ * court, la pastille ; sur l'ordinateur, le détail passe dessous et dit tout.
  */
-const CarteCommandesOracle: React.FC<{ commandes: CommandeDeFiche[] }> = ({ commandes }) => {
-  const total = commandes.reduce((t, c) => t + c.montantCentimes, 0);
-  return (
-    <Carte as="section" className="overflow-hidden">
-      <div className="flex items-baseline justify-between gap-3 px-5 pb-1.5 pt-3.5">
-        <Etiquette as="h2">Commandes de l’Oracle</Etiquette>
-        <Secondaire>{commandes.length} commande{commandes.length > 1 ? 's' : ''} · {montantEnClair(total)}</Secondaire>
-      </div>
-      <ul className="pb-1.5">
-        {commandes.map((c) => (
-          <li key={c.id}>
-            <a href={`#oracle/${encodeURIComponent(c.id)}`} className="flex items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-semibold tabular-nums">{JOUR_MOIS_COURT.format(Date.parse(c.creeeLe))}</span>
-                <Secondaire className="truncate">{c.quantite} exemplaire{c.quantite > 1 ? 's' : ''} · livré à {c.ville}</Secondaire>
-              </span>
-              {c.statut === 'expediee' ? <PastilleCharte ton="succes">Expédiée</PastilleCharte> : <PastilleCharte ton="alerte">À expédier</PastilleCharte>}
-              <Secondaire className="w-14 flex-none text-right tabular-nums">{montantEnClair(c.montantCentimes)}</Secondaire>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </Carte>
-  );
+const LigneDeListe: React.FC<{
+  href: string; titre: React.ReactNode; detail?: React.ReactNode; detailCourt?: React.ReactNode; suite?: React.ReactNode; pastille?: React.ReactNode;
+}> = ({ href, titre, detail, detailCourt, suite, pastille }) => (
+  <li className="border-t border-bord">
+    <a href={href} className="flex min-h-11 items-center gap-2 px-4 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque">
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-x-2 max-lg:flex-wrap lg:flex-col">
+          <span className="font-semibold tabular-nums"><span className="inline-block first-letter:uppercase">{titre}</span></span>
+          {detailCourt && <span className="min-w-0 truncate tabular-nums lg:hidden text-secondaire text-second">{detailCourt}</span>}
+          {detail && <span className="min-w-0 truncate tabular-nums max-lg:hidden text-secondaire text-second">{detail}</span>}
+        </span>
+        {suite && <span className="block truncate italic text-secondaire text-second">{suite}</span>}
+      </span>
+      {pastille}
+      <span aria-hidden="true" className="flex-none text-second">›</span>
+    </a>
+  </li>
+);
+
+/** Ce qui se remarque d'une séance passée ; une séance faite et réglée n'a pas de pastille. */
+const pastilleDe = (x: SeanceDeFiche): React.ReactNode => {
+  const due = x.montantCentimes > 0 && (x.etatPaiement === 'a_payer' || x.etatPaiement === 'attente_especes');
+  if (x.statut === 'annulee') return <Pastille signe="×">Annulée</Pastille>;
+  if (x.statut === 'absent') return due ? <Pastille ton="erreur">Absente, à régler</Pastille> : <Pastille signe="–">Absente</Pastille>;
+  if (x.statut === 'prevue') return Date.parse(x.debut) + x.dureeMin * 60_000 > Date.now() ? <Pastille signe="○">En cours</Pastille> : <Pastille ton="alerte">À terminer</Pastille>;
+  return due ? <Pastille ton="alerte">À encaisser</Pastille> : null;
 };
 
+const typeDe = (x: SeanceDeFiche) => x.type?.libelle ?? x.libelleImporte ?? 'Type inconnu';
+const prixDe = (x: SeanceDeFiche) => (x.etatPaiement === 'offerte' || x.montantCentimes === 0 ? 'offerte' : montantEnClair(x.montantCentimes));
+
+const LigneDeSeance: React.FC<{ x: SeanceDeFiche; aVenir?: boolean }> = ({ x, aVenir }) => (
+  <LigneDeListe href={`#agenda/${encodeURIComponent(x.id)}`}
+    titre={<>{jourDeListe(x.debut)}<span className="max-lg:hidden"> · {heureListe(x.debut)}</span></>}
+    detail={[typeDe(x), x.mode && MODES[x.mode].toLowerCase(), prixDe(x)].filter(Boolean).join(' · ')}
+    // Le type ne se dit sur l'iPhone que s'il sort de l'ordinaire.
+    detailCourt={[heureListe(x.debut), x.type?.cle === 'seance' ? prixDe(x) : typeDe(x).toLowerCase()].join(' · ')}
+    suite={x.motif && (x.statut === 'annulee' || x.statut === 'absent') ? `Motif : ${x.motif}` : null}
+    pastille={aVenir ? undefined : pastilleDe(x)} />
+);
+
+/**
+ * Les commandes de l'Oracle d'une fiche (lot 10, 20/12/2026) : une ligne par commande, qui
+ * ouvre la commande. Le bloc n'existe que si la personne a commandé.
+ */
+const CommandesOracle: React.FC<{ commandes: CommandeDeFiche[]; className?: string }> = ({ commandes, className }) => {
+  const total = commandes.reduce((t, c) => t + c.montantCentimes, 0);
+  return (
+    <Bloc brut titre="Commandes de l’Oracle" className={cx('overflow-hidden', className)}
+      action={<Secondaire>{commandes.length} commande{commandes.length > 1 ? 's' : ''} · {montantEnClair(total)}</Secondaire>}>
+      <ul>
+        {commandes.map((c) => (
+          <LigneDeListe key={c.id} href={`#oracle/${encodeURIComponent(c.id)}`} titre={jourDeListe(c.creeeLe)}
+            detail={`${c.quantite} exemplaire${c.quantite > 1 ? 's' : ''} · livré à ${c.ville} · ${montantEnClair(c.montantCentimes)}`}
+            detailCourt={`${c.quantite} ex. · ${c.ville}`}
+            pastille={c.statut === 'expediee' ? <Pastille ton="succes">Expédiée</Pastille> : <Pastille ton="alerte">À expédier</Pastille>} />
+        ))}
+      </ul>
+    </Bloc>
+  );
+};
 
 // ─── La liste noire (16/12/2026) ────────────────────────────────────────────
 
@@ -181,13 +196,14 @@ const GESTES: Record<GesteListeNoire, { libelle: string; confirmer: string }> = 
 
 /**
  * La liste noire d'une fiche : son état, pourquoi, et les gestes de Florent.
- * Active, en rouge en tête de la fiche ; sinon, une carte discrète en bas.
+ * Active, en rouge en tête de la fiche ; sinon, une fenêtre qu'on ouvre depuis « Gérer la
+ * fiche » ou le menu « ⋯ » (25/12/2026).
  * La règle : une absence restée à payer bloque la réservation en ligne jusqu'au
  * règlement. « Lever » efface les absences non réglées d'aujourd'hui (une
  * nouvelle compterait), « Mettre sur la liste noire » la force, « Revenir à la
  * règle » défait l'un ou l'autre.
  */
-const CarteListeNoire: React.FC<{ fiche: Fiche; dettes: Fiche['seances']; onChange: () => void }> = ({ fiche, dettes, onChange }) => {
+const ListeNoire: React.FC<{ fiche: Fiche; dettes: Fiche['seances']; onChange: () => void }> = ({ fiche, dettes, onChange }) => {
   // Une API d'avant le 16/12/2026 ne dit rien : la règle seule, lue sur les séances.
   const ln = fiche.listeNoire ?? { active: dettes.length > 0, forcee: false, leveeLe: null, motif: null };
   const [geste, setGeste] = useState<GesteListeNoire | 'motif' | null>(null);
@@ -211,25 +227,21 @@ const CarteListeNoire: React.FC<{ fiche: Fiche; dettes: Fiche['seances']; onChan
     // Revenir à la règle défait un geste : la liste forcée, ou la levée.
     ...(ln.forcee || ln.leveeLe ? ['regle' as const] : []),
   ];
-  return (
-    <Carte as="section" aria-label="Liste noire" role={ln.active ? 'alert' : undefined}
-      className={`flex flex-col gap-2 px-4 py-3 ${ln.active ? '!border-sens-erreur !bg-sens-erreur-fond text-sens-erreur' : ''}`}>
+  const contenu = (
+    <>
       {ln.active ? (
         <>
           <p className="font-semibold">× Liste noire : ne peut plus réserver en ligne, à régulariser avant toute nouvelle séance.</p>
           <p className="text-secondaire">{pourquoi}{dettes.length > 0 && <> {dettes.map((x) => `${jourEnLettres(x.debut)} (${montantEnClair(x.montantCentimes)})`).join(' · ')}</>}</p>
         </>
       ) : (
-        <>
-          <Etiquette as="h2">Liste noire</Etiquette>
-          <Secondaire>{ln.leveeLe ? `Levée le ${jourEnLettres(ln.leveeLe)} : les absences non réglées d’avant ne comptent plus.` : 'Non. Une absence restée à payer l’y met, jusqu’au règlement.'}</Secondaire>
-        </>
+        <p>{ln.leveeLe ? `Levée le ${jourEnLettres(ln.leveeLe)} : les absences non réglées d’avant ne comptent plus.` : `${fiche.prenom} n’y est pas. Une absence restée à payer l’y met, jusqu’au règlement : la réservation en ligne lui est alors refusée.`}</p>
       )}
       {ln.motif && geste === null && <p className="text-secondaire"><span className="font-semibold">Motif :</span> <span className="whitespace-pre-wrap">{ln.motif}</span></p>}
       {geste === null ? (
         <div className="flex flex-wrap gap-2">
-          {gestes.map((g) => <Bouton key={g} taille="petit" intention="borde" onClick={() => ouvrir(g)}>{GESTES[g].libelle}</Bouton>)}
-          {(ln.forcee || ln.leveeLe) && <Bouton taille="petit" intention="souligne" onClick={() => ouvrir('motif')}>{ln.motif ? 'Modifier le motif' : 'Ajouter un motif'}</Bouton>}
+          {gestes.map((g) => <Bouton key={g} intention="borde" onClick={() => ouvrir(g)}>{GESTES[g].libelle}</Bouton>)}
+          {(ln.forcee || ln.leveeLe) && <Bouton intention="souligne" onClick={() => ouvrir('motif')}>{ln.motif ? 'Modifier le motif' : 'Ajouter un motif'}</Bouton>}
         </div>
       ) : (
         <div className="flex flex-col gap-2 text-texte">
@@ -240,14 +252,18 @@ const CarteListeNoire: React.FC<{ fiche: Fiche; dettes: Fiche['seances']; onChan
           {geste === 'regle' && <Secondaire>Le motif s’efface ; seule la règle décide : une absence restée à payer remet sur la liste.</Secondaire>}
           {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
           <div className="flex gap-2">
-            <Bouton taille="petit" disabled={enCours} onClick={() => void valider()}>{geste === 'motif' ? 'Enregistrer' : GESTES[geste].confirmer}</Bouton>
-            <Bouton taille="petit" intention="souligne" onClick={() => setGeste(null)}>Annuler</Bouton>
+            <Bouton disabled={enCours} onClick={() => void valider()}>{geste === 'motif' ? 'Enregistrer' : GESTES[geste].confirmer}</Bouton>
+            <Bouton intention="souligne" onClick={() => setGeste(null)}>Annuler</Bouton>
           </div>
         </div>
       )}
-    </Carte>
+    </>
   );
+  return ln.active
+    ? <Carte as="section" aria-label="Liste noire" role="alert" className="flex flex-col gap-2 !border-sens-erreur !bg-sens-erreur-fond px-4 py-3 text-sens-erreur">{contenu}</Carte>
+    : <div className="flex flex-col gap-3">{contenu}</div>;
 };
+
 export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const lecture = useLecture(() => Clients.lireFiche(id), [id]);
   const [edition, setEdition] = useState<Carteid | null>(null);
@@ -257,11 +273,12 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const [couple, setCouple] = useState<FicheChoisie | null>(null);
   const [professionnels, setProfessionnels] = useState<Professionnel[]>([]);
   const [proOuvert, setProOuvert] = useState<Professionnel | null>(null);
-  const [confiance, setConfiance] = useState<Confiance | null>(null);
+  // `undefined` tant que la route n'a pas répondu : on ne dit pas « à compléter » avant de savoir.
+  const [confiance, setConfiance] = useState<Confiance | null | undefined>(undefined);
   const [saisieConfiance, setSaisieConfiance] = useState({ civilite: '', prenom: '', nom: '', telephone: '', email: '' });
   const [note, setNote] = useState<{ texte: string; version: number | null } | null>(null);
   const [saisieNote, setSaisieNote] = useState('');
-  const [rdvOuvert, setRdvOuvert] = useState(false);
+  const [fenetre, setFenetre] = useState<null | 'ajouter' | 'completer' | 'liste-noire' | 'effacer'>(null);
   const [toutesLesSeances, setToutesLesSeances] = useState(false);
 
   const fiche = lecture.phase === 'prete' ? lecture.donnees : null;
@@ -276,10 +293,15 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   }, [fiche]);
   useEffect(() => {
     let vivant = true;
+    setConfiance(undefined);
     Clients.lireConfiance(id).then((r) => { if (vivant) setConfiance(r.confiance); }).catch(() => {});
     Clients.lireNoteFiche(id).then((n) => { if (vivant) { setNote(n); setSaisieNote(n.texte); } }).catch(() => {});
     Clients.listeProfessionnels().then((r) => { if (vivant) setProfessionnels(r.professionnels); }).catch(() => {});
     return () => { vivant = false; };
+  }, [id]);
+
+  const relireConfiance = useCallback(async () => {
+    try { setConfiance((await Clients.lireConfiance(id)).confiance); } catch { /* la valeur lue reste affichée */ }
   }, [id]);
 
   if (!fiche) return <div className="mx-auto max-w-[1180px] px-4 py-5 md:px-8"><EtatLecture lecture={lecture} /></div>;
@@ -289,7 +311,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const terminer = async () => { setEdition(null); await lecture.recharger(); };
   const annuler = () => { setEdition(null); setSaisie(origine); setViaPro(choisiPro(fiche)); setViaClient(choisiClient(fiche)); setCouple(fiche.couple); };
 
-  const confianceDe = (c: Confiance | null) => ({
+  const confianceDe = (c: Confiance | null | undefined) => ({
     civilite: c?.civilite ?? '', prenom: c?.prenom ?? '', nom: c?.nom ?? '', telephone: c?.telephone ?? '', email: c?.email ?? '',
   });
 
@@ -308,36 +330,166 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   const adresseFiche = lignesAdresse(fiche).join(', ');
   const livraison = commandes.length ? lignesAdresse(commandes[0].livraison).join(', ') : null;
   const autreLivraison = livraison && plie(livraison) !== plie(adresseFiche) ? livraison : null;
-  const provenance = [origineOracle ?? (parLOracle ? 'L’Oracle' : fiche.origine), fiche.motCleGoogleAds ? `mot-clé : ${fiche.motCleGoogleAds}` : null].filter(Boolean).join(' · ');
-  // Ni séance, ni stage, ni questionnaire : une seule carte « Accompagnement » à la place des trois vides.
-  const accompagnementVide = fiche.seances.length === 0 && fiche.inscriptions.length === 0 && fiche.listeQuestionnaires.length === 0;
-  const realisees = fiche.seances.filter((x) => x.statut === 'realisee').length;
-  const aVenir = fiche.seances.filter((x) => x.statut === 'prevue' && Date.parse(x.debut) > Date.now()).length;
-  // « À venir » puis « Passées » (§3), chacune de la plus tardive à la plus ancienne, comme la maquette.
-  const parDateDecroissante = (a: { debut: string }, b: { debut: string }) => Date.parse(b.debut) - Date.parse(a.debut);
-  const seancesAVenir = fiche.seances.filter((x) => x.statut === 'prevue' && Date.parse(x.debut) > Date.now()).sort(parDateDecroissante);
-  const passees = fiche.seances.filter((x) => !seancesAVenir.includes(x)).sort(parDateDecroissante);
+  const listeNoire = fiche.listeNoire?.active ?? dettes.length > 0;
+
+  // La prochaine, puis celles d'après, dans l'ordre où elles viennent ; les passées, de la plus récente à la plus ancienne.
+  const aVenir = fiche.seances.filter((x) => x.statut === 'prevue' && Date.parse(x.debut) > Date.now())
+    .sort((a, b) => Date.parse(a.debut) - Date.parse(b.debut));
+  const [prochaine, ...suivantes] = aVenir;
+  const passees = fiche.seances.filter((x) => !aVenir.includes(x)).sort((a, b) => Date.parse(b.debut) - Date.parse(a.debut));
   const passeesVues = toutesLesSeances ? passees : passees.slice(0, 5);
+  const realisees = passees.filter((x) => x.statut === 'realisee').length;
+  // Ni séance, ni stage, ni questionnaire : un seul bloc « Accompagnement » à la place des trois vides.
+  const accompagnementVide = fiche.seances.length === 0 && fiche.inscriptions.length === 0 && fiche.listeQuestionnaires.length === 0;
+
+  // Une personne qui a seulement commandé l'Oracle n'a rien à compléter : l'entretien n'a pas eu lieu.
+  const manque = parLOracle && accompagnementVide ? []
+    : manqueDe(fiche, confiance ?? null).filter((m) => m !== 'confiance' || confiance !== undefined);
+  const confianceVide = !confiance || !(confiance.prenom || confiance.nom || confiance.telephone || confiance.email);
+  const LIEN_TEL = `${LIEN} whitespace-nowrap`;
+  const ajouter = () => setFenetre('ajouter');
+  // Une saisie en cours dans un bloc serait relue par-dessus : « Compléter » attend qu'elle soit finie.
+  const completer = manque.length > 0 && edition === null ? () => setFenetre('completer') : null;
+
+  const groupes: EntreeActions[][] = [
+    [
+      { id: 'ajouter', libelle: 'Ajouter une séance', onChoisir: ajouter },
+      ...(completer ? [{ id: 'completer', libelle: 'Compléter la fiche', onChoisir: completer }] : []),
+    ],
+    [
+      ...(fiche.telephone ? [
+        { id: 'appeler', libelle: 'Appeler', href: lienTel(fiche.telephone) },
+        { id: 'sms', libelle: 'Écrire un SMS', href: lienTel(fiche.telephone).replace('tel:', 'sms:') },
+      ] : []),
+      ...(fiche.email ? [{ id: 'email', libelle: 'Écrire un e-mail', href: `mailto:${fiche.email}` }] : []),
+    ],
+    [
+      ...(listeNoire ? [] : [{ id: 'liste-noire', libelle: 'Liste noire…', onChoisir: () => setFenetre('liste-noire') }]),
+      { id: 'effacer', libelle: 'Effacer la personne…', ton: 'erreur' as const, onChoisir: () => setFenetre('effacer') },
+    ],
+  ];
 
   return (
-    <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
-      {/* Sous le nom, l'âge, le téléphone et l'e-mail sur une ligne, sans « · » : des liens de la
-          marque, sans soulignement (§3). */}
-      <Bandeau fil={{ libelle: 'Clients', href: '#clients' }} titre={nomComplet(fiche)}
-        sousTitre={<div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-courant text-texte">
-          {fiche.age !== null && <span className="font-semibold">{fiche.naissanceApprox ? `environ ${fiche.age} ans` : `${fiche.age} ans`}</span>}
-          {fiche.telephone && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`tel:${fiche.telephone.replace(/\s/g, '')}`}>{fiche.telephone}</a>}
-          {fiche.email && <a className={`rounded-controle font-semibold text-marque ${FOCUS}`} href={`mailto:${fiche.email}`}>{fiche.email}</a>}
-          <Secondaire>{provenance ? `Venue par ${provenance}` : 'Provenance inconnue'}</Secondaire>
-        </div>}
-        actions={<Bouton onClick={() => setRdvOuvert(true)}>Poser un rendez-vous</Bouton>} />
+    <div className="mx-auto flex max-w-[1180px] flex-col gap-3 px-4 py-4 font-charte text-courant text-texte md:px-8 md:py-6">
+      <Bandeau compact fil={{ libelle: 'Clients', href: '#clients' }} titre={nomComplet(fiche)}
+        sousTitre={(fiche.telephone || fiche.email) && (
+          <div className="flex flex-wrap items-center gap-x-4">
+            {fiche.telephone && <a className={`${LIEN_TEL} inline-flex min-h-11 items-center lg:min-h-0`} href={lienTel(fiche.telephone)}>{fiche.telephone}</a>}
+            {fiche.email && <a className={`${LIEN} inline-flex min-h-11 min-w-0 items-center lg:min-h-0`} href={`mailto:${fiche.email}`}><EmailCoupable email={fiche.email} /></a>}
+          </div>
+        )}
+        actions={<>
+          <Bouton className="max-lg:hidden" onClick={ajouter}>Ajouter une séance</Bouton>
+          <MenuActions className="lg:hidden" libelle="Autres actions" groupes={groupes} />
+        </>} />
 
-      {(fiche.listeNoire?.active ?? dettes.length > 0) && <CarteListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
+      {listeNoire && <ListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
-          <CarteModifiable
-            titre="Identité et coordonnées"
+      {/* Sur l'ordinateur, deux colonnes. Sur l'iPhone, leurs cadres s'effacent (`contents`) et les
+          blocs se rangent par `order` dans une seule grille, les plus courts deux par deux. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-x-5 lg:pt-1">
+        <div className="max-lg:contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          {/* Venue par l'Oracle : ses commandes en tête (lot 10). */}
+          {parLOracle && commandes.length > 0 && <CommandesOracle commandes={commandes} className="max-lg:order-2" />}
+
+          {accompagnementVide ? (
+            <Bloc titre="Accompagnement" className="max-lg:order-2">
+              <p>Pas encore de séance, de stage ni de questionnaire de santé.</p>
+              <Action className="mt-1 self-start" onClick={ajouter}>Poser une rencontre</Action>
+            </Bloc>
+          ) : (
+            <Bloc moitie={edition !== 'notes'} titre="Prochaine séance" className="max-lg:order-2"
+              action={prochaine
+                ? <Action href={`#agenda/${encodeURIComponent(prochaine.id)}`} aria-label="Ouvrir la prochaine séance">Ouvrir</Action>
+                : <Action onClick={ajouter}>Ajouter une séance</Action>}>
+              {prochaine ? (
+                <>
+                  <p className="font-semibold tabular-nums first-letter:uppercase">{jourCourt(prochaine.debut)}, <span className="whitespace-nowrap">{heureListe(prochaine.debut)}</span></p>
+                  <Secondaire>{[typeDe(prochaine), prochaine.mode && MODES[prochaine.mode].toLowerCase(), prixDe(prochaine)].filter(Boolean).join(' · ')}</Secondaire>
+                </>
+              ) : <Secondaire>Aucune de posée.</Secondaire>}
+            </Bloc>
+          )}
+
+          {suivantes.length > 0 && (
+            <Bloc brut titre="Aussi à venir" className="overflow-hidden max-lg:order-4">
+              <ul>{suivantes.map((x) => <LigneDeSeance key={x.id} x={x} aVenir />)}</ul>
+            </Bloc>
+          )}
+
+          {!accompagnementVide && (
+            <Bloc brut titre="Séances passées" className="overflow-hidden max-lg:order-5"
+              action={<>
+                {realisees > 0 && <Secondaire className="max-lg:hidden">{realisees} réalisée{realisees > 1 ? 's' : ''}</Secondaire>}
+                {prochaine && <Action className="lg:hidden" onClick={ajouter}>Ajouter une séance</Action>}
+              </>}>
+              {passees.length === 0 ? <Secondaire className="px-4 pb-3">Aucune pour l’instant.</Secondaire>
+                : <ul>{passeesVues.map((x) => <LigneDeSeance key={x.id} x={x} />)}</ul>}
+              {passees.length > 5 && !toutesLesSeances && (
+                <div className="border-t border-bord px-4 py-3">
+                  <Action onClick={() => setToutesLesSeances(true)}>Voir les {passees.length - 5} séances plus anciennes</Action>
+                </div>
+              )}
+            </Bloc>
+          )}
+
+          {!parLOracle && commandes.length > 0 && <CommandesOracle commandes={commandes} className="max-lg:order-6" />}
+
+          <ResumesDeLaFiche clientId={fiche.id} className="max-lg:order-7 max-lg:col-span-2" />
+
+          {!accompagnementVide && (
+            <Bloc brut titre="Questionnaires et stages" className="overflow-hidden max-lg:order-8">
+              {fiche.listeQuestionnaires.length + fiche.inscriptions.length === 0 ? <Secondaire className="px-4 pb-3">Aucun questionnaire, aucun stage.</Secondaire> : (
+                <ul>
+                  {fiche.listeQuestionnaires.map((q) => (
+                    <LigneDeListe key={q.id} href={`#clients/questionnaire/${encodeURIComponent(q.id)}`}
+                      titre={<>Questionnaire<span className="max-lg:hidden"> du {JOUR_MOIS.format(Date.parse(q.date))}</span></>}
+                      detail={['Santé', q.version && `version ${q.version === 'complet' ? 'complète' : 'de suivi'}`].filter(Boolean).join(' · ')}
+                      detailCourt={jourDeListe(q.date)}
+                      pastille={q.aRevoir ? <Pastille ton="erreur">À revoir</Pastille> : q.relu ? undefined : <Pastille ton="alerte">Non relu</Pastille>} />
+                  ))}
+                  {fiche.inscriptions.map((i) => (
+                    <LigneDeListe key={i.id} href={`#stages/${encodeURIComponent(i.evenement.id)}`} titre={i.evenement.nom}
+                      detail={`Stage · ${jourEnLettres(i.evenement.debut)}`} detailCourt={jourDeListe(i.evenement.debut)}
+                      pastille={i.statut === 'confirmee' || i.statut === 'payee' ? undefined : <Pastille ton={INSCRIPTIONS[i.statut].ton as 'alerte'}>{INSCRIPTIONS[i.statut].libelle}</Pastille>} />
+                  ))}
+                </ul>
+              )}
+            </Bloc>
+          )}
+        </div>
+
+        <div className="max-lg:contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          <BlocModifiable
+            titre={`Note sur ${fiche.prenom}`} moitie={!accompagnementVide} geste={note?.texte ? 'Modifier' : 'Écrire'} className="max-lg:order-3"
+            enEdition={edition === 'notes'}
+            modifiee={saisieNote !== (note?.texte ?? '')}
+            onModifier={() => setEdition('notes')}
+            onAnnuler={() => { setSaisieNote(note?.texte ?? ''); setEdition(null); }}
+            enregistrer={async () => {
+              // La version lue part avec le texte : si la note a changé ailleurs, la route refuse (409) et le texte reste.
+              const { version } = await Clients.ecrireNoteFiche(id, saisieNote, note?.version ?? null);
+              setNote({ texte: saisieNote, version });
+              setEdition(null);
+            }}
+            saisie={<ZoneTexte id="fiche-note" label="Note" masquerLabel rows={8} value={saisieNote} autoFocus onChange={(e) => setSaisieNote(e.target.value)} />}
+            lecture={note?.texte ? <p className="whitespace-pre-wrap break-words">{note.texte}</p> : <Secondaire>Aucune note.</Secondaire>}
+          />
+
+          {/* Ce qui manque : une ligne sur l'iPhone, la liste et un bouton sur l'ordinateur. */}
+          {manque.length > 0 && (
+            <Carte as="section" aria-label="Fiche à compléter" className="flex items-center gap-3 !border-sens-alerte !bg-sens-alerte-fond px-4 py-2.5 max-lg:order-1 max-lg:col-span-2 lg:py-3">
+              <div className="min-w-0 flex-1">
+                <TitreCarte>Fiche à compléter <span className="font-normal lg:hidden">({manque.length})</span></TitreCarte>
+                <Secondaire className="max-lg:hidden">{manqueEnClair(manque)}</Secondaire>
+              </div>
+              <Bouton className="max-lg:hidden" disabled={!completer} onClick={() => completer?.()}>Compléter</Bouton>
+              <Action ton="alerte" className="lg:hidden" disabled={!completer} aria-label="Compléter la fiche" onClick={() => completer?.()}>Compléter</Action>
+            </Carte>
+          )}
+
+          <BlocModifiable
+            titre="Coordonnées et identité" className="max-lg:order-9"
             enEdition={edition === 'identite'}
             modifiee={differe(saisie, origine, CHAMPS_IDENTITE)}
             onModifier={() => setEdition('identite')}
@@ -345,26 +497,50 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             enregistrer={async () => { await Clients.modifierFiche(id, sansInchanges(versRoute(extrait(saisie, CHAMPS_IDENTITE)), fiche) as never); await terminer(); }}
             saisie={<><ChampsEssentiels saisie={saisie} changer={changer} prefixe="fiche" focus /><ChampsCoordonnees saisie={saisie} changer={changer} prefixe="fiche" /></>}
             lecture={(
-              <div className="flex flex-col gap-2.5">
-                <Ligne libelle="Âge" valeur={ageEnClair(fiche)} />
-                <Ligne libelle="Civilité" valeur={fiche.civilite} />
-                <Ligne libelle="Profession" valeur={fiche.profession} />
-                {autreLivraison && adresseFiche ? (
-                  <>
-                    <Ligne libelle="Adresse de facturation" valeur={adresseFiche} />
-                    <Ligne libelle="Adresse de livraison" valeur={<>{autreLivraison} <span className="text-second">· reprise de la commande</span></>} />
-                  </>
-                ) : <Ligne libelle="Adresse" valeur={adresseFiche || autreLivraison} />}
-                <Completer onCompleter={() => setEdition('identite')} manque={[
-                  !fiche.civilite && 'civilité', fiche.age === null && 'naissance', !fiche.profession && 'profession',
-                  !(fiche.adresse || fiche.ville) && 'adresse',
-                ]} />
+              <div className="flex flex-col gap-2">
+                <Ligne libelle="Téléphone">{fiche.telephone && <a className={LIEN_TEL} href={lienTel(fiche.telephone)}>{fiche.telephone}</a>}</Ligne>
+                <Ligne libelle="E-mail">{fiche.email && <a className={LIEN} href={`mailto:${fiche.email}`}><EmailCoupable email={fiche.email} /></a>}</Ligne>
+                <Ligne libelle="Adresse">{adresseFiche || (autreLivraison && <>{autreLivraison} <span className="text-second">· reprise de la commande</span></>)}</Ligne>
+                {autreLivraison && adresseFiche && <Ligne libelle="Livraison">{autreLivraison} <span className="text-second">· reprise de la commande</span></Ligne>}
+                <Ligne libelle="Naissance">{ageEnClair(fiche)}</Ligne>
+                <Ligne libelle="Civilité">{fiche.civilite}</Ligne>
+                <Ligne libelle="Profession">{fiche.profession}</Ligne>
               </div>
             )}
           />
 
-          <CarteModifiable
-            titre="Provenance et liens"
+          <BlocModifiable
+            titre="Personne de confiance" moitie={edition !== 'provenance'} geste={confianceVide ? 'Compléter' : 'Modifier'} className="max-lg:order-10"
+            enEdition={edition === 'confiance'}
+            modifiee={JSON.stringify(saisieConfiance) !== JSON.stringify(confianceDe(confiance))}
+            onModifier={() => { setSaisieConfiance(confianceDe(confiance)); setEdition('confiance'); }}
+            onAnnuler={() => { setSaisieConfiance(confianceDe(confiance)); setEdition(null); }}
+            enregistrer={async () => {
+              const v = Object.fromEntries(Object.entries(saisieConfiance).map(([k, x]) => [k, x.trim() || null])) as Omit<Confiance, 'misAJourLe'>;
+              await Clients.ecrireConfiance(id, v);
+              await relireConfiance();
+              setEdition(null);
+            }}
+            saisie={(
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(['civilite', 'prenom', 'nom', 'telephone', 'email'] as const).map((c, i) => (
+                  <Champ key={c} id={`confiance-${c}`} autoFocus={i === 0}
+                    label={{ civilite: 'Civilité', prenom: 'Prénom', nom: 'Nom', telephone: 'Téléphone', email: 'E-mail' }[c]}
+                    value={saisieConfiance[c]} onChange={(e) => setSaisieConfiance((s) => ({ ...s, [c]: e.target.value }))} />
+                ))}
+              </div>
+            )}
+            lecture={confianceVide ? <Secondaire>{confiance === undefined ? 'Lecture…' : 'À compléter'}</Secondaire> : (
+              <>
+                <p>{[confiance?.civilite, confiance?.prenom, confiance?.nom].filter(Boolean).join(' ')}</p>
+                {confiance?.telephone && <p><a className={LIEN_TEL} href={lienTel(confiance.telephone)}>{confiance.telephone}</a></p>}
+                {confiance?.email && <p><a className={LIEN} href={`mailto:${confiance.email}`}><EmailCoupable email={confiance.email} /></a></p>}
+              </>
+            )}
+          />
+
+          <BlocModifiable
+            titre="Provenance et liens" moitie={edition !== 'confiance'} className="max-lg:order-11"
             enEdition={edition === 'provenance'}
             modifiee={differe(saisie, origine, CHAMPS_PROVENANCE) || viaPro?.id !== fiche.viaProfessionnel?.id || viaClient?.id !== fiche.viaClient?.id || couple?.id !== fiche.couple?.id}
             onModifier={() => setEdition('provenance')}
@@ -378,194 +554,43 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
             }}
             saisie={(
               <>
-                <ChampsProvenanceLiens saisie={saisie} changer={changer} prefixe="fiche" sauf={id} aRecommande={fiche.aRecommande}
+                <ChampsProvenanceLiens saisie={saisie} changer={changer} prefixe="fiche" empile sauf={id} aRecommande={fiche.aRecommande}
                   viaPro={viaPro} setViaPro={setViaPro} viaClient={viaClient} setViaClient={setViaClient} />
-                <div className="grid gap-1 sm:grid-cols-[200px_1fr] sm:items-start sm:gap-3">
-                  <span className={`${CLASSES_LIBELLE} sm:pt-2.5 sm:text-courant sm:font-normal`}>Couple</span>
-                  <ChoixFiche id="fiche-couple" label="Couple" valeur={couple} onChange={setCouple} sauf={id} />
-                </div>
+                <ChoixFiche id="fiche-couple" label="Couple" valeur={couple} onChange={setCouple} sauf={id} />
               </>
             )}
+            // Des phrases, pas des libellés : elles tiennent dans une demi-largeur.
             lecture={(
-              <div className="flex flex-col gap-2.5">
-                <Ligne libelle="Origine" valeur={origineOracle && premiereCommande
-                  ? <a className={LIEN} href={`#oracle/${encodeURIComponent(premiereCommande.id)}`}>{origineOracle}</a>
-                  : parLOracle ? 'L’Oracle' : fiche.origine} />
-                <Ligne libelle="Mot-clé" valeur={fiche.motCleGoogleAds} />
-                <Ligne libelle={`${accord(fiche.civilite, 'Adressée', 'Adressé', 'Adressé·e')} par`} valeur={fiche.viaProfessionnel && (
+              <div className="flex flex-col gap-1.5 break-words">
+                {fiche.origine
+                  ? <p>{accord(fiche.civilite, 'Venue', 'Venu', 'Venu·e')} par {origineOracle && premiereCommande
+                    ? <a className={LIEN} href={`#oracle/${encodeURIComponent(premiereCommande.id)}`}>{origineOracle}</a>
+                    : parLOracle ? 'L’Oracle' : fiche.origine}</p>
+                  : <Secondaire>Provenance inconnue</Secondaire>}
+                {fiche.motCleGoogleAds && <p>Mot-clé : {fiche.motCleGoogleAds}</p>}
+                {fiche.viaProfessionnel && (
                   // En lecture, un lien vers la fenêtre du professionnel (lot 06, §1.3).
-                  <button type="button" className={LIEN} onClick={() => setProOuvert(professionnels.find((p) => p.id === fiche.viaProfessionnel?.id) ?? null)}>{fiche.viaProfessionnel.nom}</button>
-                )} />
-                <Ligne libelle={accord(fiche.civilite, 'Recommandée par', 'Recommandé par', 'Recommandation de')} valeur={fiche.viaClient && <a className={LIEN} href={`#clients/${fiche.viaClient.id}`}>{nomComplet(fiche.viaClient)}</a>} />
-                <Ligne libelle="Couple" valeur={fiche.couple && <a className={LIEN} href={`#clients/${fiche.couple.id}`}>{nomComplet(fiche.couple)}</a>} />
-                <Ligne libelle="A recommandé" valeur={fiche.aRecommande.length ? fiche.aRecommande.map((r, i) => (
-                  <React.Fragment key={r.id}>{i > 0 && ', '}<a className={LIEN} href={`#clients/${r.id}`}>{nomComplet(r)}</a></React.Fragment>
-                )) : null} />
-                <Completer onCompleter={() => setEdition('provenance')} manque={[!fiche.origine && 'origine']} />
+                  <p>{accord(fiche.civilite, 'Adressée', 'Adressé', 'Adressé·e')} par <button type="button" className={`${LIEN} text-left`} onClick={() => setProOuvert(professionnels.find((p) => p.id === fiche.viaProfessionnel?.id) ?? null)}>{fiche.viaProfessionnel.nom}</button></p>
+                )}
+                {fiche.viaClient && <p>{accord(fiche.civilite, 'Recommandée', 'Recommandé', 'Recommandé·e')} par <a className={LIEN} href={`#clients/${fiche.viaClient.id}`}>{nomComplet(fiche.viaClient)}</a></p>}
+                {fiche.couple && <p>En couple avec <a className={LIEN} href={`#clients/${fiche.couple.id}`}>{nomComplet(fiche.couple)}</a></p>}
+                {fiche.aRecommande.length > 0 && (
+                  <p>A recommandé {fiche.aRecommande.map((r, i) => (
+                    <React.Fragment key={r.id}>{i > 0 && ', '}<a className={LIEN} href={`#clients/${r.id}`}>{nomComplet(r)}</a></React.Fragment>
+                  ))}</p>
+                )}
               </div>
             )}
           />
 
-          <CarteModifiable
-            titre="Personne de confiance"
-            enEdition={edition === 'confiance'}
-            modifiee={JSON.stringify(saisieConfiance) !== JSON.stringify(confianceDe(confiance))}
-            onModifier={() => { setSaisieConfiance(confianceDe(confiance)); setEdition('confiance'); }}
-            onAnnuler={() => { setSaisieConfiance(confianceDe(confiance)); setEdition(null); }}
-            enregistrer={async () => {
-              const v = Object.fromEntries(Object.entries(saisieConfiance).map(([k, x]) => [k, x.trim() || null])) as Omit<Confiance, 'misAJourLe'>;
-              await Clients.ecrireConfiance(id, v);
-              setConfiance((await Clients.lireConfiance(id)).confiance);
-              setEdition(null);
-            }}
-            saisie={(
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(['civilite', 'prenom', 'nom', 'telephone', 'email'] as const).map((c, i) => (
-                  <Champ key={c} id={`confiance-${c}`} autoFocus={i === 0}
-                    label={{ civilite: 'Civilité', prenom: 'Prénom', nom: 'Nom', telephone: 'Téléphone', email: 'E-mail' }[c]}
-                    value={saisieConfiance[c]} onChange={(e) => setSaisieConfiance((s) => ({ ...s, [c]: e.target.value }))} />
-                ))}
-              </div>
-            )}
-            lecture={confiance ? (
-              <div className="flex flex-col gap-2.5">
-                <Ligne libelle="Nom" valeur={[confiance.civilite, confiance.prenom, confiance.nom].filter(Boolean).join(' ')} />
-                <Ligne libelle="Téléphone" valeur={confiance.telephone} />
-                <Ligne libelle="E-mail" valeur={confiance.email} />
-              </div>
-            ) : <Bouton taille="petit" intention="souligne" className="self-start !px-0" onClick={() => { setSaisieConfiance(confianceDe(confiance)); setEdition('confiance'); }}>Compléter : la personne de confiance</Bouton>}
-          />
-
-          <CarteModifiable
-            titre="Notes de la fiche"
-            enEdition={edition === 'notes'}
-            modifiee={saisieNote !== (note?.texte ?? '')}
-            onModifier={() => setEdition('notes')}
-            onAnnuler={() => { setSaisieNote(note?.texte ?? ''); setEdition(null); }}
-            enregistrer={async () => {
-              // La version lue part avec le texte : si la note a changé ailleurs, la route refuse (409) et le texte reste.
-              const { version } = await Clients.ecrireNoteFiche(id, saisieNote, note?.version ?? null);
-              setNote({ texte: saisieNote, version });
-              setEdition(null);
-            }}
-            saisie={<ZoneTexte id="fiche-note" label="Note" rows={8} value={saisieNote} autoFocus onChange={(e) => setSaisieNote(e.target.value)} />}
-            lecture={note?.texte ? <p className="whitespace-pre-wrap">{note.texte}</p> : <Secondaire>Aucune note.</Secondaire>}
-          />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          {/* Venue par l'Oracle : ses commandes en tête (lot 10). */}
-          {parLOracle && commandes.length > 0 && <CarteCommandesOracle commandes={commandes} />}
-
-          {accompagnementVide ? (
-            <Carte as="section" className="flex flex-col gap-2 px-5 py-4">
-              <Etiquette as="h2">Accompagnement</Etiquette>
-              <p>Pas encore de séance, de stage ni de questionnaire de santé.</p>
-              <button type="button" className={`self-start ${LIEN}`} onClick={() => setRdvOuvert(true)}>Poser une rencontre</button>
-            </Carte>
-          ) : (
-            <>
-          <Carte as="section" className="overflow-hidden">
-            <div className="flex items-baseline justify-between gap-3 px-5 pb-1.5 pt-3.5">
-              <Etiquette as="h2">Séances</Etiquette>
-              <Secondaire>{realisees} réalisée{realisees > 1 ? 's' : ''} · {aVenir} à venir</Secondaire>
+          {/* Sur l'iPhone, ces deux gestes sont dans le menu « ⋯ ». */}
+          <Bloc titre="Gérer la fiche" className="max-lg:hidden">
+            {fiche.listeNoire?.leveeLe && !listeNoire && <Secondaire>Liste noire levée le {jourEnLettres(fiche.listeNoire.leveeLe)}.</Secondaire>}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              {!listeNoire && <Action onClick={() => setFenetre('liste-noire')}>Liste noire…</Action>}
+              <Action ton="erreur" onClick={() => setFenetre('effacer')}>Effacer la personne…</Action>
             </div>
-            {fiche.seances.length === 0 ? <Secondaire className="px-5 pb-3">Aucune séance.</Secondaire> : (
-              [{ nom: 'À venir', seances: seancesAVenir }, { nom: 'Passées', seances: passeesVues }].filter((g) => g.seances.length > 0).map((g) => (
-                <div key={g.nom}>
-                  <p className={`px-5 pb-1 pt-2.5 ${CLASSES_LIBELLE}`}>{g.nom}</p>
-                  <ul>
-                    {g.seances.map((x) => (
-                      <li key={x.id}>
-                        {/* Une séance se lit par sa date ; plus de « Séance 6 » dans le titre (§3). */}
-                        <a href={`#agenda/${encodeURIComponent(x.id)}`} className="flex items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque">
-                          <span className="flex min-w-38 flex-1 flex-col">
-                            <span className="whitespace-nowrap font-semibold tabular-nums">{jourCourt(x.debut)} · {heureListe(x.debut)}</span>
-                            <Secondaire className="truncate">{[x.type?.libelle ?? x.libelleImporte ?? 'Type inconnu', x.mode && MODES[x.mode].toLowerCase(), dureeEnClair(x.dureeMin)].filter(Boolean).join(' · ')}</Secondaire>
-                            {x.motif && (x.statut === 'annulee' || x.statut === 'absent') && <Secondaire className="truncate italic">Motif : {x.motif}</Secondaire>}
-                          </span>
-                          <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
-                            {x.statut === 'realisee' ? <PastilleCharte ton="succes">Réalisée</PastilleCharte>
-                              : x.statut === 'annulee' ? <PastilleCharte signe="×">Annulée</PastilleCharte>
-                                : x.statut === 'absent' ? <PastilleCharte ton="erreur">Absente</PastilleCharte>
-                                  : <PastilleCharte signe="○">Prévue</PastilleCharte>}
-                            {x.etatPaiement === 'payee' ? <PastilleCharte ton="succes">Payée</PastilleCharte>
-                              : x.etatPaiement === 'offerte' || x.etatPaiement === 'annulee' || x.statut === 'annulee' || (x.statut === 'prevue' && Date.parse(x.debut) > Date.now()) ? null
-                                : <PastilleCharte ton={x.statut === 'absent' ? 'erreur' : 'alerte'}>{PAIEMENTS[x.etatPaiement].libelle}</PastilleCharte>}
-                          </span>
-                          <Secondaire className="w-14 flex-none text-right tabular-nums">{x.etatPaiement === 'offerte' ? 'offerte' : montantEnClair(x.montantCentimes)}</Secondaire>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))
-            )}
-            {passees.length > 5 && !toutesLesSeances && (
-              <div className="border-t border-bord px-3 py-2">
-                <Bouton taille="petit" intention="souligne" onClick={() => setToutesLesSeances(true)}>Voir les {passees.length - 5} séances plus anciennes</Bouton>
-              </div>
-            )}
-          </Carte>
-
-            </>
-          )}
-
-          <ResumesDeLaFiche clientId={fiche.id} />
-
-          {!accompagnementVide && (
-            <>
-          <Carte as="section" className="overflow-hidden">
-            <div className="px-5 pb-1.5 pt-3.5"><Etiquette as="h2">Stages</Etiquette></div>
-            {fiche.inscriptions.length === 0 ? <Secondaire className="px-5 pb-3">Aucune inscription.</Secondaire> : (
-              <ul className="pb-1.5">
-                {fiche.inscriptions.map((i) => (
-                  <li key={i.id}>
-                    <a className="flex items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque" href={`#stages/${encodeURIComponent(i.evenement.id)}`}>
-                      <span className="flex min-w-0 flex-1 flex-col"><span className="font-semibold">{i.evenement.nom}</span><Secondaire>{jourEnLettres(i.evenement.debut)}</Secondaire></span>
-                      <PastilleCharte ton={TONS[INSCRIPTIONS[i.statut].ton]}>{INSCRIPTIONS[i.statut].libelle}</PastilleCharte>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Carte>
-
-            </>
-          )}
-
-          {!parLOracle && commandes.length > 0 && <CarteCommandesOracle commandes={commandes} />}
-
-          {!accompagnementVide && (
-            <>
-          <Carte as="section" className="overflow-hidden">
-            <div className="px-5 pb-1.5 pt-3.5"><Etiquette as="h2">Questionnaires de santé</Etiquette></div>
-            {fiche.listeQuestionnaires.length === 0 ? <Secondaire className="px-5 pb-3">Aucun questionnaire.</Secondaire> : (
-              <ul className="pb-1.5">
-                {fiche.listeQuestionnaires.map((q) => (
-                  <li key={q.id}>
-                    <a href={`#clients/questionnaire/${encodeURIComponent(q.id)}`} className="flex items-center gap-3 px-5 py-2 outline-none hover:bg-survole focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marque">
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-semibold">Reçu le {dateCourte(q.date)}</span>
-                        {q.version && <Secondaire>version {q.version === 'complet' ? 'complète' : 'de suivi'}</Secondaire>}
-                      </span>
-                      <span className="flex gap-1.5">
-                        <PastilleCharte ton={q.relu ? 'succes' : 'alerte'}>{q.relu ? 'Relu' : 'Non relu'}</PastilleCharte>
-                        {q.aRevoir && <PastilleCharte ton="erreur">À revoir</PastilleCharte>}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Carte>
-
-            </>
-          )}
-
-          {!(fiche.listeNoire?.active ?? dettes.length > 0) && <CarteListeNoire fiche={fiche} dettes={dettes} onChange={() => void lecture.recharger()} />}
-
-          <EffacerLaPersonne fiche={{ id: fiche.id, prenom: fiche.prenom, nom: fiche.nom }} />
+          </Bloc>
         </div>
       </div>
 
@@ -574,11 +599,22 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
           onEnregistre={() => { setProOuvert(null); void lecture.recharger(); }} />
       )}
 
-      {rdvOuvert && (
+      {fenetre === 'completer' && (
+        <FenetreCompleter fiche={fiche} confiance={confiance ?? null}
+          onFermer={() => { setFenetre(null); void lecture.recharger(); void relireConfiance(); }} />
+      )}
+
+      <Fenetre ouverte={fenetre === 'liste-noire'} feuille titre="Liste noire" onFermer={() => setFenetre(null)}>
+        <ListeNoire fiche={fiche} dettes={dettes} onChange={() => { setFenetre(null); void lecture.recharger(); }} />
+      </Fenetre>
+
+      <EffacerLaPersonne fiche={{ id: fiche.id, prenom: fiche.prenom, nom: fiche.nom }} ouverte={fenetre === 'effacer'} onFermer={() => setFenetre(null)} />
+
+      {fenetre === 'ajouter' && (
         <PoserRendezVous
           fiche={{ id: fiche.id, prenom: fiche.prenom, nom: fiche.nom }}
-          onFermer={() => setRdvOuvert(false)}
-          onPose={(seanceId) => { setRdvOuvert(false); aller(`agenda/${encodeURIComponent(seanceId)}`); }}
+          onFermer={() => setFenetre(null)}
+          onPose={(seanceId) => { setFenetre(null); aller(`agenda/${encodeURIComponent(seanceId)}`); }}
         />
       )}
     </div>

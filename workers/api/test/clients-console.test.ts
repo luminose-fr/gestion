@@ -704,6 +704,18 @@ describe('NORMATIF — une séance sans fiche ou sans type se voit quand même (
       ['sans-type', { clientId: 'client-a', prenom: 'Émilie', nom: 'Martin' }, null, 'Séance 4 (Séance à distance)'],
     ]);
     expect(texte).not.toMatch(/REPERE|repere/);
+    // Le détail non plus : les coordonnées qu'il porte sont celles de la fiche (25/12/2026).
+    const detail = await (await appeler('GET', '/api/seances/sans-fiche')).text();
+    expect(JSON.parse(detail).contact).toEqual({ telephone: null, email: null });
+    expect(detail).not.toMatch(/REPERE|repere/);
+  });
+
+  it('le détail d’une séance porte le téléphone et l’e-mail de la fiche ; la semaine, jamais (25/12/2026)', async () => {
+    await ajouterClient(base, 'client-a', 'Émilie', 'Martin');
+    await base.prepare("UPDATE clients SET telephone = '+33 6 39 98 00 01', email = 'emilie.martin@example.org' WHERE id = 'client-a'").run();
+    await seanceBrute('s1', LUNDI, { statut: 'prevue' });
+    expect((await json(await appeler('GET', '/api/seances/s1'))).contact).toEqual({ telephone: '+33 6 39 98 00 01', email: 'emilie.martin@example.org' });
+    expect(await (await appeler('GET', '/api/seances?du=2027-01-11&au=2027-01-11')).text()).not.toMatch(/39 98|example\.org/);
   });
 
   it('une séance annulée sort de la semaine, et reste dans la fiche', async () => {
