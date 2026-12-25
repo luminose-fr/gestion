@@ -384,7 +384,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
             <Tuile valeur={retenues} nom={retenues > 1 ? 'places retenues, non payées' : 'place retenue, non payée'} alerte={retenues > 0} />
             {e.questionnaireRequis ? <>
               <Tuile valeur={aRelire} nom={`questionnaire${aRelire > 1 ? 's' : ''} à relire`} alerte={aRelire > 0} />
-              <Tuile valeur={pasRecu} nom={pasRecu > 1 ? 'questionnaires pas reçus' : 'questionnaire pas reçu'} />
+              <Tuile valeur={pasRecu} nom="sans questionnaire reçu" />
             </> : <Tuile valeur={aEncaisser} nom="à encaisser" alerte={aEncaisser > 0} />}
           </div>
           {complet && <Secondaire id="inscrire-complet">{motifComplet}</Secondaire>}
