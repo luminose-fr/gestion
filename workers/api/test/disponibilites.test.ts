@@ -94,6 +94,17 @@ describe('les heures libres d’un type, pour poser un rendez-vous (retours du 2
     expect((await creneauxConsole('2026-12-07', '2026-12-07')).creneaux.length).toBeGreaterThan(0);
   });
 
+  it('hors planning : toute la journée, un jour fermé aussi, sauf une séance déjà posée (25/12/2026)', async () => {
+    const debut = Date.UTC(2027, 0, 10, 9, 0); // dimanche, 10 h à Paris
+    await base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)
+      VALUES ('s', 'client-a', ?, ?, 90, ?, 'prevue', 'a_payer', 'console', 0, 0)`).bind(TYPES.seance, debut, debut + 90 * MINUTE).run();
+    expect((await creneauxConsole('2027-01-10', '2027-01-10')).creneaux).toEqual([]);
+    const { creneaux } = (await (await appeler('GET', `/api/seances/creneaux?type=${TYPES.seance}&du=2027-01-10&au=2027-01-10&horsPlanning=1`)).json()) as { creneaux: string[] };
+    expect(creneaux).toContain('2027-01-10T08:00:00+01:00');
+    expect(creneaux).toContain('2027-01-10T18:00:00+01:00');
+    expect(creneaux).not.toContain('2027-01-10T10:00:00+01:00');
+  });
+
   it('la séance qu’on déplace ne s’occupe pas elle-même ; un type inconnu → 404', async () => {
     const debut = Date.UTC(2027, 0, 11, 8, 0); // 9 h à Paris
     await base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)

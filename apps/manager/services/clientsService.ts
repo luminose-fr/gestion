@@ -113,8 +113,8 @@ export const lirePaiements = () => appel<{ lignes: LigneEncaissement[] }>('/sean
 export const disponibilites = (du: string, au: string) =>
   appel<{ jours: JourAgenda[]; agendaLu: boolean }>(`/seances/disponibilites?du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}`);
 /** Les heures libres d'un type, du jour `du` au jour `au` (62 jours au plus) ; `sauf` : la séance qu'on déplace. */
-export const creneauxLibres = (typeId: string, du: string, au: string, sauf?: string) =>
-  appel<{ creneaux: string[]; agendaLu: boolean }>(`/seances/creneaux?type=${encodeURIComponent(typeId)}&du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}${sauf ? `&sauf=${encodeURIComponent(sauf)}` : ''}`);
+export const creneauxLibres = (typeId: string, du: string, au: string, sauf?: string, horsPlanning = false) =>
+  appel<{ creneaux: string[]; agendaLu: boolean }>(`/seances/creneaux?type=${encodeURIComponent(typeId)}&du=${encodeURIComponent(du)}&au=${encodeURIComponent(au)}${sauf ? `&sauf=${encodeURIComponent(sauf)}` : ''}${horsPlanning ? '&horsPlanning=1' : ''}`);
 /** SPEC §16 : une tranche de son → son texte. Rien n'est gardé. */
 export const transcrireTranche = (seanceId: string, audio: string) =>
   appel<{ texte: string; duree: number | null }>(`/seances/${id(seanceId)}/enregistrement/tranche`, 'POST', { audio });

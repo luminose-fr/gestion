@@ -140,11 +140,11 @@ seances.get('/disponibilites', async (c) => {
 seances.get('/creneaux', async (c) => {
   const q = c.req.query();
   const { du, au } = valider(Periode, { du: q.du, au: q.au });
-  const { type, sauf } = valider(z.object({ type: identifiant, sauf: identifiant.optional() }), { type: q.type, sauf: q.sauf });
+  const { type, sauf, horsPlanning } = valider(z.object({ type: identifiant, sauf: identifiant.optional(), horsPlanning: z.literal('1').optional() }), { type: q.type, sauf: q.sauf, horsPlanning: q.horsPlanning });
   if (au < du) throw new Refus('La fin de la période précède son début.', 400);
   const jours = Math.round((instantDeParis(au, '12:00') - instantDeParis(du, '12:00')) / 86_400_000) + 1;
   if (jours > JOURS_MAX) throw new Refus(`Une période couvre ${JOURS_MAX} jours au plus.`, 400);
-  const r = await creneauxDuType(c.env, type, du, au, Date.now(), sauf ?? null);
+  const r = await creneauxDuType(c.env, type, du, au, Date.now(), sauf ?? null, horsPlanning === '1');
   if (!r) throw new Refus('Ce type de rendez-vous n’existe pas ou n’est plus actif.', 404);
   return c.json({ creneaux: r.creneaux.map(isoDeParis), agendaLu: r.agendaLu });
 });

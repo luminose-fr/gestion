@@ -111,12 +111,19 @@ export const disponibilites = async (env: Env, du: string, au: string, maintenan
   return { jours, agendaLu };
 };
 
+/** La journée qu'affiche l'Agenda, sept jours sur sept. */
+const JOURNEE_ENTIERE: Horaires = { semaine: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((j) => [j, [{ debut: '08:00', fin: '20:00' }]])), dates: {} };
+
 /**
  * Les heures libres d'un type, jour par jour, pour poser ou déplacer un
  * rendez-vous depuis la console (retours du 28/11/2026, §5). Le calcul du
  * site — `creneauxLibres`, sur les horaires, les dates d'exception, les
  * séances prévues et l'agenda Google — avec les durée, marge et pas du type ;
  * pour le même jour, la console et le site ne se contredisent pas.
+ *
+ * `horsPlanning` (Florent, 25/12/2026, la case « Ne pas tenir compte du planning ») : ni les
+ * horaires, ni les dates d'exception, ni l'agenda Google ne comptent ; toute la journée se
+ * propose, à la demi-heure. Seules les séances prévues bloquent : la pose les refuserait.
  *
  * Deux écarts, voulus. La fenêtre de réservation en ligne est ignorée, comme
  * pour l'Agenda : Florent remplit lui-même sa semaine. Et la séance qu'on
@@ -125,7 +132,7 @@ export const disponibilites = async (env: Env, du: string, au: string, maintenan
  * Une lecture groupée de quatre instructions, plus l'agenda.
  */
 export const creneauxDuType = async (
-  env: Env, typeId: string, du: string, au: string, maintenant: number, sauf: string | null,
+  env: Env, typeId: string, du: string, au: string, maintenant: number, sauf: string | null, horsPlanning = false,
 ): Promise<{ creneaux: number[]; agendaLu: boolean } | null> => {
   const db = baseClients(env);
   const debut = instantDeParis(du, '00:00');
@@ -146,10 +153,11 @@ export const creneauxDuType = async (
     if (d.debut && d.fin) plages.push({ debut: d.debut, fin: d.fin });
   }
   const type: TypeDeSeance = {
-    dureeMin: Number(t.duree_min), margeApresMin: Number(t.marge_apres_min), pasMin: Number(t.pas_min),
+    dureeMin: Number(t.duree_min), margeApresMin: Number(t.marge_apres_min), pasMin: horsPlanning ? 30 : Number(t.pas_min),
     fenetreDebutH: 0, fenetreFinH: 24 * 366,
   };
   let occupations: Occupation[] = (seances.results as { debut: number; occupe_jusqua: number }[]).map((s) => ({ debut: Number(s.debut), fin: Number(s.occupe_jusqua) }));
+  if (horsPlanning) return { creneaux: creneauxLibres({ type, horaires: JOURNEE_ENTIERE, occupations, maintenant, du, au }), agendaLu: true };
   let agendaLu = true;
   try {
     const agenda = await ouvrirAgenda(env);

@@ -12,7 +12,8 @@
  *
  * Aucun délai minimum ici : celui du site ne vaut que pour le site. Mais les disponibilités
  * comptent (Florent, 25/12/2026) : un jour sans heure libre — hors des horaires, ou pris dans
- * l'agenda Google — est grisé, et la légende le dit.
+ * l'agenda Google — est grisé, et la légende le dit. La case « Ne pas tenir compte du planning »
+ * lève tout cela, sauf les séances déjà posées ; elle se décoche à chaque ouverture.
  *
  * « Autre heure… » pose hors des créneaux : Florent passe outre les horaires,
  * pas l'agenda — un chevauchement est refusé par la route, qui dit avec qui.
@@ -91,6 +92,9 @@ export const PoserRendezVous: React.FC<{
   const [enCours, setEnCours] = useState(false);
   const [premiereLecture, setPremiereLecture] = useState(true);
   const [moisAvances, setMoisAvances] = useState(0);
+  const [horsPlanning, setHorsPlanning] = useState(false);
+  // Florent a choisi un mois ou un jour : la case ne l'en éloigne plus.
+  const [navigue, setNavigue] = useState(false);
 
   useEffect(() => {
     if (deplacer) return;
@@ -109,11 +113,19 @@ export const PoserRendezVous: React.FC<{
     if (!typeId) { setCreneaux([]); return; }
     let vivant = true;
     setCreneaux(null);
-    Clients.creneauxLibres(typeId, du, au, deplacer?.id)
+    Clients.creneauxLibres(typeId, du, au, deplacer?.id, horsPlanning)
       .then((r) => { if (vivant) setCreneaux(r.creneaux); })
       .catch((e) => { if (vivant) { setCreneaux([]); setRefus(messageDe(e)); } });
     return () => { vivant = false; };
-  }, [typeId, du, au, deplacer?.id]);
+  }, [typeId, du, au, deplacer?.id, horsPlanning]);
+
+  const basculer = (coche: boolean) => {
+    setHorsPlanning(coche);
+    setHeureChoisie(null);
+    setRefus(null);
+    // Rien de choisi : on repart du jour de départ, le premier disponible n'est plus le même.
+    if (!navigue) { setMois(depart.slice(0, 7)); setMoisAvances(0); setPremiereLecture(true); }
+  };
 
   const parJour = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -232,8 +244,8 @@ export const PoserRendezVous: React.FC<{
           <section aria-label="Calendrier" className={cx('flex-none rounded-carte bg-bas p-4 md:w-[372px]', vueTel === 'jour' && 'hidden md:block')}>
             <div className="flex items-center gap-2 px-1 pb-3">
               <span className="flex-1 font-semibold first-letter:uppercase">{libelle}</span>
-              <Bouton taille="petit" intention="borde" aria-label="Mois précédent" className="!w-9 !px-0" onClick={() => setMois(moisVoisin(mois, -1))}>‹</Bouton>
-              <Bouton taille="petit" intention="borde" aria-label="Mois suivant" className="!w-9 !px-0" onClick={() => setMois(moisVoisin(mois, 1))}>›</Bouton>
+              <Bouton taille="petit" intention="borde" aria-label="Mois précédent" className="!w-9 !px-0" onClick={() => { setNavigue(true); setMois(moisVoisin(mois, -1)); }}>‹</Bouton>
+              <Bouton taille="petit" intention="borde" aria-label="Mois suivant" className="!w-9 !px-0" onClick={() => { setNavigue(true); setMois(moisVoisin(mois, 1)); }}>›</Bouton>
             </div>
             <div role="grid" aria-busy={creneaux === null} className="grid grid-cols-7 gap-y-1 text-center">
               {JOURS_SEMAINE.map((j) => <span key={j} className="pb-1.5 text-secondaire text-second">{j}</span>)}
@@ -245,7 +257,7 @@ export const PoserRendezVous: React.FC<{
                 return (
                   <button key={d} type="button" disabled={!libres} aria-pressed={choisi}
                     aria-label={`${enLettres(d)}${libres ? `, ${libres} heure${libres > 1 ? 's' : ''} libre${libres > 1 ? 's' : ''}` : ', aucune heure libre'}`}
-                    onClick={() => { setJour(d); setHeureChoisie(null); setAutre(false); setRefus(null); setVueTel('jour'); }}
+                    onClick={() => { setNavigue(true); setJour(d); setHeureChoisie(null); setAutre(false); setRefus(null); setVueTel('jour'); }}
                     className={cx('size-[42px] justify-self-center rounded-full tabular-nums', FOCUS,
                       choisi ? 'bg-marque font-semibold text-sur-marque'
                         : libres ? 'bg-doux font-semibold text-marque hover:bg-doux-survol' : 'cursor-default text-second')}>
@@ -254,7 +266,14 @@ export const PoserRendezVous: React.FC<{
                 );
               })}
             </div>
-            <Secondaire className="px-1 pt-3">En couleur, vos disponibilités. En gris : hors de vos horaires, ou pris dans votre agenda.</Secondaire>
+            <Secondaire className="px-1 pt-3">
+              {horsPlanning ? 'Toutes les heures de la journée sont proposées, sauf celles d’une séance déjà posée.'
+                : 'En couleur, vos disponibilités. En gris : hors de vos horaires, ou pris dans votre agenda.'}
+            </Secondaire>
+            <label className="flex min-h-11 items-center gap-3 px-1 pt-1 md:min-h-10">
+              <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={horsPlanning} onChange={(e) => basculer(e.target.checked)} />
+              Ne pas tenir compte du planning
+            </label>
           </section>
 
           {/* Le jour choisi et ses heures libres, une par ligne. */}
@@ -266,7 +285,22 @@ export const PoserRendezVous: React.FC<{
                 <Secondaire>{creneaux === null ? 'Lecture…' : `${heuresDuJour.length} heure${heuresDuJour.length > 1 ? 's' : ''} libre${heuresDuJour.length > 1 ? 's' : ''}`}</Secondaire>
               </div>
               {creneaux !== null && heuresDuJour.length === 0 && <Secondaire>Aucune heure libre ce jour-là.</Secondaire>}
-              {heuresDuJour.map((c) => {
+              {/* Hors planning, une vingtaine d'heures : trois par ligne, l'action sous la ligne choisie. */}
+              {horsPlanning && (
+                <div className="grid grid-cols-3 gap-2">
+                  {heuresDuJour.map((c, i) => {
+                    const rang = heureChoisie ? heuresDuJour.indexOf(heureChoisie) : -1;
+                    const finDeLigne = rang >= 0 && i === Math.min(rang - (rang % 3) + 2, heuresDuJour.length - 1);
+                    return (
+                      <React.Fragment key={c}>
+                        <Bouton intention="borde" aria-pressed={c === heureChoisie} className={c === heureChoisie ? 'ring-2 ring-marque' : ''} onClick={() => { setHeureChoisie(c === heureChoisie ? null : c); setRefus(null); }}>{heureCreneau(c)}</Bouton>
+                        {finDeLigne && heureChoisie && <Bouton className="col-span-3" disabled={enCours} onClick={() => void poser(heureChoisie)}>{enCours ? (deplacer ? 'Déplacement…' : 'Pose…') : action}</Bouton>}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              )}
+              {!horsPlanning && heuresDuJour.map((c) => {
                 const choisie = c === heureChoisie;
                 return (
                   <div key={c} className="flex gap-2">

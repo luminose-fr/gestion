@@ -150,7 +150,7 @@ describe('la fenêtre des rendez-vous', () => {
     fireEvent.click(getByText('Déplacer ici'));
     await waitFor(() => expect(deplacer).toHaveBeenCalledWith('seance-1', '2027-01-11T14:00:00+01:00', 3, true));
     // Les heures se lisent sans la séance déplacée : elle ne s'occupe pas elle-même.
-    expect(Clients.creneauxLibres).toHaveBeenCalledWith('type-seance', '2027-01-01', '2027-01-31', 'seance-1');
+    expect(Clients.creneauxLibres).toHaveBeenCalledWith('type-seance', '2027-01-01', '2027-01-31', 'seance-1', false);
     expect(getByLabelText(/, 2 heures libres$/)).toBeTruthy();
     expect(pose).toHaveBeenCalledWith('seance-1');
   });
@@ -178,6 +178,22 @@ describe('la fenêtre des rendez-vous', () => {
     const { getByText } = render(<PoserRendezVous date="2027-01-08" onFermer={() => {}} onPose={() => {}} />);
     await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
     expect(getByText('lundi 11 janvier', { exact: false, selector: 'h3' })).toBeTruthy();
+  });
+
+  it('« Ne pas tenir compte du planning » : les heures se relisent sans lui, et se posent (Florent, 25/12/2026)', async () => {
+    routesChargees();
+    const lire = vi.spyOn(Clients, 'creneauxLibres').mockImplementation(async (_t, _du, _au, _s, hors) => ({
+      creneaux: hors ? ['08:00', '08:30', '09:00', '09:30'].map((h) => `2027-01-12T${h}:00+01:00`) : ['2027-01-14T14:00:00+01:00'], agendaLu: true,
+    }));
+    const poser = vi.spyOn(Clients, 'poserRendezVous').mockResolvedValue({ id: 'nouvelle' });
+    const { getByText, getByLabelText } = render(<PoserRendezVous fiche={{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin' }} date="2027-01-11" onFermer={() => {}} onPose={() => {}} />);
+    await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
+    fireEvent.click(getByLabelText('Ne pas tenir compte du planning'));
+    await waitFor(() => expect(getByText('8 h 30')).toBeTruthy());
+    expect(lire).toHaveBeenLastCalledWith('type-seance', '2027-01-01', '2027-01-31', undefined, true);
+    fireEvent.click(getByText('8 h 30'));
+    fireEvent.click(getByText('Poser à cette heure'));
+    await waitFor(() => expect(poser).toHaveBeenCalledWith(expect.objectContaining({ debut: '2027-01-12T08:30:00+01:00' })));
   });
 
   it('« Autre heure… » pose hors des heures libres (Florent peut le faire, le site non)', async () => {
