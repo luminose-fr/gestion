@@ -328,6 +328,21 @@ describe('ce qui suit le paiement', () => {
     expect(r.livraison).toEqual(['Camille Exemple', '1 rue de l’Exemple', 'Bâtiment B', '33000 Bordeaux']);
   });
 
+  it('une adresse de facturation différente, sans autre nom : un client Qonto à part, au nom de l’acheteur ; le sien ne bouge pas', async () => {
+    await envoyer('/v1/oracle/commande', commande({
+      facturation: { nom: null, adresse: '8 avenue des Tilleuls', code_postal: '75011', ville: 'Paris', pays: 'FR' },
+    }));
+    payer(lue().stancer_paiement_id);
+    await envoyer('/v1/oracle/etat', { commande: lue().reference });
+    base.query("UPDATE clients SET qonto_client_id = 'qc-connu'");
+    expect(await facturerLesSeancesPassees(env, MAINTENANT + MINUTE)).toBe(1);
+    const versClients = appels.filter((a) => a.url.includes('/v2/clients'));
+    expect(versClients.map((a) => a.methode)).toEqual(['POST']);
+    expect(versClients[0]!.corps).toMatchObject({ first_name: 'Camille',
+      billing_address: { street_address: '8 avenue des Tilleuls', zip_code: '75011', city: 'Paris' } });
+    expect(base.query('SELECT qonto_client_id FROM clients')[0].qonto_client_id).toBe('qc-connu');
+  });
+
   it('une facture d’une seule ligne reste celle d’une séance', () => {
     expect(corpsFacture({ clientId: 'c', iban: 'i', jour: '2027-01-01', prestation: '2027-01-01', ttcCentimes: 9000 }).items).toHaveLength(1);
   });

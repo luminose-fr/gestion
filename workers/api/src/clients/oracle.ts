@@ -429,15 +429,18 @@ export const creerFactureDeCommande = async (env: Env, db: D1Database, commandeI
     // C'était le `refus_10` de la recette du 13/12. Florent peut le changer en entreprise dans Qonto.
     const autreNom = c.facturation_nom?.trim();
     const autre = autreNom ? nomEnPersonne(autreNom) : null;
+    // Une autre adresse de facturation, même au nom de l'acheteur : un client Qonto à part, lui
+    // aussi. Le client déjà connu garde la sienne, qui sert à ses séances (essais du 25/12/2026).
+    const aPart = Boolean(autreNom || c.facturation_adresse);
     const [iban, client] = await Promise.all([
       ibanDeLOrganisation(cx, await ibanDesCoordonnees(db)),
-      clientQonto(cx, autreNom ? null : connu, {
-        prenom: autre?.prenom ?? c.prenom, nom: autre?.nom ?? c.nom, email: autreNom ? null : c.email,
+      clientQonto(cx, aPart ? null : connu, {
+        prenom: autre?.prenom ?? c.prenom, nom: autre?.nom ?? c.nom, email: aPart ? null : c.email,
         adresse: [fact.adresse, fact.complement].filter(Boolean).join(', '),
         codePostal: fact.code_postal, ville: fact.ville, pays: fact.pays,
       }),
     ]);
-    if (!autreNom && c.client_id && client.nouveau) {
+    if (!aPart && c.client_id && client.nouveau) {
       await db.prepare('UPDATE clients SET qonto_client_id = ?2, updated_at = ?3 WHERE id = ?1').bind(c.client_id, client.id, maintenant).run();
     }
     const jour = isoDeParis(Number(c.payee_le ?? maintenant)).slice(0, 10);

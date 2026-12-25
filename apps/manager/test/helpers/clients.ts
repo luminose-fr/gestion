@@ -44,7 +44,7 @@ export const QUESTIONNAIRE: QuestionnaireSante = {
     { cle: 'a', libelle: 'Question d’essai une', reponse: 'Oui, texte d’essai', aRegarder: true },
     { cle: 'b', libelle: 'Question d’essai deux', reponse: 'Non', aRegarder: false },
   ],
-  informations: '', reluLe: null, aRevoir: false, aRapprocher: false,
+  informations: '', reluLe: null, aRevoir: false, aRapprocher: false, autorisationAObtenir: false,
 };
 
 export const RESERVATION: Reservation = {

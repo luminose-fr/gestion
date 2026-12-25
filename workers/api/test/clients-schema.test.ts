@@ -325,6 +325,8 @@ describe('NORMATIF — le schéma de la phase S2a (0003_portes.sql)', () => {
       { cle: 'creneau_libere', canal: 'email', cible: 'commun' },
       { cle: 'inscription_annulation', canal: 'email', cible: 'commun' },
       { cle: 'inscription_confirmation', canal: 'email', cible: 'commun' },
+      // 0036 : la version 2 ne dit plus « bien reçu votre paiement » quand rien n'est payé.
+      { cle: 'inscription_confirmation', canal: 'email', cible: 'commun' },
       { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },
       // 0016 : la version 2 ne dit plus « 7 jours », et porte le lien pour payer par carte.
       { cle: 'inscription_paiement_attente', canal: 'email', cible: 'commun' },

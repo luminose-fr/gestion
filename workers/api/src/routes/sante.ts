@@ -30,6 +30,7 @@ sante.get('/:id', async (c) => {
     questions: q.questions.map((r) => ({ ...r, aRegarder: estUnOui(r.reponse) })),
     informations: q.informations,
     reluLe: iso(q.reluLe), aRevoir: q.aRevoir, aRapprocher: q.aRapprocher,
+    autorisationAObtenir: q.autorisationAObtenir,
   });
 });
 

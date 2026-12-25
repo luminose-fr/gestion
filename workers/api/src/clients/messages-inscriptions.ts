@@ -125,6 +125,7 @@ export const messageDInscription = async (
       lieu: i.ville ? `à ${i.ville}` : '',
       montant: montant > 0 ? euros(montant) : '',
       reste_a_payer: reste > 0 ? euros(reste) : '',
+      paiement_recu: Number(i.paye) > 0 ? 'J’ai bien reçu votre paiement.' : '',
       lien_paiement: lien,
       // Par carte, jamais l'IBAN (Florent, 22/12/2026) : vide, sa ligne disparaît. Il reste pour
       // un virement, et pour une inscription faite dans Gestion sans dire le règlement.

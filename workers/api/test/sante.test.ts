@@ -37,6 +37,12 @@ describe('un questionnaire de santé', () => {
     expect(q.questions.map((r: any) => [r.libelle, r.aRegarder])).toEqual([['Antécédents cardiovasculaires', true], ['Épilepsie', false]]);
     expect(q.informations).toBe('Rien d’autre.');
     expect(q.aRevoir).toBe(true);
+    expect(q.autorisationAObtenir).toBe(false);
+  });
+
+  it('dit que l’autorisation d’un parent est à obtenir (25/12/2026)', async () => {
+    base.query("UPDATE questionnaires SET autorisation_parentale = 'a_obtenir'");
+    expect(((await (await appeler('GET', '/api/sante/q')).json()) as any).autorisationAObtenir).toBe(true);
   });
 
   it('relu : la date, « à revoir » retombe, l’alerte se résout', async () => {

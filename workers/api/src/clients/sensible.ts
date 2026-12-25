@@ -609,14 +609,14 @@ export type QuestionnaireLu = {
   prenom: string | null; nom: string | null;
   questions: { cle: string; libelle: string; reponse: string }[];
   informations: string;
-  reluLe: number | null; aRevoir: boolean; aRapprocher: boolean;
+  reluLe: number | null; aRevoir: boolean; aRapprocher: boolean; autorisationAObtenir: boolean;
 };
 
 /** Le questionnaire, la personne par son prénom et son nom (sa fiche, sinon ce qu'elle a envoyé). Une instruction. */
 export const lireQuestionnaire = async (db: D1Database, id: string): Promise<QuestionnaireLu | null> => {
   const q = await db.prepare(`
     SELECT q.id, q.created_at, q.contexte, q.version, q.client_id, q.seance_id, q.evenement_id, q.reponses,
-      q.relu_le, q.a_revoir, q.rattachement,
+      q.relu_le, q.a_revoir, q.rattachement, q.autorisation_parentale,
       COALESCE(c.prenom, json_extract(q.identite, '$.prenom')) AS prenom,
       COALESCE(c.nom, json_extract(q.identite, '$.nom')) AS nom
     FROM questionnaires q LEFT JOIN clients c ON c.id = q.client_id
@@ -633,6 +633,7 @@ export const lireQuestionnaire = async (db: D1Database, id: string): Promise<Que
     prenom: (q.prenom as string | null) ?? null, nom: (q.nom as string | null) ?? null,
     questions, informations: typeof contenu.informations === 'string' ? contenu.informations : '',
     reluLe: q.relu_le === null ? null : Number(q.relu_le), aRevoir: Number(q.a_revoir) === 1, aRapprocher: q.rattachement === 'a_rapprocher',
+    autorisationAObtenir: q.autorisation_parentale === 'a_obtenir',
   };
 };
 

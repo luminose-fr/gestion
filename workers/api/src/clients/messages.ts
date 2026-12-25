@@ -44,6 +44,8 @@ export const CHAMPS = {
   evenement: 'Nom de l’évènement',
   dates: 'Dates',
   reste_a_payer: 'Reste à payer',
+  // La phrase du paiement reçu ; vide quand rien n'a été payé (un stage gratuit) : sa ligne disparaît.
+  paiement_recu: 'Paiement reçu (phrase)',
   // Seul sur sa ligne, l'encadré des faits du message : quoi, quand, où, combien (06/12/2026).
   faits: 'Les faits (encadré)',
   // Un créneau libéré (§14.6.8) : le créneau proposé, et le bouton qui mène à la page.
@@ -56,7 +58,7 @@ export const CHAMPS = {
 export type Champ = keyof typeof CHAMPS;
 
 const RDV: Champ[] = ['prenom', 'faits', 'seance', 'jour', 'quand', 'lieu', 'visio', 'montant', 'reglement', 'lien_paiement', 'coordonnees_bancaires', 'reglement_sur_place', 'mon_telephone'];
-const STAGE: Champ[] = ['prenom', 'faits', 'evenement', 'dates', 'lieu', 'montant', 'reste_a_payer', 'lien_paiement', 'coordonnees_bancaires', 'mon_telephone'];
+const STAGE: Champ[] = ['prenom', 'faits', 'evenement', 'dates', 'lieu', 'montant', 'paiement_recu', 'reste_a_payer', 'lien_paiement', 'coordonnees_bancaires', 'mon_telephone'];
 
 /**
  * Les messages, dans l'ordre où ils arrivent dans une relation. Volontairement
@@ -112,7 +114,7 @@ export const MESSAGES = [
   },
   {
     cle: 'inscription_confirmation', groupe: 'stage', libelle: 'Confirmation d’inscription', canaux: ['email'],
-    quand: 'quand le paiement est reçu',
+    quand: 'quand le paiement est reçu, ou à l’inscription si le stage est gratuit',
     variables: STAGE,
   },
   {

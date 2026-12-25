@@ -20,7 +20,7 @@ const Q: QuestionnaireSante = {
     { cle: 'cardio', libelle: 'Antécédents cardiovasculaires', reponse: 'Oui, une arythmie', aRegarder: true },
     { cle: 'epi', libelle: 'Épilepsie', reponse: 'Non', aRegarder: false },
   ],
-  informations: '', reluLe: null, aRevoir: false, aRapprocher: false,
+  informations: '', reluLe: null, aRevoir: false, aRapprocher: false, autorisationAObtenir: false,
 };
 
 describe('un questionnaire de santé', () => {

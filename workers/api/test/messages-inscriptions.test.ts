@@ -46,6 +46,22 @@ describe('les messages d’une inscription', () => {
     expect(dates(DEBUT, DEBUT + HEURE)).toBe('samedi 5 juin');
   });
 
+  it('un stage gratuit ne dit pas « j’ai bien reçu votre paiement » (25/12/2026)', async () => {
+    executer(base, `UPDATE evenements SET prix_centimes = 0 WHERE id = 'ev2'`);
+    await inscrireMessageInscription(base, 'inscription_confirmation', 'i3', MAINTENANT).run();
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis()).toHaveLength(1);
+    expect(remis()[0].texte).toContain('Votre inscription à « Méditation du soir »');
+    expect(remis()[0].texte).not.toContain('paiement');
+
+    executer(base, `UPDATE evenements SET prix_centimes = 2000 WHERE id = 'ev2';
+      INSERT INTO paiements (id, inscription_id, prestataire, reference, montant_centimes, statut, created_at, updated_at)
+      VALUES ('p1', 'i3', 'stancer', 'pi-i3', 2000, 'reussi', 0, 0)`);
+    await inscrireMessageInscription(base, 'inscription_confirmation', 'i3', MAINTENANT, '1', 2).run();
+    await releverLesOrdres(env, MAINTENANT);
+    expect(remis()[1].texte).toContain('J’ai bien reçu votre paiement.\n\nVotre inscription à « Méditation du soir »');
+  });
+
   it('garde-fou du 06/12 : sans IBAN, « Paiement en attente » ne part pas, attend dans « À traiter », puis part quand l’IBAN est saisi', async () => {
     await inscrireMessageInscription(base, 'inscription_paiement_attente', 'i1', MAINTENANT).run();
     await inscrireMessageInscription(base, 'inscription_annulation', 'i1', MAINTENANT).run();

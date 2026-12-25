@@ -154,6 +154,8 @@ export type QuestionnaireSante = {
   questions: { cle: string; libelle: string; reponse: string; aRegarder: boolean }[];
   informations: string;
   reluLe: string | null; aRevoir: boolean; aRapprocher: boolean;
+  /** Moins de 18 ans : l'autorisation d'un parent est à demander. */
+  autorisationAObtenir: boolean;
 };
 export type Aujourdhui = {
   maintenant: string;

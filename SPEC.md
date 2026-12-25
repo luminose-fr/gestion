@@ -4606,7 +4606,8 @@ tableau ci-dessous dit l'ancien emplacement, pour mémoire.
 - **Les achats** : `commandes_oracle` devient `achats` (`produit` = `oracle`). Payé, l'achat se
   rattache à la fiche de même clé, ou en crée une (origine `oracle`) ; seule de sa clé, sinon à
   rapprocher. La fiche sans adresse reçoit celle de la facturation. Une **adresse de facturation**
-  distincte (`facturation` dans la commande, avec un nom facultatif) va sur la facture Qonto ; un
+  distincte (`facturation` dans la commande, avec un nom facultatif) va sur la facture Qonto, par un
+  client Qonto à part : celui de la personne garde son adresse (25/12/2026). Un
   nom de facturation donne un client Qonto « company ». `origine` et `externe_id` attendent la
   reprise des ventes Stripe.
 

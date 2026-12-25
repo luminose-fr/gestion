@@ -50,6 +50,7 @@ export const QuestionnaireView: React.FC<{ id: string }> = ({ id }) => {
             {q.reluLe ? <Pastille ton="succes">Relu le {dateCourte(q.reluLe)}</Pastille>
               : q.aRevoir ? <Pastille ton="alerte">À revoir avec la personne</Pastille>
                 : <Pastille ton="alerte">Non relu</Pastille>}
+            {q.autorisationAObtenir && <Pastille ton="alerte">Moins de 18 ans : autorisation parentale à obtenir</Pastille>}
             {q.aRapprocher && <Pastille ton="alerte">À rattacher à une fiche</Pastille>}
           </div>
         </div>
