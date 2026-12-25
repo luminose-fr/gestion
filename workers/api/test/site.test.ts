@@ -25,7 +25,7 @@ const stage = (id: string, champs: Record<string, unknown> = {}) => {
     id, nom: 'Journée de respiration holotropique', type: 'respiration-holotropique', debut: DEBUT, fin: DEBUT + 9 * HEURE,
     ville: 'Montesquieu-Lauragais', places_totales: 6, prix_centimes: 16000, publie: 1,
     meta_description: 'Une journée « pour respirer ».', html_permalink: 'journee-essai-2027-01-30',
-    html_programme: '<h2>Présentation</h2>\n<p>Le programme.</p>', html_prix: '<p>160€</p>',
+    html_programme: '<h2>Présentation</h2>\n<p>Le programme.</p>', html_prix: '<p>160€</p>', html_conditions: '<p>Les conditions de ce stage.</p>',
     html_lieu_adresse: null, html_lieu_instructions: null, created_at: 0, updated_at: 0, ...champs,
   };
   const cols = Object.keys(e);
@@ -146,6 +146,27 @@ describe('écrire les stages sur le site', () => {
       'GET _evenements/journee-essai-2027-01-30.html?ref=luminose-version-2027', 'DELETE _evenements/journee-essai-2027-01-30.html',
     ]);
     expect(base.query("SELECT site_chemin FROM evenements WHERE id = 's1'")[0].site_chemin).toBe('_evenements/journee-renommee.html');
+  });
+
+  // Florent, 25/12/2026 : la personne accepte ces conditions ; le site ne montre plus celles d'un autre stage.
+  it('un stage payant sans ses conditions ne va pas sur le site ; gratuit, ou inscrit ailleurs, si', async () => {
+    stage('sans', { html_conditions: ' \n ' });
+    expect((await ecrireLesStages(env, MAINTENANT)).ecrits).toBe(0);
+    base.query("UPDATE evenements SET prix_centimes = 0 WHERE id = 'sans'");
+    expect((await ecrireLesStages(env, MAINTENANT)).ecrits).toBe(1);
+    stage('ailleurs', { html_conditions: null, url_inscription: 'https://organisateur.example/inscription', html_permalink: 'ailleurs' });
+    expect((await ecrireLesStages(env, MAINTENANT)).ecrits).toBe(1);
+  });
+
+  it('déjà sur le site : il suit ses places, mais ne peut plus perdre ses conditions', async () => {
+    ({ env, base } = envPortes({ ...makeEnv(), ENVIRONNEMENT: 'production', SITE_BRANCHE: 'luminose-version-2027', GITHUB_TOKEN: 'jeton-essai' }));
+    stage('ecrit');
+    await ecrireLesStages(env, MAINTENANT);
+    const modifier = async (champs: unknown) => (await app.fetch(new Request('https://api.test/api/evenements/ecrit', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) }, body: JSON.stringify(champs),
+    }), env)).status;
+    expect(await modifier({ htmlConditions: null })).toBe(409);
+    expect(await modifier({ htmlConditions: null, prixCentimes: 0 })).toBe(200);
   });
 
   it('GitHub refuse (403) : `site_echec` sur le stage, et l’empreinte n’avance pas', async () => {

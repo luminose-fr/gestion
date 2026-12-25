@@ -11,6 +11,7 @@
  * 10/12/2026 : « dépublié veut dire non publié »), dans le même budget. Sans branche (`SITE_BRANCHE`), ou hors production, rien n'est
  * écrit. Un refus de GitHub ouvre `site_echec` sur le stage.
  */
+import { conditionsASaisirSql } from './evenements';
 import type { Env } from '../env';
 import { isoDeParis } from '@luminose/pratique';
 import { baseClients } from './base';
@@ -80,7 +81,7 @@ export const cheminDuStage = (e: Pick<StagePourLeSite, 'html_permalink' | 'nom' 
  * (`_includes/reservation/stage-sante.html`, `_plugins/page_drop.rb`), toujours
  * écrit — absent, le site devinait par la catégorie ; `html_conditions`
  * (`respiration-holotropique/inscription-etape-2.html`), seulement s'il est écrit —
- * le site garde alors son texte ; `jours`, seulement pour un stage de plusieurs
+ * sans lui, un stage payant n'ouvre pas son inscription ; `jours`, seulement pour un stage de plusieurs
  * jours, une liste de `debut` / `fin` au format de `date`. Le site ne lit pas
  * encore `jours` : c'est au brief du site.
  */
@@ -129,16 +130,17 @@ export const essaiDuFichier = async (db: D1Database, id: string, maintenant: num
     SELECT e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.url_inscription, e.meta_description,
       e.html_permalink, e.html_programme, e.html_prix, e.html_lieu_adresse, e.html_lieu_instructions,
       e.questionnaire_requis, e.html_conditions, e.jours, e.publie, e.site_empreinte, e.site_chemin,
+      ${conditionsASaisirSql('e')} AS conditions_a_saisir,
       ${placesOccupees('e', '?2')} AS places_occupees
     FROM evenements e WHERE e.id = ?1 AND e.deleted_at IS NULL`).bind(id, maintenant)
-    .first<StagePourLeSite & { publie: number; site_empreinte: string | null; site_chemin: string | null }>();
+    .first<StagePourLeSite & { publie: number; site_empreinte: string | null; site_chemin: string | null; conditions_a_saisir: number }>();
   if (!e) return null;
   const fichier = composerFichierDuStage(e);
   const chemin = cheminDuStage(e);
   const aVenir = Number(e.fin ?? e.debut) >= maintenant;
   return {
     chemin, fichier,
-    publie: Number(e.publie) === 1, aVenir,
+    publie: Number(e.publie) === 1, aVenir, conditionsASaisir: Number(e.conditions_a_saisir) === 1,
     dejaEcrit: e.site_empreinte === await empreinte(fichier) && (e.site_chemin ?? chemin) === chemin,
   };
 };
@@ -164,6 +166,8 @@ export const ecrireLesStages = async (env: Env, maintenant: number): Promise<Bil
         ${placesOccupees('e', '?1')} AS places_occupees
       FROM evenements e
       WHERE e.publie = 1 AND e.deleted_at IS NULL AND COALESCE(e.fin, e.debut) >= ?1
+        -- Sans ses conditions, un stage payant ne va pas sur le site ; déjà écrit, il continue de suivre ses places.
+        AND NOT (e.site_chemin IS NULL AND ${conditionsASaisirSql('e')})
       ORDER BY e.debut, e.id LIMIT 50`).bind(maintenant),
     // Dépublié ou supprimé, encore à venir, et pas encore retiré. Un stage passé reste :
     // le site garde ses stages d'avant.

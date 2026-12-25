@@ -59,6 +59,7 @@ const LigneEvenement: React.FC<{ e: Evenement; premiere: boolean }> = ({ e, prem
         <span className="block font-semibold">{e.nom}</span>
         <Secondaire>{dateCourte(e.debut)}{e.ville && ` · ${e.ville}`}</Secondaire>
       </span>
+      {e.conditionsASaisir && jourDe(e.debut) >= aujourdhui() && <Pastille ton="alerte" signe="!">Conditions à saisir</Pastille>}
       {e.placesTotales === null
         ? <Secondaire>{e.urlInscription ? 'Inscription ailleurs' : 'Places non fixées'}</Secondaire>
         : e.placesLibres !== null && e.placesLibres <= 0
@@ -172,6 +173,11 @@ const FormulaireEvenement: React.FC<{
     id: `evenement-${cle}`, value: s[cle] as string,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => poser(cle, e.target.value as never),
   });
+  // Le même calcul que l'API (conditionsASaisirSql), sur ce qui se saisit.
+  const manquent = (x: Saisie) => (centimesDepuis(x.prix) ?? 0) > 0 && !x.urlInscription.includes('://') && !x.htmlConditions.trim();
+  const conditionsManquent = manquent(s);
+  // Ouvert d'emblée s'il y a à saisir ; ensuite, la première lettre tapée ne le referme pas.
+  const [ouvertAuDepart] = useState(manquent(initiale));
   const jour = (i: number, j: Partial<JourSaisi>) => poser('jours', s.jours.map((x, k) => (k === i ? { ...x, ...j } : x)));
   const valider = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,12 +243,14 @@ const FormulaireEvenement: React.FC<{
             </label>
           </div>
         </Repliable>
-        <Repliable titre="Contenus de la page du site" resume="repris tels quels, sans être interprétés ici">
+        <Repliable titre="Contenus de la page du site" ouvert={ouvertAuDepart}
+          resume={conditionsManquent ? <span className="font-semibold text-sens-alerte">! À saisir</span> : 'repris tels quels, sans être interprétés ici'}>
           <div className="flex flex-col gap-3 pl-5">
             <Champ {...champ('htmlPermalink')} label="Adresse de la page" />
             <ZoneTexte {...champ('htmlProgramme')} rows={6} label="Programme" />
             <ZoneTexte {...champ('htmlPrix')} rows={3} label="Prix" />
             <ZoneTexte {...champ('htmlConditions')} rows={5} label="Conditions de paiement et d’annulation" />
+            {conditionsManquent && <p className="text-secondaire font-semibold text-sens-alerte">! À saisir : la personne les accepte en s’inscrivant. Sans elles, ce stage payant ne va pas sur le site.</p>}
             <ZoneTexte {...champ('htmlLieuAdresse')} rows={3} label="Lieu — adresse" />
             <ZoneTexte {...champ('htmlLieuInstructions')} rows={3} label="Lieu — instructions" />
           </div>
@@ -489,12 +497,15 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
               <LigneLecture nom="Prix" valeur={e.prixCentimes === null ? '—' : `${montantEnClair(e.prixCentimes)}${e.prixCentimes ? ' par personne' : ''}`} />
               <LigneLecture nom="Questionnaire de santé" valeur={e.questionnaireRequis ? 'demandé à l’inscription' : 'non demandé'} />
               <LigneLecture nom="Inscription ailleurs" valeur={e.urlInscription ? <a className={cx('rounded-controle font-semibold text-marque', FOCUS)} href={e.urlInscription} target="_blank" rel="noreferrer">{e.urlInscription}</a> : 'non'} />
+              {(e.prixCentimes ?? 0) > 0 && !e.urlInscription?.includes('://') && <LigneLecture nom="Conditions d’annulation" valeur={e.conditionsASaisir
+                ? <span className="flex flex-wrap items-center gap-2"><Pastille ton="alerte" signe="!">À saisir</Pastille><Secondaire>Sans elles, le stage ne va pas sur le site.</Secondaire></span>
+                : 'écrites'} />}
             </Carte>
             <Carte as="section" className="flex flex-col gap-2.5 px-5 pb-4 pt-3.5">
               <Etiquette as="h2">Pour les moteurs de recherche</Etiquette>
               <LigneLecture nom="Description" valeur={e.metaDescription ?? '—'} />
             </Carte>
-            <Secondaire>Le texte de la page du site est repris tel quel de luminose.fr : il se modifie là-bas.</Secondaire>
+            <Secondaire>Le texte de la page du site et les conditions s’écrivent par « Modifier », dans « Contenus de la page du site ».</Secondaire>
           </>}
         </div>
       )}

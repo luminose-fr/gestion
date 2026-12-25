@@ -16,7 +16,7 @@ import { Refus } from '../refus';
 import { etatDuSite, essaiDuFichier } from '../clients/site';
 import { prendrePlace, confirmerInscription, supprimerEvenement } from '../clients/decisions';
 import {
-  listeEvenements, lireEvenement, creerEvenement, modifierEvenement, etatEvenement, inscriptionExiste,
+  listeEvenements, lireEvenement, creerEvenement, modifierEvenement, perdraitSesConditions, etatEvenement, inscriptionExiste,
   changerStatutInscription, encaisserInscription,
 } from '../clients/evenements';
 import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits } from '../clients/messages-inscriptions';
@@ -46,6 +46,7 @@ const enSortie = (e: Brut) => {
     placesTotales: totales, placesOccupees: occupees, placesLibres: totales === null ? null : Math.max(totales - occupees, 0),
     prixCentimes: e.prix_centimes, questionnaireRequis: Number(e.questionnaire_requis) === 1,
     urlInscription: e.url_inscription, publie: Number(e.publie) === 1,
+    conditionsASaisir: Number(e.conditions_a_saisir) === 1,
   };
 };
 
@@ -149,6 +150,9 @@ evenements.patch('/:id', async (c) => {
   const db = baseClients(c.env);
   const id = c.req.param('id');
   const champs = avecJours(await corps(c, Modification));
+  if (await perdraitSesConditions(db, id, champs)) {
+    throw new Refus('Ce stage est sur le site : écrivez ses conditions de paiement et d’annulation, dans « Contenus de la page du site ».', 409);
+  }
   if (await modifierEvenement(db, id, champs, Date.now())) return c.json({ id });
   const etat = await etatEvenement(db, id);
   if (!etat || etat.deleted_at !== null) throw new Refus(EVENEMENT_INTROUVABLE, 404);

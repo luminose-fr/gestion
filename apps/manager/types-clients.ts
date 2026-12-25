@@ -209,6 +209,8 @@ export type Evenement = {
   id: string; nom: string; type: string | null; debut: string; fin: string | null; ville: string | null;
   placesTotales: number | null; placesOccupees: number; placesLibres: number | null; prixCentimes: number | null;
   questionnaireRequis: boolean; urlInscription: string | null; publie: boolean;
+  /** Payant, inscription sur le site, et pas encore ses conditions : il ne va pas sur le site (25/12/2026). */
+  conditionsASaisir?: boolean;
 };
 export type InscriptionVue = {
   id: string; statut: StatutInscription; modePaiement: 'carte' | 'virement' | null; retenueJusqua: string | null;

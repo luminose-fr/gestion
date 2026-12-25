@@ -4705,8 +4705,11 @@ désormais, sous les noms que la branche du site lit :
   site (`_includes/reservation/stage-sante.html`, `_plugins/page_drop.rb`) le lit pour choisir
   la page d'inscription avec ou sans questionnaire ; absent, il devinait par la catégorie.
 - `html_conditions: |` — seulement s'il est écrit ; le site
-  (`respiration-holotropique/inscription-etape-2.html`) en remplace le panneau des modalités
-  de paiement et d'annulation, et garde son texte sinon.
+  (`respiration-holotropique/inscription-etape-2.html`) y prend les modalités de paiement et
+  d'annulation que la personne accepte. **Un stage payant doit porter les siennes** (Florent,
+  25/12/2026) : sans elles, « À saisir » dans Stages, et il ne s'écrit pas sur le site ; déjà
+  écrit, il ne peut plus les perdre (409). Un stage gratuit, ou dont l'inscription se fait
+  ailleurs, n'en a pas besoin. Le site n'a plus de texte par défaut.
 - `jours:` — seulement pour un stage de plusieurs jours (colonne `jours`, 0005), juste après
   `date_fin` : une liste de `- debut:` / `fin:` au format de `date`, dans l'ordre. Le site ne
   le lit pas encore (brief du site) ; `date` et `date_fin` restent le premier début et la

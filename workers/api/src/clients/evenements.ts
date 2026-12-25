@@ -45,9 +45,18 @@ const COLONNES: Record<keyof ChampsEvenement, string> = {
 
 const enValeur = (v: unknown) => (typeof v === 'boolean' ? (v ? 1 : 0) : v);
 
+/**
+ * Un stage payant dont l'inscription se fait sur le site doit porter ses propres conditions
+ * de paiement et d'annulation (Florent, 25/12/2026) : la personne les accepte en s'inscrivant.
+ * Sans elles, « À saisir » dans Gestion, et le stage ne va pas sur le site. Une adresse
+ * d'inscription extérieure (« :// ») ou un stage gratuit n'en ont pas besoin.
+ */
+export const conditionsASaisirSql = (alias: string) => `(COALESCE(${alias}.prix_centimes, 0) > 0
+  AND COALESCE(${alias}.url_inscription, '') NOT LIKE '%://%' AND TRIM(COALESCE(${alias}.html_conditions, ''), char(9,10,13,32)) = '')`;
+
 const CHAMPS_LISTE = `
   e.id, e.nom, e.type, e.debut, e.fin, e.ville, e.places_totales, e.prix_centimes, e.questionnaire_requis,
-  e.url_inscription, e.publie, ${placesOccupees('e', '?1')} AS places_occupees`;
+  e.url_inscription, e.publie, ${conditionsASaisirSql('e')} AS conditions_a_saisir, ${placesOccupees('e', '?1')} AS places_occupees`;
 
 /** Tous les évènements non supprimés, avec leurs places, en UNE instruction. */
 export const listeEvenements = async (db: D1Database, maintenant: number): Promise<Brut[]> => {
@@ -119,6 +128,21 @@ export const modifierEvenement = async (db: D1Database, id: string, champs: Cham
     UPDATE evenements SET ${[...sets, 'updated_at = ?2'].join(', ')}
     WHERE id = ?1 AND deleted_at IS NULL${condition}`).bind(...valeurs).run();
   return r.meta.changes === 1;
+};
+
+/**
+ * Cette modification laisserait-elle sans conditions un stage payant déjà sur le site ?
+ * L'inscription y est ouverte : l'écriture se refuse. Une instruction.
+ */
+export const perdraitSesConditions = async (db: D1Database, id: string, champs: ChampsEvenement): Promise<boolean> => {
+  const e = await db.prepare(`SELECT prix_centimes, url_inscription, html_conditions FROM evenements
+    WHERE id = ?1 AND deleted_at IS NULL AND site_chemin IS NOT NULL AND site_retire_le IS NULL AND COALESCE(fin, debut) > ?2`)
+    .bind(id, Date.now()).first<{ prix_centimes: number | null; url_inscription: string | null; html_conditions: string | null }>();
+  if (!e) return false;
+  const prix = champs.prixCentimes === undefined ? e.prix_centimes : champs.prixCentimes;
+  const url = champs.urlInscription === undefined ? e.url_inscription : champs.urlInscription;
+  const conditions = champs.htmlConditions === undefined ? e.html_conditions : champs.htmlConditions;
+  return Number(prix ?? 0) > 0 && !(url ?? '').includes('://') && !(conditions ?? '').trim();
 };
 
 /** L'évènement, pour dire pourquoi une écriture n'a rien écrit. */
