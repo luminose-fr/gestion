@@ -213,6 +213,23 @@ describe('réserver — POST /v1/reservation', () => {
     expect(compter(base, 'alertes', "sorte = 'a_rapprocher' AND objet_type = 'seance' AND objet_id = ?", s.id)).toBe(1);
   });
 
+  // Florent, 25/12/2026 : le second parent réserve pour le même enfant, avec sa propre adresse.
+  it('même prénom, même nom, même téléphone, autre e-mail : deux fiches, une alerte, la même réponse', async () => {
+    ficheEssai(base, 'c1', { cle_client: 'autre.parent@example.org emilie martin', email: 'autre.parent@example.org', telephone: '06 39 98 00 01', nom_recherche: 'emilie martin' });
+    const r = await envoyer('/v1/reservation', reservation());
+    expect(Object.keys(r.corps).sort()).toEqual(['debut', 'fin', 'ok', 'reference']);
+    const s = base.query("SELECT client_id FROM seances WHERE origine = 'site'")[0];
+    expect(s.client_id).not.toBe('c1');
+    expect(base.query("SELECT objet_id FROM alertes WHERE sorte = 'a_rapprocher' AND objet_type = 'client'")).toEqual([{ objet_id: s.client_id }]);
+  });
+
+  it('un homonyme d’un autre téléphone, ou sans téléphone : pas d’alerte ; une fiche déjà connue non plus', async () => {
+    ficheEssai(base, 'c1', { cle_client: 'autre@example.org emilie martin', email: 'autre@example.org', telephone: '06 00 00 00 00', nom_recherche: 'emilie martin' });
+    ficheEssai(base, 'c2', { cle_client: null, email: null, telephone: null, nom_recherche: 'emilie martin' });
+    expect((await envoyer('/v1/reservation', reservation())).corps.ok).toBe(true);
+    expect(compter(base, 'alertes', "objet_type = 'client'")).toBe(0);
+  });
+
   it('lot 9 — l’e-mail d’une fiche existante avec un autre prénom : jamais fusionnée sur l’e-mail seul — une fiche à part', async () => {
     ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
     const r = await envoyer('/v1/reservation', reservation({ identite: { prenom: 'Lucie', nom: 'Martin', email: 'emilie.martin@example.org' } }));

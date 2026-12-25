@@ -166,6 +166,7 @@ const GESTES: Record<ATraiter['sorte'], string> = {
   notes: 'Écrire les notes',
   questionnaire: 'Relire le questionnaire',
   rattacher: 'Rattacher la réservation',
+  agenda: 'Séance effacée de Google Agenda',
 };
 
 // Le nom part de sa largeur (`flex-auto`) : sur l'iPhone, une échéance longue passe à la ligne
@@ -183,7 +184,8 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
   };
   const contacter = a.aContacter ?? [];
   const virements = a.virementsEnAttente ?? [];
-  const total = a.aTraiter.length + contacter.length + virements.length;
+  const jumelles = a.jumelles ?? [];
+  const total = a.aTraiter.length + contacter.length + virements.length + jumelles.length;
   return (
     <section aria-labelledby="titre-a-traiter" className="flex flex-col gap-2">
       <div className="flex items-baseline gap-3">
@@ -224,6 +226,17 @@ const ATraiterBloc: React.FC<{ a: Aujourdhui }> = ({ a }) => {
                 <span className="w-full font-semibold md:w-72 md:flex-none">Saisir l’IBAN : message du virement retenu</span>
                 <span className="min-w-0 flex-auto truncate md:min-w-fit">{nomComplet(v.personne)}</span>
                 <span className="text-secondaire text-second">{v.evenement}, le {jourEnLettres(v.debut)}</span>
+                <span aria-hidden="true" className="hidden text-second md:inline">›</span>
+              </a>
+            ))}
+            {/* Le second parent a réservé avec sa propre adresse (25/12/2026) : les deux fiches se comparent dans Rattacher. */}
+            {jumelles.map((j, i) => (
+              <a key={`jumelles-${j.clientId}`} href="#clients/rattacher" className={cx(
+                'flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-survole md:flex-nowrap', (i > 0 || total > jumelles.length) && 'border-t border-bord', FOCUS_DEDANS,
+              )}>
+                <span className="w-full font-semibold md:w-72 md:flex-none">Deux fiches à rapprocher</span>
+                <span className="min-w-0 flex-auto truncate md:min-w-fit">{nomComplet(j.personne)}</span>
+                <span className="text-secondaire text-second">même téléphone, autre e-mail</span>
                 <span aria-hidden="true" className="hidden text-second md:inline">›</span>
               </a>
             ))}

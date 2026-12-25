@@ -36,6 +36,7 @@ import {
 } from '@luminose/contrat';
 import { instantDeParis, isoDeParis, jourDeParis, lignesAdresse } from '@luminose/pratique';
 import type { Env } from '../env';
+import { signalerFicheJumelle } from './jumelles';
 import { Refus } from '../refus';
 import { resolveApiKey } from '../keys';
 import { clientQonto, connexionQonto, creerFactureBrouillon, ibanDeLOrganisation } from '../qonto';
@@ -278,6 +279,7 @@ export const verifierCommande = async (
   if (!a) return 'en_cours';
   const fiche = identiteDeFiche(a.prenom, a.nom, a.email);
   const fact = adresseDeFacturation(a);
+  const clientNeuf = newId();
   const passee = `EXISTS (SELECT 1 FROM achats WHERE id = ?1 AND statut = 'payee' AND payee_le = ${Math.trunc(maintenant)})`;
   await db.batch([
     db.prepare(`
@@ -289,7 +291,7 @@ export const verifierCommande = async (
         origine, created_at, updated_at, civilite)
       SELECT ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'oracle', ?13, ?13, ?14
       WHERE ${passee} AND ?6 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.cle_client = ?6)`)
-      .bind(c.id, newId(), fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, a.telephone,
+      .bind(c.id, clientNeuf, fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, a.telephone,
         [fact.adresse, fact.complement].filter(Boolean).join(', '), fact.code_postal, fact.ville, fact.pays, maintenant,
         a.civilite ?? null),
     // Une fiche déjà connue sans civilité reçoit celle de la commande, comme à une réservation.
@@ -319,6 +321,8 @@ export const verifierCommande = async (
       prevuLe: maintenant, cleUnicite: `facture:commande_oracle:${c.id}`,
     }, maintenant, payeeIci),
   ]);
+  // La commande est payée quoi qu'il arrive ici : un signalement manqué ne la remet pas en question.
+  try { await signalerFicheJumelle(db, clientNeuf, maintenant); } catch { console.error('incident: fiche_jumelle'); }
   return 'reussi';
 };
 

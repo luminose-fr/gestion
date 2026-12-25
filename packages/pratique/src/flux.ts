@@ -118,7 +118,7 @@ export const ALERTES_FLUX: readonly { cle: string; libelle: string }[] = [
   { cle: 'alerte_questionnaire_manquant', libelle: 'La veille, un questionnaire de santé toujours manquant' },
   { cle: 'alerte_avance', libelle: 'Un rendez-vous déplacé par vous, ou avancé par la personne' },
   { cle: 'alerte_annulation', libelle: 'Une annulation par vous (et, bientôt, par la personne)' },
-  { cle: 'alerte_agenda', libelle: 'Un rendez-vous que l’agenda Google n’a pas pu suivre' },
+  { cle: 'alerte_agenda', libelle: 'Un rendez-vous que l’agenda Google n’a pas pu suivre, ou effacé à la main de l’agenda' },
   { cle: 'alerte_paiement', libelle: 'Un paiement en ligne reçu plus tard, seul (séance ou stage)' },
   { cle: 'alerte_paiement_refuse', libelle: 'Un paiement par carte que Stancer a refusé de créer' },
   { cle: 'alerte_virement_attendu', libelle: 'À J-2, un virement choisi pour une séance et pas encore reçu' },
@@ -257,7 +257,7 @@ const RDV: PartieFlux[] = [
       ] },
     { id: 'rdv_agenda_echec', qui: 'gestion', quand: 'L’agenda Google n’a pas suivi',
       effets: [
-        { id: 'rdv_agenda_alerte', nature: 'alerte', libelle: 'Agenda en échec', detail: 'Vous êtes prévenu quand Gestion n’a pas réussi à écrire, déplacer ou retirer un rendez-vous dans l’agenda Google, un quart d’heure après, s’il n’a pas été rattrapé entre-temps.', sous: 'pour vous', alerte: 'alerte_agenda' },
+        { id: 'rdv_agenda_alerte', nature: 'alerte', libelle: 'Agenda en échec', detail: 'Vous êtes prévenu quand Gestion n’a pas réussi à écrire, déplacer ou retirer un rendez-vous dans l’agenda Google, un quart d’heure après, s’il n’a pas été rattrapé entre-temps. Vous l’êtes aussi quand une séance à venir a été effacée à la main de l’agenda : elle reste prévue, et son écran propose de l’annuler ou de la remettre.', sous: 'pour vous', alerte: 'alerte_agenda' },
         { id: 'rdv_agenda_reessai', nature: 'etat', libelle: 'Réessai', sous: 'automatique', detail: 'Gestion réessaie seul, toutes les cinq minutes, tant que la séance est à venir.' },
       ] },
     { id: 'rdv_annule_personne', qui: 'personne', quand: 'La personne annule elle-même', bientot: true,

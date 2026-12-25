@@ -20,7 +20,7 @@ import { relancerLesCommandes } from './oracle';
 import { purgerLesCommandes } from './commandes';
 import { questionnairesAReprendre } from './sensible';
 import { completerLaFiche } from './portes/publique';
-import { reprendreLesAgendas, retirerLesEffaces } from './agenda-seances';
+import { reprendreLesAgendas, releverLesEffacementsAgenda, retirerLesEffaces } from './agenda-seances';
 import { relancerLesVerifications, facturerLesSeancesPassees, facturerApresPaiement } from './stancer';
 import { suivreLesInscriptions } from './portes/inscription';
 
@@ -104,6 +104,11 @@ export const passer = async (env: Env, maintenant: number): Promise<BilanPassage
     await retirerLesEffaces(env);
   } catch {
     console.error('incident: passage_agendas_effaces');
+  }
+  try {
+    bilan.agendas += await releverLesEffacementsAgenda(env, maintenant);
+  } catch {
+    console.error('incident: passage_agendas_seances_effacees');
   }
   // Le paiement en ligne (§14.6.6) : les inscriptions non payées sont suivies (une place ne
   // s'échoit plus, 03/12/2026) ; les paiements Stancer restés en attente sont relus.

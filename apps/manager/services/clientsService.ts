@@ -102,7 +102,10 @@ export const marquerQuestionnaireARevoir = (qid: string) => appel<{ id: string }
 export type ARattacher = {
   seances: (Seance & { email: string | null; telephone: string | null })[];
   sante: { id: string; recuLe: string; contexte: string; prenom: string | null; nom: string | null; email: string | null }[];
+  /** Deux fiches pour la même personne ? `id` : la fiche que le site a créée. */
+  jumelles?: { id: string; prenom: string; nom: string; fiches: { id: string; prenom: string; nom: string; email: string | null; telephone: string | null; creeeLe: string }[] }[];
 };
+export const marquerJumellesVues = (clientId: string) => appel<{ id: string }>(`/clients/${id(clientId)}/jumelles/vu`, 'POST');
 export const lireARattacher = () => appel<ARattacher>('/seances/a-rattacher');
 export const rattacherSeance = (seanceId: string, clientId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/rattacher`, 'POST', { clientId });
 export const rattacherEnvoiSante = (qid: string, clientId: string) => appel<{ id: string }>(`/sante/${id(qid)}/rattacher`, 'POST', { clientId });
@@ -140,6 +143,8 @@ export const poserRendezVous = (pose: PoseRendezVous) => appel<{ id: string }>('
 export const deplacerSeance = (seanceId: string, debut: string, revision: number, prevenir = true) =>
   appel<{ id: string }>(`/seances/${id(seanceId)}/deplacer`, 'POST', { debut, revision, prevenir });
 /** `fait: false` : la séance n'était plus prévue — rien n'a changé. */
+/** Réécrire dans Google Agenda une séance qui en a été effacée à la main. */
+export const remettreDansLAgenda = (seanceId: string) => appel<{ id: string }>(`/seances/${id(seanceId)}/agenda`, 'POST');
 export const annulerSeance = (seanceId: string, prevenir = true, motif?: string | null) =>
   appel<{ id: string; fait: boolean }>(`/seances/${id(seanceId)}/annuler`, 'POST', motif === undefined ? { prevenir } : { prevenir, motif });
 /** La liste noire d'une fiche : un geste (forcer, lever, revenir à la règle) avec son motif ; sans geste, le motif seul. */

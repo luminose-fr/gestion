@@ -437,7 +437,7 @@ export const ReglagesDeLaSeance: React.FC<{
                 <Bouton type="submit" disabled={enCours}>Enregistrer</Bouton>
               </form>
             )}
-            {s.agendaEtat !== 'ecrit' && <Secondaire>Ce rendez-vous n’est pas écrit dans l’agenda Google.</Secondaire>}
+            {(s.agendaEtat !== 'ecrit' || s.effaceeDeLAgenda) && <Secondaire>Ce rendez-vous n’est pas écrit dans l’agenda Google.</Secondaire>}
           </div>
 
           {(s.paiementEnLigne || resteAPayer(s)) && <PaiementEnLigne s={s} enCours={enCours} agir={agir} />}

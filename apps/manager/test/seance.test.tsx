@@ -24,6 +24,18 @@ const AVENIR = { debut: '2099-01-11T09:30:00+01:00', fin: '2099-01-11T11:00:00+0
 const PASSEE = { debut: '2020-01-13T09:30:00+01:00', fin: '2020-01-13T11:00:00+01:00' };
 
 describe('une séance, selon le moment', () => {
+  it('effacée de Google Agenda : l’encart le dit, et « Remettre dans l’agenda » la réécrit', async () => {
+    routesChargees();
+    const lire = vi.spyOn(Clients, 'lireSeance').mockResolvedValueOnce({ ...SEANCE_DETAILLEE, ...AVENIR, effaceeDeLAgenda: true }).mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR });
+    vi.spyOn(Clients, 'lireNotesSeance').mockResolvedValue(NOTES);
+    const remettre = vi.spyOn(Clients, 'remettreDansLAgenda').mockResolvedValue({ id: SEANCE.id });
+    const { container, findByText } = render(<SeanceView id={SEANCE.id} />);
+    fireEvent.click(await findByText('Remettre dans l’agenda'));
+    await waitFor(() => expect(container.textContent).not.toContain('Effacée de Google Agenda'));
+    expect(remettre).toHaveBeenCalledWith(SEANCE.id);
+    expect(lire).toHaveBeenCalledTimes(2);
+  });
+
   it('avant : Déplacer, Noter reçu, Annuler ; pas de « Terminer » ; le téléphone et l’e-mail en tête', async () => {
     routesChargees();
     vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, questionnaire: 'relu', questionnaireId: 'q-1' });

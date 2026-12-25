@@ -23,6 +23,7 @@ import { baseClients, clientsReliee } from './base';
 import { ouvrirAgenda, type Agenda } from './agenda';
 import { inscrireMessagesSeance } from './messages-seances';
 import { inscrireOrdre } from './ordres';
+import { ouvrirAlerte } from './alertes';
 
 const MINUTE = 60_000;
 const LIBELLES_MODE: Record<string, string> = { sur_place: 'sur place', visio: 'en visio', appel: 'par téléphone' };
@@ -58,6 +59,11 @@ const rendezVous = (env: Env, s: Ligne) => {
   };
 };
 
+/** La séance n'est plus « effacée de l'agenda » : elle y est revenue. */
+const resoudreEffacee = (db: D1Database, seanceId: string, maintenant: number) => db.prepare(`
+  UPDATE alertes SET resolue_le = ?2, updated_at = ?2
+  WHERE sorte = 'a_revoir' AND objet_type = 'seance' AND objet_id = ?1 AND resolue_le IS NULL`).bind(seanceId, maintenant);
+
 const noter = (db: D1Database, seanceId: string, etat: 'ecrit' | 'echec', evenementId?: string | null, visioUrl?: string | null) =>
   db.prepare(`UPDATE seances SET agenda_etat = ?2, agenda_evenement_id = CASE WHEN ?3 = 1 THEN ?4 ELSE agenda_evenement_id END,
       visio_url = COALESCE(?5, visio_url), updated_at = ?6 WHERE id = ?1`)
@@ -71,9 +77,13 @@ const noter = (db: D1Database, seanceId: string, etat: 'ecrit' | 'echec', evenem
  * noté sur une séance déjà annulée. Rend `false` si la séance a changé entre-temps.
  */
 const noterSiToujoursPrevue = async (db: D1Database, seanceId: string, revision: number, evenementId: string, visioUrl?: string | null) => {
-  const r = await db.prepare(`UPDATE seances SET agenda_etat = 'ecrit', agenda_evenement_id = ?3,
+  const [r] = await db.batch([
+    db.prepare(`UPDATE seances SET agenda_etat = 'ecrit', agenda_evenement_id = ?3,
       visio_url = COALESCE(?4, visio_url), updated_at = ?5 WHERE id = ?1 AND statut = 'prevue' AND revision = ?2`)
-    .bind(seanceId, revision, evenementId, visioUrl ?? null, Date.now()).run();
+      .bind(seanceId, revision, evenementId, visioUrl ?? null, Date.now()),
+    // Écrit : une séance effacée de l'agenda à la main y est revenue.
+    resoudreEffacee(db, seanceId, Date.now()),
+  ]);
   return r.meta.changes === 1;
 };
 
@@ -166,6 +176,57 @@ export const reprendreLesAgendas = async (env: Env, limite = 5): Promise<number>
   let faites = 0;
   for (const { id } of results) if (await synchroniserAgenda(env, db, agenda, id)) faites += 1;
   return faites;
+};
+
+/** Ce que le passage relit de l'agenda : une semaine, pour couvrir une connexion Google restée en panne. */
+const RELECTURE_MS = 7 * 24 * 60 * MINUTE;
+
+/**
+ * Une séance à venir effacée à la main dans Google Agenda (Florent, 25/12/2026) :
+ * gestion ne sait pas si c'est une erreur ou une annulation voulue. Elle ne remet
+ * rien et n'annule rien : l'alerte `a_revoir` s'ouvre sur la séance, Florent est
+ * prévenu, et choisit dans l'écran de la séance.
+ *
+ * Une alerte par effacement : son heure, dite par Google, empêche la même de se
+ * rouvrir au passage suivant. Un évènement rétabli dans Google referme la sienne.
+ * Rend le nombre de séances signalées ou refermées. Agenda non relié : rien.
+ */
+export const releverLesEffacementsAgenda = async (env: Env, maintenant: number): Promise<number> => {
+  if (!clientsReliee(env)) return 0;
+  const db = baseClients(env);
+  const A_VENIR = `statut = 'prevue' AND agenda_etat = 'ecrit' AND agenda_evenement_id IS NOT NULL AND debut > ?1`;
+  // Rien d'écrit pour l'avenir : Google n'est pas interrogé.
+  if (!await db.prepare(`SELECT 1 FROM seances WHERE ${A_VENIR} LIMIT 1`).bind(maintenant).first()) return 0;
+  const agenda = await ouvrirAgenda(env);
+  if (!agenda) return 0;
+  const changes = new Map((await agenda.changes(maintenant - RELECTURE_MS)).map((e) => [e.evenementId, e]));
+  if (!changes.size) return 0;
+  const { results } = await db.prepare(`
+    SELECT s.id, s.agenda_evenement_id AS evenement,
+      (SELECT MAX(a.created_at) FROM alertes a WHERE a.sorte = 'a_revoir' AND a.objet_type = 'seance' AND a.objet_id = s.id) AS signalee,
+      EXISTS (SELECT 1 FROM alertes a WHERE a.sorte = 'a_revoir' AND a.objet_type = 'seance' AND a.objet_id = s.id AND a.resolue_le IS NULL) AS ouverte
+    FROM seances s WHERE ${A_VENIR} AND agenda_evenement_id IN (SELECT value FROM json_each(?2)) ORDER BY debut LIMIT 200`)
+    .bind(maintenant, JSON.stringify([...changes.keys()])).all<{ id: string; evenement: string; signalee: number | null; ouverte: number }>();
+  const instructions: D1PreparedStatement[] = [];
+  let vues = 0;
+  for (const s of results) {
+    const e = changes.get(s.evenement)!;
+    if (!e.efface && Number(s.ouverte) === 1) {
+      instructions.push(resoudreEffacee(db, s.id, maintenant));
+      vues += 1;
+    } else if (e.efface && Number(s.ouverte) !== 1 && !(s.signalee !== null && Number(s.signalee) >= e.le)) {
+      instructions.push(
+        ouvrirAlerte(db, { sorte: 'a_revoir', objetType: 'seance', objetId: s.id }, maintenant),
+        inscrireOrdre(db, {
+          sorte: 'notification.florent', modeleCle: null, objetType: 'seance', objetId: s.id,
+          prevuLe: maintenant, cleUnicite: `agenda:${s.id}:efface-${e.le}`,
+        }, maintenant),
+      );
+      vues += 1;
+    }
+  }
+  if (instructions.length) await db.batch(instructions);
+  return vues;
 };
 
 /**

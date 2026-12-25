@@ -122,6 +122,8 @@ export type SeanceDetaillee = Seance & {
   questionnaireId?: string | null;
   /** Le motif d'une annulation ou d'une absence (16/12/2026). */
   motif?: string | null;
+  /** Prévue ici, mais effacée à la main dans Google Agenda (25/12/2026). */
+  effaceeDeLAgenda?: boolean;
   /** La personne est sur la liste noire. */
   listeNoire?: boolean;
   /** La facture Qonto : `en_cours` quand Qonto n'a pas encore répondu. */
@@ -144,7 +146,7 @@ export type SeanceDuJour = Seance & {
 };
 /** Un jour de l'Agenda (refonte, lot 5). `libres` : les créneaux de séance libres dans les horaires. */
 export type JourAgenda = { date: string; ferme: 'exception' | 'habitude' | null; exception: boolean; libres: number | null; indisponibles: { debut: string; fin: string }[] };
-export type ATraiter = { sorte: 'clore' | 'notes' | 'questionnaire' | 'rattacher'; seance: SeanceDuJour };
+export type ATraiter = { sorte: 'clore' | 'notes' | 'questionnaire' | 'rattacher' | 'agenda'; seance: SeanceDuJour };
 
 /** Un questionnaire de santé, sur son écran seulement (refonte, lot 8). */
 export type QuestionnaireSante = {
@@ -167,6 +169,8 @@ export type Aujourdhui = {
   aTraiter: ATraiter[];
   /** Les inscriptions à un stage restées sans paiement au-delà du délai réglé (03/12/2026). */
   aContacter?: { inscriptionId: string; evenementId: string; evenement: string; debut: string; personne: { prenom: string | null; nom: string | null } }[];
+  /** Deux fiches du même nom et du même téléphone, dont une créée par le site (25/12/2026). */
+  jumelles?: { clientId: string; personne: { prenom: string | null; nom: string | null }; depuis: string }[];
   /** Les messages du virement retenus faute de coordonnées bancaires (06/12/2026). */
   virementsEnAttente?: { inscriptionId: string; evenementId: string; evenement: string; debut: string; personne: { prenom: string | null; nom: string | null } }[];
 };

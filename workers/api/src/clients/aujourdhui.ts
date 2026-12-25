@@ -1,7 +1,7 @@
 /**
  * L'écran Aujourd'hui (refonte de la console, lot 3 — docs/refonte/01, §3).
  *
- * Une lecture groupée, en UN aller-retour de huit instructions, chacune
+ * Une lecture groupée, en UN aller-retour de dix instructions, chacune
  * bornée : son nombre de requêtes ne dépend pas du volume (CLAUDE.md, « Pas
  * de N+1 »).
  *
@@ -30,6 +30,14 @@
  *   la ligne mène à Réglages › Flux › Mise en page, et sort quand l'IBAN y
  *   est — le message part alors au passage suivant.
  *
+ * - « Remettre dans l'agenda, ou annuler » (25/12/2026) : une séance à venir
+ *   effacée à la main dans Google Agenda ; elle sort quand la séance est
+ *   annulée ou revenue dans l'agenda.
+ *
+ * - « Deux fiches pour la même personne ? » (25/12/2026) : le site a créé une
+ *   fiche du même nom et du même téléphone qu'une autre (jumelles.ts) ; elle
+ *   mène à Rattacher, où « Marquer comme vu » la fait sortir.
+ *
  * Les autres alertes entreront avec leurs écrans : une ligne qui mène à une
  * impasse apprend à ne plus lire la liste.
  *
@@ -37,6 +45,8 @@
  * (04, §4) — les deux fragments viennent de `sensible.ts`.
  */
 import { etatQuestionnaireSql, notesEcritesSql } from './sensible';
+import { effaceeDeLAgendaSql } from './alertes';
+import { fichesJumellesSql } from './jumelles';
 import { MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES } from './messages';
 
 type Brut = Record<string, unknown>;
@@ -71,6 +81,7 @@ export type LectureAujourdhui = {
   journee: Brut[]; prochaine: Brut | null; aClore: Brut[]; notes: Brut[]; aRelire: Brut[]; aRattacher: Brut[]; aContacter: Brut[];
   /** Les messages du virement qui attendent les coordonnées bancaires. */
   virementsEnAttente: Brut[];
+  effaceesAgenda: Brut[]; jumelles: Brut[];
 };
 
 /**
@@ -78,7 +89,7 @@ export type LectureAujourdhui = {
  * l'appelant qui le décide). `maintenant` sépare le passé de l'avenir.
  */
 export const lireAujourdhui = async (db: D1Database, du: number, au: number, maintenant: number): Promise<LectureAujourdhui> => {
-  const [journee, prochaine, aClore, notes, aRelire, aRattacher, aContacter, virements] = await db.batch([
+  const [journee, prochaine, aClore, notes, aRelire, aRattacher, aContacter, virements, effacees, jumelles] = await db.batch([
     db.prepare(`
       SELECT ${SEANCE}, ${etatQuestionnaireSql('s')} AS questionnaire, ${notesEcritesSql('s')} AS notes_ecrites
       ${JOINTURES}
@@ -133,6 +144,12 @@ export const lireAujourdhui = async (db: D1Database, du: number, au: number, mai
       WHERE o.sorte = 'message.email' AND o.modele_cle = ?2 AND o.etat = 'prevu' AND o.motif = ?3
         AND i.statut = 'retenue' AND e.deleted_at IS NULL AND e.debut > ?1
       ORDER BY e.debut, i.id LIMIT ${LIGNES_PAR_SORTE}`).bind(maintenant, MESSAGE_DU_VIREMENT, MOTIF_SANS_COORDONNEES),
+    db.prepare(`
+      SELECT ${SEANCE}
+      ${JOINTURES}
+      WHERE s.statut = 'prevue' AND s.debut > ?1 AND ${effaceeDeLAgendaSql('s')}
+      ORDER BY s.debut, s.id LIMIT ${LIGNES_PAR_SORTE}`).bind(maintenant),
+    db.prepare(fichesJumellesSql(LIGNES_PAR_SORTE)),
   ]);
   return {
     journee: journee.results as Brut[],
@@ -143,6 +160,8 @@ export const lireAujourdhui = async (db: D1Database, du: number, au: number, mai
     aRattacher: aRattacher.results as Brut[],
     aContacter: aContacter.results as Brut[],
     virementsEnAttente: virements.results as Brut[],
+    effaceesAgenda: effacees.results as Brut[],
+    jumelles: jumelles.results as Brut[],
   };
 };
 

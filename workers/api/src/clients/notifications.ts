@@ -450,6 +450,28 @@ export const composerAgenda = async (db: D1Database, seanceId: string, ou: Lieu)
 };
 
 /**
+ * Une séance à venir effacée à la main dans Google Agenda (25/12/2026). `null` si
+ * elle y est revenue, ou si la séance n'est plus prévue.
+ */
+export const composerAgendaEfface = async (db: D1Database, seanceId: string, ou: Lieu) => {
+  const vaut = await db.prepare(`SELECT 1 FROM seances s JOIN alertes a ON a.objet_id = s.id AND a.objet_type = 'seance' AND a.sorte = 'a_revoir'
+    WHERE s.id = ?1 AND s.statut = 'prevue' AND a.resolue_le IS NULL`).bind(seanceId).first();
+  const o = vaut ? await decrireObjet(db, 'seance', seanceId, ou) : null;
+  if (!o) return null;
+  return habiller({
+    ton: 'alerte', titre: 'Un rendez-vous a été effacé de votre agenda',
+    precision: o.nom || 'Séance',
+    phrase: `Le rendez-vous${o.nom ? ` de ${o.nom}` : ''} n’est plus dans votre agenda Google. Il est toujours prévu dans Gestion.`,
+    faits: [
+      { nom: 'Personne', valeur: o.nom },
+      { nom: 'Rendez-vous', valeur: o.pour },
+      { nom: 'À faire', etiquette: 'À décider', valeur: 'annuler la séance, ou la remettre dans l’agenda' },
+    ],
+    bouton: o.bouton,
+  }, ou);
+};
+
+/**
  * Stancer a refusé de créer le paiement (13/12/2026) : la personne a vu « le
  * paiement est momentanément indisponible ». Florent l'appelle, ou encaisse autrement.
  */
@@ -811,7 +833,7 @@ export const releverLesNotifications = async (
                 : evenement === 'commande' ? await composerCommande(db, o.objet_id, lieu)
                   : evenement === 'paiement_refuse' ? await composerPaiementRefuse(db, o.cle_unicite.split(':')[1], o.objet_id, lieu)
                     : evenement === 'questionnaire_manquant' ? await composerQuestionnaireManquant(db, o.cle_unicite.split(':')[1], o.objet_id, lieu, maintenant)
-                      : evenement === 'agenda' ? await composerAgenda(db, o.objet_id, lieu)
+                      : evenement === 'agenda' ? await (o.cle_unicite.split(':')[2]?.startsWith('efface-') ? composerAgendaEfface : composerAgenda)(db, o.objet_id, lieu)
                       : evenement === 'virement_attendu' ? await composerVirementAttendu(db, o.objet_id, Number(o.cle_unicite.split(':')[2]), lieu, maintenant)
                       : await composerEchec(db, o.objet_id, lieu);
       if (!message) motif = 'objet_change';

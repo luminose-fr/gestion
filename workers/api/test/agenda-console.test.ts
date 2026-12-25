@@ -8,8 +8,8 @@ import app from '../src/index';
 import { createSessionToken } from '../src/auth';
 import { makeEnv, type TestD1 } from './helpers/d1';
 import { ajouterClient, TYPES, HEURE } from './helpers/clients';
-import { reprendreLesAgendas, retirerLesEffaces } from '../src/clients/agenda-seances';
-import { composerAgenda } from '../src/clients/notifications';
+import { releverLesEffacementsAgenda, reprendreLesAgendas, retirerLesEffaces } from '../src/clients/agenda-seances';
+import { composerAgenda, composerAgendaEfface } from '../src/clients/notifications';
 
 let env: ReturnType<typeof makeEnv>;
 let base: TestD1;
@@ -19,6 +19,8 @@ let evenements: Map<string, any>;
 /** Retient l'écriture d'un évènement tant qu'elle n'est pas résolue : la course du lot 6. */
 let porte: Promise<void> | null;
 let retraitEnPanne: boolean;
+/** Ce que Google dit avoir changé : la relecture du passage. */
+let changesGoogle: { id: string; status: string; updated: string }[];
 
 const LUNDI = '2027-01-11T09:30:00+01:00';
 const appeler = async (methode: string, chemin: string, corps?: unknown) =>
@@ -44,6 +46,7 @@ beforeEach(async () => {
   evenements = new Map();
   porte = null;
   retraitEnPanne = false;
+  changesGoogle = [];
   let n = 0;
   vi.stubGlobal('fetch', async (entree: string, init: RequestInit = {}) => {
     const url = String(entree);
@@ -51,6 +54,7 @@ beforeEach(async () => {
     const corps = typeof init.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : null;
     appels.push({ methode, url, corps });
     if (url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'acces-essai' });
+    if (methode === 'GET' && url.includes('/events?')) return Response.json({ items: changesGoogle });
     const m = /\/events\/([^?]+)/.exec(url);
     if (methode === 'POST' && url.includes('/events?')) {
       const id = `ev-${++n}`;
@@ -204,5 +208,82 @@ describe('l’agenda à l’effacement d’une personne', () => {
     expect(evenements.size).toBe(0);
     expect(trace().agenda).toBeUndefined();
     expect(await retirerLesEffaces(env as any)).toBe(0);
+  });
+});
+
+describe('une séance effacée à la main dans Google Agenda (Florent, 25/12/2026)', () => {
+  const T0 = Date.parse('2027-01-04T10:00:00Z');
+  const MIN = 60_000;
+  const LIEU = { recette: true, origine: 'https://gestion-recette.luminose.fr' };
+  const poser = async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0 - HEURE);
+    const { id } = await (await appeler('POST', '/api/seances', { clientId: 'c1', typeSeanceId: TYPES.seance, debut: LUNDI })).json() as { id: string };
+    await attendre(() => expect(seance(id).agenda_etat).toBe('ecrit'));
+    vi.setSystemTime(T0);
+    return id;
+  };
+  const effacer = (id: string, le = T0) => {
+    const ev = String(seance(id).agenda_evenement_id);
+    evenements.delete(ev);
+    changesGoogle = [{ id: ev, status: 'cancelled', updated: new Date(le).toISOString() }];
+  };
+  const alertes = () => base.query("SELECT objet_id, resolue_le FROM alertes WHERE sorte = 'a_revoir' ORDER BY created_at");
+  const avis = () => base.query("SELECT cle_unicite FROM ordres WHERE sorte = 'notification.florent' AND cle_unicite LIKE '%:efface-%'");
+  const effacee = async (id: string) => (await (await appeler('GET', `/api/seances/${id}`)).json() as any).effaceeDeLAgenda;
+  afterEach(() => vi.useRealTimers());
+
+  it('une alerte, un avis, rien de remis ; le passage suivant ne la redouble pas', async () => {
+    const id = await poser();
+    effacer(id);
+    expect(await releverLesEffacementsAgenda(env as any, T0 + MIN)).toBe(1);
+    expect(await releverLesEffacementsAgenda(env as any, T0 + 6 * MIN)).toBe(0);
+    expect(alertes()).toEqual([{ objet_id: id, resolue_le: null }]);
+    expect(avis()).toHaveLength(1);
+    expect(evenements.size).toBe(0);
+    expect(seance(id).statut).toBe('prevue');
+    expect(await effacee(id)).toBe(true);
+    expect((await composerAgendaEfface(env.CLIENTS as any, id, LIEU))!.titre).toContain('effacé de votre agenda');
+    const a = await (await appeler('GET', '/api/seances/aujourdhui')).json() as any;
+    expect(a.aTraiter.filter((t: any) => t.sorte === 'agenda').map((t: any) => t.seance.id)).toEqual([id]);
+  });
+
+  it('« Remettre dans l’agenda » la réécrit et referme l’alerte ; effacée de nouveau, elle se signale de nouveau', async () => {
+    const id = await poser();
+    effacer(id);
+    await releverLesEffacementsAgenda(env as any, T0 + MIN);
+    vi.setSystemTime(T0 + 2 * MIN);
+    expect((await appeler('POST', `/api/seances/${id}/agenda`)).status).toBe(200);
+    expect(evenements.size).toBe(1);
+    expect(await effacee(id)).toBe(false);
+    // L'ancien effacement est encore dans la relecture : il ne rouvre rien.
+    expect(await releverLesEffacementsAgenda(env as any, T0 + 6 * MIN)).toBe(0);
+    effacer(id, T0 + 10 * MIN);
+    expect(await releverLesEffacementsAgenda(env as any, T0 + 11 * MIN)).toBe(1);
+    expect(avis()).toHaveLength(2);
+  });
+
+  it('annulée : elle sort, et l’avis n’a plus lieu d’être ; rétablie dans Google : l’alerte se referme', async () => {
+    const id = await poser();
+    effacer(id);
+    await releverLesEffacementsAgenda(env as any, T0 + MIN);
+    changesGoogle = [{ ...changesGoogle[0], status: 'confirmed' }];
+    expect(await releverLesEffacementsAgenda(env as any, T0 + 2 * MIN)).toBe(1);
+    expect(await effacee(id)).toBe(false);
+    effacer(id, T0 + 5 * MIN);
+    await releverLesEffacementsAgenda(env as any, T0 + 6 * MIN);
+    await appeler('POST', `/api/seances/${id}/annuler`, { prevenir: false });
+    expect(await effacee(id)).toBe(false);
+    expect(await composerAgendaEfface(env.CLIENTS as any, id, LIEU)).toBeNull();
+  });
+
+  it('une séance annulée ici, un évènement qui n’est pas à nous : rien', async () => {
+    const id = await poser();
+    changesGoogle = [{ id: 'perso', status: 'cancelled', updated: new Date(T0).toISOString() }];
+    expect(await releverLesEffacementsAgenda(env as any, T0 + MIN)).toBe(0);
+    effacer(id);
+    base.query("UPDATE seances SET statut = 'annulee' WHERE id = ?", id);
+    expect(await releverLesEffacementsAgenda(env as any, T0 + MIN)).toBe(0);
+    expect(alertes()).toEqual([]);
   });
 });

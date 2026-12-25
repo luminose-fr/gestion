@@ -28,4 +28,19 @@ describe('Rattacher', () => {
     await waitFor(() => expect(container.textContent).toContain('Rien à rattacher.'));
     expect(lire).toHaveBeenCalledTimes(2);
   });
+
+  it('deux fiches du même nom : les deux adresses, chacune ouvre sa fiche ; « Marquer comme vu »', async () => {
+    const paire = { id: 'neuve', prenom: 'Zoé', nom: 'Martin', fiches: [
+      { id: 'ancienne', prenom: 'Zoé', nom: 'Martin', email: 'parent1@example.org', telephone: '06 39 98 00 02', creeeLe: '2026-12-01T10:00:00+01:00' },
+      { id: 'neuve', prenom: 'Zoé', nom: 'Martin', email: 'parent2@example.org', telephone: '06 39 98 00 02', creeeLe: '2026-12-25T10:00:00+01:00' },
+    ] };
+    vi.spyOn(Clients, 'lireARattacher').mockResolvedValueOnce({ seances: [], sante: [], jumelles: [paire] }).mockResolvedValue({ seances: [], sante: [], jumelles: [] });
+    const vu = vi.spyOn(Clients, 'marquerJumellesVues').mockResolvedValue({ id: 'neuve' });
+    const { container, findByText } = render(<RattacherView />);
+    await findByText('parent2@example.org');
+    expect([...container.querySelectorAll('li a')].map((a) => a.getAttribute('href'))).toEqual(['#clients/ancienne', '#clients/neuve']);
+    fireEvent.click(await findByText('Marquer comme vu'));
+    await waitFor(() => expect(container.textContent).toContain('Rien à rattacher.'));
+    expect(vu).toHaveBeenCalledWith('neuve');
+  });
 });

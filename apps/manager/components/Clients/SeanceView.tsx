@@ -397,6 +397,19 @@ export const SeanceView: React.FC<{ id: string }> = ({ id }) => {
         {refus && fenetre !== 'terminer' && fenetre !== 'absence' && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
       </div>
 
+      {s.effaceeDeLAgenda && (
+        <Carte as="div" className="!border-sens-alerte !bg-sens-alerte-fond">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sens-alerte">
+            <span className="min-w-0 flex-1 basis-64">
+              <span className="block font-semibold">! Effacée de Google Agenda</span>
+              <span className="block text-secondaire">La séance est toujours prévue ici, et la personne n’a pas été prévenue.</span>
+            </span>
+            <Bouton intention="borde" className="!border-sens-alerte !text-sens-alerte" disabled={enCours} onClick={ouvrirAnnulation}>Annuler la séance…</Bouton>
+            <Bouton intention="borde" className="!border-sens-alerte !text-sens-alerte" disabled={enCours} onClick={() => void agir(() => Clients.remettreDansLAgenda(s.id))}>Remettre dans l’agenda</Bouton>
+          </div>
+        </Carte>
+      )}
+
       {/* Le code suit l'ordre de l'iPhone ; sur l'ordinateur, le premier et le dernier groupe
           passent dans la colonne de droite, les notes à gauche sur toute la hauteur. */}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-5 lg:gap-y-4">

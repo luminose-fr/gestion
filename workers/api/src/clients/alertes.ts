@@ -53,3 +53,7 @@ export const ouvrirAlerte = (db: D1Database, a: ObjetAlerte, maintenant: number,
 /** Une borne atteinte se signale sur le réglage qui la fixe. */
 export const alerteBorne = (db: D1Database, reglage: string, maintenant: number) =>
   ouvrirAlerte(db, { sorte: 'borne_atteinte', objetType: 'reglage', objetId: reglage }, maintenant);
+
+/** Une séance effacée à la main dans Google Agenda, et pas encore réglée (agenda-seances.ts). `alias` : la table `seances`. */
+export const effaceeDeLAgendaSql = (alias: string) => `EXISTS (SELECT 1 FROM alertes ea
+  WHERE ea.sorte = 'a_revoir' AND ea.objet_type = 'seance' AND ea.objet_id = ${alias}.id AND ea.resolue_le IS NULL)`;

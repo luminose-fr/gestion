@@ -9,6 +9,7 @@
  * (25/12/2026) : c'est de là que Florent appelle quelqu'un qui n'arrive pas.
  */
 
+import { effaceeDeLAgendaSql } from './alertes';
 import { etatQuestionnaireSql } from './sensible';
 import { surListeNoireSql } from './liste-noire';
 
@@ -50,6 +51,7 @@ export const lireSeance = async (db: D1Database, id: string): Promise<{ seance: 
         CASE WHEN c.id IS NULL THEN 0 ELSE ${surListeNoireSql('c')} END AS sur_liste_noire,
         c.origine AS client_origine, c.mot_cle_google_ads, ${etatQuestionnaireSql('s')} AS questionnaire,
         s.facture_qonto_id, s.facture_qonto_numero, s.facture_creee_le,
+        (s.statut = 'prevue' AND ${effaceeDeLAgendaSql('s')}) AS effacee_agenda,
         (SELECT p.facture_qonto_id FROM paiements p WHERE p.seance_id = s.id AND p.facture_qonto_id IS NOT NULL LIMIT 1) AS facture_paiement,
         en_ligne.prestataire AS en_ligne_prestataire, en_ligne.statut AS en_ligne_statut,
         COALESCE(en_ligne.reussi_le, en_ligne.updated_at) AS en_ligne_le

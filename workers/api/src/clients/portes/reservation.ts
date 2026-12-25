@@ -35,6 +35,7 @@ import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeEx
 import { lotCreation } from '../decisions';
 import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
 import { inscrireContactBrevo, remettreLesContactsAussitot } from '../contacts';
+import { signalerFicheJumelle } from '../jumelles';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { ouvrirAgenda } from '../agenda';
 import { synchroniserAgenda } from '../agenda-seances';
@@ -342,6 +343,7 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
         }
         const n = await db.prepare('SELECT client_id FROM seances WHERE id = ?1').bind(seanceId).first<{ client_id: string | null }>();
         if (n && n.client_id === null) await ouvrirAlerte(db, { sorte: 'a_rapprocher', objetType: 'seance', objetId: seanceId }, Date.now()).run();
+        await signalerFicheJumelle(db, clientNeuf, Date.now());
         if (questionnaire) await completerLaFiche(db, questionnaire.id, Date.now());
         if (agenda) await synchroniserAgenda(env, db, agenda, seanceId);
         else await inscrireMessagesSeance(db, seanceId, Date.now());

@@ -17,6 +17,7 @@ import {
   rechercherFiches, fichesSemblables, creerFiche, modifierFiche, lireFiche, ficheExiste, type ChampsFiche,
 } from '../clients/fiches';
 import { lireNoteFiche, ecrireNoteFiche, lireConfiance, ecrireConfiance, lireResumesFiche } from '../clients/sensible';
+import { marquerJumellesVues } from '../clients/jumelles';
 import { lireRecents, lireToutes, valeursFiches, type LigneRecente } from '../clients/recents';
 import { apercuEffacement, effacer } from '../clients/effacement';
 import { apresEffacement } from '../clients/agenda-seances';
@@ -97,6 +98,12 @@ const Semblables = z.strictObject({
 clients.post('/semblables', async (c) => {
   const { prenom, nom, email } = await corps(c, Semblables);
   return c.json({ fiches: await fichesSemblables(baseClients(c.env), prenom, nom, email) });
+});
+
+/** « Marquer comme vu » deux fiches de la même personne (25/12/2026). Une instruction. */
+clients.post('/:id/jumelles/vu', async (c) => {
+  if (!(await marquerJumellesVues(baseClients(c.env), c.req.param('id'), Date.now()))) throw new Refus('Ce signalement est déjà vu, ou n’existe pas.', 404);
+  return c.json({ id: c.req.param('id') });
 });
 
 // ─── Créer, lire, modifier une fiche ────────────────────────────────────────

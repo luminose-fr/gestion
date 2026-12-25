@@ -34,6 +34,7 @@ import {
   type Reponse,
 } from '@luminose/contrat';
 import type { Env } from '../../env';
+import { signalerFicheJumelle } from '../jumelles';
 import { newId } from '../../db';
 import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, verifierJeton } from '../jetons';
@@ -300,6 +301,7 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
   const suite = async () => {
     const n = await db.prepare('SELECT client_id FROM inscriptions WHERE id = ?1').bind(inscriptionId).first<{ client_id: string | null }>();
     if (n && n.client_id === null) await ouvrirAlerte(db, { sorte: 'a_rapprocher', objetType: 'inscription', objetId: inscriptionId }, Date.now()).run();
+    await signalerFicheJumelle(db, clientNeuf, Date.now());
     // Le questionnaire rattaché complète la fiche (champs vides) ; sinon, le passage planifié le reprendra.
     if (r.questionnaire_envoi || r.questionnaire) {
       const q = await questionnaireDeLInscription(db, inscriptionId);

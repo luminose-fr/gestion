@@ -68,10 +68,38 @@ const Element: React.FC<{ recu: Recu; premiere: boolean; onFait: () => void }> =
   );
 };
 
+/** Deux fiches pour la même personne ? Gestion les montre côte à côte ; elle ne réunit rien d'office. */
+const Jumelles: React.FC<{ j: NonNullable<Clients.ARattacher['jumelles']>[number]; premiere: boolean; onFait: () => void }> = ({ j, premiere, onFait }) => {
+  const [enCours, setEnCours] = useState(false);
+  const [refus, setRefus] = useState<string | null>(null);
+  const marquer = async () => {
+    setEnCours(true);
+    setRefus(null);
+    try { await Clients.marquerJumellesVues(j.id); onFait(); } catch (e) { setRefus(messageDe(e)); setEnCours(false); }
+  };
+  return (
+    <li className={`flex flex-col gap-3 px-4 py-3 ${premiere ? '' : 'border-t border-bord'}`}>
+      <p className="font-semibold">{j.prenom} {j.nom}</p>
+      <ul className="flex flex-col gap-1.5">
+        {j.fiches.map((f) => (
+          <li key={f.id}>
+            <a href={`#clients/${encodeURIComponent(f.id)}`} className={`flex min-h-11 flex-col justify-center underline-offset-[3px] hover:underline ${FOCUS}`}>
+              <span className="break-words">{f.email ?? 'Sans e-mail'}<span aria-hidden="true" className="text-second"> ›</span></span>
+              <span className="text-secondaire text-second">{[f.telephone, `fiche créée le ${dateCourte(f.creeeLe)}`].filter(Boolean).join(' · ')}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div><Bouton taille="petit" intention="borde" disabled={enCours} onClick={() => void marquer()}>Marquer comme vu</Bouton></div>
+      {refus && <p role="alert" className="text-secondaire font-semibold text-sens-erreur">× {refus}</p>}
+    </li>
+  );
+};
+
 export const RattacherView: React.FC = () => {
   const lecture = useLecture(Clients.lireARattacher, []);
   if (lecture.phase !== 'prete') return <div className="mx-auto max-w-[960px] px-4 py-5 md:px-8"><EtatLecture lecture={lecture} /></div>;
-  const { seances, sante } = lecture.donnees;
+  const { seances, sante, jumelles = [] } = lecture.donnees;
   const recus: { titre: string; items: Recu[] }[] = [
     { titre: 'Réservations reçues sans fiche', items: seances.map((s) => ({
       cle: `s-${s.id}`, prenom: s.personne.prenom ?? '', nom: s.personne.nom ?? '', email: s.email ?? '',
@@ -89,13 +117,22 @@ export const RattacherView: React.FC = () => {
   return (
     <div className="mx-auto flex max-w-[960px] flex-col gap-5 px-4 py-5 font-charte text-courant text-texte md:px-8 md:py-6">
       <Bandeau fil={{ libelle: 'Aujourd’hui', href: '#aujourdhui' }} titre="Rattacher" />
-      {seances.length + sante.length === 0 && <Carte className="px-4 py-4"><p>Rien à rattacher. Chaque réservation et chaque questionnaire a sa fiche.</p></Carte>}
+      {seances.length + sante.length + jumelles.length === 0 && <Carte className="px-4 py-4"><p>Rien à rattacher. Chaque réservation et chaque questionnaire a sa fiche.</p></Carte>}
       {recus.filter((g) => g.items.length).map((g) => (
         <Carte as="section" key={g.titre} className="overflow-hidden">
           <div className="px-4 py-3"><TitreCarte>{g.titre}</TitreCarte></div>
           <ul className="border-t border-bord">{g.items.map((r, i) => <Element key={r.cle} recu={r} premiere={i === 0} onFait={() => void lecture.recharger()} />)}</ul>
         </Carte>
       ))}
+      {jumelles.length > 0 && (
+        <Carte as="section" className="overflow-hidden">
+          <div className="px-4 py-3">
+            <TitreCarte>Deux fiches pour la même personne ?</TitreCarte>
+            <Secondaire>Même nom et même téléphone, mais une autre adresse e-mail : deux parents d’un même enfant, par exemple. Rien n’est réuni d’office.</Secondaire>
+          </div>
+          <ul className="border-t border-bord">{jumelles.map((j, i) => <Jumelles key={j.id} j={j} premiere={i === 0} onFait={() => void lecture.recharger()} />)}</ul>
+        </Carte>
+      )}
     </div>
   );
 };

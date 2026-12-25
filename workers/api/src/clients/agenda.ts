@@ -160,6 +160,8 @@ export type Agenda = {
   /** Les agendas du compte : identifiant, nom, principal ou non, et si gestion peut y écrire. */
   liste: () => Promise<{ id: string; nom: string; principal: boolean; ecriture: boolean }[]>;
   ecrire: (r: RendezVous) => Promise<{ evenementId: string; visioUrl: string | null }>;
+  /** Les évènements de l'agenda d'écriture changés depuis `depuis`, effacés compris. */
+  changes: (depuis: number) => Promise<{ evenementId: string; efface: boolean; le: number }[]>;
 };
 
 export type RendezVous = {
@@ -254,6 +256,24 @@ export const ouvrirAgenda = async (env: Env): Promise<Agenda | null> => {
       const j = await r.json() as { id?: string; hangoutLink?: string };
       if (!j.id) throw new Error('agenda.ecriture_sans_id');
       return { evenementId: j.id, visioUrl: j.hangoutLink ?? null };
+    },
+    changes: async (depuis) => {
+      const changes: { evenementId: string; efface: boolean; le: number }[] = [];
+      let page: string | null = null;
+      // Quatre pages au plus : au-delà, le passage suivant relit la même période.
+      for (let i = 0; i < 4; i += 1) {
+        const q = new URLSearchParams({
+          updatedMin: new Date(depuis).toISOString(), showDeleted: 'true', maxResults: '2500',
+          fields: 'nextPageToken,items(id,status,updated)', ...(page ? { pageToken: page } : {}),
+        });
+        const r = await appeler(`${CALENDRIER}/calendars/${encodeURIComponent(c.ecriture)}/events?${q}`, { headers: await entetes() });
+        if (!r.ok) throw new Error(`agenda.changements_${r.status}`);
+        const j = await r.json() as { nextPageToken?: string; items?: { id: string; status?: string; updated?: string }[] };
+        for (const e of j.items ?? []) changes.push({ evenementId: e.id, efface: e.status === 'cancelled', le: Date.parse(e.updated ?? '') || depuis });
+        page = j.nextPageToken ?? null;
+        if (!page) break;
+      }
+      return changes;
     },
   };
 };

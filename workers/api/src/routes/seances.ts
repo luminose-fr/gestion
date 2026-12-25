@@ -15,7 +15,9 @@ import { baseClients } from '../clients/base';
 import { newId } from '../db';
 import { Refus } from '../refus';
 import { creerSeance, deplacerSeance, retablirSeance, annulerSeance, changerSeance } from '../clients/decisions';
-import { apresChangement } from '../clients/agenda-seances';
+import { apresChangement, synchroniserAgenda } from '../clients/agenda-seances';
+import { ouvrirAgenda } from '../clients/agenda';
+import { lireJumelles } from '../clients/jumelles';
 import { notifierGesteConsole } from '../clients/notifications';
 import { libererApresMouvement } from '../clients/liberation';
 import type { Env } from '../env';
@@ -94,10 +96,12 @@ seances.get('/', async (c) => {
  */
 seances.get('/a-rattacher', async (c) => {
   const db = baseClients(c.env);
-  const [lignes, recus] = await Promise.all([seancesARattacher(db), questionnairesARattacher(db)]);
+  const [lignes, recus, jumelles] = await Promise.all([seancesARattacher(db), questionnairesARattacher(db), lireJumelles(db)]);
   return c.json({
     seances: lignes.map((s) => ({ ...enSortie(s), email: s.recu_email ?? null, telephone: s.recu_telephone ?? null })),
     sante: recus.map((q) => ({ id: q.id, recuLe: iso(q.created_at as number), contexte: q.contexte, prenom: q.prenom ?? null, nom: q.nom ?? null, email: q.email ?? null })),
+    // Deux fiches du même nom et du même téléphone, dont une créée par le site (25/12/2026).
+    jumelles: jumelles.map((j) => ({ ...j, fiches: j.fiches.map((f) => ({ ...f, creeeLe: iso(f.creeeLe) })) })),
   });
 });
 
@@ -187,12 +191,15 @@ seances.get('/aujourdhui', async (c) => {
       ...lu.notes.map((s) => ({ sorte: 'notes' as const, s })),
       ...lu.aRelire.map((s) => ({ sorte: 'questionnaire' as const, s })),
       ...lu.aRattacher.map((s) => ({ sorte: 'rattacher' as const, s })),
+      ...lu.effaceesAgenda.map((s) => ({ sorte: 'agenda' as const, s })),
     ].sort((a, b) => Number(a.s.debut) - Number(b.s.debut)).map(({ sorte, s }) => ({ sorte, seance: enLigne(s) })),
     // Les inscriptions à contacter (03/12/2026) : le stage le plus proche d'abord.
     aContacter: lu.aContacter.map((i) => ({
       inscriptionId: i.id, evenementId: i.evenement_id, evenement: i.evenement, debut: iso(i.debut as number),
       personne: { prenom: i.personne_prenom ?? null, nom: i.personne_nom ?? null },
     })),
+    // Deux fiches pour la même personne ? (25/12/2026)
+    jumelles: lu.jumelles.map((j) => ({ clientId: j.id, personne: { prenom: j.prenom ?? null, nom: j.nom ?? null }, depuis: iso(j.depuis as number) })),
     // Les messages du virement retenus faute de coordonnées bancaires (06/12/2026).
     virementsEnAttente: lu.virementsEnAttente.map((i) => ({
       inscriptionId: i.id, evenementId: i.evenement_id, evenement: i.evenement, debut: iso(i.debut as number),
@@ -280,6 +287,7 @@ seances.get('/:id', async (c) => {
     questionnaire: (lue.seance.questionnaire as string | null) ?? (Number(lue.seance.questionnaire_requis) === 1 ? 'pas_recu' : null),
     questionnaireId: lue.seance.questionnaire_id ?? null,
     motif: lue.seance.motif ?? null,
+    effaceeDeLAgenda: Number(lue.seance.effacee_agenda) === 1,
     // La fiche sur la liste noire (liste-noire.ts) : absence non réglée, ou geste de Florent.
     listeNoire: Number(lue.seance.sur_liste_noire) === 1,
     facture: factureEnSortie(lue.seance),
@@ -410,6 +418,24 @@ seances.post('/:id/deplacer', async (c) => {
   if (etat.statut !== 'prevue') throw new Refus('Seule une séance prévue se déplace.', 409);
   if (Number(etat.revision) !== revision) throw new Refus('Cette séance a changé depuis son affichage. Rechargez-la.', 409);
   throw await refusPourLaSeance(db, id, debut);
+});
+
+/**
+ * « Remettre dans l'agenda » (25/12/2026) : une séance prévue, effacée à la main dans
+ * Google Agenda, y est réécrite. La réponse attend Google : l'écran dit ce qui est.
+ */
+seances.post('/:id/agenda', async (c) => {
+  const db = baseClients(c.env);
+  const id = c.req.param('id');
+  const s = await etatSeance(db, id);
+  if (!s) throw new Refus(SEANCE_INTROUVABLE, 404);
+  if (s.statut !== 'prevue') throw new Refus('Seule une séance prévue s’écrit dans l’agenda.', 409);
+  const agenda = await ouvrirAgenda(c.env);
+  if (!agenda) throw new Refus('L’agenda Google n’est pas relié : Réglages › Connexions.', 409);
+  if (!await synchroniserAgenda(c.env, db, agenda, id)) {
+    throw new Refus('Google n’a pas répondu. Gestion réessaie seul toutes les cinq minutes.', 409);
+  }
+  return c.json({ id });
 });
 
 seances.post('/:id/annuler', async (c) => {
