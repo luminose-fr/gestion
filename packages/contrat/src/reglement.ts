@@ -26,8 +26,11 @@ export const reglementInscription = z.strictObject({
 });
 export type ReglementInscription = z.infer<typeof reglementInscription>;
 
-/** La réponse : le règlement désormais retenu. */
+/**
+ * La réponse : le règlement désormais retenu. `recu` : la carte vient d'être débitée, le
+ * règlement ne change pas — le site mène à la fin d'un paiement abouti (25/12/2026).
+ */
 export const reponseReglement = z.union([
-  z.strictObject({ ok: z.literal(true), paiement: z.enum(['virement', 'especes']) }),
+  z.strictObject({ ok: z.literal(true), paiement: z.enum(['virement', 'especes', 'recu']) }),
   refus,
 ]);

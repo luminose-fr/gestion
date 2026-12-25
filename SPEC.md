@@ -5031,6 +5031,9 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    `lien_invalide`, rien ne change. De même pour un stage (v3.30) :
    `POST /v1/inscriptions/reglement` `{ inscription, paiement: 'virement' }` passe au virement une
    inscription `retenue` par carte, sans paiement abouti ; le RIB et l'alerte partent aussitôt.
+   **Une carte débitée à l'instant** (25/12/2026) : avant de changer, Gestion relit la dernière
+   tentative chez Stancer. Aboutie, elle la confirme et rend `paiement: 'recu'` ; le règlement ne
+   change pas, et le site mène à la fin d'un paiement abouti. Stancer muet : le changement se fait.
 5. **Le virement**, choisi dans Gestion : la confirmation donne les coordonnées bancaires et l'objet du virement, à
    faire dès que possible. Le rappel de paiement part à `rappel_virement_avant_h` (96 h, J-4)
    au lieu de `rappel_paiement_avant_h`, avec la carte en recours. À J-2, à l'heure des

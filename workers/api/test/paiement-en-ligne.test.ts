@@ -179,6 +179,37 @@ describe('payer une séance — POST /v1/paiement-seance', () => {
   });
 });
 
+describe('passer aux espèces quand la carte vient d’être débitée — POST /v1/paiement-seance/reglement (25/12/2026)', () => {
+  let jeton: string;
+  beforeEach(async () => {
+    ficheEssai(base, 'c1');
+    base.query("UPDATE clients SET adresse = '1 rue des Lilas', code_postal = '31290', ville = 'Villefranche-de-Lauragais' WHERE id = 'c1'");
+    seanceEssai(base, 's1', 'c1');
+    base.query("UPDATE seances SET montant_centimes = 8000, mode_paiement = 'carte' WHERE id = 's1'");
+    jeton = await lienPaiement('s1');
+    expect((await envoyer('/v1/paiement-seance', { jeton })).corps.paiement).toBe('pret');
+  });
+  const especes = async () => (await envoyer('/v1/paiement-seance/reglement', { jeton, paiement: 'especes' })).corps;
+  const seance = () => base.query("SELECT mode_paiement, etat_paiement FROM seances WHERE id = 's1'")[0];
+
+  it('Stancer relu : le paiement est confirmé, les espèces refusées', async () => {
+    payer(base.query('SELECT reference FROM paiements')[0].reference as string);
+    expect(await especes()).toEqual({ ok: true, paiement: 'recu' });
+    expect(seance()).toEqual({ mode_paiement: 'carte', etat_paiement: 'payee' });
+    expect(compter(base, 'ordres', "sorte = 'facture.qonto.creer'")).toBe(1);
+    expect(await especes()).toEqual({ ok: true, paiement: 'recu' });
+  });
+
+  it('rien de débité, ou Stancer muet : le changement se fait', async () => {
+    echecStancer = true;
+    expect(await especes()).toEqual({ ok: true, paiement: 'especes' });
+    expect(seance()).toEqual({ mode_paiement: 'especes', etat_paiement: 'attente_especes' });
+    echecStancer = false;
+    base.query("UPDATE seances SET mode_paiement = 'carte', etat_paiement = 'a_payer' WHERE id = 's1'");
+    expect(await especes()).toEqual({ ok: true, paiement: 'especes' });
+  });
+});
+
 describe('l’adresse de facturation — POST /v1/paiement-seance/adresse', () => {
   let jeton: string;
   beforeEach(async () => {
@@ -520,11 +551,20 @@ describe('passer au virement après l’inscription par carte — POST /v1/inscr
     expect(ordresDe('inscription_paiement_attente')).toBe(1);
   });
 
-  it('payée, ou une référence inconnue : refusé', async () => {
+  it('débitée à l’instant, gestion ne le sait pas encore : Stancer relu, « reçu », jamais de virement (25/12/2026)', async () => {
+    const r = await envoyer('/v1/inscriptions', inscription());
+    payer(base.query('SELECT reference FROM paiements')[0].reference as string);
+    expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
+      .toEqual({ ok: true, paiement: 'recu' });
+    expect(base.query('SELECT statut, mode_paiement FROM inscriptions')[0]).toEqual({ statut: 'payee', mode_paiement: 'carte' });
+    expect(ordresDe('inscription_paiement_attente')).toBe(0);
+  });
+
+  it('payée : « reçu », rien ne change ; une référence inconnue : refusé', async () => {
     const r = await envoyer('/v1/inscriptions', inscription());
     base.query("UPDATE inscriptions SET statut = 'payee'");
     expect((await envoyer('/v1/inscriptions/reglement', { inscription: r.corps.inscription, paiement: 'virement' })).corps)
-      .toEqual({ ok: false, motif: 'lien_invalide' });
+      .toEqual({ ok: true, paiement: 'recu' });
     expect((await envoyer('/v1/inscriptions/reglement', { inscription: 'inconnueinconnue00', paiement: 'virement' })).corps)
       .toEqual({ ok: false, motif: 'lien_invalide' });
   });
