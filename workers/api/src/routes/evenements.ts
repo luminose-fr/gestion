@@ -6,8 +6,8 @@
  * règle 12) : la dernière place, comptée à l'instant de l'écriture. Les places
  * d'un évènement ne descendent pas sous l'occupation, et un évènement qui a
  * des inscrits ne se supprime pas — chaque fois, la condition est dans
- * l'écriture. La publication sur le site n'est pas d'ici : `publie` ne se
- * modifie pas.
+ * l'écriture. `publie` met le stage sur le site, ou l'en retire, au passage
+ * planifié suivant (`site.ts`) ; un stage payant sans ses conditions se refuse.
  */
 import { z } from 'zod';
 import { baseClients } from '../clients/base';
@@ -16,7 +16,7 @@ import { Refus } from '../refus';
 import { etatDuSite, essaiDuFichier } from '../clients/site';
 import { prendrePlace, confirmerInscription, supprimerEvenement } from '../clients/decisions';
 import {
-  listeEvenements, lireEvenement, creerEvenement, modifierEvenement, perdraitSesConditions, etatEvenement, inscriptionExiste,
+  listeEvenements, lireEvenement, creerEvenement, modifierEvenement, publieraitSansConditions, etatEvenement, inscriptionExiste,
   changerStatutInscription, encaisserInscription,
 } from '../clients/evenements';
 import { inscrireMessageInscription, messagesDeLEvenement, ecrireAuxInscrits } from '../clients/messages-inscriptions';
@@ -112,6 +112,7 @@ const CHAMPS = {
   placesTotales: z.number().int().min(0).max(10_000).nullable().optional(),
   prixCentimes: z.number().int().min(0).max(10_000_000).nullable().optional(),
   questionnaireRequis: z.boolean().optional(),
+  publie: z.boolean().optional(),
   urlInscription: z.url().max(500).nullable().optional(),
   metaDescription: texte(500).optional(),
   htmlPermalink: html.optional(),
@@ -139,10 +140,14 @@ const avecJours = <T extends { jours?: { debut: number; fin: number }[] | null }
 };
 const Creation = z.strictObject({ ...CHAMPS, nom: z.string().trim().min(1).max(200), debut: instantIso });
 
+const SANS_CONDITIONS = 'Pour être publié sur le site, un stage payant a besoin de ses conditions de paiement et d’annulation : écrivez-les dans « Contenus de la page du site », ou décochez « Publié sur le site ».';
+
 evenements.post('/', async (c) => {
   const champs = avecJours(await corps(c, Creation));
+  const db = baseClients(c.env);
+  if (await publieraitSansConditions(db, null, champs, Date.now())) throw new Refus(SANS_CONDITIONS, 409);
   const id = newId();
-  await creerEvenement(baseClients(c.env), id, champs as typeof champs & { nom: string; debut: number }, Date.now());
+  await creerEvenement(db, id, champs as typeof champs & { nom: string; debut: number }, Date.now());
   return c.json({ id }, 201);
 });
 
@@ -150,9 +155,7 @@ evenements.patch('/:id', async (c) => {
   const db = baseClients(c.env);
   const id = c.req.param('id');
   const champs = avecJours(await corps(c, Modification));
-  if (await perdraitSesConditions(db, id, champs)) {
-    throw new Refus('Ce stage est sur le site : écrivez ses conditions de paiement et d’annulation, dans « Contenus de la page du site ».', 409);
-  }
+  if (await publieraitSansConditions(db, id, champs, Date.now())) throw new Refus(SANS_CONDITIONS, 409);
   if (await modifierEvenement(db, id, champs, Date.now())) return c.json({ id });
   const etat = await etatEvenement(db, id);
   if (!etat || etat.deleted_at !== null) throw new Refus(EVENEMENT_INTROUVABLE, 404);

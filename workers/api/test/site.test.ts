@@ -158,7 +158,7 @@ describe('écrire les stages sur le site', () => {
     expect((await ecrireLesStages(env, MAINTENANT)).ecrits).toBe(1);
   });
 
-  it('déjà sur le site : il suit ses places, mais ne peut plus perdre ses conditions', async () => {
+  it('« Publié sur le site » : cochée, décochée ; refusée sans conditions pour un stage payant', async () => {
     ({ env, base } = envPortes({ ...makeEnv(), ENVIRONNEMENT: 'production', SITE_BRANCHE: 'luminose-version-2027', GITHUB_TOKEN: 'jeton-essai' }));
     stage('ecrit');
     await ecrireLesStages(env, MAINTENANT);
@@ -166,6 +166,11 @@ describe('écrire les stages sur le site', () => {
       method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Session-Token': await createSessionToken(env, true) }, body: JSON.stringify(champs),
     }), env)).status;
     expect(await modifier({ htmlConditions: null })).toBe(409);
+    expect(await modifier({ htmlConditions: null, publie: false })).toBe(200);
+    expect((await ecrireLesStages(env, MAINTENANT)).retires).toBe(1);
+    expect(await modifier({ publie: true })).toBe(409);
+    expect(await modifier({ publie: true, htmlConditions: '<p>Les siennes.</p>' })).toBe(200);
+    expect((await ecrireLesStages(env, MAINTENANT)).ecrits).toBe(1);
     expect(await modifier({ htmlConditions: null, prixCentimes: 0 })).toBe(200);
   });
 

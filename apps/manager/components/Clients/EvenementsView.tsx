@@ -114,7 +114,7 @@ type JourSaisi = { date: string; debut: number; fin: number };
 /** Ce que le formulaire tient. Les heures en minutes depuis minuit : ce sont des listes. */
 type Saisie = {
   nom: string; type: string; ville: string; jours: JourSaisi[];
-  places: number | null; prix: string; questionnaireRequis: boolean; urlInscription: string; metaDescription: string;
+  places: number | null; prix: string; questionnaireRequis: boolean; publie: boolean; urlInscription: string; metaDescription: string;
   htmlPermalink: string; htmlProgramme: string; htmlPrix: string; htmlConditions: string; htmlLieuAdresse: string; htmlLieuInstructions: string;
 };
 
@@ -124,7 +124,7 @@ const HEURES = Array.from({ length: 27 }, (_, i) => 8 * 60 + i * 30).map((m) => 
 
 const SAISIE_VIDE: Saisie = {
   nom: '', type: 'respiration-holotropique', ville: '', jours: [{ date: aujourdhui(), debut: 10 * 60, fin: 17 * 60 }],
-  places: 12, prix: '', questionnaireRequis: true, urlInscription: '', metaDescription: '',
+  places: 12, prix: '', questionnaireRequis: true, publie: false, urlInscription: '', metaDescription: '',
   htmlPermalink: '', htmlProgramme: '', htmlPrix: '', htmlConditions: '', htmlLieuAdresse: '', htmlLieuInstructions: '',
 };
 
@@ -132,7 +132,7 @@ const depuis = (e: EvenementDetaille): Saisie => ({
   nom: e.nom, type: e.type ?? '', ville: e.ville ?? '',
   jours: joursDe(e).map((j) => ({ date: jourDe(j.debut), debut: minutes(j.debut), fin: minutes(j.fin) })),
   places: e.placesTotales, prix: e.prixCentimes === null ? '' : String(e.prixCentimes / 100).replace('.', ','),
-  questionnaireRequis: e.questionnaireRequis, urlInscription: e.urlInscription ?? '', metaDescription: e.metaDescription ?? '',
+  questionnaireRequis: e.questionnaireRequis, publie: e.publie, urlInscription: e.urlInscription ?? '', metaDescription: e.metaDescription ?? '',
   htmlPermalink: e.htmlPermalink ?? '', htmlProgramme: e.htmlProgramme ?? '', htmlPrix: e.htmlPrix ?? '', htmlConditions: e.htmlConditions ?? '', htmlLieuAdresse: e.htmlLieuAdresse ?? '', htmlLieuInstructions: e.htmlLieuInstructions ?? '',
 });
 
@@ -148,7 +148,7 @@ const versRoute = (s: Saisie): ChampsEvenement & { nom: string; debut: string } 
     .map((j) => ({ debut: isoDepuis(j.date, enHeure(j.debut)), fin: isoDepuis(j.date, enHeure(j.fin)) }));
   return {
     nom: s.nom.trim(), type: texte(s.type), debut: jours[0].debut, fin: jours[jours.length - 1].fin, jours,
-    ville: texte(s.ville), placesTotales: s.places, prixCentimes: prix, questionnaireRequis: s.questionnaireRequis,
+    ville: texte(s.ville), placesTotales: s.places, prixCentimes: prix, questionnaireRequis: s.questionnaireRequis, publie: s.publie,
     urlInscription: texte(s.urlInscription), metaDescription: texte(s.metaDescription),
     htmlPermalink: texte(s.htmlPermalink), htmlProgramme: texte(s.htmlProgramme), htmlPrix: texte(s.htmlPrix), htmlConditions: texte(s.htmlConditions),
     htmlLieuAdresse: texte(s.htmlLieuAdresse), htmlLieuInstructions: texte(s.htmlLieuInstructions),
@@ -229,6 +229,14 @@ const FormulaireEvenement: React.FC<{
           <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={s.questionnaireRequis} onChange={(e) => poser('questionnaireRequis', e.target.checked)} />
           Questionnaire de santé demandé à l’inscription
         </label>
+
+        <div>
+          <label className="flex min-h-11 items-center gap-2.5 md:min-h-10">
+            <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={s.publie} aria-describedby="evenement-publie-aide" onChange={(e) => poser('publie', e.target.checked)} />
+            Publié sur le site
+          </label>
+          <Secondaire id="evenement-publie-aide">Cochée, la page du stage s’écrit seule sur le site, en quelques minutes ; décochée, elle en est retirée.</Secondaire>
+        </div>
 
         <ZoneTexte {...champ('metaDescription')} rows={3}
           label={`Description pour les moteurs de recherche · ${s.metaDescription.length} / 160 signes`} />
@@ -495,6 +503,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
               <Etiquette as="h2">Inscriptions</Etiquette>
               <LigneLecture nom="Places" valeur={e.placesTotales === null ? 'non fixées' : `${e.placesTotales} · ${(e.placesLibres ?? 0) > 0 ? placesLibres(e.placesLibres ?? 0) : 'complet'}`} />
               <LigneLecture nom="Prix" valeur={e.prixCentimes === null ? '—' : `${montantEnClair(e.prixCentimes)}${e.prixCentimes ? ' par personne' : ''}`} />
+              <LigneLecture nom="Publié sur le site" valeur={!e.publie ? 'non' : e.conditionsASaisir ? 'en attente de ses conditions' : 'oui'} />
               <LigneLecture nom="Questionnaire de santé" valeur={e.questionnaireRequis ? 'demandé à l’inscription' : 'non demandé'} />
               <LigneLecture nom="Inscription ailleurs" valeur={e.urlInscription ? <a className={cx('rounded-controle font-semibold text-marque', FOCUS)} href={e.urlInscription} target="_blank" rel="noreferrer">{e.urlInscription}</a> : 'non'} />
               {(e.prixCentimes ?? 0) > 0 && !e.urlInscription?.includes('://') && <LigneLecture nom="Conditions d’annulation" valeur={e.conditionsASaisir

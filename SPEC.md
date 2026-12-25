@@ -4707,8 +4707,8 @@ désormais, sous les noms que la branche du site lit :
 - `html_conditions: |` — seulement s'il est écrit ; le site
   (`respiration-holotropique/inscription-etape-2.html`) y prend les modalités de paiement et
   d'annulation que la personne accepte. **Un stage payant doit porter les siennes** (Florent,
-  25/12/2026) : sans elles, « À saisir » dans Stages, et il ne s'écrit pas sur le site ; déjà
-  écrit, il ne peut plus les perdre (409). Un stage gratuit, ou dont l'inscription se fait
+  25/12/2026) : sans elles, « À saisir » dans Stages, « Publié sur le site » se refuse (409), et
+  un stage repris de Notion déjà coché ne s'écrit pas. Un stage gratuit, ou dont l'inscription se fait
   ailleurs, n'en a pas besoin. Le site n'a plus de texte par défaut.
 - `jours:` — seulement pour un stage de plusieurs jours (colonne `jours`, 0005), juste après
   `date_fin` : une liste de `- debut:` / `fin:` au format de `date`, dans l'ordre. Le site ne
@@ -5622,10 +5622,9 @@ en service jusqu'à la bascule.
 **Ce que cette console ne fait pas encore**, et que ses écrans disent là où cela compte :
 - elle n'écrit rien dans l'agenda Google : une séance posée ici garde `agenda_etat = 'a_ecrire'` ;
 - elle n'envoie aucun message : ni confirmation, ni rappel ;
-- elle ne publie pas un évènement sur le site ;
 - elle n'efface personne (phase S4).
 
-Ces quatre points arrivent avec la réservation et les phases suivantes. Jusque-là, la console ne
+Ces trois points arrivent avec la réservation et les phases suivantes. Jusque-là, la console ne
 sert qu'en local et en recette, sur des données fictives.
 
 ### 15.2 Les règles — NORMATIF
@@ -5731,7 +5730,7 @@ traces d'envoi vers Brevo et la comptabilité — un envoi qui en porte un est r
 | :--- | :--- |
 | `GET /api/evenements` | tous, avec les places occupées et libres, calculées à l'instant (§14.4). **Une instruction.** |
 | `GET /api/evenements/:id` | l'évènement et ses inscriptions : personne, statut, mode de paiement, retenue. |
-| `POST /api/evenements`, `PATCH /api/evenements/:id` | nom, type, début, fin, ville, places, **prix** (`prixCentimes`), questionnaire demandé, adresse d'inscription extérieure, et les contenus HTML, non interprétés — dont `htmlConditions`, les modalités de paiement et d'annulation du stage (0018, Florent, 07/12/2026). `publie` ne se modifie pas ici. **Les places ne descendent pas sous le nombre de places occupées** : la condition est dans l'écriture ; refus 409. |
+| `POST /api/evenements`, `PATCH /api/evenements/:id` | nom, type, début, fin, ville, places, **prix** (`prixCentimes`), questionnaire demandé, adresse d'inscription extérieure, et les contenus HTML, non interprétés — dont `htmlConditions`, les modalités de paiement et d'annulation du stage (0018, Florent, 07/12/2026). **`publie`** (la case « Publié sur le site », Florent, 25/12/2026) : le passage planifié écrit le stage sur le site, ou l'en retire ; un stage payant à venir sans ses conditions se refuse (409). **Les places ne descendent pas sous le nombre de places occupées** : la condition est dans l'écriture ; refus 409. |
 | `DELETE /api/evenements/:id` | suppression logique, refusée s'il a une inscription — condition portée par l'écriture elle-même, pas par une lecture avant. |
 | `POST /api/evenements/:id/inscriptions` `{ clientId }` | inscrit une personne, `confirmee`, origine `console` : par la décision de la dernière place, qui exige aussi un évènement non supprimé. Refus 409 si la journée est complète, ou si la personne y est déjà. |
 | `PATCH /api/inscriptions/:id` `{ statut }` | `annulee`, `deconseillee` : une mise à jour. `confirmee` : par la décision de la dernière place quand l'inscription n'occupe pas de place à cet instant (règle 12) ; refus 409 si la journée est complète. |

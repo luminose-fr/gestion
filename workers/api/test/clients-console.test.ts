@@ -838,12 +838,13 @@ describe('NORMATIF — une place ne se prend que par sa décision', () => {
     expect(par).toEqual({ a: { id: 'q-a', etat: 'non_relu' }, b: null });
   });
 
-  it('un évènement : créé, modifié, le prix en centimes, `publie` hors de portée', async () => {
+  it('un évènement : créé, modifié, le prix en centimes, publié avec ses conditions', async () => {
     const { id } = await json(await appeler('POST', '/api/evenements', { nom: 'Journée d’essai', debut: '2027-01-16T10:00:00+01:00', prixCentimes: 9000, placesTotales: 12 }));
-    expect((await appeler('PATCH', `/api/evenements/${id}`, { publie: true })).status).toBe(400);
+    expect((await appeler('PATCH', `/api/evenements/${id}`, { publie: true })).status).toBe(409);
+    expect((await appeler('PATCH', `/api/evenements/${id}`, { publie: true, htmlConditions: '<p>Ses conditions.</p>' })).status).toBe(200);
     expect((await appeler('PATCH', `/api/evenements/${id}`, { htmlProgramme: '<p>Texte d’essai</p>' })).status).toBe(200);
     const e = await json(await appeler('GET', `/api/evenements/${id}`));
-    expect([e.prixCentimes, e.htmlProgramme, e.debut, e.publie]).toEqual([9000, '<p>Texte d’essai</p>', '2027-01-16T10:00:00+01:00', false]);
+    expect([e.prixCentimes, e.htmlProgramme, e.debut, e.publie]).toEqual([9000, '<p>Texte d’essai</p>', '2027-01-16T10:00:00+01:00', true]);
   });
 
   it('un évènement : ses conditions de paiement et d’annulation, stage par stage (0018)', async () => {

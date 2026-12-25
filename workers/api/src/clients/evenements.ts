@@ -13,7 +13,7 @@ import { questionnaireInscriptionSql } from './sensible';
 
 type Brut = Record<string, unknown>;
 
-/** Les champs qu'une création ou une modification accepte. `publie` n'en est pas. */
+/** Les champs qu'une création ou une modification accepte. */
 export type ChampsEvenement = Partial<{
   nom: string;
   type: string | null;
@@ -23,6 +23,8 @@ export type ChampsEvenement = Partial<{
   placesTotales: number | null;
   prixCentimes: number | null;
   questionnaireRequis: boolean;
+  /** Sur le site : le passage planifié l'y écrit, ou l'en retire (`site.ts`). */
+  publie: boolean;
   urlInscription: string | null;
   metaDescription: string | null;
   htmlPermalink: string | null;
@@ -37,7 +39,7 @@ export type ChampsEvenement = Partial<{
 
 const COLONNES: Record<keyof ChampsEvenement, string> = {
   nom: 'nom', type: 'type', debut: 'debut', fin: 'fin', ville: 'ville', placesTotales: 'places_totales',
-  prixCentimes: 'prix_centimes', questionnaireRequis: 'questionnaire_requis', urlInscription: 'url_inscription',
+  prixCentimes: 'prix_centimes', questionnaireRequis: 'questionnaire_requis', publie: 'publie', urlInscription: 'url_inscription',
   metaDescription: 'meta_description', htmlPermalink: 'html_permalink', htmlProgramme: 'html_programme',
   htmlPrix: 'html_prix', htmlConditions: 'html_conditions', htmlLieuAdresse: 'html_lieu_adresse', htmlLieuInstructions: 'html_lieu_instructions',
   jours: 'jours',
@@ -131,18 +133,20 @@ export const modifierEvenement = async (db: D1Database, id: string, champs: Cham
 };
 
 /**
- * Cette modification laisserait-elle sans conditions un stage payant déjà sur le site ?
- * L'inscription y est ouverte : l'écriture se refuse. Une instruction.
+ * Ces champs publieraient-ils un stage payant à venir sans ses conditions (Florent, 25/12/2026) ?
+ * Sans `id`, une création. Une instruction au plus.
  */
-export const perdraitSesConditions = async (db: D1Database, id: string, champs: ChampsEvenement): Promise<boolean> => {
-  const e = await db.prepare(`SELECT prix_centimes, url_inscription, html_conditions FROM evenements
-    WHERE id = ?1 AND deleted_at IS NULL AND site_chemin IS NOT NULL AND site_retire_le IS NULL AND COALESCE(fin, debut) > ?2`)
-    .bind(id, Date.now()).first<{ prix_centimes: number | null; url_inscription: string | null; html_conditions: string | null }>();
-  if (!e) return false;
-  const prix = champs.prixCentimes === undefined ? e.prix_centimes : champs.prixCentimes;
-  const url = champs.urlInscription === undefined ? e.url_inscription : champs.urlInscription;
-  const conditions = champs.htmlConditions === undefined ? e.html_conditions : champs.htmlConditions;
-  return Number(prix ?? 0) > 0 && !(url ?? '').includes('://') && !(conditions ?? '').trim();
+export const publieraitSansConditions = async (db: D1Database, id: string | null, champs: ChampsEvenement, maintenant: number): Promise<boolean> => {
+  const e = id === null ? null : await db.prepare(`SELECT publie, COALESCE(fin, debut) AS fini, prix_centimes, url_inscription, html_conditions
+    FROM evenements WHERE id = ?1 AND deleted_at IS NULL`)
+    .bind(id).first<{ publie: number; fini: number; prix_centimes: number | null; url_inscription: string | null; html_conditions: string | null }>();
+  if (id !== null && !e) return false;
+  const publie = champs.publie ?? Number(e?.publie ?? 0) === 1;
+  const fini = champs.fin ?? champs.debut ?? e?.fini ?? 0;
+  const prix = champs.prixCentimes === undefined ? e?.prix_centimes : champs.prixCentimes;
+  const url = champs.urlInscription === undefined ? e?.url_inscription : champs.urlInscription;
+  const conditions = champs.htmlConditions === undefined ? e?.html_conditions : champs.htmlConditions;
+  return publie && fini > maintenant && Number(prix ?? 0) > 0 && !(url ?? '').includes('://') && !(conditions ?? '').trim();
 };
 
 /** L'évènement, pour dire pourquoi une écriture n'a rien écrit. */

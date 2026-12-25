@@ -253,7 +253,7 @@ export type EvenementDetaille = Evenement & {
 };
 export type ChampsEvenement = Partial<{
   nom: string; type: string | null; debut: string; fin: string | null; ville: string | null;
-  placesTotales: number | null; prixCentimes: number | null; questionnaireRequis: boolean; urlInscription: string | null;
+  placesTotales: number | null; prixCentimes: number | null; questionnaireRequis: boolean; publie: boolean; urlInscription: string | null;
   metaDescription: string | null; htmlPermalink: string | null; htmlProgramme: string | null; htmlPrix: string | null;
   htmlConditions: string | null; htmlLieuAdresse: string | null; htmlLieuInstructions: string | null;
   jours: { debut: string; fin: string }[] | null;
