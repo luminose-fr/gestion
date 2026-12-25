@@ -391,4 +391,19 @@ describe('les factures du passage (lot 4)', () => {
     await facturerLesSeancesPassees(env as any, F + 2 * MINUTE);
     expect(appels.length).toBe(n);
   });
+
+  it('une séance payée puis annulée : aucune facture d’office, l’ordre se clôt ; le bouton facture toujours (25/12/2026)', async () => {
+    await seance('s-1', { statut: 'annulee' });
+    await seance('s-2');
+    for (const id of ['s-1', 's-2']) {
+      await base.prepare(`INSERT INTO ordres (id, sorte, objet_type, objet_id, etat, cle_unicite, prevu_le, created_at, updated_at)
+        VALUES (?, 'facture.qonto.creer', 'seance', ?, 'prevu', ?, 1, 1, 1)`).bind(`o-${id}`, id, `facture:seance:${id}`).run();
+    }
+    expect(await facturerLesSeancesPassees(env as any, DEBUT + 91 * MINUTE)).toBe(1);
+    expect(base.query('SELECT id, etat, motif FROM ordres WHERE sorte = \'facture.qonto.creer\' ORDER BY id')).toEqual([
+      { id: 'o-s-1', etat: 'annule', motif: 'seance_annulee' }, { id: 'o-s-2', etat: 'fait', motif: null },
+    ]);
+    expect(base.query("SELECT COUNT(*) AS n FROM ordres WHERE sorte = 'notification.florent'")[0]).toEqual({ n: 0 });
+    expect((await appeler('POST', '/api/seances/s-1/facture')).status).toBeLessThan(300);
+  });
 });

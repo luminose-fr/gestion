@@ -237,6 +237,30 @@ describe('payée — POST /v1/oracle/etat, et le passage', () => {
     expect(await relancerLesCommandes(env, MAINTENANT + 3 * MINUTE)).toBe(1);
     expect(lue().statut).toBe('payee');
   });
+
+  it('annulée dans gestion pendant le paiement : débitée, elle redevient payée, et l’alerte le dit (25/12/2026)', async () => {
+    await envoyer('/v1/oracle/commande', commande());
+    expect((await console_('POST', `/api/oracle/${lue().id}/annuler`)).status).toBe(200);
+    // Pas encore payée : le passage la relit, elle reste annulée.
+    await relancerLesCommandes(env, MAINTENANT + 3 * MINUTE);
+    expect(lue().statut).toBe('annulee');
+    payer(lue().stancer_paiement_id);
+    expect((await envoyer('/v1/oracle/etat', { commande: lue().reference })).corps.paiement).toBe('recu');
+    expect(lue()).toMatchObject({ statut: 'payee', annulee_le: MAINTENANT });
+    expect(base.query("SELECT sorte FROM ordres WHERE objet_type = 'commande_oracle' ORDER BY sorte").map((o: any) => o.sorte))
+      .toEqual(['facture.qonto.creer', 'message.email', 'notification.florent']);
+    const a = await composerCommande(base as unknown as D1Database, lue().id, { recette: true, origine: 'https://gestion.test' });
+    expect(a!.titre).toContain('payée après son annulation');
+    expect(a!.texte).toContain('Vous aviez annulé cette commande');
+  });
+
+  it('annulée, l’onglet fermé après le paiement : le passage la retrouve', async () => {
+    await envoyer('/v1/oracle/commande', commande());
+    await console_('POST', `/api/oracle/${lue().id}/annuler`);
+    payer(lue().stancer_paiement_id);
+    await relancerLesCommandes(env, MAINTENANT + 3 * MINUTE);
+    expect(lue().statut).toBe('payee');
+  });
 });
 
 describe('ce qui suit le paiement', () => {

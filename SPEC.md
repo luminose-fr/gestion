@@ -4548,6 +4548,9 @@ Ce qui a été construit (lot 7, 09/12/2026) :
   `alerte_commande`) et l'ordre `facture.qonto.creer` — traité au passage suivant, deux lignes
   (le livre, la livraison Colissimo), TVA à 5,5 %, comme le scénario de Make. Un écart de
   montant ouvre `paiement_ecart`. Le passage relit les commandes restées en attente.
+  Une commande **annulée dans Gestion pendant le paiement** se relit de même : débitée, elle
+  redevient payée (« À expédier »), `annulee_le` gardé — le suivi montre l'annulation, et l'alerte
+  dit « payée après son annulation » : Florent expédie ou rembourse (essais du 25/12/2026).
 - **L'écran** : `#oracle`, entrée « Oracle » de la Pratique — les payées d'abord (« À
   expédier »), « Marquer expédiée », « Annuler » pour un paiement jamais venu.
 - **L'écran, refait (lot 10, 20/12/2026, docs/refonte/10-oracle-et-fiche.md)** :
@@ -4924,7 +4927,9 @@ l'écran dit en une phrase. Requêtes bornées : une lecture groupée et une éc
 **Une inscription payée puis annulée** (Florent, 15/12/2026) : « rien ne bouge sur la facture, je
 gérerai moi-même ». L'annulation retire, dans son lot, l'ordre de la facture de fin de stage
 (`annule`, motif `inscription_annulee`) ; un ordre qui ne l'aurait pas vu s'annule de même au
-passage, sans échec ni alerte. Gestion ne rembourse rien.
+passage, sans échec ni alerte. Gestion ne rembourse rien. **Une séance payée puis annulée** suit
+la même règle (25/12/2026) : son ordre s'annule au passage, motif `seance_annulee` — et non à
+l'annulation, pour qu'une séance rétablie garde le sien. Le bouton « Créer la facture » reste.
 
 Restent hors du recalcul, parce qu'ils ne sont pas programmés d'avance : la retenue d'une carte
 (fixée à l'inscription), les relances d'un stage non payé (calculées à chaque passage du

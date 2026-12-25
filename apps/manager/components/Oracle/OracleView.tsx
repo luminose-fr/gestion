@@ -310,6 +310,8 @@ type Etape = { titre: string; detail?: string; le: number | null; attente?: bool
 /** Le suivi : ce qui s'est passé, dans l'ordre, puis ce qui reste à faire. */
 const etapesDe = (c: Clients.Commande): Etape[] => {
   const e: Etape[] = [{ titre: 'Commandée sur le site', detail: exemplaires(c.quantite), le: c.creeeLe }];
+  // Annulée pendant que la personne payait : la commande est revenue, l'annulation reste lisible.
+  if (c.statut !== 'annulee' && c.annuleeLe !== null) e.push({ titre: 'Annulée', detail: 'avant l’arrivée du paiement', le: c.annuleeLe });
   if (c.payeeLe !== null) {
     e.push({
       titre: 'Payée par carte', le: c.payeeLe,

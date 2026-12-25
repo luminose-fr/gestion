@@ -343,18 +343,20 @@ export const composerCommande = async (db: D1Database, commandeId: string, ou: L
   if (!c || (c.statut !== 'payee' && c.statut !== 'expediee')) return null;
   const montant = euros(Number(c.montant_centimes));
   const nom = qui(c.prenom, c.nom) || 'Quelqu’un';
+  // Annulée dans Gestion pendant que la personne payait : la commande est revenue, Florent tranche.
+  const revenue = c.annulee_le !== null;
   const exemplaires = Number(c.quantite) > 1 ? `${c.quantite} exemplaires` : 'un exemplaire';
   return habiller({
-    ton: 'succes', titre: 'Commande de l’Oracle',
+    ton: revenue ? 'alerte' : 'succes', titre: revenue ? 'Commande de l’Oracle payée après son annulation' : 'Commande de l’Oracle',
     precision: `${montant}, ${nom}`,
-    phrase: `${nom} a commandé ${exemplaires} de l’Oracle et payé ${montant}.`,
+    phrase: `${nom} a commandé ${exemplaires} de l’Oracle et payé ${montant}.${revenue ? ' Vous aviez annulé cette commande : payée, elle est revenue « à expédier ».' : ''}`,
     faits: [
       { nom: 'Personne', valeur: nom },
       { nom: 'E-mail', valeur: c.email },
       { nom: 'Quantité', valeur: String(c.quantite) },
       { nom: 'Livraison', valeur: adresseDeLivraison(c) },
       { nom: 'Montant', valeur: montant },
-      { nom: 'À faire', etiquette: 'À expédier', valeur: 'finaliser la facture dans Qonto, puis l’envoyer' },
+      { nom: 'À faire', etiquette: 'À expédier', valeur: `finaliser la facture dans Qonto, puis l’envoyer${revenue ? ' ; ou rembourser dans Stancer' : ''}` },
     ],
     bouton: { libelle: 'Ouvrir la commande', adresse: lien(ou, `oracle/${encodeURIComponent(commandeId)}`) },
   }, ou);

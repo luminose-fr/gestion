@@ -255,6 +255,10 @@ export const commanderOracle = async (env: Env, envoi: unknown, maintenant: numb
  * au bon montant, dans le bon mode : la commande est payée, et dans le même
  * lot — seulement si ce passage a eu lieu — la confirmation à la personne,
  * l'alerte à Florent, la facture. Un écart : l'alerte `paiement_ecart`.
+ *
+ * Une commande annulée pendant que la personne était sur la page de carte redevient
+ * une commande payée (essais du 25/12/2026) : elle est débitée, et aucune place n'est à
+ * reprendre. `annulee_le` reste, et l'alerte à Florent le dit.
  */
 export const verifierCommande = async (
   env: Env, db: D1Database, c: Pick<CommandeLue, 'id' | 'stancer_paiement_id' | 'montant_centimes'>, maintenant: number,
@@ -278,7 +282,7 @@ export const verifierCommande = async (
   await db.batch([
     db.prepare(`
       UPDATE achats SET statut = 'payee', payee_le = ?2, test = ?3, updated_at = ?2
-      WHERE id = ?1 AND statut = 'en_attente' AND stancer_paiement_id = ?4`).bind(c.id, maintenant, cx.test ? 1 : 0, pi.id),
+      WHERE id = ?1 AND statut IN ('en_attente', 'annulee') AND stancer_paiement_id = ?4`).bind(c.id, maintenant, cx.test ? 1 : 0, pi.id),
     // La fiche de l'acheteur, si aucune n'a sa clé — comme une réservation du site.
     db.prepare(`
       INSERT INTO clients (id, prenom, nom, nom_recherche, cle_client, email, telephone, adresse, code_postal, ville, pays,
@@ -328,7 +332,7 @@ export const etatCommandeOracle = async (env: Env, envoi: unknown, maintenant: n
   if (!c) return refuser('lien_invalide');
   const montant = Number(c.montant_centimes);
   if (c.statut === 'payee' || c.statut === 'expediee') return { ok: true, paiement: 'recu', montant_centimes: montant };
-  if (c.statut === 'annulee') return { ok: true, paiement: 'echoue', montant_centimes: montant };
+  if (c.statut === 'annulee' && !c.stancer_paiement_id) return { ok: true, paiement: 'echoue', montant_centimes: montant };
   try {
     const etat = await verifierCommande(env, db, c, maintenant);
     return { ok: true, paiement: etat === 'reussi' ? 'recu' : etat, montant_centimes: montant };
@@ -339,7 +343,7 @@ export const etatCommandeOracle = async (env: Env, envoi: unknown, maintenant: n
 };
 
 /**
- * Le passage planifié : une commande en attente, de moins de sept jours, est
+ * Le passage planifié : une commande en attente ou annulée, de moins de sept jours, est
  * relue chez Stancer — toutes les cinq minutes la première heure, puis toutes
  * les demi-heures. Trois par passage, une lecture chacune.
  */
@@ -347,7 +351,7 @@ export const relancerLesCommandes = async (env: Env, maintenant: number, limite 
   const db = baseClients(env);
   const { results } = await db.prepare(`
     SELECT id, stancer_paiement_id, montant_centimes FROM achats
-    WHERE statut = 'en_attente' AND stancer_paiement_id IS NOT NULL
+    WHERE statut IN ('en_attente', 'annulee') AND stancer_paiement_id IS NOT NULL
       AND created_at < ?1 - ${2 * MINUTE} AND created_at > ?1 - ${7 * JOUR}
       AND (verifiee_le IS NULL
         OR (created_at > ?1 - ${60 * MINUTE} AND verifiee_le < ?1 - ${4 * MINUTE})

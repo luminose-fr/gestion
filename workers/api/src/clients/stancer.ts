@@ -199,8 +199,8 @@ const codeDeFacture = (e: unknown) => e instanceof Refus ? `refus_${REFUS_FACTUR
  */
 export const facturerApresPaiement = async (env: Env, db: D1Database, seanceId: string) => {
   const maintenant = Date.now();
-  const s = await db.prepare('SELECT debut, duree_min FROM seances WHERE id = ?1').bind(seanceId).first<{ debut: number; duree_min: number }>();
-  if (!s) return;
+  const s = await db.prepare('SELECT debut, duree_min, statut FROM seances WHERE id = ?1').bind(seanceId).first<{ debut: number; duree_min: number; statut: string }>();
+  if (!s || s.statut === 'annulee') return;
   const fin = Number(s.debut) + Number(s.duree_min) * 60_000;
   if (fin > maintenant) {
     await inscrireOrdre(db, {
@@ -239,6 +239,15 @@ export const facturerLesSeancesPassees = async (env: Env, maintenant: number, li
     const prise = await db.prepare(`UPDATE ordres SET tentatives = tentatives + 1, confie_le = ?2, updated_at = ?2
       WHERE id = ?1 AND etat = 'prevu' AND tentatives = ?3`).bind(o.id, maintenant, o.tentatives).run();
     if (prise.meta.changes !== 1) continue;
+    // Payée puis annulée : pas de facture d'office, comme pour un stage (Florent, 15/12/2026 : il
+    // gère lui-même). Regardé ici et non à l'annulation : une séance rétablie garde son ordre. Le
+    // bouton de la séance, lui, facture toujours — une annulation tardive reste due.
+    if (o.objet_type === 'seance') {
+      const annulee = await db.prepare(`UPDATE ordres SET etat = 'annule', motif = 'seance_annulee', termine_le = ?2, updated_at = ?2
+        WHERE id = ?1 AND etat = 'prevu' AND EXISTS (SELECT 1 FROM seances s WHERE s.id = ordres.objet_id AND s.statut = 'annulee')`)
+        .bind(o.id, maintenant).run();
+      if (annulee.meta.changes === 1) continue;
+    }
     const clore = (etat: 'fait' | 'echec', motif: string | null, resultat: string | null) => db.prepare(`
       UPDATE ordres SET etat = ?2, motif = ?3, resultat = ?4, termine_le = ?5, updated_at = ?5 WHERE id = ?1 AND etat = 'prevu'`)
       .bind(o.id, etat, motif, resultat, maintenant);
