@@ -319,7 +319,7 @@ export const FicheView: React.FC<{ id: string }> = ({ id }) => {
   // (décision du 28/11/2026). Elle se voit en tête de la fiche, en rouge.
   // Depuis le 16/12/2026, Florent peut lever la liste noire : les absences d'avant la levée ne comptent plus.
   const leveeLe = fiche.listeNoire?.leveeLe ? Date.parse(fiche.listeNoire.leveeLe) : null;
-  const dettes = fiche.seances.filter((x) => x.statut === 'absent' && (x.etatPaiement === 'a_payer' || x.etatPaiement === 'attente_especes')
+  const dettes = fiche.seances.filter((x) => x.statut === 'absent' && x.montantCentimes > 0 && (x.etatPaiement === 'a_payer' || x.etatPaiement === 'attente_especes')
     && (leveeLe === null || Date.parse(x.debut) > leveeLe));
   // L'Oracle (lot 10) : l'origine « oracle » se dit « L’Oracle · commande du 11 décembre », en lien vers
   // la première commande ; l'adresse de livraison de la dernière commande, quand elle n'est pas celle de la fiche.

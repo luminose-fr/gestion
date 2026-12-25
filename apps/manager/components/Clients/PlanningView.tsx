@@ -72,7 +72,7 @@ const PastillePaiement: React.FC<{ s: Seance }> = ({ s }) =>
     : s.etatPaiement === 'offerte' ? <Pastille signe="">Offert</Pastille>
       : s.etatPaiement === 'annulee' ? null
         // À venir, rien n'est encore dû : « à encaisser » ne se dit qu'après la séance.
-        : s.statut === 'prevue' ? null
+        : s.statut === 'prevue' || !(s.montantCentimes > 0) ? null
           : <Pastille ton={s.statut === 'absent' ? 'erreur' : 'alerte'}>À encaisser</Pastille>;
 
 const CarteSeance: React.FC<{ s: Seance }> = ({ s }) => (

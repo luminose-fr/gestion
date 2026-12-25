@@ -558,6 +558,7 @@ describe('le motif d’une annulation et la liste noire (16/12/2026)', () => {
   it('une absence non réglée met sur la liste noire ; lever, forcer, revenir à la règle', async () => {
     // Dans le passé : la levée compte les absences d'avant maintenant.
     await seanceBrute('abs', Date.UTC(2026, 0, 5, 8, 30), { statut: 'absent' });
+    await base.prepare("UPDATE seances SET montant_centimes = 8000 WHERE id = 'abs'").run();
     const etat = async () => (await json(await appeler('GET', '/api/clients/client-a'))).listeNoire;
     expect(await etat()).toEqual({ active: true, forcee: false, leveeLe: null, motif: null });
     expect((await json(await appeler('GET', '/api/seances/abs'))).listeNoire).toBe(true);

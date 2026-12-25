@@ -180,8 +180,8 @@ describe('réserver — POST /v1/reservation', () => {
 
   it('une absence non réglée sur la fiche de cette clé : ferme, comme une réception coupée, et rien d’écrit ; réglée, la réservation passe', async () => {
     ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
-    base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)
-      VALUES ('absente', 'c1', NULL, 1, 60, 3600001, 'absent', 'a_payer', 'console', 0, 0)`).run();
+    base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, montant_centimes, origine, created_at, updated_at)
+      VALUES ('absente', 'c1', NULL, 1, 60, 3600001, 'absent', 'a_payer', 8000, 'console', 0, 0)`).run();
     const refus = await envoyer('/v1/reservation', reservation());
     // Rien dans la réponse ne dit pourquoi : la même que la porte coupée.
     expect(refus.corps).toEqual({ ok: false, motif: 'ferme' });
@@ -190,10 +190,17 @@ describe('réserver — POST /v1/reservation', () => {
     expect((await envoyer('/v1/reservation', reservation())).corps.ok).toBe(true);
   });
 
+  it('une absence à une séance à 0 € (suivi d’intégration) : rien n’est dû, la réservation passe', async () => {
+    ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
+    base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, montant_centimes, origine, created_at, updated_at)
+      VALUES ('absente', 'c1', NULL, 1, 60, 3600001, 'absent', 'a_payer', 0, 'console', 0, 0)`).run();
+    expect((await envoyer('/v1/reservation', reservation())).corps.ok).toBe(true);
+  });
+
   it('la liste noire levée par Florent : l’absence d’avant ne compte plus ; forcée, la porte est fermée sans absence (16/12/2026)', async () => {
     ficheEssai(base, 'c1', { cle_client: 'emilie.martin@example.org emilie martin' });
-    base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, origine, created_at, updated_at)
-      VALUES ('absente', 'c1', NULL, 1, 60, 3600001, 'absent', 'a_payer', 'console', 0, 0)`).run();
+    base.prepare(`INSERT INTO seances (id, client_id, type_seance_id, debut, duree_min, occupe_jusqua, statut, etat_paiement, montant_centimes, origine, created_at, updated_at)
+      VALUES ('absente', 'c1', NULL, 1, 60, 3600001, 'absent', 'a_payer', 8000, 'console', 0, 0)`).run();
     base.prepare('UPDATE clients SET liste_noire_levee_le = 2 WHERE id = ?').bind('c1').run();
     expect((await envoyer('/v1/reservation', reservation())).corps.ok).toBe(true);
     base.prepare("DELETE FROM seances WHERE origine = 'site'").run();

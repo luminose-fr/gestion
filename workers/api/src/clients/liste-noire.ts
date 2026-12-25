@@ -7,9 +7,9 @@
  * réservation et la fiche la lisent toutes deux, et ne peuvent pas diverger.
  */
 
-/** Une absence restée à payer, pour la séance d'alias `s`. */
+/** Une absence restée à payer, pour la séance d'alias `s`. À 0 € (le suivi d'intégration), rien n'est dû. */
 export const absenceNonRegleeSql = (s: string) =>
-  `${s}.statut = 'absent' AND ${s}.etat_paiement IN ('a_payer', 'attente_especes')`;
+  `${s}.statut = 'absent' AND ${s}.etat_paiement IN ('a_payer', 'attente_especes') AND ${s}.montant_centimes > 0`;
 
 /** 1 si la fiche d'alias `c` est sur la liste noire : forcée, ou une absence non réglée après la dernière levée. */
 export const surListeNoireSql = (c: string) => `(${c}.liste_noire_forcee = 1 OR EXISTS (

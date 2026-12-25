@@ -86,6 +86,14 @@ describe('la fiche', () => {
     expect(getByRole('alert').textContent).toMatch(/80\s€/);
   });
 
+  it('une absence à une séance à 0 € : aucun bandeau, rien n’est dû', async () => {
+    routesChargees();
+    vi.spyOn(Clients, 'lireFiche').mockResolvedValue({ ...FICHE, seances: [{ ...FICHE.seances[0], statut: 'absent', etatPaiement: 'a_payer', montantCentimes: 0 }] });
+    const { findAllByText, queryByText } = render(<FicheView id="fiche-1" />);
+    await findAllByText('Absente');
+    expect(queryByText(/n’est pas réglée/)).toBeNull();
+  });
+
   it('la liste noire se lève avec un motif ; levée, la fenêtre le dit et propose de revenir à la règle (16/12/2026)', async () => {
     routesChargees();
     const absente = { ...FICHE.seances[0], statut: 'absent' as const, etatPaiement: 'a_payer' as const };
