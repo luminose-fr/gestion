@@ -213,7 +213,7 @@ export const PortePublique: React.FC<{
       {activite && portes && (
         <section className="flex flex-col gap-2">
           <Etiquette as="h3">Ces dernières 24 heures</Etiquette>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             {tuiles.map((t) => (
               <Carte key={t.nom} className={`flex flex-col gap-0.5 px-3.5 py-3 ${t.alerte ? '!border-sens-alerte' : ''}`}>
                 <span className={`${CLASSES_CHIFFRE} ${t.alerte ? 'text-sens-alerte' : 'text-texte'}`}>{t.n.toLocaleString('fr-FR')}</span>
