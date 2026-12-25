@@ -381,10 +381,10 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Tuile valeur={actives.length} nom={e.placesTotales === null ? 'inscrits' : `inscrit${actives.length > 1 ? 's' : ''} sur ${e.placesTotales} places`} />
-            <Tuile valeur={retenues} nom="places retenues, non payées" alerte={retenues > 0} />
+            <Tuile valeur={retenues} nom={retenues > 1 ? 'places retenues, non payées' : 'place retenue, non payée'} alerte={retenues > 0} />
             {e.questionnaireRequis ? <>
               <Tuile valeur={aRelire} nom={`questionnaire${aRelire > 1 ? 's' : ''} à relire`} alerte={aRelire > 0} />
-              <Tuile valeur={pasRecu} nom="questionnaire pas reçu" />
+              <Tuile valeur={pasRecu} nom={pasRecu > 1 ? 'questionnaires pas reçus' : 'questionnaire pas reçu'} />
             </> : <Tuile valeur={aEncaisser} nom="à encaisser" alerte={aEncaisser > 0} />}
           </div>
           {complet && <Secondaire id="inscrire-complet">{motifComplet}</Secondaire>}
@@ -435,7 +435,7 @@ export const EvenementView: React.FC<{ id: string }> = ({ id }) => {
                             </a>
                           : e.questionnaireRequis && active(i) ? <Pastille signe="">Pas reçu</Pastille> : null}
                       </span>
-                      <span className="flex w-40 justify-end gap-1">
+                      <span className="ml-auto flex w-40 justify-end gap-1">
                         {encaissable && (
                           <Menu ouvert={menu === `${i.id}:encaisser`} onFermer={() => setMenu(null)} largeur={260}
                             entrees={[
