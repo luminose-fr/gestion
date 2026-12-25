@@ -3,6 +3,8 @@
  * paiement en attente d'un virement, l'annulation ; le texte d'un évènement,
  * puis de son type, puis le commun ; « Écrire aux inscrits » et le journal.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { envPortes, executer, ficheEssai } from './helpers/portes';
 import { MAINTENANT, HEURE } from './helpers/clients';
@@ -60,6 +62,16 @@ describe('les messages d’une inscription', () => {
     await inscrireMessageInscription(base, 'inscription_confirmation', 'i3', MAINTENANT, '1', 2).run();
     await releverLesOrdres(env, MAINTENANT);
     expect(remis()[1].texte).toContain('J’ai bien reçu votre paiement.\n\nVotre inscription à « Méditation du soir »');
+  });
+
+  it('0037 : un texte enregistré avec l’apostrophe droite est changé lui aussi, une seule fois', () => {
+    executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
+      VALUES ('m3', 'inscription_confirmation', 'email', 'commun', 3, 'O', 'Bonjour,\n\nJ''ai bien reçu votre paiement : votre inscription à « {{evenement}} » est confirmée.', 0, 0)`);
+    const migration = readFileSync(join(import.meta.dirname, '..', 'migrations-clients', '0037_stage_gratuit_apostrophe.sql'), 'utf8');
+    executer(base, migration);
+    executer(base, migration);
+    expect(base.query("SELECT version, corps FROM messages_modeles WHERE cle = 'inscription_confirmation' AND version > 3"))
+      .toEqual([{ version: 4, corps: 'Bonjour,\n\n{{paiement_recu}}\n\nVotre inscription à « {{evenement}} » est confirmée.' }]);
   });
 
   it('garde-fou du 06/12 : sans IBAN, « Paiement en attente » ne part pas, attend dans « À traiter », puis part quand l’IBAN est saisi', async () => {
