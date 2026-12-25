@@ -137,6 +137,8 @@ export const CarteQuestionnaire: React.FC<{ s: SeanceDetaillee }> = ({ s }) => {
   return (
     <Bloc titre="Questionnaire de santé" pastille={<Pastille ton={etat.ton}>{etat.libelle}</Pastille>}
       action={qid && <Action href={`#clients/questionnaire/${encodeURIComponent(qid)}`} aria-label="Lire le questionnaire">Lire</Action>}>
+      {/* L'âge n'est pas une réponse : dit à part, sinon « rien à regarder » le cachait (essais du 25/12/2026). */}
+      {lu?.autorisationAObtenir && <p className="font-semibold">Moins de 18 ans : autorisation parentale à obtenir</p>}
       {lu && (aRegarder.length > 0
         // Les questions du site sont longues (« Maladies cardiovasculaires, hypertension… ») : une ligne chacune, deux au plus.
         ? (

@@ -51,6 +51,15 @@ describe('une séance, selon le moment', () => {
     expect(getByRole('link', { name: 'Lire le questionnaire' }).getAttribute('href')).toBe('#clients/questionnaire/q-1');
   });
 
+  it('le questionnaire d’un mineur : l’autorisation parentale se dit sur la séance', async () => {
+    routesChargees();
+    const lu = await Clients.lireQuestionnaireSante('q-1');
+    vi.spyOn(Clients, 'lireQuestionnaireSante').mockResolvedValue({ ...lu, autorisationAObtenir: true });
+    vi.spyOn(Clients, 'lireSeance').mockResolvedValue({ ...SEANCE_DETAILLEE, ...AVENIR, questionnaire: 'non_relu', questionnaireId: 'q-1' });
+    const { container } = render(<SeanceView id="seance-1" />);
+    await waitFor(() => expect(container.textContent).toContain('Moins de 18 ans : autorisation parentale à obtenir'));
+  });
+
   it('entretien préalable : la provenance, et « Compléter » ce qui manque sans quitter la séance', async () => {
     routesChargees();
     const modifier = vi.spyOn(Clients, 'modifierFiche').mockResolvedValue({ id: 'fiche-1' });
