@@ -12,7 +12,7 @@
  *
  * Aucun délai minimum ici : celui du site ne vaut que pour le site. Mais les disponibilités
  * comptent (Florent, 25/12/2026) : un jour sans heure libre — hors des horaires, ou pris dans
- * l'agenda Google — est grisé, et la légende le dit. La case « Ne pas tenir compte du planning »
+ * l'agenda Google — est grisé, et la légende le dit. La case « Ignorer mes disponibilités »
  * lève tout cela, sauf les séances déjà posées ; elle se décoche à chaque ouverture.
  *
  * « Autre heure… » pose hors des créneaux : Florent passe outre les horaires,
@@ -272,7 +272,7 @@ export const PoserRendezVous: React.FC<{
             </Secondaire>
             <label className="flex min-h-11 items-center gap-3 px-1 pt-1 md:min-h-10">
               <input type="checkbox" className="size-[18px] accent-[var(--marque)]" checked={horsPlanning} onChange={(e) => basculer(e.target.checked)} />
-              Ne pas tenir compte du planning
+              Ignorer mes disponibilités
             </label>
           </section>
 

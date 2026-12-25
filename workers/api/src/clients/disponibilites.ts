@@ -121,7 +121,7 @@ const JOURNEE_ENTIERE: Horaires = { semaine: Object.fromEntries([1, 2, 3, 4, 5, 
  * séances prévues et l'agenda Google — avec les durée, marge et pas du type ;
  * pour le même jour, la console et le site ne se contredisent pas.
  *
- * `horsPlanning` (Florent, 25/12/2026, la case « Ne pas tenir compte du planning ») : ni les
+ * `horsPlanning` (Florent, 25/12/2026, la case « Ignorer mes disponibilités ») : ni les
  * horaires, ni les dates d'exception, ni l'agenda Google ne comptent ; toute la journée se
  * propose, à la demi-heure. Seules les séances prévues bloquent : la pose les refuserait.
  *

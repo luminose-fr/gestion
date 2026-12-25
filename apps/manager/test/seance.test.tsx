@@ -180,7 +180,7 @@ describe('la fenêtre des rendez-vous', () => {
     expect(getByText('lundi 11 janvier', { exact: false, selector: 'h3' })).toBeTruthy();
   });
 
-  it('« Ne pas tenir compte du planning » : les heures se relisent sans lui, et se posent (Florent, 25/12/2026)', async () => {
+  it('« Ignorer mes disponibilités » : les heures se relisent sans lui, et se posent (Florent, 25/12/2026)', async () => {
     routesChargees();
     const lire = vi.spyOn(Clients, 'creneauxLibres').mockImplementation(async (_t, _du, _au, _s, hors) => ({
       creneaux: hors ? ['08:00', '08:30', '09:00', '09:30'].map((h) => `2027-01-12T${h}:00+01:00`) : ['2027-01-14T14:00:00+01:00'], agendaLu: true,
@@ -188,7 +188,7 @@ describe('la fenêtre des rendez-vous', () => {
     const poser = vi.spyOn(Clients, 'poserRendezVous').mockResolvedValue({ id: 'nouvelle' });
     const { getByText, getByLabelText } = render(<PoserRendezVous fiche={{ id: 'fiche-1', prenom: 'Émilie', nom: 'Martin' }} date="2027-01-11" onFermer={() => {}} onPose={() => {}} />);
     await waitFor(() => expect(getByText('14 h 00')).toBeTruthy());
-    fireEvent.click(getByLabelText('Ne pas tenir compte du planning'));
+    fireEvent.click(getByLabelText('Ignorer mes disponibilités'));
     await waitFor(() => expect(getByText('8 h 30')).toBeTruthy());
     expect(lire).toHaveBeenLastCalledWith('type-seance', '2027-01-01', '2027-01-31', undefined, true);
     fireEvent.click(getByText('8 h 30'));
