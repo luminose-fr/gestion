@@ -40,7 +40,7 @@ import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, verifierJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { placesOccupees } from '../decisions';
-import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
+import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, completerTelephone, identite as identiteDeFiche } from '../fiches';
 import { inscrireContactBrevo, remettreLesContactsAussitot } from '../contacts';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
 import { GRACE_RETENUE_MS } from '../paiements';
@@ -254,8 +254,9 @@ export const inscrire = async (env: Env, envoi: unknown, maintenant: number): Pr
       ? [inscrireMessageInscription(db, 'inscription_paiement_attente', inscriptionId, maintenant,
         `${lie} AND EXISTS (SELECT 1 FROM inscriptions WHERE id = ?5 AND statut = 'retenue')`)]
       : []),
-    // 6. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
+    // 6. La civilité et le téléphone complètent la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, lie, maintenant),
+    completerTelephone(db, fiche.cleClient, r.identite.telephone ?? null, lie, maintenant),
     // 6 bis. L'adresse reçue complète la fiche qui n'en a pas (21/12/2026).
     completerAdresse(db, fiche.cleClient, adresseRecue, lie, maintenant),
     // 7. La personne dans la liste de la lettre d'information, une fois par fiche (10/12/2026).

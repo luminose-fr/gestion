@@ -33,7 +33,7 @@ import { baseClients, clientsReliee } from '../base';
 import { secretDesPortes, signerJeton } from '../jetons';
 import { decisionCommande, empreinteDe, lireCommande, reponseAuRejeu, commandeExiste, type CommandeVue } from '../commandes';
 import { lotCreation } from '../decisions';
-import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, identite as identiteDeFiche } from '../fiches';
+import { adresseConnue, adresseDuQuestionnaire, completerAdresse, completerCivilite, completerTelephone, identite as identiteDeFiche } from '../fiches';
 import { inscrireContactBrevo, remettreLesContactsAussitot } from '../contacts';
 import { signalerFicheJumelle } from '../jumelles';
 import { ouvrirAlerte, alerteBorne } from '../alertes';
@@ -307,8 +307,9 @@ export const reserver = async (env: Env, envoi: unknown, maintenant: number): Pr
         r.identite.telephone ?? null, maintenant, commandeId, r.identite.civilite ?? null),
     // 2 et 3. La séance et son mouvement, liés à la commande : refusée (borne, clé), il n'y a pas de séance.
     ...creation.instructions,
-    // 4. La civilité complète la fiche qui n'en a pas, si elle est seule de sa clé.
+    // 4. La civilité et le téléphone complètent la fiche qui n'en a pas, si elle est seule de sa clé.
     completerCivilite(db, fiche.cleClient, r.identite.civilite ?? null, commandeExiste(`'${commandeId}'`), maintenant),
+    completerTelephone(db, fiche.cleClient, r.identite.telephone ?? null, commandeExiste(`'${commandeId}'`), maintenant),
     // 4 bis. L'adresse reçue complète la fiche qui n'en a pas (21/12/2026), quel que soit le règlement.
     completerAdresse(db, fiche.cleClient, adresseRecue, commandeExiste(`'${commandeId}'`), maintenant),
     // 5. La conversion Google Ads d'un premier rendez-vous venu d'une annonce (§14.6.9) : sans séance, rien.

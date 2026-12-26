@@ -48,7 +48,7 @@ import { inscrireOrdre } from './ordres';
 import { ouvrirAlerte } from './alertes';
 import { stancerDe } from './stancer';
 import { newId } from '../db';
-import { completerCivilite, identite as identiteDeFiche } from './fiches';
+import { completerCivilite, completerTelephone, identite as identiteDeFiche } from './fiches';
 import { inscrireContactBrevo, remettreLesContactsAussitot } from './contacts';
 import { ibanDesCoordonnees, MESSAGE_COMMANDE_INTROUVABLE, MESSAGE_COMMANDE_NON_PAYEE, MESSAGE_DEJA_FACTUREE_COMMANDE } from './factures';
 
@@ -294,8 +294,9 @@ export const verifierCommande = async (
       .bind(c.id, clientNeuf, fiche.prenom, fiche.nom, fiche.nomRecherche, fiche.cleClient, fiche.email, a.telephone,
         [fact.adresse, fact.complement].filter(Boolean).join(', '), fact.code_postal, fact.ville, fact.pays, maintenant,
         a.civilite ?? null),
-    // Une fiche déjà connue sans civilité reçoit celle de la commande, comme à une réservation.
+    // Une fiche déjà connue sans civilité ou sans téléphone reçoit ceux de la commande, comme à une réservation.
     completerCivilite(db, fiche.cleClient, a.civilite ?? null, passee.replace(/\?1/g, `'${c.id}'`), maintenant),
+    completerTelephone(db, fiche.cleClient, a.telephone ?? null, passee.replace(/\?1/g, `'${c.id}'`), maintenant),
     // Rattachée si elle est seule de sa clé ; sinon l'achat attend que Florent rapproche.
     db.prepare(`
       UPDATE achats SET client_id = (SELECT c.id FROM clients c WHERE c.cle_client = ?2), updated_at = ?3

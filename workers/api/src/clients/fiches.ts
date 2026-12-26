@@ -281,6 +281,19 @@ export const completerCivilite = (
     AND ${condition}`).bind(cleClient, civilite, maintenant);
 
 /**
+ * Le téléphone reçu du site complète la fiche qui n'en a pas, comme la civilité : l'Oracle
+ * s'achète sans téléphone, et sans lui `adresseConnue` redemanderait l'adresse à chaque
+ * parcours (Florent, 26/12/2026). Un numéro déjà posé ne change pas.
+ */
+export const completerTelephone = (
+  db: D1Database, cleClient: string | null, telephone: string | null, condition: string, maintenant: number,
+) => db.prepare(`
+  UPDATE clients SET telephone = ?2, updated_at = ?3
+  WHERE cle_client = ?1 AND ?2 IS NOT NULL AND COALESCE(TRIM(telephone), '') = ''
+    AND (SELECT COUNT(*) FROM clients d WHERE d.cle_client = ?1) = 1
+    AND ${condition}`).bind(cleClient, telephone?.trim() || null, maintenant);
+
+/**
  * L'adresse reçue avec une réservation par virement (18/12/2026) complète la fiche de
  * cette clé quand elle n'en a aucune — adresse, code postal et ville vides —, et
  * seulement si la fiche est seule de sa clé, comme la civilité. Une adresse déjà posée

@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { instantDuRappel } from '@luminose/pratique';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, MINUTE, TYPES, compter } from './helpers/clients';
-import { envPortes, nouvelleCle } from './helpers/portes';
+import { envPortes, executer, nouvelleCle } from './helpers/portes';
 import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { ATTENTE_CONFIRMATION_CARTE_MS, cleAlerteVirement, inscrireMessagesSeance, messageDeSeance, reglementDeLaSeance } from '../src/clients/messages-seances';
@@ -233,6 +233,15 @@ describe('à la réservation sur le site', () => {
     expect(await connue({ ...emilie, telephone: '06 11 11 11 11' })).toEqual({ ok: true, a_demander: true });
     expect(await connue({ ...emilie, telephone: undefined })).toEqual({ ok: true, a_demander: true });
     expect(await connue({ ...emilie, prenom: 'Lucie' })).toEqual({ ok: true, a_demander: true });
+    // Une fiche sans téléphone, née d'un achat de l'Oracle : l'adresse se demande une fois. Le
+    // numéro reçu complète la fiche, et le parcours suivant ne la redemande plus (26/12/2026).
+    executer(base, 'UPDATE clients SET telephone = NULL');
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true });
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00', identite: emilie })).ok).toBe(true);
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false });
+    // Un numéro déjà posé ne change pas.
+    expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-25T09:30:00+01:00', identite: { ...emilie, telephone: '06 11 11 11 11' } })).ok).toBe(true);
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false });
   });
 
   it('une séance offerte : ni adresse, ni règlement', async () => {
