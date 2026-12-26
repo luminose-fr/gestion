@@ -147,6 +147,9 @@ describe('commander — POST /v1/oracle/commande', () => {
     base.query("UPDATE reglages SET valeur = 3900 WHERE cle = 'oracle_prix_centimes'");
     expect((await envoyer('/v1/oracle/commande', commande())).corps.montant_centimes).toBe(3900);
     expect((await envoyer('/v1/oracle/commande', { ...commande(), montant_centimes: 1 })).corps).toMatchObject({ ok: false, motif: 'invalide' });
+    // Le téléphone est obligatoire (Florent, 26/12/2026).
+    expect((await envoyer('/v1/oracle/commande', { ...commande(), telephone: undefined })).corps).toMatchObject({ ok: false, motif: 'invalide' });
+    expect((await envoyer('/v1/oracle/commande', { ...commande(), telephone: null })).corps).toMatchObject({ ok: false, motif: 'invalide' });
   });
 
   it('la même clé rend la même commande et le même paiement', async () => {

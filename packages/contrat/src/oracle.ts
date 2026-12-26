@@ -32,7 +32,8 @@ export const commandeOracle = z.strictObject({
   prenom: rempli(LONGUEURS.prenom),
   nom: rempli(LONGUEURS.nom),
   email,
-  telephone: telephone.nullable().optional(),
+  /** Obligatoire (Florent, 26/12/2026) : sans lui, l'adresse serait redemandée à la réservation suivante. */
+  telephone,
   adresse: rempli(LONGUEURS.adresse),
   complement: z.string().max(LONGUEURS.adresse).nullable().optional(),
   code_postal: rempli(LONGUEURS.code_postal),

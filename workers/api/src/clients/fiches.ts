@@ -282,8 +282,8 @@ export const completerCivilite = (
 
 /**
  * Le téléphone reçu du site complète la fiche qui n'en a pas, comme la civilité : l'Oracle
- * s'achète sans téléphone, et sans lui `adresseConnue` redemanderait l'adresse à chaque
- * parcours (Florent, 26/12/2026). Un numéro déjà posé ne change pas.
+ * s'est acheté sans téléphone jusqu'au 26/12/2026, et sans lui `adresseConnue` redemanderait l'adresse à chaque
+ * parcours. Un numéro déjà posé ne change pas.
  */
 export const completerTelephone = (
   db: D1Database, cleClient: string | null, telephone: string | null, condition: string, maintenant: number,

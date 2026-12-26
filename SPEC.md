@@ -4538,7 +4538,7 @@ page.
 
 Ce qui a été construit (lot 7, 09/12/2026) :
 
-- **La porte** : `POST /v1/oracle/commande` (qui commande, où livrer, la quantité, 1 à 5 ; la
+- **La porte** : `POST /v1/oracle/commande` (qui commande, téléphone compris depuis le 26/12/2026, où livrer, la quantité, 1 à 5 ; la
   clé de la demande ; le champ piège) rend la référence, le montant et l'adresse du paiement
   chez Stancer ; `POST /v1/oracle/etat` relit le paiement au retour. La limite des paiements,
   et vingt commandes par jour au plus (`trop_de_demandes`). Sans `PAGE_ORACLE`, sans clé
