@@ -311,13 +311,12 @@ export const completerAdresse = (
 
 /**
  * Les chiffres d'un numéro de téléphone, la France ramenée à son 0 : « +33 6 12… »,
- * « 0033 6 12… » et « 06 12… » se valent. Rien d'autre n'est interprété.
+ * « 0033 6 12… », « +33 (0)6 12… » et « 06 12… » se valent. Rien d'autre n'est interprété.
  */
 export const chiffresDuTelephone = (t: string | null | undefined): string => {
   const c = String(t ?? '').replace(/\D/g, '');
-  if (c.startsWith('0033') && c.length === 13) return '0' + c.slice(4);
-  if (c.startsWith('33') && c.length === 11) return '0' + c.slice(2);
-  return c;
+  const national = /^(?:00)?330?([1-9]\d{8})$/.exec(c)?.[1];
+  return national ? '0' + national : c;
 };
 
 /**

@@ -4,6 +4,7 @@
  * choisit dans Gestion seulement (22/12/2026).
  * À travers la porte, comme le site l'appelle. Identités fictives seulement.
  */
+import { chiffresDuTelephone } from '../src/clients/fiches';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { instantDuRappel } from '@luminose/pratique';
 import type { TestD1 } from './helpers/d1';
@@ -242,6 +243,13 @@ describe('à la réservation sur le site', () => {
     // Un numéro déjà posé ne change pas.
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-25T09:30:00+01:00', identite: { ...emilie, telephone: '06 11 11 11 11' } })).ok).toBe(true);
     expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
+  });
+
+  it('un numéro français vaut le même, quelle que soit son écriture ; deux chiffres inversés, non', () => {
+    for (const t of ['0639980001', '06 39 98 00 01', '06.39.98.00.01', '+33639980001', '+33 6 39 98 00 01', '+33 (0)6 39 98 00 01', '0033 6 39 98 00 01', '33639980001'])
+      expect(chiffresDuTelephone(t), t).toBe('0639980001');
+    expect(chiffresDuTelephone('0639890001')).not.toBe('0639980001');
+    expect(chiffresDuTelephone('+32 470 12 34 56')).toBe('32470123456');
   });
 
   it('POST /v1/adresse/connue : a déjà pratiqué — un breathwork passé, ni annulé ni manqué, et le bon téléphone', async () => {
