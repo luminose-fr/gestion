@@ -185,7 +185,7 @@ describe('POST /v1/questionnaires/lien/etat (lot 8)', () => {
   it('valable, déjà rempli, révoqué (annulée ou version changée), expiré : l’état, et rien d’autre', async () => {
     ficheEssai(base, 'c1');
     seanceEssai(base, 's1', 'c1');
-    expect((await etat({ reference: await jetonDe('s1') })).corps).toBe('{"ok":true,"etat":"valable"}');
+    expect((await etat({ reference: await jetonDe('s1') })).corps).toBe('{"ok":true,"etat":"valable","connu":{"identite":false,"adresse":false,"deja_pratique":false,"profil":false,"confiance":false}}');
     expect((await etat({ reference: await jetonDe('s1', { echeance: MAINTENANT - 1 }) })).corps).toBe('{"ok":true,"etat":"expire"}');
     expect((await etat({ reference: await jetonDe('s1', { version: 9 }) })).corps).toBe('{"ok":true,"etat":"revoque"}');
     expect((await etat({ reference: await jetonDe('inconnue') })).corps).toBe('{"ok":true,"etat":"revoque"}');
@@ -197,6 +197,24 @@ describe('POST /v1/questionnaires/lien/etat (lot 8)', () => {
     expect((await etat({ reference: await jetonDe('s1') })).corps).toBe('{"ok":true,"etat":"revoque"}');
     // Les en-têtes ne changent pas avec l'état, ni avec un lien faux.
     expect(rempli.entetes).toEqual((await etat({ reference: 'abc.def' })).entetes);
+  });
+
+  it('ce que la fiche porte déjà se dit en oui ou non, et le questionnaire part sans identité (26/12/2026)', async () => {
+    ficheEssai(base, 'c1', { email: 'emilie.martin@example.org', telephone: '0639980001', adresse: '1 rue de l’Exemple', code_postal: '33000', ville: 'Bordeaux', date_naissance: '1985-03-14', profession: 'Menuisière' });
+    executer(base, "INSERT INTO clients_confiance (id, client_id, prenom, telephone, created_at, updated_at) VALUES ('cc1', 'c1', 'Paul', '0639980002', 0, 0)");
+    seanceEssai(base, 's1', 'c1');
+    const reference = await jetonDe('s1');
+    const r = await etat({ reference });
+    expect(JSON.parse(r.corps).connu).toEqual({ identite: true, adresse: true, deja_pratique: false, profil: true, confiance: true });
+    for (const repere of ['Exemple', 'Menuisière', 'Paul', '1985', '0639980001']) expect(r.corps).not.toContain(repere);
+    const { identite: _sans, ...envoi } = envoiComplet() as Record<string, unknown>;
+    // Sans référence, l'identité reste exigée ; avec un lien faux aussi.
+    expect(JSON.parse((await vu(await envoyer('/v1/questionnaires', envoi))).corps)).toEqual({ ok: false, motif: 'invalide', champs: ['identite'] });
+    expect(JSON.parse((await vu(await envoyer('/v1/questionnaires', { ...envoi, reference: 'abc.def' }))).corps)).toEqual({ ok: false, motif: 'invalide', champs: ['identite'] });
+    expect((await vu(await envoyer('/v1/questionnaires', { ...envoi, reference }))).corps).toBe('{"ok":true}');
+    const { results: [q] } = await base.prepare('SELECT identite, rattachement, client_id FROM questionnaires').all() as { results: Record<string, string>[] };
+    expect(q).toMatchObject({ rattachement: 'fait', client_id: 'c1' });
+    expect(JSON.parse(q.identite)).toMatchObject({ email: 'emilie.martin@example.org', telephone: '0639980001' });
   });
 
   it('un lien que gestion n’a pas signé : lien_invalide, quoi qu’il prétende porter', async () => {

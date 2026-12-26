@@ -4832,7 +4832,8 @@ montrer quoi que ce soit. Elle reçoit `{ "reference": "<le jeton lu après #r=>
 d'autre (tout autre champ : `invalide`). Elle rend `{ "ok": true, "etat": … }` avec `valable`,
 `deja_rempli` (la séance a déjà son questionnaire), `revoque` (séance annulée, déplacée, lien
 renouvelé ou séance disparue) ou `expire` (échéance passée) ; un jeton que Gestion n'a pas signé
-reste `lien_invalide` ; porte coupée, `ferme`. Ni nom, ni date, ni type de séance. Elle partage
+reste `lien_invalide` ; porte coupée, `ferme`. Ni nom, ni date, ni type de séance. Pour un lien
+`valable`, `connu` dit en plus, en oui ou non, ce que la fiche porte déjà (26/12/2026, §14.6). Elle partage
 la limite des liens (30 par minute). Écart assumé à la décision du 27/11 (« faux, échu, révoqué :
 le même `lien_invalide` ») : la distinction n'est faite que pour un jeton dont la signature est
 reconnue, donc pour celui qui tient déjà ce lien ; un lien faux n'apprend toujours rien. La
@@ -5042,12 +5043,19 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    (`champs: ['adresse']`), rien n'est écrit. « Connue » : le prénom, le nom et l'e-mail désignent
    une fiche seule de sa clé, son téléphone est celui saisi (chiffres comparés, +33 ramené à 0), et
    elle a rue, code postal et ville. Le site le demande avant d'afficher l'écran « Votre adresse »,
-   par `POST /v1/adresse/connue` `{ identite }` → `{ ok: true, a_demander, deja_pratique }` —
+   par `POST /v1/adresse/connue` `{ identite }` → `{ ok: true, a_demander, deja_pratique, profil_connu,
+   confiance_connue }` —
    rien d'autre, ni l'adresse, ni l'existence d'une fiche : sans le téléphone de la fiche, les
-   deux réponses sont celles d'un inconnu. `deja_pratique` (Florent, 26/12/2026) : un breathwork
+   réponses sont celles d'un inconnu. `deja_pratique` (Florent, 26/12/2026) : un breathwork
    passé avec lui, en séance (ni annulée, ni manquée) ou en stage ; le site saute alors la question
    « Avez-vous déjà fait du breathwork avec moi ? » et sert la version de suivi. Sinon il la pose :
-   une séance ancienne peut manquer dans Gestion. L'adresse reçue complète la fiche qui n'a ni adresse, ni code postal, ni ville —
+   une séance ancienne peut manquer dans Gestion. `profil_connu` : une date de naissance exacte
+   d'une personne majeure, et une profession ; `confiance_connue` : une personne de confiance, avec
+   son prénom et son téléphone. Le questionnaire complet ne les redemande pas (Florent, 26/12/2026 :
+   « on redemande des infos qu'on a déjà »). Le lien d'un questionnaire dit la même chose de la
+   fiche de sa séance (`POST /v1/questionnaires/lien/etat`, champ `connu`, pour un lien valable), et
+   aussi que son identité est connue : le site ne la demande plus, le questionnaire part sans
+   `identite`, et Gestion la lit sur la fiche. L'adresse reçue complète la fiche qui n'a ni adresse, ni code postal, ni ville —
    jamais ne remplace une adresse posée. Les rencontres offertes ne la demandent pas.
 4. **La carte, depuis le site** : la réponse porte `paiement: { mode: 'carte', url_paiement }` —
    la page de paiement de la séance (§14.6.6, le lien de sa confirmation) — où le site mène la

@@ -105,8 +105,8 @@ const ADRESSE = selon('Gestion connaît-il déjà son adresse ?', [
 
 const QUESTIONNAIRE = selon('A-t-elle déjà fait du breathwork avec vous ?', [
   branche('Gestion sait que oui', [etape('site', 'Questionnaire court', 'La question est sautée. Il faut le même nom, e-mail et téléphone que sur sa fiche, et un breathwork passé.')]),
-  branche('Elle répond oui', [etape('site', 'Questionnaire court', 'Un rappel, sa santé, puis « rien n’a changé » ou « je mets à jour ».')]),
-  branche('Elle répond non', [etape('site', 'Questionnaire complet', 'Avertissement, santé, naissance, profession, adresse, personne de confiance, déclaration.')]),
+  branche('Elle répond oui', [etape('site', 'Questionnaire court', 'Un rappel, sa santé, puis « rien n’a changé » ou « je mets à jour » : elle ne remplit que ce qui a changé.')]),
+  branche('Elle répond non', [etape('site', 'Questionnaire complet', 'Avertissement, santé, naissance, profession, adresse, personne de confiance, déclaration. Ce que sa fiche porte déjà n’est pas redemandé.')]),
 ]);
 
 const AGE = selon('Quel âge a-t-elle, d’après sa date de naissance ?', [

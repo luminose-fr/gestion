@@ -29,7 +29,8 @@ const champsDuQuestionnaire = z.strictObject({
   reference: reference.optional(),
   // Une journée chez un organisateur : l'identifiant de l'évènement.
   evenement: z.string().regex(new RegExp(`^[A-Za-z0-9_-]{1,${LONGUEURS.evenement}}$`)).optional(),
-  identite,
+  // Facultative avec une référence : gestion la lit sur la fiche de la séance (26/12/2026).
+  identite: identite.optional(),
   coordonnees: coordonnees.optional(),
   confiance: confiance.optional(),
   reponses: z.array(reponseQuestion).max(LONGUEURS.reponses),
@@ -44,6 +45,9 @@ export const questionnaire = champsDuQuestionnaire
     // Jamais les deux : une référence désigne une séance, un évènement une journée.
     if (q.reference !== undefined && q.evenement !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['evenement'], message: 'reference_et_evenement' });
+    }
+    if (q.identite === undefined && q.reference === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['identite'], message: 'identite_absente' });
     }
   });
 
@@ -74,8 +78,10 @@ export type LienQuestionnaire = z.infer<typeof lienQuestionnaire>;
 /**
  * L'état d'un lien de questionnaire (lot 8 du 13/12/2026, proposition à relire) :
  * `POST /v1/questionnaires/lien/etat`, le même envoi que la vérification — la
- * référence seule, jamais une identité. La réponse dit l'état, et rien d'autre :
- * ni nom, ni date, ni type de séance.
+ * référence seule, jamais une identité. La réponse dit l'état, et, pour un lien
+ * valable, ce que la fiche de la séance porte déjà — en oui ou non, jamais une
+ * valeur (Florent, 26/12/2026 : ne pas redemander ce qu'on a) : ni nom, ni date,
+ * ni type de séance.
  *
  *   - `valable`     : la page peut s'ouvrir ;
  *   - `deja_rempli` : la séance a déjà son questionnaire (un second envoi resterait possible, mis à part) ;
@@ -87,8 +93,11 @@ export type LienQuestionnaire = z.infer<typeof lienQuestionnaire>;
  */
 export const ETATS_LIEN = ['valable', 'deja_rempli', 'revoque', 'expire'] as const;
 export type EtatLien = (typeof ETATS_LIEN)[number];
+export const connuDeLaFiche = z.strictObject({
+  identite: z.boolean(), adresse: z.boolean(), deja_pratique: z.boolean(), profil: z.boolean(), confiance: z.boolean(),
+});
 export const reponseEtatLien = z.union([
-  z.strictObject({ ok: z.literal(true), etat: z.enum(ETATS_LIEN) }),
+  z.strictObject({ ok: z.literal(true), etat: z.enum(ETATS_LIEN), connu: connuDeLaFiche.optional() }),
   refus,
 ]);
 
@@ -102,6 +111,5 @@ export const reponseEtatLien = z.union([
  * sienne : elle est la mémoire de cet envoi-là.
  */
 export const questionnaireJoint = champsDuQuestionnaire
-  .omit({ reference: true, evenement: true, site_web: true })
-  .extend({ identite: identite.optional() });
+  .omit({ reference: true, evenement: true, site_web: true });
 export type QuestionnaireJoint = z.infer<typeof questionnaireJoint>;

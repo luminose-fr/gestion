@@ -227,22 +227,38 @@ describe('à la réservation sur le site', () => {
       return r.json();
     };
     const emilie = { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' };
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true, deja_pratique: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true, deja_pratique: false, profil_connu: false, confiance_connue: false });
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
-    expect(await connue({ ...emilie, telephone: '0639980001' })).toEqual({ ok: true, a_demander: false, deja_pratique: false });
-    expect(await connue({ ...emilie, telephone: '06 11 11 11 11' })).toEqual({ ok: true, a_demander: true, deja_pratique: false });
-    expect(await connue({ ...emilie, telephone: undefined })).toEqual({ ok: true, a_demander: true, deja_pratique: false });
-    expect(await connue({ ...emilie, prenom: 'Lucie' })).toEqual({ ok: true, a_demander: true, deja_pratique: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false, profil_connu: false, confiance_connue: false });
+    expect(await connue({ ...emilie, telephone: '0639980001' })).toEqual({ ok: true, a_demander: false, deja_pratique: false, profil_connu: false, confiance_connue: false });
+    expect(await connue({ ...emilie, telephone: '06 11 11 11 11' })).toEqual({ ok: true, a_demander: true, deja_pratique: false, profil_connu: false, confiance_connue: false });
+    expect(await connue({ ...emilie, telephone: undefined })).toEqual({ ok: true, a_demander: true, deja_pratique: false, profil_connu: false, confiance_connue: false });
+    expect(await connue({ ...emilie, prenom: 'Lucie' })).toEqual({ ok: true, a_demander: true, deja_pratique: false, profil_connu: false, confiance_connue: false });
     // Une fiche sans téléphone, née d'un achat de l'Oracle : l'adresse se demande une fois. Le
     // numéro reçu complète la fiche, et le parcours suivant ne la redemande plus (26/12/2026).
     executer(base, 'UPDATE clients SET telephone = NULL');
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true, deja_pratique: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true, deja_pratique: false, profil_connu: false, confiance_connue: false });
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00', identite: emilie })).ok).toBe(true);
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false, profil_connu: false, confiance_connue: false });
     // Un numéro déjà posé ne change pas.
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-25T09:30:00+01:00', identite: { ...emilie, telephone: '06 11 11 11 11' } })).ok).toBe(true);
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false, profil_connu: false, confiance_connue: false });
+  });
+
+  it('POST /v1/adresse/connue : naissance et profession connues — les deux, une date exacte, majeure, et le bon téléphone', async () => {
+    const emilie = { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '0639980001' };
+    const profil = async (identite: Record<string, unknown> = emilie) => (await (await porte.fetch(new Request('https://api-recette.luminose.fr/v1/adresse/connue', {
+      method: 'POST', headers: { Origin: SITE, 'Content-Type': 'application/json' }, body: JSON.stringify({ identite }),
+    }), envPorte())).json() as { profil_connu: boolean }).profil_connu;
+    ficheEssai(base, 'c1', { telephone: '+33 6 39 98 00 01', cle_client: 'emilie.martin@example.org emilie martin', date_naissance: '1985-03-14', profession: null });
+    expect(await profil()).toBe(false);
+    executer(base, "UPDATE clients SET profession = 'Menuisière'");
+    expect(await profil()).toBe(true);
+    expect(await profil({ ...emilie, telephone: '0611111111' })).toBe(false);
+    executer(base, "UPDATE clients SET naissance_approx = 1");
+    expect(await profil()).toBe(false);
+    executer(base, "UPDATE clients SET naissance_approx = 0, date_naissance = '2010-03-14'");
+    expect(await profil()).toBe(false);
   });
 
   it('un numéro français vaut le même, quelle que soit son écriture ; deux chiffres inversés, non', () => {

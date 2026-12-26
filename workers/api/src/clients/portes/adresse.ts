@@ -1,7 +1,8 @@
 /**
  * `POST /v1/adresse/connue` (Florent, 21/12/2026) : le site demande, juste après les
  * coordonnées, s'il doit afficher l'écran « Votre adresse », et la question « Avez-vous déjà
- * fait du breathwork avec moi ? » (26/12/2026). Gestion répond oui ou non,
+ * fait du breathwork avec moi ? », la date de naissance et la profession, la personne
+ * de confiance (26/12/2026). Gestion répond oui ou non,
  * et rien d'autre : ni l'adresse, ni l'existence d'une fiche quand le téléphone ne
  * correspond pas (dejaConnu, fiches.ts). Rien n'est écrit. Deux requêtes : l'interrupteur
  * de la porte, puis la fiche.
@@ -21,5 +22,5 @@ export const adresseADemander = async (env: Env, envoi: unknown, maintenant = Da
   if (Number(ouverte?.valeur ?? 0) !== 1) return refuser('ferme');
   const i = v.donnees.identite;
   const connu = await dejaConnu(db, i, maintenant);
-  return { ok: true, a_demander: !connu.adresse, deja_pratique: connu.pratique } as Reponse;
+  return { ok: true, a_demander: !connu.adresse, deja_pratique: connu.pratique, profil_connu: connu.profil, confiance_connue: connu.confiance } as Reponse;
 };

@@ -350,6 +350,10 @@ version, maintenant);
 
 // ─── La personne de confiance d'une fiche ───────────────────────────────────
 
+/** La fiche `id` a une personne de confiance joignable : ce que le site ne redemande pas (26/12/2026). Un fragment. */
+export const confianceConnueSql = (id: string) =>
+  `EXISTS (SELECT 1 FROM clients_confiance cc WHERE cc.client_id = ${id} AND TRIM(COALESCE(cc.prenom, '')) <> '' AND TRIM(COALESCE(cc.telephone, '')) <> '')`;
+
 export type Confiance = {
   civilite: string | null; prenom: string | null; nom: string | null; telephone: string | null; email: string | null;
   misAJourLe: number | null;

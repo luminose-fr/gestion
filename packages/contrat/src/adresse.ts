@@ -31,8 +31,8 @@ export const adresseConnue = z.strictObject({
 });
 export type AdresseConnue = z.infer<typeof adresseConnue>;
 
-/** La réponse : faut-il demander l'adresse, et la personne a-t-elle déjà pratiqué le breathwork avec Florent. Rien d'autre — ni l'adresse, ni la fiche. */
+/** La réponse : faut-il demander l'adresse, la personne a-t-elle déjà pratiqué le breathwork avec Florent, sa date de naissance et sa profession, et sa personne de confiance, sont-elles connues. Rien d'autre — aucune valeur. */
 export const reponseAdresseConnue = z.union([
-  z.strictObject({ ok: z.literal(true), a_demander: z.boolean(), deja_pratique: z.boolean() }),
+  z.strictObject({ ok: z.literal(true), a_demander: z.boolean(), deja_pratique: z.boolean(), profil_connu: z.boolean(), confiance_connue: z.boolean() }),
   refus,
 ]);
