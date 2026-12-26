@@ -31,3 +31,5 @@ export type {
   TypologieFlux, QuiDeclenche, NatureEffet, CanalFlux, SelonLeType, SorteSignalement, EffetFlux, DeclencheurFlux, PartieFlux,
   EtatBloquant, CauseBlocage,
 } from './flux.ts';
+export { ACTEURS, ETAPES_PARCOURS, FAMILLES_PARCOURS, tousLesParcours, parcoursDuRendezVous, effetsDuParcours } from './parcours.ts';
+export type { Acteur, Suite, Noeud, Branche, Regle, Phase, Parcours, TypeDuParcours, ReglagesDuParcours } from './parcours.ts';

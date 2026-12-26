@@ -133,8 +133,9 @@ describe('Réglages › Flux : les textes et la mise en page (ex-Messages, lot 0
   it('le tableau : ✓ texte commun, « adapté », « — » ; chaque case dit son type et son état', async () => {
     vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(DONNEES());
     const { getByLabelText, getByText } = render(<FluxReglages />);
-    await waitFor(() => expect(getByText('Tableau')).toBeTruthy());
-    fireEvent.click(getByText('Tableau'));
+    await waitFor(() => expect(getByText('Tous les textes')).toBeTruthy());
+    fireEvent.click(getByText('Tous les textes'));
+    fireEvent(window, new HashChangeEvent('hashchange'));
     expect(getByLabelText('Séance : texte commun').getAttribute('href')).toBe(`#reglages/flux/texte/seance_rappel?cible=${encodeURIComponent(T1)}`);
     expect(getByLabelText('Séance enfant : texte adapté à ce type').textContent).toBe('adapté');
     expect(getByLabelText('Rencontre : ne part pas').textContent).toBe('—');
@@ -217,7 +218,7 @@ describe('Réglages › Flux : les textes et la mise en page (ex-Messages, lot 0
   });
 });
 
-describe('Réglages › Flux : la frise, ce qui attend, les délais, les signalements (15/12/2026)', () => {
+describe('Réglages › Flux : les parcours, ce qui attend, les délais, les signalements (15 et 26/12/2026)', () => {
   const MESSAGES_VIDES: ClientsMessages.Messages = {
     messages: [], champs: {}, textes: [], etats: [], types: [], formats: [], reglages: {},
     miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 1, modifieLe: 1 },
@@ -227,41 +228,51 @@ describe('Réglages › Flux : la frise, ce qui attend, les délais, les signale
     envoisOuverts: true, canaux: { email: null, sms: null }, iban: true, limites: { email: false, sms: false }, textesAbsents: [],
     enAttente: { email: 0, sms: 0 }, signalements: [], ...extra,
   });
+  const TYPE_SEANCE = RESERVATION.types.find((x) => x.id === 'type-seance')!;
   beforeEach(() => {
     window.location.hash = '#reglages/flux/rdv';
     vi.spyOn(ClientsMessages, 'lireMessages').mockResolvedValue(MESSAGES_VIDES);
     vi.spyOn(ClientsMessages, 'lireReservation').mockResolvedValue({ ...RESERVATION, reglages: REGLAGES });
   });
 
-  it('les déclencheurs et leurs modules, lus dans le référentiel ; rien n’attend : pas d’avis', async () => {
+  it('l’adresse d’avant (« rdv ») ouvre le tableau : une ligne par type, un lien vers son diagramme ; rien n’attend, pas d’avis', async () => {
     vi.spyOn(ClientsMessages, 'lireFlux').mockResolvedValue(etat());
-    const { getByText, queryByText, getAllByRole } = render(<FluxReglages />);
-    await waitFor(() => expect(getByText('Une personne réserve sur le site')).toBeTruthy());
-    expect(getByText('Avant la séance')).toBeTruthy();
-    expect(getAllByRole('button', { name: /Rappel par SMS, J-2/ }).length).toBe(1);
+    const { getByText, queryByText, getAllByText } = render(<FluxReglages />);
+    await waitFor(() => expect(getByText('Tous les parcours')).toBeTruthy());
+    const type = RESERVATION.types.find((x) => x.actif)!;
+    expect(getAllByText(type.libelle)[0].closest('a')?.getAttribute('href')).toBe(`#reglages/flux/parcours/${type.cle}`);
+    expect(getByText('Stage chez un organisateur')).toBeTruthy();
+    expect(getByText('Oracle de mes ressources')).toBeTruthy();
     expect(queryByText(/envois? attend/)).toBeNull();
-    expect(getByText('Lire les modules')).toBeTruthy();
+  });
+
+  it('un parcours inconnu, ou un type retiré : le tableau, pas une page vide', async () => {
+    window.location.hash = '#reglages/flux/parcours/disparu';
+    vi.spyOn(ClientsMessages, 'lireFlux').mockResolvedValue(etat());
+    const { getByText } = render(<FluxReglages />);
+    await waitFor(() => expect(getByText('Tous les parcours')).toBeTruthy());
   });
 
   it('SMS sans clé, pas d’IBAN : « N envois attendent », la raison, le lien ; les onglets comptent', async () => {
     vi.spyOn(ClientsMessages, 'lireFlux').mockResolvedValue(etat({ canaux: { email: null, sms: 'brevo_cle_absente' }, iban: false }));
-    const { getByText, getAllByRole, container } = render(<FluxReglages />);
+    const { getByText, container } = render(<FluxReglages />);
     await waitFor(() => expect(getByText(/envois attendent/)).toBeTruthy());
     expect(getByText('Brevo n’a pas de clé : aucun SMS ne part.')).toBeTruthy();
     expect(getByText('La saisir, dans Services › Brevo').getAttribute('href')).toBe('#reglages/services/brevo');
     expect(getByText('Les saisir, dans Coordonnées et habillage').getAttribute('href')).toBe('#reglages/coordonnees');
-    expect(getAllByRole('button', { name: /Rappel par SMS.*en attente/ }).length).toBe(1);
-    // Rendez-vous : les SMS de confirmation, rappel, déplacement, annulation, avancé ; Stages : le virement, deux fois.
     const onglets = [...container.querySelectorAll('[role="tab"]')].map((o) => o.textContent);
-    expect(onglets[1]).toContain('2');
+    // Les SMS (confirmation deux fois, rappel, déplacement, annulation, avancé) et le virement d'un stage, deux fois.
+    expect(onglets[0]).toContain('8');
+    expect(onglets[2]).toBe('Pour toutCe qui vaut pour tout');
   });
 
-  it('un délai changé sur un module : la phrase, l’exemple, la barre ; enregistré, les rappels suivent', async () => {
+  it('un délai changé depuis le diagramme : la phrase, l’exemple, la barre ; enregistré, les rappels suivent', async () => {
+    window.location.hash = `#reglages/flux/parcours/${TYPE_SEANCE.cle}`;
     vi.spyOn(ClientsMessages, 'lireFlux').mockResolvedValue(etat());
     const ecrire = vi.spyOn(ClientsMessages, 'modifierReglagesFlux').mockResolvedValue({ reglages: 1, rappels: { deplaces: 3, annules: 0, ajoutes: 0 } });
     const { getByText, getByLabelText, getAllByRole, findByText } = render(<FluxReglages />);
-    await waitFor(() => expect(getAllByRole('button', { name: /Rappel par e-mail, J-3/ }).length).toBe(1));
-    fireEvent.click(getAllByRole('button', { name: /Rappel par e-mail, J-3/ })[0]);
+    await waitFor(() => expect(getAllByRole('button', { name: /Rappel du rendez-vous\./ }).length).toBe(2));
+    fireEvent.click(getAllByRole('button', { name: /Rappel du rendez-vous\./ })[0]);
     expect(getByText('Les rappels déjà programmés sont recalculés à l’enregistrement.')).toBeTruthy();
     fireEvent.change(getByLabelText('Délai du rappel par e-mail'), { target: { value: '24' } });
     expect(getByText('1 modification non enregistrée')).toBeTruthy();
@@ -270,7 +281,7 @@ describe('Réglages › Flux : la frise, ce qui attend, les délais, les signale
     expect(await findByText(/3 rappels déplacés/)).toBeTruthy();
   });
 
-  it('un signalement au pied de son étape, sans nom ; « Marquer comme vu » le résout', async () => {
+  it('un signalement en tête du tableau, sans nom ; « Marquer comme vu » le résout', async () => {
     const lire = vi.spyOn(ClientsMessages, 'lireFlux').mockResolvedValue(etat({ signalements: [
       { id: 'a1', sorte: 'second_questionnaire', le: Date.UTC(2026, 11, 12), typologie: 'rdv', voir: { espace: 'seance', id: 's1' }, quoi: null },
     ] }));
@@ -284,14 +295,14 @@ describe('Réglages › Flux : la frise, ce qui attend, les délais, les signale
     expect(lire.mock.calls.length).toBeGreaterThan(1);
   });
 
-  it('pour un type : ce qui ne s’applique pas est grisé', async () => {
+  it('le diagramme d’un type ne montre que ce qui le concerne', async () => {
+    window.location.hash = `#reglages/flux/parcours/${TYPE_SEANCE.cle}`;
     vi.spyOn(ClientsMessages, 'lireFlux').mockResolvedValue(etat());
-    const { getByLabelText, getByText, getAllByRole } = render(<FluxReglages />);
-    await waitFor(() => expect(getByLabelText('Pour')).toBeTruthy());
-    fireEvent.change(getByLabelText('Pour'), { target: { value: 'type-seance' } });
-    expect(getByText(/Ce que reçoit une personne qui réserve/)).toBeTruthy();
+    const { getByText, queryByText } = render(<FluxReglages />);
+    await waitFor(() => expect(getByText(/^Comment règle-t-elle/)).toBeTruthy());
+    expect(getByText('‹ Tous les parcours').getAttribute('href')).toBe('#reglages/flux');
     // Séance ne demande pas le questionnaire.
-    expect(getAllByRole('button', { name: /Rappel du questionnaire.*ne s’applique pas/ }).length).toBe(1);
+    expect(queryByText(/questionnaire/i)).toBeNull();
   });
 });
 

@@ -2,13 +2,12 @@
  * Réglages › Flux (15/12/2026 ; passation docs/refonte/09-vue-flux.md, section 0 ;
  * maquettes Flux*, TelFlux*) : ce qui se passe seul, dans l'ordre.
  *
- * **Une ligne par déclencheur** (« quand ceci arrive »), et ses modules reliés
- * par un trait (« voici ce qui part »), comme dans Make. Le détail d'un module
- * s'ouvre dans un panneau à droite — une feuille sur l'iPhone. Les étapes ne
- * sont pas écrites ici : elles sont lues dans `FLUX` (`@luminose/pratique`),
- * la structure qu'un test confronte à ce qui s'exécute. L'écran règle les
- * textes, les délais, les canaux des alertes et ce qui est coupé ; il ne
- * touche jamais à la logique.
+ * **Par parcours** (Florent, 26/12/2026) : le tableau de tous les types de rendez-vous, de
+ * stage et de vente, puis le diagramme « si… alors » de chacun (ParcoursFlux.tsx). Un envoi du
+ * diagramme ouvre le détail de son module. « Ce qui vaut pour tout » garde une ligne par
+ * déclencheur et ses modules. Rien n'est écrit ici : les étapes viennent de `@luminose/pratique`
+ * (`tousLesParcours`, `FLUX`), que des tests confrontent à ce qui s'exécute. L'écran règle les
+ * textes, les délais, les canaux des alertes et ce qui est coupé ; il ne touche jamais à la logique.
  *
  * Messages et Règles y sont fondus : un délai, un canal d'alerte, un texte ne
  * se règlent plus qu'ici. Les deux interrupteurs — la réception du site, les
@@ -17,7 +16,7 @@
  * sur son module, et nulle part ailleurs. Les limites vivent dans Système et
  * services › Limites : le Flux les montre sur leur module, avec leur valeur et le lien.
  *
- * L'adresse : `#reglages/flux/<typologie>`, `#reglages/flux/texte/<message>?cible=…`
+ * L'adresse : `#reglages/flux`, `…/parcours/<id>`, `…/textes`, `…/tout`, `#reglages/flux/texte/<message>?cible=…`
  * (l'éditeur, dans une fenêtre, par-dessus la frise). La mise en page a sa
  * rubrique, Coordonnées et habillage.
  */
@@ -27,11 +26,11 @@ import {
 } from 'lucide-react';
 import {
   dateLue,
-  ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, FLUX, LIMITES_FLUX, NATURES, QUI, REGLAGES_DES_RAPPELS, TYPOLOGIES, causesDeBlocage, modulesBloques,
+  ALERTES_FLUX, CANAUX_ALERTE, DELAIS_FLUX, FLUX, LIMITES_FLUX, NATURES, QUI, REGLAGES_DES_RAPPELS, TYPOLOGIES, causesDeBlocage, effetsDuFlux, modulesBloques, tousLesParcours,
   type CauseBlocage, type DeclencheurFlux, type EffetFlux, type NatureEffet, type QuiDeclenche, type SelonLeType, type SorteSignalement, type TypologieFlux,
 } from '@luminose/pratique';
 import { Bouton, Carte, Choix, Etiquette, Fenetre, Pastille, Secondaire, TitreCarte, FOCUS } from '../charte';
-import { BarreEnregistrer, Compteur, ListeValeurs, Phrase, Positions, type OptionValeur } from '../charte/reglage';
+import { BarreEnregistrer, Compteur, ListeValeurs, Phrase, type OptionValeur } from '../charte/reglage';
 import { Tag } from '../charte/tags';
 import * as Clients from '../../services/clientsService';
 import type { Reservation, TypeReservation } from '../../types-clients';
@@ -39,6 +38,7 @@ import { delai } from '../../lib/format';
 import { useGardeQuitter } from '../../lib/garde';
 import { EtatLecture, messageDe, useLecture } from '../Clients/commun';
 import { EditeurMessage, Tableau, adresseMessage, useVue } from './MessagesReglages';
+import { DiagrammeParcours, GrilleParcours, adresseParcours } from './ParcoursFlux';
 import { PortePublique } from './PortePublique';
 import { OPTIONS, enJoursPleins, exempleRappel, lundiProchain } from './ReservationReglages';
 
@@ -68,11 +68,6 @@ const PHRASES_SIGNALEMENT: Record<SorteSignalement, string> = {
 };
 
 const TYPOLOGIE_DU_GROUPE: Record<Clients.MessageDefini['groupe'], TypologieFlux> = { rdv: 'rdv', stage: 'stages', oracle: 'ventes' };
-const estTypologie = (v: string | undefined): v is TypologieFlux => TYPOLOGIES.some((t) => t.id === v);
-const typologieDeLAdresse = (): TypologieFlux | null => {
-  const p = window.location.hash.replace(/^#/, '').split('?')[0].split('/');
-  return estTypologie(p[2]) ? p[2] : null;
-};
 
 /**
  * La largeur où le panneau devient une feuille (iPhone, fenêtre étroite). Depuis le 17/12/2026,
@@ -545,97 +540,129 @@ const Envois: React.FC<{ etat: Clients.EtatFlux; r: Valeurs }> = ({ etat, r }) =
 
 // ─── Les onglets ────────────────────────────────────────────────────────────
 
-const OngletsFlux: React.FC<{ actif: TypologieFlux; comptes: Record<TypologieFlux, number>; onChange: (t: TypologieFlux) => void }> =
-  ({ actif, comptes, onChange }) => (
-    <div role="tablist" aria-label="Typologies" className="-mb-px flex flex-none gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {TYPOLOGIES.map((t) => {
-        const choisi = t.id === actif;
-        return (
-          <button key={t.id} type="button" role="tab" aria-selected={choisi} onClick={() => onChange(t.id)}
-            className={cx('inline-flex h-11 flex-none items-center gap-2 whitespace-nowrap border-b-2 px-3 font-charte text-courant md:h-10', FOCUS,
-              choisi ? 'border-marque font-semibold text-texte' : 'border-transparent text-second hover:text-texte')}>
-            <span className="md:hidden">{t.court}</span><span className="hidden md:inline">{t.libelle}</span>
-            {comptes[t.id] > 0 && <Pastille ton="alerte" className="!font-semibold">{comptes[t.id]}</Pastille>}
-          </button>
-        );
-      })}
-    </div>
-  );
+/**
+ * L'écran ouvert. Les adresses d'avant le 26/12/2026 (`rdv`, `stages`, `ventes`) mènent au
+ * tableau des parcours ; `texte/…` ne change pas d'écran, l'éditeur s'ouvre par-dessus.
+ */
+type Ecran = { onglet: 'parcours'; id: string | null } | { onglet: 'textes' } | { onglet: 'tout' };
+const ecranDeLAdresse = (): Ecran | null => {
+  const [, espace, vue, id] = window.location.hash.replace(/^#/, '').split('?')[0].split('/');
+  if (espace !== 'flux' || vue === 'texte') return null;
+  if (vue === 'textes' || vue === 'tout') return { onglet: vue };
+  return { onglet: 'parcours', id: vue === 'parcours' && id ? decodeURIComponent(id) : null };
+};
+const adresseEcran = (e: Ecran) => (e.onglet === 'parcours' ? adresseParcours(e.id ?? undefined) : `#reglages/flux/${e.onglet}`);
+
+const ONGLETS: readonly { id: Ecran['onglet']; libelle: string; court: string }[] = [
+  { id: 'parcours', libelle: 'Par parcours', court: 'Parcours' },
+  { id: 'textes', libelle: 'Tous les textes', court: 'Textes' },
+  { id: 'tout', libelle: 'Ce qui vaut pour tout', court: 'Pour tout' },
+];
+
+const OngletsFlux: React.FC<{ actif: Ecran['onglet']; comptes: Record<Ecran['onglet'], number> }> = ({ actif, comptes }) => (
+  <div role="tablist" aria-label="Vues du Flux" className="-mb-px flex flex-none gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    {ONGLETS.map((t) => {
+      const choisi = t.id === actif;
+      return (
+        <button key={t.id} type="button" role="tab" aria-selected={choisi}
+          onClick={() => { window.location.hash = t.id === 'parcours' ? 'reglages/flux' : `reglages/flux/${t.id}`; }}
+          className={cx('inline-flex h-11 flex-none items-center gap-2 whitespace-nowrap border-b-2 px-3 font-charte text-courant md:h-10', FOCUS,
+            choisi ? 'border-marque font-semibold text-texte' : 'border-transparent text-second hover:text-texte')}>
+          <span className="md:hidden">{t.court}</span><span className="hidden md:inline">{t.libelle}</span>
+          {comptes[t.id] > 0 && <Pastille ton="alerte" className="!font-semibold">{comptes[t.id]}</Pastille>}
+        </button>
+      );
+    })}
+  </div>
+);
 
 // ─── La vue ─────────────────────────────────────────────────────────────────
 
+const EFFETS = new Map(effetsDuFlux().map((x) => [x.effet.id, x]));
+
 const Vue: React.FC<{
-  d: Clients.Messages; res: Reservation; etat: Clients.EtatFlux; typologie: TypologieFlux;
+  d: Clients.Messages; res: Reservation; etat: Clients.EtatFlux; ecran: Ecran;
   rechargerEtat: () => Promise<void>; apresEnregistrement: () => Promise<void>;
-}> = ({ d, res, etat, typologie, rechargerEtat, apresEnregistrement }) => {
+}> = ({ d, res, etat, ecran, rechargerEtat, apresEnregistrement }) => {
   const s = useSaisie(res, apresEnregistrement);
   const racine = useRef<HTMLDivElement | null>(null);
   const etroit = useEtroit(racine);
   const [sel, setSel] = useState<Selection>(null);
-  const [typeId, setTypeId] = useState<string>('');
-  const [vueRdv, setVueRdv] = useState<'frise' | 'tableau'>('frise');
-  useEffect(() => { setSel(null); }, [typologie]);
+  const cleEcran = adresseEcran(ecran);
+  // Du bas du tableau, un diagramme s'ouvre par son titre ; à l'arrivée sur le Flux, rien ne défile.
+  const ecranVu = useRef(cleEcran);
+  useEffect(() => {
+    setSel(null);
+    if (ecranVu.current !== cleEcran) racine.current?.scrollIntoView?.({ block: 'start' });
+    ecranVu.current = cleEcran;
+  }, [cleEcran]);
 
   const types = useMemo(() => res.types.filter((t) => t.actif).sort((a, b) => a.ordre - b.ordre), [res.types]);
-  const type = types.find((t) => t.id === typeId) ?? null;
+  const parcours = tousLesParcours(types, s.valeurs);
+  const ouvert = ecran.onglet === 'parcours' ? parcours.find((p) => p.id === ecran.id) ?? null : null;
+  const type = ouvert?.famille === 'rdv' ? types.find((t) => t.cle === ouvert.id) ?? null : null;
   const causes = useMemo(() => causesDeBlocage(etat), [etat]);
   const bloques = useMemo(() => modulesBloques(etat), [etat]);
-  const comptes = useMemo(() => {
-    const c: Record<TypologieFlux, number> = { rdv: 0, stages: 0, ventes: 0, tout: 0 };
-    bloques.forEach((x) => { c[x.typologie] += 1; });
-    return c;
-  }, [bloques]);
-  const c: Contexte = { d, type: typologie === 'rdv' ? type : null, valeurs: s.valeurs, bloques };
+  const surTout = [...bloques.values()].filter((x) => x.typologie === 'tout').length;
+  const comptes = { parcours: bloques.size - surTout, textes: 0, tout: surTout };
+  const c: Contexte = { d, type, valeurs: s.valeurs, bloques };
 
-  const parties = FLUX[typologie];
-  const dcl = sel ? parties.flatMap((p) => p.declencheurs).find((x) => x.id === sel.declencheur) : undefined;
-  const effet = dcl && sel?.effet ? dcl.effets.find((x) => x.id === sel.effet) : undefined;
-  const signalementsDe = (x: DeclencheurFlux) => etat.signalements.filter((g) => (x.signalements ?? []).includes(g.sorte)
-    && (g.typologie === typologie || (g.typologie === null && typologie === 'tout')));
+  // La sélection ne garde que des identifiants : le module se relit dans le référentiel.
+  const venu = sel?.effet ? EFFETS.get(sel.effet) : undefined;
+  const dcl = venu?.declencheur ?? FLUX.tout.flatMap((p) => p.declencheurs).find((x) => x.id === sel?.declencheur);
   const onVu = async (id: string) => { await Clients.marquerSignalementVu(id); await rechargerEtat(); };
+  // Un signalement sans typologie se lit au pied de son étape de « Ce qui vaut pour tout » ; tous les
+  // autres, en tête du tableau des parcours. Aucun ne se perd entre les deux.
+  const estDe = (g: Clients.SignalementFlux, x: DeclencheurFlux) => g.typologie === null && (x.signalements ?? []).includes(g.sorte);
+  const signalementsDe = (x: DeclencheurFlux) => etat.signalements.filter((g) => estDe(g, x));
+  const signalementsDesParcours = etat.signalements.filter((g) => !FLUX.tout.some((p) => p.declencheurs.some((x) => estDe(g, x))));
 
-  const detail = effet && dcl
-    ? <DetailEffet e={effet} dcl={dcl} typologie={typologie} c={c} s={s} types={types} />
+  const detail = venu
+    ? <DetailEffet e={venu.effet} dcl={venu.declencheur} typologie={venu.typologie} c={c} s={s} types={types} />
     : dcl ? <DetailDeclencheur dcl={dcl} onChoisir={setSel} /> : null;
-  const tableau = typologie === 'rdv' && vueRdv === 'tableau';
+  // Le diagramme prend toute la largeur : son détail s'ouvre par-dessus, sur tous les écrans.
+  const enFenetre = etroit || ecran.onglet !== 'tout';
 
   return (
-    <div ref={racine} className="@container flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-bord">
-        <OngletsFlux actif={typologie} comptes={comptes} onChange={(t) => { window.location.hash = `reglages/flux/${t}`; }} />
-        {typologie === 'rdv' && (
-          <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
-            <Choix id="flux-type" label="Pour" masquerLabel value={typeId} onChange={(e) => setTypeId(e.target.value)} className="w-60">
-              <option value="">Pour tous les types</option>
-              {types.map((t) => <option key={t.id} value={t.id}>Pour {t.libelle}</option>)}
-            </Choix>
-            <Positions libelle="Présentation" valeur={vueRdv} onChange={setVueRdv}
-              options={[{ valeur: 'frise', libelle: 'Frise' }, { valeur: 'tableau', libelle: 'Tableau' }]} />
-          </div>
-        )}
-      </div>
+    <div ref={racine} className="@container flex scroll-mt-4 flex-col gap-4">
+      {/* Les deux interrupteurs, en tête (17/12/2026) : poser l'un relit ce qui attend. Un diagramme
+          ouvert prend la page : ce qui attend y tient en une ligne, et sur chaque envoi concerné. */}
+      {!ouvert && <PortePublique partie="interrupteurs" onChange={() => void rechargerEtat()} />}
+      <div className="border-b border-bord"><OngletsFlux actif={ecran.onglet} comptes={comptes} /></div>
 
-      <Avis causes={causes} total={bloques.size} />
-      {s.bilan && <p role="status" className="text-secondaire font-semibold text-sens-succes">✓ {phraseBilan(s.bilan)}</p>}
+      {ouvert
+        ? bloques.size > 0 && (
+          <p className="text-secondaire text-sens-alerte">! {bloques.size} envoi{bloques.size > 1 ? 's attendent' : ' attend'}. <a href={adresseParcours()} className={LIEN}>Voir pourquoi</a></p>
+        )
+        : <Avis causes={causes} total={bloques.size} />}
+      {s.bilan && !(enFenetre && detail) && <p role="status" className="text-secondaire font-semibold text-sens-succes">✓ {phraseBilan(s.bilan)}</p>}
 
-      {typologie === 'rdv' && type && (
-        <p className="flex flex-wrap items-center gap-x-2 rounded-carte bg-doux px-4 py-2.5 text-secondaire">
-          <span>Ce que reçoit une personne qui réserve <span className="font-semibold">{type.libelle}</span>. Grisé : ce qui ne s’applique pas à ce type.</span>
-          <button type="button" className={LIEN} onClick={() => setTypeId('')}>Revenir à tous les types</button>
-        </p>
-      )}
+      {ecran.onglet === 'parcours' && (ouvert
+        ? <DiagrammeParcours p={ouvert} tous={parcours}
+            etat={(id) => {
+              const x = EFFETS.get(id);
+              if (!x) return { bloque: false, adapte: false, coupe: false };
+              const e = etatDuModule(x.effet, x.typologie, c);
+              return { bloque: !!e.bloque, adapte: e.adapte, coupe: e.coupe };
+            }}
+            ouvrir={(id) => { const x = EFFETS.get(id); if (x) setSel({ declencheur: x.declencheur.id, effet: id }); }} />
+        : <>
+          <Signalements liste={signalementsDesParcours} onVu={onVu} />
+          <GrilleParcours parcours={parcours} />
+        </>)}
 
-      {typologie === 'tout' && <Envois etat={etat} r={s.valeurs} />}
+      {ecran.onglet === 'textes' && (['rdv', 'stage', 'oracle'] as const).map((g) => <Tableau key={g} d={d} groupe={g} />)}
 
-      {tableau ? <Tableau d={d} groupe="rdv" /> : (
+      {ecran.onglet === 'tout' && <>
+        <Envois etat={etat} r={s.valeurs} />
         <div className="flex items-start gap-6">
           <div className="bg-bas min-w-0 flex-1 rounded-carte border border-bord px-3 py-4 md:px-6 md:py-5">
-            {parties.map((p) => (
+            {FLUX.tout.map((p) => (
               <section key={p.titre} aria-label={p.titre} className="flex flex-col gap-3 pb-6 last:pb-0">
-                <Etiquette as="h3">{typologie === 'rdv' && p.titre === 'Avant la séance' ? 'Avant la séance · une réservation, puis le temps' : p.titre}</Etiquette>
+                <Etiquette as="h3">{p.titre}</Etiquette>
                 <ul className="flex flex-col gap-4">
                   {p.declencheurs.map((x) => (
-                    <LigneDeclencheur key={x.id} dcl={x} typologie={typologie} c={c} sel={sel} onChoisir={setSel}
+                    <LigneDeclencheur key={x.id} dcl={x} typologie="tout" c={c} sel={sel} onChoisir={setSel}
                       signalements={signalementsDe(x)} onVu={onVu} />
                   ))}
                 </ul>
@@ -652,14 +679,13 @@ const Vue: React.FC<{
             </aside>
           )}
         </div>
-      )}
+      </>}
 
-      {!(etroit && detail) && s.barre}
+      {!(enFenetre && detail) && s.barre}
 
-      {/* Sur l'iPhone, le détail s'ouvre en feuille (maquette TelFlux) ; la feuille couvre l'écran,
-          la barre d'enregistrement y monte donc avec elle, sans quoi un délai changé ne s'enregistrerait
-          qu'après l'avoir fermée. */}
-      <Fenetre ouverte={etroit && !!detail} titre={effet ? (effet.titre ?? effet.libelle) : dcl?.quand ?? 'Détail'} onFermer={() => setSel(null)}>
+      {/* La feuille couvre l'écran : la barre d'enregistrement y monte avec elle, sans quoi un délai
+          changé ne s'enregistrerait qu'après l'avoir fermée. */}
+      <Fenetre feuille ouverte={enFenetre && !!detail} titre={venu ? (venu.effet.titre ?? venu.effet.libelle) : dcl?.quand ?? 'Détail'} onFermer={() => setSel(null)}>
         <div className="flex flex-col gap-4">
           {detail}
           {s.bilan && <p role="status" className="text-secondaire font-semibold text-sens-succes">✓ {phraseBilan(s.bilan)}</p>}
@@ -677,9 +703,9 @@ export const FluxReglages: React.FC = () => {
   const reservation = useLecture(() => Clients.lireReservation(), []);
   const etat = useLecture(() => Clients.lireFlux(), []);
   const vue = useVue();
-  const [typologie, setTypologie] = useState<TypologieFlux>(() => typologieDeLAdresse() ?? 'rdv');
+  const [ecran, setEcran] = useState<Ecran>(() => ecranDeLAdresse() ?? { onglet: 'parcours', id: null });
   useEffect(() => {
-    const suivre = () => { const t = typologieDeLAdresse(); if (t) setTypologie(t); };
+    const suivre = () => { const e = ecranDeLAdresse(); if (e) setEcran(e); };
     window.addEventListener('hashchange', suivre);
     return () => window.removeEventListener('hashchange', suivre);
   }, []);
@@ -694,12 +720,10 @@ export const FluxReglages: React.FC = () => {
   const apres = async () => { await Promise.all([reservation.recharger(), messages.recharger()]); };
 
   const m = vue.page === 'message' ? d.messages.find((x) => x.cle === vue.cle) : undefined;
-  const fermer = () => { window.location.hash = `reglages/flux/${m ? TYPOLOGIE_DU_GROUPE[m.groupe] : typologie}`; };
+  const fermer = () => { window.location.hash = adresseEcran(ecran).slice(1); };
   return (
     <div className="flex flex-col gap-4">
-      {/* Les deux interrupteurs, en tête (17/12/2026) : poser l'un relit ce qui attend. */}
-      <div className="@container"><PortePublique partie="interrupteurs" onChange={() => void etat.recharger()} /></div>
-      <Vue d={d} res={reservation.donnees} etat={etat.donnees} typologie={typologie}
+      <Vue d={d} res={reservation.donnees} etat={etat.donnees} ecran={ecran}
         rechargerEtat={etat.recharger} apresEnregistrement={apres} />
       <Fenetre large ouverte={!!m} titre={m ? `${NOM_TYPOLOGIE[TYPOLOGIE_DU_GROUPE[m.groupe]]} › ${m.libelle}` : 'Texte'} onFermer={fermer}>
         {m && vue.page === 'message' && (

@@ -1,4 +1,4 @@
-# SPEC v3.30 — gestion.luminose.fr
+# SPEC v3.31 — gestion.luminose.fr
 
 > **Cible** : migration complète Notion → Cloudflare D1, restructuration en monorepo,
 > abstraction du fournisseur IA, et ajout des Séries / Déclinaisons.
@@ -320,6 +320,9 @@
 > **v3.30 (24/12/2026)** : le virement se choisit de nouveau sur le site pour un **stage**, au
 > « Vérifiez et confirmez » (Florent : « le virement est acceptable pour les stages ») ; une
 > séance n'y a toujours que la carte et les espèces (§14.6.6, §14.6.12, §14.6.13).
+> **v3.31 (26/12/2026)** : le Flux s'ouvre sur le tableau de tous les parcours, et chaque type de
+> rendez-vous, de stage et de vente a son diagramme « si… alors » (§14.6.11, décision de Florent :
+> « Oui, dans Flux, par type »). La frise par typologie disparaît.
 > **v3.28 (22/12/2026)** : la production reçoit la base des clients, vide, et la porte
 > `api.luminose.fr` (accord de Florent), avant la bascule : réception du site coupée, messages
 > retenus (§14.2 règle 2, §14.7, §14.8). `deploy.sh` publie la porte avec le reste.
@@ -4886,18 +4889,24 @@ contenus et aux réglages. Le brief et la passation de Design sont dans `docs/re
 
 **Où.** Réglages › Pratique devient : Réception du site · Types de rendez-vous · Horaires
 habituels · **Flux** · Alertes. Messages et Règles disparaissent ; tout leur contenu est dans
-Flux. Les anciennes adresses mènent au Flux (`#reglages/messages` → `#reglages/flux`,
-`#reglages/regles` → `#reglages/flux/rdv`, un texte `#reglages/messages/<clé>` →
+Flux. Les anciennes adresses mènent au Flux (`#reglages/messages` et
+`#reglages/regles` → `#reglages/flux`, un texte `#reglages/messages/<clé>` →
 `#reglages/flux/texte/<clé>`, la mise en page → `#reglages/flux/mise-en-page`).
 
-**Ce que montre l'écran.** Quatre onglets : Rendez-vous · Stages · Ventes (l'Oracle ; un
-sélecteur de produit n'apparaîtra qu'à partir de deux produits) · Ce qui vaut pour tout. Une
-rangée par déclencheur (qui : la personne, vous, le temps, Gestion), ses modules dans l'ordre :
-message, alerte, agenda, facture, lettre, conversion, page, tâche, état, geste à la main. Sur le
-Mac, un panneau de détail à droite, Frise | Tableau (le tableau des messages par type, celui du
-lot 07), et un filtre « Pour <type> » qui grise ce qui ne s'applique pas à ce type. Sur
-l'iPhone, des cartes et une feuille de détail. L'éditeur de texte est celui du lot 07, ouvert
-en fenêtre par-dessus la frise.
+**Ce que montre l'écran** (v3.31, Florent, 26/12/2026). Trois onglets :
+
+- **Par parcours**, l'ouverture (`#reglages/flux`) : le tableau de tous les parcours, une ligne
+  par type de rendez-vous, par sorte de stage et par vente, les mêmes étapes en colonnes. Un nom
+  ouvre son diagramme (`#reglages/flux/parcours/<id>`) : du premier clic à l'après, chaque question
+  et ses branches, chaque délai et sa condition. Un envoi est un bouton : il ouvre le détail du
+  module, avec son texte, son délai et son canal. Il porte son état en mots : « En attente »,
+  « Coupé », « Texte adapté ».
+- **Tous les textes** (`…/textes`) : les tableaux des messages par type, ceux du lot 07.
+- **Ce qui vaut pour tout** (`…/tout`) : les alertes, les limites, ce qui suit toute fiche.
+
+Les branches sont côte à côte quand la place y est, l'une sous l'autre sinon. Les anciennes
+adresses par typologie (`…/rdv`, `…/stages`, `…/ventes`) mènent au tableau. Les deux
+interrupteurs restent en tête, sauf dans un diagramme ouvert, où ce qui attend tient en une ligne.
 
 **La logique se lit, elle ne s'écrit pas.** Le Flux ne change aucun enchaînement : il montre
 ceux du code. On y règle seulement ce qui se réglait déjà — les textes, les délais, les canaux,
@@ -4914,6 +4923,14 @@ et ses canaux, chaque alerte de `REGLAGES_CONNUS`, chaque délai, chaque rappel 
 `rappelsDeLaSeance`, chaque signalement. Un message, une alerte ou un délai ajouté au code sans
 sa place dans le Flux fait échouer ce test, et réciproquement.
 
+**Les parcours** (v3.31). `packages/pratique/src/parcours.ts` (`tousLesParcours`) les calcule d'après
+les réglages de chaque type — prix, questionnaire, liste d'attente, lieu — et les délais de
+Gestion : une case changée dans la fiche d'un type change son diagramme. Les textes des étapes y
+sont écrits à la main ; chaque envoi, lui, renvoie à un module de `FLUX`. `packages/pratique/test/
+parcours.test.ts` refuse un renvoi inconnu, et tout module des rendez-vous, des stages ou des
+ventes qu'aucun parcours ne montre. Une règle qui change dans le code du site ou de l'API sans
+toucher au Flux ne fait échouer aucun test : relire alors `parcours.ts`.
+
 **Ce qui attend.** `GET /api/messages/flux` rend l'état dont dépendent les envois — envois
 ouverts, raison d'un canal fermé (e-mail, SMS), IBAN saisi, limites du jour atteintes, textes
 communs absents, nombre d'envois en attente par canal — et les signalements non vus. La fonction
@@ -4923,7 +4940,7 @@ l'entrée Flux compte les modules bloqués seulement**, jamais les signalements.
 
 **Les signalements.** Les alertes de sorte `ecart_fiche`, `second_questionnaire`, `site_echec`,
 `canal_en_attente`, `borne_atteinte`, `modele_absent`, `paiement_tardif`, `paiement_ecart`,
-`conversion_non_importee`, non résolues, s'affichent au pied de la rangée qui les produit, **sans
+`conversion_non_importee`, non résolues, s'affichent en tête du tableau des parcours, **sans
 nom** : une date et une phrase. « Voir » ouvre l'objet (la séance, le stage, les commandes) ;
 « Marquer comme vu » (`POST /api/messages/signalements/:id/vu`) pose `resolue_le`. La route ne
 résout que ces sortes-là (404 sinon).

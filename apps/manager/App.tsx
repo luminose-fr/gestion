@@ -186,7 +186,7 @@ const adresseRemplacee = (): string | null => {
     if (parts[0] === 'reglages' && parts[1] === 'backup') return 'corpus/etat';
     if (parts[0] === 'reglages' && parts[1] === 'apparence') return 'plus';
     // Règles et Messages sont devenus le Flux (15/12/2026) : un texte, la mise en page gardent leur place.
-    if (parts[0] === 'reglages' && parts[1] === 'regles') return 'reglages/flux/rdv';
+    if (parts[0] === 'reglages' && parts[1] === 'regles') return 'reglages/flux';
     if (parts[0] === 'reglages' && parts[1] === 'messages') {
         const reste = window.location.hash.includes('?') ? `?${window.location.hash.split('?')[1]}` : '';
         if (!parts[2]) return 'reglages/flux';

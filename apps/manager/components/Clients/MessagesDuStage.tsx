@@ -84,7 +84,7 @@ export const MessagesDuStage: React.FC<{
       <Carte as="section" aria-labelledby="stage-automatiques">
         <div className="flex flex-wrap items-baseline gap-2 px-5 pb-2 pt-3.5">
           <TitreCarte id="stage-automatiques" className="flex-1">Ce qui part seul pour ce stage</TitreCarte>
-          <a href="#reglages/flux/stages" className={cx('text-secondaire font-semibold text-marque underline-offset-[3px] hover:underline', FOCUS)}>Textes communs, dans Réglages › Flux</a>
+          <a href="#reglages/flux/textes" className={cx('text-secondaire font-semibold text-marque underline-offset-[3px] hover:underline', FOCUS)}>Textes communs, dans Réglages › Flux</a>
         </div>
         <ul>
           {d.automatiques.map((a) => {

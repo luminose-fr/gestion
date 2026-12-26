@@ -55,7 +55,7 @@ export const RUBRIQUES: Array<{
     // « Flux » (15/12/2026, docs/refonte/09-vue-flux.md) : Règles et Messages fondus en une vue de ce
     // qui part seul. Depuis le 17/12/2026, les deux interrupteurs y sont en tête.
     { id: 'flux', groupe: 'Pratique', label: 'Flux', icon: Workflow, pages: [
-        { id: 'flux', base: true, label: 'Flux', sousTitre: 'Ce qui se passe seul, dans l’ordre : quand ceci arrive, voici ce qui part. En tête, les deux interrupteurs ; dessous, les textes, les délais, les canaux et ce qui est coupé. La logique, elle, ne change pas d’ici.' },
+        { id: 'flux', base: true, label: 'Flux', sousTitre: 'Chaque type de rendez-vous, de stage et de vente, du premier clic à l’après. En tête, les deux interrupteurs ; dans chaque diagramme, les textes, les délais, les canaux et ce qui est coupé. La logique, elle, ne change pas d’ici.' },
     ] },
     { id: 'coordonnees', groupe: 'Pratique', label: 'Coordonnées et habillage', icon: Palette, pages: [
         { id: 'coordonnees', base: true, label: 'Coordonnées et habillage', sousTitre: 'Ce que vos messages reprennent — IBAN, téléphone, nom des SMS, signature — et l’habillage des e-mails, avec l’aperçu.' },

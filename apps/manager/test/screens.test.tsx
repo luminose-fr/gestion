@@ -3437,17 +3437,16 @@ import { MISE_EN_PAGE_DEFAUT } from '@luminose/pratique';
 describe('Réglages › Flux', () => {
   beforeEach(() => { window.location.hash = '#reglages/flux'; });
 
-  it('chargé : les quatre onglets, la frise, le panneau', async () => {
+  it('chargé : les trois onglets, le tableau des parcours', async () => {
     routesChargeesC2b();
     vi.spyOn(ClientsService, 'lireMessages').mockResolvedValue({ messages: [], champs: {}, textes: [], etats: [], types: [], formats: [], reglages: {},
       miseEnPage: { valeurs: MISE_EN_PAGE_DEFAUT, version: 1, modifieLe: 1 } });
     vi.spyOn(ClientsService, 'lireFlux').mockResolvedValue({ envoisOuverts: false, canaux: { email: 'google_non_relie', sms: null }, iban: false,
       limites: { email: false, sms: false }, textesAbsents: [], enAttente: { email: 0, sms: 0 }, signalements: [] });
     const { container } = render(<FluxReglages />);
-    await waitFor(() => expect(container.textContent).toContain('Une personne réserve sur le site'));
+    await waitFor(() => expect(container.textContent).toContain('Tous les parcours'));
     expect(container.textContent).toContain('Ce qui vaut pour tout');
     expect(container.textContent).toContain('Les messages aux clients sont retenus');
-    expect(container.textContent).toContain('Lire les modules');
   });
 
   it('base non reliée', async () => {
