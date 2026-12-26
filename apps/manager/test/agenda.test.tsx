@@ -43,6 +43,21 @@ describe('l’Agenda', () => {
     await waitFor(() => expect(ouvrir).toHaveBeenCalledWith('2027-01-12'));
   });
 
+  it('une absence se lit aussi sur une séance de moins d’une heure (Florent, 26/12/2026)', async () => {
+    routesChargees();
+    const courte = { ...SEANCE, statut: 'absent' as const, dureeMin: 30, fin: '2027-01-11T10:00:00+01:00', occupeJusqua: '2027-01-11T10:00:00+01:00' };
+    vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [courte] });
+    vi.spyOn(Clients, 'disponibilites').mockResolvedValue({ jours: JOURS, agendaLu: true });
+    const { container } = render(<PlanningView vue="semaine" date="2027-01-11" />);
+    await waitFor(() => expect(container.querySelectorAll('a[href="#agenda/seance-1"]').length).toBeGreaterThan(0));
+    // Après l'heure, sur la première ligne : dans la partie qu'un bloc court ne coupe ni ne masque.
+    container.querySelectorAll('a[href="#agenda/seance-1"]').forEach((bloc) => {
+      expect(bloc.firstElementChild!.textContent).toMatch(/^9 h 30 Absente Émilie/);
+      expect(bloc.textContent!.match(/Absente/g)).toHaveLength(1);
+      expect(bloc.getAttribute('title')).toContain('Absente');
+    });
+  });
+
   it('« Fermer des jours » : les séances déjà prévues se disent, puis chaque jour se ferme', async () => {
     routesChargees();
     vi.spyOn(Clients, 'seancesDeLaPeriode').mockResolvedValue({ seances: [SEANCE] });

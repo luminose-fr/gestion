@@ -145,20 +145,22 @@ const Heures: React.FC<{ p: Plage; className?: string }> = ({ p, className = '' 
  * Une séance à sa place dans la journée. `etroite` : une colonne de la semaine, sur le Mac —
  * Jamais moins de 24 px de haut : un appel de vingt minutes garde son heure et son nom lisibles.
  * « Prévue », qui va de soi, y laisse sa place ; le reste se lit au survol et dans la séance.
+ * Une absence se voit toujours : trop court pour une pastille, le bloc la dit après l'heure (Florent, 26/12/2026).
  */
 const SeancePlacee: React.FC<{ s: Seance; p: Plage; col: number; sur: number; etroite: boolean }> = ({ s, p, col, sur, etroite }) => {
   const type = s.type?.libelle ?? s.libelleImporte ?? 'Type inconnu';
-  const entier = `${heureTexte(s.debut)} ${nomComplet(s.personne)} — ${type}`;
+  const absenteEnLigne = s.statut === 'absent' && s.dureeMin < 60;
+  const entier = `${heureTexte(s.debut)} ${nomComplet(s.personne)} — ${type}${s.statut === 'absent' ? ' — Absente' : ''}`;
   return (
     <a href={`#agenda/${encodeURIComponent(s.id)}`} title={entier}
       style={{ ...place(debutDe(s), finDe(s), p), left: `${(100 / sur) * col}%`, width: `${100 / sur}%` }}
       className={`absolute flex min-h-6 flex-wrap content-start items-center gap-x-2 gap-y-0.5 overflow-hidden rounded-controle border border-marque bg-actif px-2 ${s.dureeMin < 30 ? '' : 'py-0.5'} ${etroite ? 'md:px-1.5' : ''} ${FOCUS}`}>
       <span className={etroite ? `md:w-full md:text-secondaire ${s.dureeMin < 30 ? 'md:truncate' : s.dureeMin < 75 ? 'md:line-clamp-2' : 'md:line-clamp-3'}` : ''}>
-        <span className="font-semibold tabular-nums">{heureTexte(s.debut)}</span> {nomComplet(s.personne)}
+        <span className="font-semibold tabular-nums">{heureTexte(s.debut)}</span>{absenteEnLigne && <span className="font-semibold text-sens-erreur"> Absente</span>} {nomComplet(s.personne)}
       </span>
       <span className={`text-secondaire text-second ${etroite ? (s.dureeMin < 60 ? 'md:hidden' : 'md:order-1 md:w-full md:truncate') : ''}`}>{type}</span>
       <span className={`flex flex-wrap gap-1 ${etroite && s.dureeMin < 60 ? 'md:hidden' : ''}`}>
-        <span className={etroite && s.statut === 'prevue' ? 'md:hidden' : ''}><PastilleStatut s={s} /></span><PastillePaiement s={s} />
+        {!absenteEnLigne && <span className={etroite && s.statut === 'prevue' ? 'md:hidden' : ''}><PastilleStatut s={s} /></span>}<PastillePaiement s={s} />
       </span>
     </a>
   );
