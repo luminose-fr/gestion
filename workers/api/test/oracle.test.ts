@@ -278,7 +278,7 @@ describe('ce qui suit le paiement', () => {
     const c = await payee();
     expect(await messageDeCommande(base as unknown as D1Database, c.id)).toEqual({
       destinataire: { prenom: 'Camille', nom: 'Exemple', email: 'camille@example.org', telephone: '06 00 00 00 00' },
-      valeurs: { prenom: 'Camille', montant: '70 €', quantite: '2', adresse_livraison: '1 rue de l’Exemple\nBâtiment B\n33000 Bordeaux' },
+      valeurs: { prenom: 'Camille', montant: '70 €', quantite: '2', commande: 'Oracle de mes ressources, 2 exemplaires', adresse_livraison: '1 rue de l’Exemple\nBâtiment B\n33000 Bordeaux' },
     });
     expect(adresseDeLivraison({ adresse: 'a', complement: null, code_postal: '1000', ville: 'Bruxelles', pays: 'BE' })).toBe('a\n1000 Bruxelles (BE)');
   });

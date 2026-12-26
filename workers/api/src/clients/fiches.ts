@@ -321,26 +321,38 @@ export const chiffresDuTelephone = (t: string | null | undefined): string => {
 };
 
 /**
- * Gestion connaît-il déjà l'adresse de facturation de cette personne (Florent, 21/12/2026) ?
- * Oui seulement si le prénom, le nom et l'e-mail désignent une fiche seule de sa clé, que
- * son téléphone est celui saisi, et qu'elle a une rue, un code postal et une ville. Le
+ * Ce que gestion connaît déjà de cette personne, en oui ou non : son adresse de facturation
+ * (Florent, 21/12/2026), et si elle a déjà fait du breathwork avec lui (26/12/2026) — une
+ * séance ou un stage passés, ni annulés ni manqués. Oui seulement si le prénom, le nom et l'e-mail désignent une fiche seule de sa clé, que
+ * son téléphone est celui saisi ; l'adresse, si elle a une rue, un code postal et une ville. Le
  * téléphone est le garde-fou : connaître le nom et l'e-mail de quelqu'un ne suffit pas à
  * apprendre qu'il consulte. Sans téléphone saisi, l'adresse se demande. Une requête.
  */
-export const adresseConnue = async (
-  db: D1Database, i: { prenom: string; nom: string; email: string | null; telephone?: string | null },
-): Promise<boolean> => {
+export const dejaConnu = async (
+  db: D1Database, i: { prenom: string; nom: string; email: string | null; telephone?: string | null }, maintenant: number,
+): Promise<{ adresse: boolean; pratique: boolean }> => {
+  const rien = { adresse: false, pratique: false };
   const saisi = chiffresDuTelephone(i.telephone);
-  if (saisi.length < 6) return false;
+  if (saisi.length < 6) return rien;
   const { cleClient: cle } = identite(i.prenom, i.nom, i.email);
-  if (!cle) return false;
+  if (!cle) return rien;
   const { results } = await db.prepare(`
-    SELECT telephone, adresse, code_postal, ville FROM clients WHERE cle_client = ?1 LIMIT 2`).bind(cle).all();
-  if (results.length !== 1) return false;
-  const f = results[0] as Record<string, string | null>;
-  const rempli = (v: string | null) => String(v ?? '').trim() !== '';
-  return chiffresDuTelephone(f.telephone) === saisi && rempli(f.adresse) && rempli(f.code_postal) && rempli(f.ville);
+    SELECT c.telephone, c.adresse, c.code_postal, c.ville,
+      (EXISTS (SELECT 1 FROM seances s JOIN types_seance t ON t.id = s.type_seance_id
+        WHERE s.client_id = c.id AND t.cle = 'seance_breathwork' AND s.debut < ?2 AND s.statut NOT IN ('annulee', 'absent'))
+      OR EXISTS (SELECT 1 FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id
+        WHERE i.client_id = c.id AND e.type = 'respiration-holotropique' AND e.debut < ?2 AND i.statut IN ('payee', 'confirmee'))) AS pratique
+    FROM clients c WHERE c.cle_client = ?1 LIMIT 2`).bind(cle, maintenant).all();
+  if (results.length !== 1) return rien;
+  const f = results[0] as Record<string, string | number | null>;
+  if (chiffresDuTelephone(String(f.telephone ?? '')) !== saisi) return rien;
+  const rempli = (v: string | number | null) => String(v ?? '').trim() !== '';
+  return { adresse: rempli(f.adresse) && rempli(f.code_postal) && rempli(f.ville), pratique: Number(f.pratique) === 1 };
 };
+
+/** L'adresse seule : ce que la réservation et l'inscription revérifient à l'envoi. */
+export const adresseConnue = async (db: D1Database, i: Parameters<typeof dejaConnu>[1]): Promise<boolean> =>
+  (await dejaConnu(db, i, Date.now())).adresse;
 
 /**
  * L'adresse que donne un questionnaire de santé joint (rue, code postal et ville, tous

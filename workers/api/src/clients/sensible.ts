@@ -395,8 +395,9 @@ export const questionnairesDeLaFiche = (db: D1Database, clientId: string): D1Pre
 
 /**
  * Le questionnaire d'une inscription (retours du 28/11, §4) : le plus récent
- * de la personne pour ce stage. Son identifiant, pour l'ouvrir, et son état —
- * 'relu' ou 'non_relu' — ; NULL quand aucun n'est arrivé. Rien d'autre.
+ * de la personne pour ce stage. Son identifiant, pour l'ouvrir, son état —
+ * 'relu' ou 'non_relu' —, et sa version — 'suivi' pour qui a déjà pratiqué avec
+ * Florent, 'complet' sinon — ; NULL quand aucun n'est arrivé. Rien d'autre.
  */
 export const questionnaireInscriptionSql = (i: string) => {
   // Celui que l'inscription porte (rattaché à l'envoi, §14.6.6), sinon le plus récent de la fiche pour ce stage.
@@ -405,6 +406,7 @@ export const questionnaireInscriptionSql = (i: string) => {
   return {
     id: `(SELECT q.id FROM questionnaires q WHERE q.id = ${choisi})`,
     etat: `(SELECT CASE WHEN q.relu_le IS NULL THEN 'non_relu' ELSE 'relu' END FROM questionnaires q WHERE q.id = ${choisi})`,
+    version: `(SELECT q.version FROM questionnaires q WHERE q.id = ${choisi})`,
   };
 };
 

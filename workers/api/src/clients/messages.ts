@@ -46,6 +46,9 @@ export const CHAMPS = {
   reste_a_payer: 'Reste à payer',
   // La phrase du paiement reçu ; vide quand rien n'a été payé (un stage gratuit) : sa ligne disparaît.
   paiement_recu: 'Paiement reçu (phrase)',
+  // L'entretien d'avant un premier breathwork (26/12/2026) ; vide pour qui en a déjà fait avec
+  // Florent, et pour un stage sans questionnaire de santé : sa ligne disparaît.
+  entretien_prealable: 'Entretien préalable (phrase)',
   // Seul sur sa ligne, l'encadré des faits du message : quoi, quand, où, combien (06/12/2026).
   faits: 'Les faits (encadré)',
   // Un créneau libéré (§14.6.8) : le créneau proposé, et le bouton qui mène à la page.
@@ -54,6 +57,7 @@ export const CHAMPS = {
   // L'Oracle (§14.6.9, lot 7) : où le jeu part, et combien d'exemplaires.
   adresse_livraison: 'Adresse de livraison',
   quantite: 'Quantité',
+  commande: 'Commande (jeu et quantité)',
 } as const;
 export type Champ = keyof typeof CHAMPS;
 
@@ -115,7 +119,7 @@ export const MESSAGES = [
   {
     cle: 'inscription_confirmation', groupe: 'stage', libelle: 'Confirmation d’inscription', canaux: ['email'],
     quand: 'quand le paiement est reçu, ou à l’inscription si le stage est gratuit',
-    variables: STAGE,
+    variables: [...STAGE, 'entretien_prealable'],
   },
   {
     cle: 'inscription_paiement_attente', groupe: 'stage', libelle: 'Paiement en attente', canaux: ['email'],
@@ -140,7 +144,7 @@ export const MESSAGES = [
   {
     cle: 'oracle_confirmation', groupe: 'oracle', libelle: 'Confirmation de commande', canaux: ['email'],
     quand: 'quand le paiement d’une commande de l’Oracle est reçu',
-    variables: ['prenom', 'montant', 'quantite', 'adresse_livraison', 'mon_telephone'],
+    variables: ['prenom', 'faits', 'commande', 'montant', 'quantite', 'adresse_livraison', 'mon_telephone'],
   },
 ] as const satisfies readonly { cle: string; groupe: Groupe; libelle: string; canaux: readonly Canal[]; quand: string; variables: readonly Champ[] }[];
 

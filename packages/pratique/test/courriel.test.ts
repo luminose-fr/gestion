@@ -118,6 +118,25 @@ describe('le bloc des faits', () => {
     expect(sans.texte).not.toContain('{{faits}}');
   });
 
+  it('une commande de l’Oracle : le jeu, l’adresse ligne à ligne, le montant', () => {
+    const v = { commande: 'Oracle de mes ressources, 1 exemplaire', montant: '43 €', adresse_livraison: '2 avenue de Verdun\nBâtiment B\n31290 Villefranche-de-Lauragais' };
+    const { html, texte } = composerCourriel({ objet: 'O', corps: '{{faits}}' }, v, PAGE, familleDuMessage('oracle_confirmation'));
+    expect(html).toContain('2 avenue de Verdun<br>Bâtiment B<br>31290 Villefranche-de-Lauragais');
+    expect(html).toContain('Montant réglé');
+    expect(texte).toContain('Livraison : 2 avenue de Verdun, Bâtiment B, 31290 Villefranche-de-Lauragais');
+    // Dans une phrase aussi, l'adresse garde ses lignes.
+    expect(composerCourriel({ objet: 'O', corps: 'À :\n{{adresse_livraison}}' }, v, PAGE).html).toContain('Verdun<br>Bâtiment B<br>');
+  });
+
+  it('une annulation : quoi et quand, jamais un lieu ni un reste à payer', () => {
+    const rdv = composerCourriel({ objet: 'O', corps: '{{faits}}' }, { seance: 'Séance', quand: 'lundi 14 décembre à 9 h 30', lieu: 'au 2 avenue de Verdun', montant: '80 €' }, PAGE, familleDuMessage('seance_annulation'));
+    expect(rdv.texte).toContain('Date : Lundi 14 décembre à 9 h 30');
+    expect(rdv.texte).not.toMatch(/Lieu|Montant/);
+    const stage = composerCourriel({ objet: 'O', corps: '{{faits}}' }, { evenement: 'Stage', dates: 'samedi 5 juin', lieu: 'à Montesquieu', reste_a_payer: '240 €' }, PAGE, familleDuMessage('inscription_annulation'));
+    expect(stage.texte).toContain('Évènement : Stage');
+    expect(stage.texte).not.toMatch(/Lieu|Reste/);
+  });
+
   it('sans {{faits}} dans le texte, pas de bloc', () => {
     expect(composerCourriel({ objet: 'O', corps: 'Bonjour.' }, rdv, PAGE, 'rendez_vous').html).not.toContain('width="118"');
   });

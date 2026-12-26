@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { jeuDEssai, enSql, EFFECTIFS, aParis, lireDate, seancesQuiAttendentUnQuestionnaire, type Table } from '../essai/donnees';
 import { baseVisee, lireCible, LOCAL } from '../essai/cible';
 
-/** Les lignes que posent les migrations elles-mêmes : les modèles de départ (0012, 0013, 0016, 0017, 0024, 0028). */
-const DEPART: Record<string, number> = { messages_modeles: 17 };
+/** Les lignes que posent les migrations elles-mêmes : les modèles de départ (0012, 0013, 0016, 0017, 0024, 0028, 0038). */
+const DEPART: Record<string, number> = { messages_modeles: 18 };
 import { prendrePlace } from '../src/clients/decisions';
 import { TestD1, MIGRATIONS_CLIENTS } from './helpers/d1';
 

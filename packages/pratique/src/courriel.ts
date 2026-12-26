@@ -205,11 +205,15 @@ export const coordonneesBancaires = (m: Pick<MiseEnPage, 'iban' | 'bic'>) =>
  * pourquoi on le reçoit. Elle se lit sur la clé du message : un message de
  * plus dans une famille n'a rien à déclarer ici.
  */
-export type Famille = 'rendez_vous' | 'inscription' | 'liberation';
+export type Famille = 'rendez_vous' | 'inscription' | 'liberation' | 'commande' | 'rendez_vous_annule' | 'inscription_annulee';
 
 export const familleDuMessage = (cle: string | null | undefined): Famille | null => {
   if (!cle) return null;
   if (cle.startsWith('creneau_')) return 'liberation';
+  if (cle.startsWith('oracle_')) return 'commande';
+  // Annulé : quoi et quand suffisent. Un lieu ou un « reste à payer » dirait le contraire de la phrase.
+  if (cle === 'seance_annulation') return 'rendez_vous_annule';
+  if (cle === 'inscription_annulation') return 'inscription_annulee';
   if (cle.startsWith('seance_') || cle.startsWith('questionnaire_')) return 'rendez_vous';
   if (cle.startsWith('inscription_') || cle.startsWith('evenement_')) return 'inscription';
   return null;
@@ -220,6 +224,9 @@ const FAITS: Record<Famille, readonly (readonly [string, string])[]> = {
   rendez_vous: [['Rendez-vous', 'seance'], ['Date', 'quand'], ['Lieu', 'lieu'], ['Montant', 'montant']],
   inscription: [['Évènement', 'evenement'], ['Date', 'dates'], ['Lieu', 'lieu'], ['Reste à payer', 'reste_a_payer']],
   liberation: [['Votre rendez-vous', 'rendez_vous_actuel'], ['Créneau libéré', 'creneau_libere']],
+  commande: [['Commande', 'commande'], ['Livraison', 'adresse_livraison'], ['Montant réglé', 'montant']],
+  rendez_vous_annule: [['Rendez-vous', 'seance'], ['Date', 'quand']],
+  inscription_annulee: [['Évènement', 'evenement'], ['Date', 'dates']],
 };
 /** Les montants ressortent, comme dans la maquette. */
 const MONTANTS = new Set(['montant', 'reste_a_payer']);
@@ -228,6 +235,9 @@ const RAISONS: Record<Famille, string> = {
   rendez_vous: 'Vous recevez ce message parce que vous avez pris rendez-vous.',
   inscription: 'Vous recevez ce message parce que vous êtes inscrit à cet évènement.',
   liberation: 'Vous recevez ce message parce que vous avez demandé à être prévenu si un créneau se libérait.',
+  commande: 'Vous recevez ce message parce que vous avez passé commande sur le site.',
+  rendez_vous_annule: 'Vous recevez ce message parce que vous avez pris rendez-vous.',
+  inscription_annulee: 'Vous recevez ce message parce que vous étiez inscrit à cet évènement.',
 };
 
 const majuscule = (t: string) => t.charAt(0).toLocaleUpperCase('fr-FR') + t.slice(1);
@@ -343,6 +353,9 @@ type Contexte = {
 const insecable = (html: string) =>
   html.replace(/(\d) (h|€)(?![\p{L}])/gu, '$1&nbsp;$2').replace(/\bh (\d{2})\b/g, 'h&nbsp;$1');
 
+/** Une valeur de plusieurs lignes (une adresse) les garde : sans cela, la messagerie les met bout à bout. */
+const enLignes = (html: string) => html.replace(/\n/g, '<br>');
+
 /** Une ligne de texte : le texte de Florent échappé, chaque champ à sa façon. */
 const ligneHtml = (ligne: string, x: Contexte) =>
   ligne.split(/(\{\{\w+\}\})/).map((morceau) => {
@@ -358,7 +371,7 @@ const ligneHtml = (ligne: string, x: Contexte) =>
       const [avant, apres] = [v.slice(0, v.indexOf(url)), v.slice(v.indexOf(url) + url.length)];
       return `${insecable(echapper(avant))}${a}${insecable(echapper(apres))}`;
     }
-    return lier(insecable(echapper(v)), x.m.couleur);
+    return enLignes(lier(insecable(echapper(v)), x.m.couleur));
   }).join('');
 
 const pStyle = `margin:0 0 16px 0;font-family:${POLICE};font-size:16px;line-height:1.55;color:${C.texte}`;
@@ -366,7 +379,7 @@ const pStyle = `margin:0 0 16px 0;font-family:${POLICE};font-size:16px;line-heig
 const blocFaits = (faits: Fait[], couleur: string) => {
   const lignes = faits.map((f, i) => {
     const filet = i > 0 ? `border-top:1px solid ${C.filet};` : '';
-    const valeur = lier(insecable(echapper(f.valeur)), couleur);
+    const valeur = enLignes(lier(insecable(echapper(f.valeur)), couleur));
     return `<tr>
 <td valign="top" width="118" style="${filet}padding:10px 12px 10px 0;width:118px;font-family:${POLICE};font-size:14px;line-height:1.45;color:${C.second}">${echapper(f.nom)}</td>
 <td valign="top" style="${filet}padding:10px 0;font-family:${POLICE};font-size:16px;line-height:1.45;color:${C.encre}">${f.montant ? `<b>${valeur}</b>` : valeur}</td>
@@ -438,7 +451,7 @@ const corpsTexte = (corps: string, x: Contexte) =>
   paragraphes(corps).map((p) => p.split('\n').map((ligne) => {
     const champ = seul(ligne);
     const url = champ && x.valeurs[champ] ? URL_DANS.exec(x.valeurs[champ])?.[0] : undefined;
-    if (champ === 'faits' && 'faits' in x.valeurs) return x.faits.map((f) => `${f.nom} : ${f.valeur}`).join('\n');
+    if (champ === 'faits' && 'faits' in x.valeurs) return x.faits.map((f) => `${f.nom} : ${f.valeur.replace(/\n/g, ', ')}`).join('\n');
     if (/\{\{coordonnees_bancaires\}\}/.test(ligne) && x.m.iban) {
       const objet = (x.valeurs.objet_virement ?? '').trim();
       return ['Par virement', `IBAN : ${x.m.iban}`, x.m.bic && `BIC : ${x.m.bic}`, objet && `Objet du virement : ${objet}`].filter(Boolean).join('\n');
@@ -513,7 +526,7 @@ export const composerCourriel = (
   // Ce que la mise en page sait, tout message peut l'insérer.
   const base = { coordonnees_bancaires: coordonneesBancaires(m), mon_telephone: m.telephone, ...valeurs };
   const faits = faitsDuMessage(famille, base);
-  const tout = { ...base, faits: faits.map((f) => `${f.nom} : ${f.valeur}`).join('\n') };
+  const tout = { ...base, faits: faits.map((f) => `${f.nom} : ${f.valeur.replace(/\n/g, ', ')}`).join('\n') };
   const corps = retirerLignesVides(modele.corps, tout);
   const x: Contexte = { valeurs: tout, m, famille, faits, liensDansLaPhrase: valeursDuTexte(tout) };
   const objet = remplir(modele.objet ?? '', tout).replace(/\s+/g, ' ').trim();

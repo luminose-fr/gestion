@@ -4316,6 +4316,11 @@ son HTML à lui. Leurs rendus de référence, HTML et texte, sont gardés dans
   Lieu, Montant ; inscription → Évènement, Date, Lieu, Reste à payer ; créneau libéré → Votre
   rendez-vous, Créneau libéré. Une ligne sans valeur n'apparaît pas ; sans `{{faits}}`, pas de
   bloc. En texte : « Nom : valeur ».
+  La commande de l'Oracle a le sien (Commande, Livraison ligne à ligne, Montant réglé) ; une
+  annulation ne garde que quoi et quand (26/12/2026).
+- **`{{entretien_prealable}}`** (`inscription_confirmation`, 26/12/2026) : la phrase de l'entretien
+  préalable, pour un stage avec questionnaire de santé et une première fois (version complète, ou
+  questionnaire pas encore reçu) ; vide pour qui a déjà pratiqué avec Florent, sa ligne disparaît.
 - **Un champ de lien seul sur sa ligne devient un bouton** (pilule, pleine largeur, 50 px) et
   son adresse n'est jamais affichée : `{{lien_paiement}}` → « Payer 90 € par carte » (le montant
   dû) et « Paiement sécurisé par Stancer. » ; `{{lien_deplacement}}` → « Voir et prendre ce
@@ -5020,9 +5025,12 @@ rendez-vous qu'il pose est « enregistré avec le paiement en attente qu'ils ont
    (`champs: ['adresse']`), rien n'est écrit. « Connue » : le prénom, le nom et l'e-mail désignent
    une fiche seule de sa clé, son téléphone est celui saisi (chiffres comparés, +33 ramené à 0), et
    elle a rue, code postal et ville. Le site le demande avant d'afficher l'écran « Votre adresse »,
-   par `POST /v1/adresse/connue` `{ identite }` → `{ ok: true, a_demander }` — rien d'autre, ni
-   l'adresse, ni l'existence d'une fiche : connaître le nom et l'e-mail de quelqu'un ne dit pas
-   qu'il consulte. L'adresse reçue complète la fiche qui n'a ni adresse, ni code postal, ni ville —
+   par `POST /v1/adresse/connue` `{ identite }` → `{ ok: true, a_demander, deja_pratique }` —
+   rien d'autre, ni l'adresse, ni l'existence d'une fiche : sans le téléphone de la fiche, les
+   deux réponses sont celles d'un inconnu. `deja_pratique` (Florent, 26/12/2026) : un breathwork
+   passé avec lui, en séance (ni annulée, ni manquée) ou en stage ; le site saute alors la question
+   « Avez-vous déjà fait du breathwork avec moi ? » et sert la version de suivi. Sinon il la pose :
+   une séance ancienne peut manquer dans Gestion. L'adresse reçue complète la fiche qui n'a ni adresse, ni code postal, ni ville —
    jamais ne remplace une adresse posée. Les rencontres offertes ne la demandent pas.
 4. **La carte, depuis le site** : la réponse porte `paiement: { mode: 'carte', url_paiement }` —
    la page de paiement de la séance (§14.6.6, le lien de sa confirmation) — où le site mène la

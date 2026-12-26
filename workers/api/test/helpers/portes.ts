@@ -76,3 +76,9 @@ export const espionner = (base: D1Database) => {
   (base as any).prepare = (sql: string) => { preparees.push(sql); return prepare(sql); };
   return preparees;
 };
+
+/** Le questionnaire reçu avec une inscription : sa version seule compte (« suivi » : a déjà pratiqué). */
+export const questionnaireDuStage = (base: TestD1, id: string, inscriptionId: string, version: 'complet' | 'suivi') => {
+  base.query(`INSERT INTO questionnaires (id, contexte, version, inscription_id, created_at, updated_at) VALUES (?, 'groupe', ?, ?, 0, 0)`, id, version, inscriptionId);
+  base.query('UPDATE inscriptions SET questionnaire_id = ? WHERE id = ?', id, inscriptionId);
+};

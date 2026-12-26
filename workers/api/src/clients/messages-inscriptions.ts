@@ -14,6 +14,7 @@ import { dateLue } from '@luminose/pratique';
 import { inscrireOrdre } from './ordres';
 import { lienDePaiementInscription } from './paiements';
 import { CLE_INFOS } from './messages';
+import { questionnaireInscriptionSql } from './sensible';
 import { euros, objetVirement } from './messages-seances';
 
 export type ModeleInscription =
@@ -59,6 +60,21 @@ export type MessageDInscription =
   | { annuler: string }
   | { destinataire: { prenom: string; nom: string; email: string | null; telephone: string | null }; valeurs: Record<string, string>; texteInfos?: { objet: string | null; corps: string } };
 
+const ENTRETIEN = 'un entretien préalable est nécessaire avant le stage, sauf si nous l’avons déjà fait. Je vous appelle pour cet entretien, d’environ 20 minutes, par téléphone ou en visio.';
+
+/**
+ * La phrase de l'entretien préalable (Florent, 26/12/2026). Le questionnaire de santé dit si
+ * la personne a déjà fait du breathwork avec lui : « suivi », oui — rien à lui dire ;
+ * « complet », non. Sans questionnaire (une inscription faite dans Gestion), la phrase
+ * garde sa condition. Un stage qui ne le demande pas n'a pas de breathwork : rien.
+ */
+export const entretienPrealable = (requis: boolean, version: string | null): string => {
+  if (!requis || version === 'suivi') return '';
+  return version === 'complet'
+    ? `Ce sera votre premier breathwork holotropique avec moi : ${ENTRETIEN}`
+    : `Si vous n’avez jamais fait de breathwork holotropique avec moi, ${ENTRETIEN}`;
+};
+
 /**
  * L'ordre a-t-il encore lieu d'être, et que dit-il ? Un aller-retour (deux
  * instructions pour les infos pratiques, dont le texte est celui de la
@@ -73,7 +89,8 @@ export const messageDInscription = async (
     db.prepare(`
       SELECT i.id, i.statut, i.mode_paiement, i.identite_recue, i.liens_version, COALESCE(i.montant_centimes, e.prix_centimes, 0) AS montant,
         COALESCE((SELECT SUM(p.montant_centimes) FROM paiements p WHERE p.inscription_id = i.id AND p.statut = 'reussi'), 0) AS paye,
-        e.id AS evenement_id, e.nom AS evenement, e.debut, e.fin, e.ville, e.deleted_at, c.prenom, c.nom, c.email, c.telephone
+        e.id AS evenement_id, e.nom AS evenement, e.debut, e.fin, e.ville, e.deleted_at, c.prenom, c.nom, c.email, c.telephone,
+        e.questionnaire_requis, ${questionnaireInscriptionSql('i').version} AS questionnaire_version
       FROM inscriptions i JOIN evenements e ON e.id = i.evenement_id LEFT JOIN clients c ON c.id = i.client_id
       WHERE i.id = ?1`).bind(c.inscriptionId),
     db.prepare(`
@@ -126,6 +143,7 @@ export const messageDInscription = async (
       montant: montant > 0 ? euros(montant) : '',
       reste_a_payer: reste > 0 ? euros(reste) : '',
       paiement_recu: Number(i.paye) > 0 ? 'J’ai bien reçu votre paiement.' : '',
+      entretien_prealable: entretienPrealable(Number(i.questionnaire_requis) === 1, i.questionnaire_version === null ? null : String(i.questionnaire_version)),
       lien_paiement: lien,
       // Par carte, jamais l'IBAN (Florent, 22/12/2026) : vide, sa ligne disparaît. Il reste pour
       // un virement, et pour une inscription faite dans Gestion sans dire le règlement.

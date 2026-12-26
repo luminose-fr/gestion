@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { envPortes, executer, ficheEssai } from './helpers/portes';
+import { envPortes, executer, ficheEssai, questionnaireDuStage } from './helpers/portes';
 import { MAINTENANT, HEURE } from './helpers/clients';
 import { releverLesOrdres } from '../src/clients/ordres';
 import { relierGoogle, simulerServices } from './helpers/services';
@@ -64,14 +64,31 @@ describe('les messages d’une inscription', () => {
     expect(remis()[1].texte).toContain('J’ai bien reçu votre paiement.\n\nVotre inscription à « Méditation du soir »');
   });
 
+  it('l’entretien préalable : dit à une première fois, tu à qui a déjà pratiqué, sous condition sans questionnaire (26/12/2026)', async () => {
+    const confirmation = async (n: number) => {
+      await inscrireMessageInscription(base, 'inscription_confirmation', 'i2', MAINTENANT, '1', n).run();
+      await releverLesOrdres(env, MAINTENANT);
+      return remis().at(-1)!.texte;
+    };
+    executer(base, "UPDATE evenements SET prix_centimes = 0 WHERE id = 'ev1'");
+    // Un stage sans questionnaire de santé : pas de breathwork, rien à en dire.
+    expect(await confirmation(1)).not.toContain('entretien');
+    executer(base, "UPDATE evenements SET questionnaire_requis = 1 WHERE id = 'ev1'");
+    expect(await confirmation(2)).toContain('Si vous n’avez jamais fait de breathwork holotropique avec moi, un entretien préalable est nécessaire');
+    questionnaireDuStage(base, 'q1', 'i2', 'complet');
+    expect(await confirmation(3)).toContain('confirmée.\n\nCe sera votre premier breathwork holotropique avec moi : un entretien préalable est nécessaire avant le stage, sauf si nous l’avons déjà fait.');
+    questionnaireDuStage(base, 'q2', 'i2', 'suivi');
+    expect(await confirmation(4)).not.toContain('entretien');
+  });
+
   it('0037 : un texte enregistré avec l’apostrophe droite est changé lui aussi, une seule fois', () => {
     executer(base, `INSERT INTO messages_modeles (id, cle, canal, cible, version, objet, corps, created_at, updated_at)
-      VALUES ('m3', 'inscription_confirmation', 'email', 'commun', 3, 'O', 'Bonjour,\n\nJ''ai bien reçu votre paiement : votre inscription à « {{evenement}} » est confirmée.', 0, 0)`);
+      VALUES ('m3', 'inscription_confirmation', 'email', 'commun', 8, 'O', 'Bonjour,\n\nJ''ai bien reçu votre paiement : votre inscription à « {{evenement}} » est confirmée.', 0, 0)`);
     const migration = readFileSync(join(import.meta.dirname, '..', 'migrations-clients', '0037_stage_gratuit_apostrophe.sql'), 'utf8');
     executer(base, migration);
     executer(base, migration);
-    expect(base.query("SELECT version, corps FROM messages_modeles WHERE cle = 'inscription_confirmation' AND version > 3"))
-      .toEqual([{ version: 4, corps: 'Bonjour,\n\n{{paiement_recu}}\n\nVotre inscription à « {{evenement}} » est confirmée.' }]);
+    expect(base.query("SELECT version, corps FROM messages_modeles WHERE cle = 'inscription_confirmation' AND version > 8"))
+      .toEqual([{ version: 9, corps: 'Bonjour,\n\n{{paiement_recu}}\n\nVotre inscription à « {{evenement}} » est confirmée.' }]);
   });
 
   it('garde-fou du 06/12 : sans IBAN, « Paiement en attente » ne part pas, attend dans « À traiter », puis part quand l’IBAN est saisi', async () => {

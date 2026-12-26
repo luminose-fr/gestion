@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { instantDuRappel } from '@luminose/pratique';
 import type { TestD1 } from './helpers/d1';
 import { MAINTENANT, MINUTE, TYPES, compter } from './helpers/clients';
-import { envPortes, executer, nouvelleCle } from './helpers/portes';
+import { envPortes, executer, ficheEssai, nouvelleCle, seanceEssai } from './helpers/portes';
 import { PortePublique } from '../src/index';
 import porte from '../../porte/src/index';
 import { ATTENTE_CONFIRMATION_CARTE_MS, cleAlerteVirement, inscrireMessagesSeance, messageDeSeance, reglementDeLaSeance } from '../src/clients/messages-seances';
@@ -226,22 +226,49 @@ describe('à la réservation sur le site', () => {
       return r.json();
     };
     const emilie = { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '+33 6 39 98 00 01' };
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true, deja_pratique: false });
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE })).ok).toBe(true);
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false });
-    expect(await connue({ ...emilie, telephone: '0639980001' })).toEqual({ ok: true, a_demander: false });
-    expect(await connue({ ...emilie, telephone: '06 11 11 11 11' })).toEqual({ ok: true, a_demander: true });
-    expect(await connue({ ...emilie, telephone: undefined })).toEqual({ ok: true, a_demander: true });
-    expect(await connue({ ...emilie, prenom: 'Lucie' })).toEqual({ ok: true, a_demander: true });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
+    expect(await connue({ ...emilie, telephone: '0639980001' })).toEqual({ ok: true, a_demander: false, deja_pratique: false });
+    expect(await connue({ ...emilie, telephone: '06 11 11 11 11' })).toEqual({ ok: true, a_demander: true, deja_pratique: false });
+    expect(await connue({ ...emilie, telephone: undefined })).toEqual({ ok: true, a_demander: true, deja_pratique: false });
+    expect(await connue({ ...emilie, prenom: 'Lucie' })).toEqual({ ok: true, a_demander: true, deja_pratique: false });
     // Une fiche sans téléphone, née d'un achat de l'Oracle : l'adresse se demande une fois. Le
     // numéro reçu complète la fiche, et le parcours suivant ne la redemande plus (26/12/2026).
     executer(base, 'UPDATE clients SET telephone = NULL');
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: true, deja_pratique: false });
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-18T09:30:00+01:00', identite: emilie })).ok).toBe(true);
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
     // Un numéro déjà posé ne change pas.
     expect((await reserver({ paiement: 'especes', adresse: ADRESSE, debut: '2027-01-25T09:30:00+01:00', identite: { ...emilie, telephone: '06 11 11 11 11' } })).ok).toBe(true);
-    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false });
+    expect(await connue(emilie)).toEqual({ ok: true, a_demander: false, deja_pratique: false });
+  });
+
+  it('POST /v1/adresse/connue : a déjà pratiqué — un breathwork passé, ni annulé ni manqué, et le bon téléphone', async () => {
+    const emilie = { prenom: 'Émilie', nom: 'Martin', email: 'emilie.martin@example.org', telephone: '0639980001' };
+    const pratique = async (identite: Record<string, unknown> = emilie) => (await (await porte.fetch(new Request('https://api-recette.luminose.fr/v1/adresse/connue', {
+      method: 'POST', headers: { Origin: SITE, 'Content-Type': 'application/json' }, body: JSON.stringify({ identite }),
+    }), envPorte())).json() as { deja_pratique: boolean }).deja_pratique;
+    ficheEssai(base, 'c1', { telephone: '+33 6 39 98 00 01', cle_client: 'emilie.martin@example.org emilie martin' });
+    seanceEssai(base, 's1', 'c1', MAINTENANT - 90 * 24 * 60 * MINUTE);
+    // Une autre séance n'est pas du breathwork ; une séance à venir, annulée ou manquée ne compte pas.
+    expect(await pratique()).toBe(false);
+    executer(base, `UPDATE seances SET statut = 'annulee', type_seance_id = '96477be8-8460-4874-bc12-723ca512f586'`);
+    expect(await pratique()).toBe(false);
+    executer(base, "UPDATE seances SET statut = 'absent'");
+    expect(await pratique()).toBe(false);
+    executer(base, "UPDATE seances SET statut = 'realisee'");
+    expect(await pratique()).toBe(true);
+    expect(await pratique({ ...emilie, telephone: '0611111111' })).toBe(false);
+    // Un stage : passé, et de breathwork.
+    executer(base, `DELETE FROM seances;
+      INSERT INTO evenements (id, nom, type, debut, created_at, updated_at) VALUES ('ev1', 'Stage', 'respiration-holotropique', ${MAINTENANT + MINUTE * 60 * 24 * 900}, 0, 0);
+      INSERT INTO inscriptions (id, evenement_id, client_id, statut, reference, origine, created_at, updated_at) VALUES ('i1', 'ev1', 'c1', 'confirmee', 'R1', 'import', 0, 0)`);
+    expect(await pratique()).toBe(false);
+    executer(base, `UPDATE evenements SET debut = ${MAINTENANT - MINUTE * 60 * 24 * 90}`);
+    expect(await pratique()).toBe(true);
+    executer(base, "UPDATE evenements SET type = 'meditation'");
+    expect(await pratique()).toBe(false);
   });
 
   it('une séance offerte : ni adresse, ni règlement', async () => {

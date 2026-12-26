@@ -148,12 +148,14 @@ const exemples = (page: MiseEnPage, type?: Clients.TypeMessage): Record<string, 
     dates: 'du samedi 5 au dimanche 6 juin',
     reste_a_payer: '240 €',
     paiement_recu: 'J’ai bien reçu votre paiement.',
+    entretien_prealable: 'Ce sera votre premier breathwork holotropique avec moi : un entretien préalable est nécessaire avant le stage, sauf si nous l’avons déjà fait. Je vous appelle pour cet entretien, d’environ 20 minutes, par téléphone ou en visio.',
     quand_propose: 'jeudi 10 décembre à 14 h 00',
     lien_deplacement: 'https://www.luminose.fr/rendez-vous/avancer.html#creneau=exemple',
     rendez_vous_actuel: 'lundi 14 décembre à 9 h 30',
     creneau_libere: 'jeudi 10 décembre à 14 h 00',
     adresse_livraison: '1 rue des Lilas\n31290 Villefranche-de-Lauragais',
     quantite: '1',
+    commande: 'Oracle de mes ressources, 1 exemplaire',
   };
 };
 

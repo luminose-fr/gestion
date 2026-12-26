@@ -385,6 +385,8 @@ export type MessageDeCommande =
 const euros = (centimes: number) =>
   `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
 
+const commandeEnClair = (n: number) => `Oracle de mes ressources, ${n} exemplaire${n > 1 ? 's' : ''}`;
+
 /** La confirmation d'une commande : relue au départ, toujours payée. */
 export const messageDeCommande = async (db: D1Database, commandeId: string): Promise<MessageDeCommande> => {
   const c = await db.prepare('SELECT * FROM achats WHERE id = ?1').bind(commandeId).first<CommandeLue>();
@@ -392,7 +394,7 @@ export const messageDeCommande = async (db: D1Database, commandeId: string): Pro
   if (c.statut !== 'payee' && c.statut !== 'expediee') return { annuler: 'commande_changee' };
   return {
     destinataire: { prenom: c.prenom, nom: c.nom, email: c.email, telephone: c.telephone },
-    valeurs: { prenom: c.prenom, montant: euros(Number(c.montant_centimes)), adresse_livraison: adresseDeLivraison(c), quantite: String(c.quantite) },
+    valeurs: { prenom: c.prenom, montant: euros(Number(c.montant_centimes)), adresse_livraison: adresseDeLivraison(c), quantite: String(c.quantite), commande: commandeEnClair(c.quantite) },
   };
 };
 
